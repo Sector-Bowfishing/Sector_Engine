@@ -334,6 +334,8 @@ def test_health_mirror_derives_only_from_published_data_and_writes_only_orchestr
     stack.arm["live"] = stack.rig.live
     stack.cutover(wind={"state": "CENTRAL", "approvalRef": "approval/test/wind", "orderReviewRef": "review/test"})
     monkeypatch.setitem(HM.SPECS, "wind", {"registryChildren": ("status", "staleLakeCount"), "sources": lambda: (src,)})
+    real_may_write = HM.orchestrator_may_write                             # the fixture Brain "wind" has no health cutover row: give it one for this test
+    monkeypatch.setattr(HM, "orchestrator_may_write", lambda k: k.startswith("health/brains/wind/") or real_may_write(k))
     t = quiet()
     t["brains"]["wind"].update({"status": "HEALTHY", "staleLakeCount": 2})
     t["sources"] = {src: {"health": "OK", "lastFetchAt": "2026-10-29T00:00:00Z", "failures24h": 0}}
