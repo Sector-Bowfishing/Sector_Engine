@@ -1,0 +1,92 @@
+# Pause or resume the brain-orchestrator Cloud Scheduler job (Sector_Ops #51). Nothing else.
+#
+# Manual (workflow_dispatch) only, main only. WIF as the narrow control account GCP_SA_OPS_CONTROL (gha-ops-control): a custom role with
+# cloudscheduler.jobs.get / .pause / .enable and nothing more. It cannot write the RTDB execution control, deploy, change IAM or read secrets.
+# `pause` is always safe. `resume` needs confirm=RESUME and does NOT run tools/ops/resume-orchestrator.sh's preflight (no run permissions here):
+# resume only after ops-status shows the watchdog latch CLEARED and no execution running. Enabling a Brain stays with the owner CLI.
+#
+# Repository configuration (never hard-coded, never echoed; a SECRET of the same name wins over a variable):
+#   GCP_WIF_PROVIDER, GCP_SA_OPS_CONTROL
+# The control account trusts only this file on main (attribute.workflow).
+name: ops-control
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "pause or resume the brain-orchestrator scheduler job"
+        required: true
+        type: choice
+        options: [pause, resume]
+      reason:
+        description: "Why (letters, digits, spaces and . , : ; - _ / only; max 200). Written to the run summary."
+        required: true
+        type: string
+      confirm:
+        description: "Type RESUME to resume (ignored for pause)"
+        required: false
+        type: string
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: ops-control
+  cancel-in-progress: false
+jobs:
+  control:
+    name: scheduler ${{ inputs.action }} (WIF, control account)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Validate inputs
+        env:
+          ACTION: ${{ inputs.action }}
+          REASON: ${{ inputs.reason }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          [[ "$ACTION" == "pause" || "$ACTION" == "resume" ]] || { echo "::error::action must be pause or resume"; exit 1; }
+          [[ "$REASON" =~ ^[A-Za-z0-9\ .,:\;_/-]{3,200}$ ]] || { echo "::error::reason must be 3-200 characters of letters, digits, spaces and . , : ; - _ /"; exit 1; }
+          if [[ "$ACTION" == "resume" && "$CONFIRM" != "RESUME" ]]; then echo "::error::resume needs confirm=RESUME"; exit 1; fi
+
+      - name: The control account is configured
+        env:
+          SA: ${{ secrets.GCP_SA_OPS_CONTROL || vars.GCP_SA_OPS_CONTROL }}
+        run: |
+          [[ -n "$SA" ]] || { echo "::error::GCP_SA_OPS_CONTROL is not set. Nothing was changed."; exit 1; }
+
+      - id: auth
+        name: Authenticate to Google Cloud (Workload Identity Federation, control account)
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed  # v2.1.13
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER || vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_OPS_CONTROL || vars.GCP_SA_OPS_CONTROL }}
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: true
+
+      - name: Scheduler ${{ inputs.action }}
+        env:
+          ACTION: ${{ inputs.action }}
+          REASON: ${{ inputs.reason }}
+          PROJECT_ID: sector-9393c
+          REGION: us-central1
+          JOB: brain-orchestrator
+        run: |
+          set -euo pipefail
+          before=$(gcloud scheduler jobs describe "$JOB" --location "$REGION" --project "$PROJECT_ID" --format='value(state)')
+          if [[ "$ACTION" == "pause" ]]; then
+            gcloud scheduler jobs pause "$JOB" --location "$REGION" --project "$PROJECT_ID" --quiet
+          else
+            gcloud scheduler jobs resume "$JOB" --location "$REGION" --project "$PROJECT_ID" --quiet
+          fi
+          after=$(gcloud scheduler jobs describe "$JOB" --location "$REGION" --project "$PROJECT_ID" --format='value(state)')
+          {
+            echo "## ops-control: $ACTION $JOB"
+            echo "- state before: $before"
+            echo "- state after: $after"
+            echo "- reason: $REASON"
+            echo "- run: $GITHUB_RUN_ID by $GITHUB_ACTOR"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
