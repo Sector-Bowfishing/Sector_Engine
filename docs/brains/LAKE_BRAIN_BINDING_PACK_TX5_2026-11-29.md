@@ -6,7 +6,9 @@
 
 **Evidence.** All numbers come from the Mac mini's R1-R9 review (Sector_Ops #51 comment 7251543981, step 4). Its research folder is `lake-brain/research/level-binding-review-24-2026-11-28/`, with closeout `2026-11-28-level-binding-review-24.md` and research-check 0. The review was run under `docs/brains/LAKE_BRAIN_BINDING_REVIEW_PROTOCOL.md`. This cloud session can't reach USGS, so nothing was re-fetched here.
 
-**Records:** `jobs/lake-brain/data/proposed/binding-pack-tx5-2026-11-29.json`. They use the same `live`/`history` shape as `LakeSourceBindingsGenerated`.
+**Records:** `jobs/lake-brain/data/proposed/binding-pack-tx5-2026-11-29.json`. They use the same `live`/`history` shape as `LakeSourceBindingsGenerated`, but they are review records, not generator input: the builder adds `verification`, `plan`, `dam` and `context`.
+
+The PR also refreshes the engineering-status digest, which main needed after #264.
 
 ## The five
 
@@ -23,7 +25,7 @@ The full pool values are the TWDB conservation pool as of 2026-10-13. The lake i
 ## What to know before approving
 - **R1 is weaker than usual.** The NHD outline fetch was refused on the Mac mini, so R1 used the distance to the directory centre point (PASS at 1.5 km or less) instead of position inside the outline.
 - **R9 has no independent second source for any of the five.** The CWMS series are copies of the same USGS gauge. This is the same situation as most `DIRECT_LAKE_GAUGE` rows already accepted.
-- **History `stat` is still to be confirmed.** The review counted complete years with at least 329 daily values. Whether the builder should read USGS `dv` or the daily mean of `iv` is marked `TO_CONFIRM` in the records. The release builder on the Mac mini sets it when it fetches.
+- **History `stat` is still to be confirmed.** The review counted complete years with at least 329 daily values. Whether the builder should read USGS `dv` or the daily mean of `iv` is marked `TO_CONFIRM` in the records (every existing `usgsDaily` row uses `dv`). The release builder on the Mac mini sets it when it fetches.
 - **Not in the records:** `plan` (operating levels), `dam` (NID) and `context`. The release builder fills those from the research inputs, as it did for batch 2. That only happens on an approved release.
 - **Held, as you asked:** Grapevine Lake TX (its R9 PASS may be a relay of the same reading; its live series has only 10 years) and Salton Sea CA.
 

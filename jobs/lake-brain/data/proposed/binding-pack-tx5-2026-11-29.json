@@ -45,7 +45,8 @@
         },
         "history": "25 yrs, 2001-2025",
         "evidence": "Sector_Ops #51 comment 7251543981, Mac mini research level-binding-review-24-2026-11-28"
-      }
+      },
+      "historyCompleteYears": 25
     },
     {
       "lakeId": "Lewisville Lake|TX",
@@ -85,7 +86,8 @@
         },
         "history": "27 yrs, 1998-2025",
         "evidence": "Sector_Ops #51 comment 7251543981, Mac mini research level-binding-review-24-2026-11-28"
-      }
+      },
+      "historyCompleteYears": 27
     },
     {
       "lakeId": "Lavon Lake|TX",
@@ -125,7 +127,8 @@
         },
         "history": "25 yrs, 2001-2025",
         "evidence": "Sector_Ops #51 comment 7251543981, Mac mini research level-binding-review-24-2026-11-28"
-      }
+      },
+      "historyCompleteYears": 25
     },
     {
       "lakeId": "Ray Hubbard Lake|TX",
@@ -165,7 +168,8 @@
         },
         "history": "25 yrs, 2001-2025",
         "evidence": "Sector_Ops #51 comment 7251543981, Mac mini research level-binding-review-24-2026-11-28"
-      }
+      },
+      "historyCompleteYears": 25
     },
     {
       "lakeId": "Lake Somerville|TX",
@@ -205,7 +209,9 @@
         },
         "history": "24 yrs, 2001-2025",
         "evidence": "Sector_Ops #51 comment 7251543981, Mac mini research level-binding-review-24-2026-11-28"
-      }
+      },
+      "historyCompleteYears": 24
     }
-  ]
+  ],
+  "note": "Not generator input as written: the builder adds verification, plan, dam and context and drops review/datum. Every existing usgsDaily row uses stat 'dv'."
 }
