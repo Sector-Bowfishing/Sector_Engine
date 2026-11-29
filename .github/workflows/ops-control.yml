@@ -1,9 +1,13 @@
-# Pause or resume the brain-orchestrator Cloud Scheduler job (Sector_Ops #51). Nothing else.
+# PAUSE the brain-orchestrator Cloud Scheduler job (Sector_Ops #51). Nothing else.
 #
 # Manual (workflow_dispatch) only, main only. WIF as the narrow control account GCP_SA_OPS_CONTROL (gha-ops-control): a custom role with
 # cloudscheduler.jobs.get / .pause / .enable and nothing more. It cannot write the RTDB execution control, deploy, change IAM or read secrets.
-# `pause` is always safe. `resume` needs confirm=RESUME and does NOT run tools/ops/resume-orchestrator.sh's preflight (no run permissions here):
-# resume only after ops-status shows the watchdog latch CLEARED and no execution running. Enabling a Brain stays with the owner CLI.
+#
+# Pause only, on purpose. RESUME is not offered here: a typed word is not an authorization, and resume needs the preflight in
+# tools/ops/resume-orchestrator.sh (execution control ENABLED with an approvalRef, schedule audit, no running execution, dry cycle) run by the owner.
+# Pausing stops new cycles; it does NOT stop an execution already running (for that: tools/ops/execution_control.py pause, or cancel the Cloud Run execution).
+# The role also holds cloudscheduler.jobs.enable, which this file never uses. Scheduler roles have no per-job scope: the role covers every
+# scheduler job in the project, so the job name below is the only narrowing. Edits to this file need the owner's review (.github/CODEOWNERS).
 #
 # Repository configuration (never hard-coded, never echoed; a SECRET of the same name wins over a variable):
 #   GCP_WIF_PROVIDER, GCP_SA_OPS_CONTROL
@@ -12,28 +16,18 @@ name: ops-control
 on:
   workflow_dispatch:
     inputs:
-      action:
-        description: "pause or resume the brain-orchestrator scheduler job"
-        required: true
-        type: choice
-        options: [pause, resume]
       reason:
-        description: "Why (letters, digits, spaces and . , : ; - _ / only; max 200). Written to the run summary."
+        description: "Why pause (letters, digits, spaces and . , : ; - _ / only; 3-200 characters). Written to the run summary."
         required: true
         type: string
-      confirm:
-        description: "Type RESUME to resume (ignored for pause)"
-        required: false
-        type: string
-        default: ""
 permissions:
   contents: read
 concurrency:
   group: ops-control
   cancel-in-progress: false
 jobs:
-  control:
-    name: scheduler ${{ inputs.action }} (WIF, control account)
+  pause:
+    name: scheduler pause (WIF, control account)
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -43,13 +37,9 @@ jobs:
     steps:
       - name: Validate inputs
         env:
-          ACTION: ${{ inputs.action }}
           REASON: ${{ inputs.reason }}
-          CONFIRM: ${{ inputs.confirm }}
         run: |
-          [[ "$ACTION" == "pause" || "$ACTION" == "resume" ]] || { echo "::error::action must be pause or resume"; exit 1; }
           [[ "$REASON" =~ ^[A-Za-z0-9\ .,:\;_/-]{3,200}$ ]] || { echo "::error::reason must be 3-200 characters of letters, digits, spaces and . , : ; - _ /"; exit 1; }
-          if [[ "$ACTION" == "resume" && "$CONFIRM" != "RESUME" ]]; then echo "::error::resume needs confirm=RESUME"; exit 1; fi
 
       - name: The control account is configured
         env:
@@ -63,13 +53,10 @@ jobs:
         with:
           workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER || vars.GCP_WIF_PROVIDER }}
           service_account: ${{ secrets.GCP_SA_OPS_CONTROL || vars.GCP_SA_OPS_CONTROL }}
-          token_format: access_token
-          access_token_lifetime: 300s
-          create_credentials_file: true
+          create_credentials_file: true   # gcloud mints its own tokens from this; the 5-minute job timeout bounds the access
 
-      - name: Scheduler ${{ inputs.action }}
+      - name: Pause the scheduler
         env:
-          ACTION: ${{ inputs.action }}
           REASON: ${{ inputs.reason }}
           PROJECT_ID: sector-9393c
           REGION: us-central1
@@ -77,16 +64,18 @@ jobs:
         run: |
           set -euo pipefail
           before=$(gcloud scheduler jobs describe "$JOB" --location "$REGION" --project "$PROJECT_ID" --format='value(state)')
-          if [[ "$ACTION" == "pause" ]]; then
-            gcloud scheduler jobs pause "$JOB" --location "$REGION" --project "$PROJECT_ID" --quiet
-          else
-            gcloud scheduler jobs resume "$JOB" --location "$REGION" --project "$PROJECT_ID" --quiet
-          fi
+          case "$before" in
+            ENABLED) gcloud scheduler jobs pause "$JOB" --location "$REGION" --project "$PROJECT_ID" --quiet ;;
+            PAUSED) note="already PAUSED, no change" ;;
+            *) echo "::error::unexpected scheduler state: $before"; exit 1 ;;
+          esac
           after=$(gcloud scheduler jobs describe "$JOB" --location "$REGION" --project "$PROJECT_ID" --format='value(state)')
+          [[ "$after" == "PAUSED" ]] || { echo "::error::scheduler is $after after the pause"; exit 1; }
           {
-            echo "## ops-control: $ACTION $JOB"
+            echo "## ops-control: pause $JOB"
             echo "- state before: $before"
-            echo "- state after: $after"
+            echo "- state after: $after ${note:-}"
             echo "- reason: $REASON"
             echo "- run: $GITHUB_RUN_ID by $GITHUB_ACTOR"
+            echo "- note: pausing does not stop an execution already running"
           } | tee -a "$GITHUB_STEP_SUMMARY"

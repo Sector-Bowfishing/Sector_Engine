@@ -1,0 +1,2 @@
+# Workflows that mint Google credentials need the owner's review (Sector_Ops #51).
+.github/workflows/ops-control.yml @mgcather07
