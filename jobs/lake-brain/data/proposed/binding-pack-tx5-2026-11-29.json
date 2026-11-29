@@ -1,0 +1,211 @@
+{
+  "pack": "lake-binding-pack-tx5-2026-11-29",
+  "status": "PROPOSED - for owner review; not in any release, not read by any generator",
+  "approval": "Owner approval (Michael, 2026-11-29) item 4, Sector_Ops #51 comment 7259905597",
+  "held": [
+    "Grapevine Lake|TX",
+    "Salton Sea|CA"
+  ],
+  "records": [
+    {
+      "lakeId": "Belton Lake|TX",
+      "capability": "DIRECT_LAKE_GAUGE",
+      "timeZone": "America/Chicago",
+      "live": [
+        {
+          "provider": "usgs",
+          "capability": "DIRECT_LAKE_GAUGE",
+          "station": "08102000",
+          "cadenceMin": 60,
+          "lagMin": 60,
+          "series": "62614"
+        }
+      ],
+      "history": [
+        {
+          "kind": "usgsDaily",
+          "site": "08102000",
+          "param": "62614",
+          "stat": "TO_CONFIRM"
+        }
+      ],
+      "historyClass": "SUFFICIENT",
+      "datum": "NGVD29",
+      "review": {
+        "protocol": "LAKE_BRAIN_BINDING_REVIEW_PROTOCOL R1-R9",
+        "result": "MACHINE_VERIFIED",
+        "R1": "PASS (centre-point distance <= 1.5 km; no NHD outline)",
+        "R2-R8": "PASS",
+        "R9": "n-a: no independent second origin; CWMS copies of this gauge (not independent): 2",
+        "R7": {
+          "median30dFt": 592.51,
+          "fullPoolFt": 594.0,
+          "deltaFt": -1.49,
+          "fullPoolSource": "TWDB 2026-10-13 conservation pool"
+        },
+        "history": "25 yrs, 2001-2025",
+        "evidence": "Sector_Ops #51 comment 7251543981, Mac mini research level-binding-review-24-2026-11-28"
+      }
+    },
+    {
+      "lakeId": "Lewisville Lake|TX",
+      "capability": "DIRECT_LAKE_GAUGE",
+      "timeZone": "America/Chicago",
+      "live": [
+        {
+          "provider": "usgs",
+          "capability": "DIRECT_LAKE_GAUGE",
+          "station": "08052800",
+          "cadenceMin": 60,
+          "lagMin": 60,
+          "series": "62614"
+        }
+      ],
+      "history": [
+        {
+          "kind": "usgsDaily",
+          "site": "08052800",
+          "param": "62614",
+          "stat": "TO_CONFIRM"
+        }
+      ],
+      "historyClass": "SUFFICIENT",
+      "datum": "NGVD29",
+      "review": {
+        "protocol": "LAKE_BRAIN_BINDING_REVIEW_PROTOCOL R1-R9",
+        "result": "MACHINE_VERIFIED",
+        "R1": "PASS (centre-point distance <= 1.5 km; no NHD outline)",
+        "R2-R8": "PASS",
+        "R9": "n-a: no independent second origin; CWMS SWT LEWS.Elev reads 917.43 ft (+399.9 ft): unrelated, not used",
+        "R7": {
+          "median30dFt": 517.8,
+          "fullPoolFt": 522.0,
+          "deltaFt": -4.2,
+          "fullPoolSource": "TWDB 2026-10-13 conservation pool"
+        },
+        "history": "27 yrs, 1998-2025",
+        "evidence": "Sector_Ops #51 comment 7251543981, Mac mini research level-binding-review-24-2026-11-28"
+      }
+    },
+    {
+      "lakeId": "Lavon Lake|TX",
+      "capability": "DIRECT_LAKE_GAUGE",
+      "timeZone": "America/Chicago",
+      "live": [
+        {
+          "provider": "usgs",
+          "capability": "DIRECT_LAKE_GAUGE",
+          "station": "08060500",
+          "cadenceMin": 60,
+          "lagMin": 60,
+          "series": "62614"
+        }
+      ],
+      "history": [
+        {
+          "kind": "usgsDaily",
+          "site": "08060500",
+          "param": "62614",
+          "stat": "TO_CONFIRM"
+        }
+      ],
+      "historyClass": "SUFFICIENT",
+      "datum": "NGVD29",
+      "review": {
+        "protocol": "LAKE_BRAIN_BINDING_REVIEW_PROTOCOL R1-R9",
+        "result": "MACHINE_VERIFIED",
+        "R1": "PASS (centre-point distance <= 1.5 km; no NHD outline)",
+        "R2-R8": "PASS",
+        "R9": "n-a: no independent second origin; CWMS copies of this gauge (not independent): 2",
+        "R7": {
+          "median30dFt": 487.43,
+          "fullPoolFt": 492.0,
+          "deltaFt": -4.57,
+          "fullPoolSource": "TWDB 2026-10-13 conservation pool"
+        },
+        "history": "25 yrs, 2001-2025",
+        "evidence": "Sector_Ops #51 comment 7251543981, Mac mini research level-binding-review-24-2026-11-28"
+      }
+    },
+    {
+      "lakeId": "Ray Hubbard Lake|TX",
+      "capability": "DIRECT_LAKE_GAUGE",
+      "timeZone": "America/Chicago",
+      "live": [
+        {
+          "provider": "usgs",
+          "capability": "DIRECT_LAKE_GAUGE",
+          "station": "08061550",
+          "cadenceMin": 60,
+          "lagMin": 60,
+          "series": "62614"
+        }
+      ],
+      "history": [
+        {
+          "kind": "usgsDaily",
+          "site": "08061550",
+          "param": "62614",
+          "stat": "TO_CONFIRM"
+        }
+      ],
+      "historyClass": "SUFFICIENT",
+      "datum": "NGVD29",
+      "review": {
+        "protocol": "LAKE_BRAIN_BINDING_REVIEW_PROTOCOL R1-R9",
+        "result": "MACHINE_VERIFIED",
+        "R1": "PASS (centre-point distance <= 1.5 km; no NHD outline)",
+        "R2-R8": "PASS",
+        "R9": "n-a: no independent second origin; CWMS copies of this gauge (not independent): 3",
+        "R7": {
+          "median30dFt": 431.5,
+          "fullPoolFt": 435.5,
+          "deltaFt": -4.0,
+          "fullPoolSource": "TWDB 2026-10-13 conservation pool"
+        },
+        "history": "25 yrs, 2001-2025",
+        "evidence": "Sector_Ops #51 comment 7251543981, Mac mini research level-binding-review-24-2026-11-28"
+      }
+    },
+    {
+      "lakeId": "Lake Somerville|TX",
+      "capability": "DIRECT_LAKE_GAUGE",
+      "timeZone": "America/Chicago",
+      "live": [
+        {
+          "provider": "usgs",
+          "capability": "DIRECT_LAKE_GAUGE",
+          "station": "08109900",
+          "cadenceMin": 60,
+          "lagMin": 60,
+          "series": "62614"
+        }
+      ],
+      "history": [
+        {
+          "kind": "usgsDaily",
+          "site": "08109900",
+          "param": "62614",
+          "stat": "TO_CONFIRM"
+        }
+      ],
+      "historyClass": "SUFFICIENT",
+      "datum": "NGVD29",
+      "review": {
+        "protocol": "LAKE_BRAIN_BINDING_REVIEW_PROTOCOL R1-R9",
+        "result": "MACHINE_VERIFIED",
+        "R1": "PASS (centre-point distance <= 1.5 km; no NHD outline)",
+        "R2-R8": "PASS",
+        "R9": "n-a: no independent second origin; CWMS copies of this gauge (not independent): 2",
+        "R7": {
+          "median30dFt": 236.05,
+          "fullPoolFt": 238.0,
+          "deltaFt": -1.95,
+          "fullPoolSource": "TWDB 2026-10-13 conservation pool"
+        },
+        "history": "24 yrs, 2001-2025",
+        "evidence": "Sector_Ops #51 comment 7251543981, Mac mini research level-binding-review-24-2026-11-28"
+      }
+    }
+  ]
+}
