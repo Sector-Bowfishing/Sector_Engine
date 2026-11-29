@@ -6,7 +6,10 @@ actually published (`/brains/{id}/...` and `/sources/{id}`). Nothing here reads 
 """
 from __future__ import annotations
 
+import sys
+
 from . import data_ownership as DO
+from .ownership import OwnershipError
 
 #: Brains whose legacy health paths are mirrored after cutover. Water Clarity (the approved pilot) and Lake (#48 A3, ahead of its cutover) are listed.
 def _clarity_source_ids():
@@ -114,13 +117,18 @@ def stage(db, brain_ids, write: bool) -> dict:
                 srcs = {k: v for k, v in (db.get("sources") or {}).items() if isinstance(v, dict) and k in set(spec["sources"]())}
             derived = derive(b, registry, srcs)
             skipped = sorted(k for k in derived if not orchestrator_may_write(k))
-            want = {k: v for k, v in derived.items() if k not in set(skipped)}
+            skipped_set = set(skipped)
+            want = {k: v for k, v in derived.items() if k not in skipped_set}
             diff = {k: v for k, v in want.items() if db.get(k) != v}
             if diff and write:
                 db.update(diff)
-            done[b] = {"derived": len(want), "changed": len(diff), "written": bool(diff and write)}
+            done[b] = {"derived": len(derived), "changed": len(diff), "written": bool(diff and write)}
             if skipped:
                 done[b]["skipped"] = {"reason": "NOT_ORCHESTRATOR_OWNED", "count": len(skipped), "paths": skipped[:10]}
-        except Exception as e:                                           # one Brain never blocks the others' health
+                print(f"healthMirror {b}: skipped {len(skipped)} path(s) the registry does not give the Orchestrator yet", file=sys.stderr, flush=True)
+        except (AssertionError, OwnershipError):                         # a code bug (a derived path outside the registry, a guard breach): fail loudly
+            raise
+        except Exception as e:                                           # one Brain's data or read fault never blocks the others' health
             done[b] = {"error": repr(e)[:300], "written": False}
+            print(f"healthMirror {b}: FAILED {e!r}", file=sys.stderr, flush=True)
     return done

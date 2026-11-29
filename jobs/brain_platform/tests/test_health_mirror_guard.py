@@ -57,3 +57,10 @@ def test_dry_run_writes_nothing():
     db = GuardedDB(_tree())
     done = HM.stage(db, [LAKE, WATER_TEMP], write=False)
     assert db.updates == [] and done[WATER_TEMP]["changed"] > 0 and not done[WATER_TEMP]["written"]
+
+
+def test_a_code_bug_still_fails_loudly(monkeypatch):
+    import pytest
+    monkeypatch.setattr(HM, "derive", lambda *a, **k: (_ for _ in ()).throw(AssertionError("derived a path outside the registry")))
+    with pytest.raises(AssertionError):
+        HM.stage(GuardedDB(_tree()), [WATER_TEMP], write=True)
