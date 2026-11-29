@@ -389,6 +389,20 @@ final class ConditionsForecastService: ObservableObject {
         return (evening.sunset, evening.astronomicalDusk, morning.sunrise)
     }
 
+    /// Sun events for the evening of `localDay` ("yyyy-MM-dd", the location's own date as Open-Meteo gives it).
+    /// Anchored at 21:00 UTC of that date, whatever the process time zone is: `Astronomy.sunEvents(on:)` answers for the UTC day of the
+    /// instant, and that day's events are the local day's for any longitude (a sunset after UT midnight spills into the next UTC day
+    /// inside `sunEvents`). 21:00 UTC is exactly the instant a UTC host (Cloud Run) already used, so production output is unchanged;
+    /// only a host whose process zone is local time moves, from the next day's sun to the right one. Nil for a malformed date.
+    nonisolated static func nightSun(localDay: String, lat: Double, lon: Double) -> Astronomy.SunEvents? {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm"
+        f.timeZone = TimeZone(identifier: "UTC")
+        guard let anchor = f.date(from: localDay + "T21:00") else { return nil }
+        return Astronomy.sunEvents(on: anchor, lat: lat, lon: lon)
+    }
+
     private static func buildTonight(base: ConditionsInput, hourly: [HourSample],
                                      coordinate: CLLocationCoordinate2D,
                                      now: Date, cal: Calendar,
@@ -645,8 +659,13 @@ final class ConditionsForecastService: ObservableObject {
             }
             let recentRain = (i == startIdx) ? Swift.max(base.rainLast48hIn, rainWindow) : rainWindow
 
-            // Astronomy for this specific evening.
-            let sun = Astronomy.sunEvents(on: evening, lat: lat, lon: lon)
+            // Astronomy for this specific evening. The sun comes from the night's
+            // LOCAL date, not from `evening`: `sunEvents(on:)` answers for the UTC
+            // day of the instant, and on a host whose zone is US local, 21:00 is
+            // already the next UTC day, so it returned tomorrow's sun (the same
+            // bug #262 fixed for tonight).
+            let sun = nightSun(localDay: r.daily.time[i], lat: lat, lon: lon)
+                ?? Astronomy.sunEvents(on: evening, lat: lat, lon: lon)
             let illum = Astronomy.moonIllumination(on: evening)
             let winStart = sun.astronomicalDusk ?? sun.sunset?.addingTimeInterval(80 * 60)
             // `sun.sunrise` is THIS evening's morning sunrise, which falls BEFORE
