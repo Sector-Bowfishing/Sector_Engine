@@ -393,7 +393,7 @@ final class ConditionsForecastService: ObservableObject {
     /// Anchored at 21:00 UTC of that date, whatever the process time zone is: `Astronomy.sunEvents(on:)` answers for the UTC day of the
     /// instant, and that day's events are the local day's for any longitude (a sunset after UT midnight spills into the next UTC day
     /// inside `sunEvents`). 21:00 UTC is exactly the instant a UTC host (Cloud Run) already used, so production output is unchanged;
-    /// only a host on local time (the Mac mini, a device) moves, from the next day's sun to the right one. Nil for a malformed date.
+    /// only a host whose process zone is local time moves, from the next day's sun to the right one. Nil for a malformed date.
     nonisolated static func nightSun(localDay: String, lat: Double, lon: Double) -> Astronomy.SunEvents? {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
