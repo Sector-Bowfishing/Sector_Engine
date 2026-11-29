@@ -145,6 +145,10 @@ public enum LakePresenceState: String, Codable, Sendable, CaseIterable {
     case established, reported, stocked, inRangeUnconfirmed, historical
     case failedEradicated = "failed/eradicated"
     case unknown
+
+    /// The state as an RTDB map key. RTDB keys cannot contain "/", so `failed/eradicated` is written as `failedEradicated`.
+    /// The state VALUE (`rawValue`) is unchanged everywhere it is a value, not a key.
+    public var rtdbKey: String { self == .failedEradicated ? "failedEradicated" : rawValue }
 }
 
 // MARK: - Shared small shapes
