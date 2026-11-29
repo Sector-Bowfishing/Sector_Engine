@@ -2,7 +2,7 @@
   "schemaVersion": "1.0.0",
   "kit": "BRAIN_CERT_KIT_V1",
   "collectedWith": "pytest -rA per Brain directory (tools/cortex_status/collect_certification.py)",
-  "sourceDigest": "sha256:ddb68615b6aa122dc6af8d71bc244424b52f1c5473a2bf245efc88d4b32e70bd",
+  "sourceDigest": "sha256:92494caccc15c85b59972458b2309384cd8062fadf5fc3a131e1f5dce0b2c64f",
   "brains": {
     "depth": {
       "directory": "brains/depth",
@@ -306,33 +306,13 @@
     },
     "wind": {
       "directory": "brains/wind",
-      "status": "PASS",
-      "proofs": {
-        "P01": "PASS",
-        "P02": "PASS",
-        "P03": "PASS",
-        "P04": "PASS",
-        "P05": "PASS",
-        "P06": "PASS",
-        "P07": "PASS",
-        "P08": "PASS",
-        "P09": "PASS",
-        "P10": "PASS",
-        "P11": "PASS",
-        "P12": "PASS",
-        "P13": "PASS",
-        "P14": "PASS",
-        "P15": "PASS",
-        "P16": "PASS",
-        "P17": "PASS",
-        "P18": "PASS",
-        "P19": "PASS"
-      },
+      "status": "FAIL",
+      "proofs": {},
       "mutations": {
-        "passed": 30,
+        "passed": 0,
         "failed": 0
       },
-      "summary": "51 passed"
+      "summary": "1 error"
     }
   }
 }
