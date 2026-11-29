@@ -89,20 +89,38 @@ def derive(brain_id: str, registry: dict | None, sources: dict | None) -> dict:
     return out
 
 
+def orchestrator_may_write(path: str) -> bool:
+    """The write guard's own rule (`ownership.path_allowed` for the platform writer): the registry's CURRENT writer of this health path is the Orchestrator.
+    `derive` checks the TARGET writer, which is the Orchestrator for every Brain's health; a Brain whose health has no cutover row yet (Lake, Sector
+    Intelligence on 2026-11-29) passes `derive` and is then refused by the guard, so `stage` keeps only what the guard allows."""
+    from .ownership import PLATFORM_WRITER, path_allowed                 # lazy, as ownership imports data_ownership lazily
+    return path_allowed(PLATFORM_WRITER, path)
+
+
 def stage(db, brain_ids, write: bool) -> dict:
-    """Mirror for every named (central, published) Brain. Writes only paths whose value differs from what is there now. Returns what it did, for the cycle record."""
+    """Mirror for every named (central, published) Brain. Writes only paths whose value differs from what is there now. Returns what it did, for the cycle record.
+
+    A path the registry does not yet give the Orchestrator is skipped and reported (`skipped`), never written: its Brain's own writer keeps it until the
+    registry row moves it. Each Brain is handled on its own, so one Brain's error is recorded (`error`) and the others are still mirrored."""
     done = {}
     for b in sorted(brain_ids):
         spec = SPECS.get(b)
         if not spec:
             continue
-        registry = {f: db.get(f"brains/{b}/{f}") for f in registry_map(spec).values()}
-        srcs = {}
-        if spec.get("sources"):
-            srcs = {k: v for k, v in (db.get("sources") or {}).items() if isinstance(v, dict) and k in set(spec["sources"]())}
-        want = derive(b, registry, srcs)
-        diff = {k: v for k, v in want.items() if db.get(k) != v}
-        if diff and write:
-            db.update(diff)
-        done[b] = {"derived": len(want), "changed": len(diff), "written": bool(diff and write)}
+        try:
+            registry = {f: db.get(f"brains/{b}/{f}") for f in registry_map(spec).values()}
+            srcs = {}
+            if spec.get("sources"):
+                srcs = {k: v for k, v in (db.get("sources") or {}).items() if isinstance(v, dict) and k in set(spec["sources"]())}
+            derived = derive(b, registry, srcs)
+            skipped = sorted(k for k in derived if not orchestrator_may_write(k))
+            want = {k: v for k, v in derived.items() if k not in set(skipped)}
+            diff = {k: v for k, v in want.items() if db.get(k) != v}
+            if diff and write:
+                db.update(diff)
+            done[b] = {"derived": len(want), "changed": len(diff), "written": bool(diff and write)}
+            if skipped:
+                done[b]["skipped"] = {"reason": "NOT_ORCHESTRATOR_OWNED", "count": len(skipped), "paths": skipped[:10]}
+        except Exception as e:                                           # one Brain never blocks the others' health
+            done[b] = {"error": repr(e)[:300], "written": False}
     return done
