@@ -87,7 +87,7 @@ Extends the frozen `LakeBrain` shape additively. `Known<T> = {value, source, qua
                           "coveragePct": 100, "yearsCovered": 1, "baselineStatus": "INSUFFICIENT", "historicalTier": "NONE",
                           "baselineMethod": "doy15-percentile-v2", "baselineVersion": "…",
                           "historyRef": "gs://sector-lake-brain/history/Guntersville_AL/daily.csv" },
-  "speciesPresenceSummary": { "assessedSpecies": 12, "recordCount": <n>, "byState": { "established": <n>, … , "unknown": <n> },   // SYNTHETIC counts
+  "speciesPresenceSummary": { "assessedSpecies": 12, "recordCount": <n>, "byState": { "established": <n>, … , "failedEradicated": <n>, "unknown": <n> },   // SYNTHETIC counts
                               "researchVersion": "lake-presence-2026-10-12.1", "ref": "/lakes/Guntersville_AL/speciesPresence" },
   "trustedSources": { "tva_GVDA1": { sourceId, provider, sourceType, station, status, lastObservationAt, authority, brains } },
   "readiness": { "lake": "CALIBRATION" },

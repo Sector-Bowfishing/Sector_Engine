@@ -481,6 +481,18 @@ final class LakeBrainTests: XCTestCase {
         XCTAssertTrue(idx.resolveLakeSpecies("Other|ST", updatedAt: "x").isEmpty, "absent = not assessed")
     }
 
+    func testPresenceSummaryKeysAreLegalRTDBKeys() throws {
+        let idx = try LakePresenceIndex(bundle: bundle([row("Test|ST", "example_fish", "failed/eradicated"),
+                                                       row("Test|ST", "other_fish", "established")]),
+                                        fingerprint: "f", sourceRef: "test", knownLakeIds: ["Test|ST"])
+        let by = idx.summary("Test|ST").byState ?? [:]
+        XCTAssertEqual(by, ["failedEradicated": 1, "established": 1])
+        XCTAssertFalse(by.keys.contains { $0.contains("/") }, "RTDB keys cannot contain a slash")
+        let recs = idx.resolveLakeSpecies("Test|ST", updatedAt: "2026-01-01T00:00:00Z")
+        XCTAssertEqual(recs.first(where: { $0.speciesId == "example_fish" })?.presenceState.rawValue, "failed/eradicated",
+                       "the presence VALUE keeps the research vocabulary verbatim")
+    }
+
     func testPresenceRejectsBadBundles() {
         XCTAssertThrowsError(try LakePresenceIndex(bundle: bundle([row("Test|ST", "example_fish", "PRESENT")]), fingerprint: "f", sourceRef: "t", knownLakeIds: ["Test|ST"]))
         XCTAssertThrowsError(try LakePresenceIndex(bundle: bundle([row("Nope|ST", "example_fish", "historical")]), fingerprint: "f", sourceRef: "t", knownLakeIds: ["Test|ST"]))

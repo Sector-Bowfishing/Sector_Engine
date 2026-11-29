@@ -107,9 +107,9 @@ public struct LakePresenceIndex: Sendable {
     public func summary(_ lakeId: String) -> LakeBrainProfileRecord.PresenceSummary {
         var by: [String: Int] = [:]
         let rows = byLake[lakeId] ?? []
-        for r in rows { by[r.presenceState, default: 0] += 1 }
+        for r in rows { by[LakePresenceState(rawValue: r.presenceState)?.rtdbKey ?? r.presenceState.replacingOccurrences(of: "/", with: "_"), default: 0] += 1 }
         let unknown = assessedSpecies.count - rows.count
-        if unknown > 0 { by[LakePresenceState.unknown.rawValue] = unknown }
+        if unknown > 0 { by[LakePresenceState.unknown.rtdbKey] = unknown }
         return .init(assessedSpecies: assessedSpecies.count, recordCount: rows.count, byState: by,
                      researchVersion: researchVersion,
                      ref: "/lakes/\(BrainPlatform.lakeKey(lakeId))/speciesPresence")
