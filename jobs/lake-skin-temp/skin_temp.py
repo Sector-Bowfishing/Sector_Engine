@@ -7,7 +7,7 @@ avoid the daytime solar warm layer that sank the Landsat daytime offset in WT-NO
 
 RESEARCH ONLY. It writes local files ({--archive} per day, {--out} per run) and nothing else: no database write, no upload,
 no customer path. Wiring a reading into the Water Temp Brain is a later Swift change plus a knowledge release, after the
-pre-registered check WT-SAT-1 (docs/brains/WATER_TEMP_SAT_1_PREREGISTRATION_DRAFT.md) passes.
+pre-registered check WT-SAT-1 (the Water Temp satellite pre-registration) passes.
 
 Per lake and per granule (one satellite, one night):
   * pixels: 1 km sinusoidal grid cells whose whole footprint (centre and all four corners) lies inside the lake outline
