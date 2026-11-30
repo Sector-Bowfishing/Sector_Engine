@@ -29,33 +29,33 @@ Owner direction (Michael, in chat, 2026-11-29 20:17 CST):
 
 | Lake | Region | Conditions Score (2026-11-06 golden) | SI evaluationStatus | SI inputs published/stale/not published of total | SI score field | SI stale reasons |
 |---|---|---|---|---|---|---|
-| Lake Champlain|VT | VT | 35 (Poor) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
-| Chickamauga Lake|TN | TN | 56 (Fair) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
-| Guntersville|AL | AL | 60 (Fair) | EVALUATED_PILOT | None/None/None of None | none | lake input stale; waterClarity input stale; waterTemp input stale; wind input stale |
-| Lake Hartwell|SC | SC | 69 (Good) | EVALUATED_PILOT | None/None/None of None | none | lake input stale; waterClarity input stale; waterTemp input stale; wind input not_published |
-| Havasu|AZ | AZ | 55 (Fair) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
-| Kentucky Lake|TN | TN | 71 (Good) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
-| Lake Fork Reservoir|TX | TX | 74 (Good) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
-| Lake Martin|AL | AL | 62 (Fair) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
-| Lanier (Sidney Lanier)|GA | GA | 62 (Fair) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
+| Lake Champlain\|VT | VT | 35 (Poor) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
+| Chickamauga Lake\|TN | TN | 56 (Fair) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
+| Guntersville\|AL | AL | 60 (Fair) | EVALUATED_PILOT | None/None/None of None | none | lake input stale; waterClarity input stale; waterTemp input stale; wind input stale |
+| Lake Hartwell\|SC | SC | 69 (Good) | EVALUATED_PILOT | None/None/None of None | none | lake input stale; waterClarity input stale; waterTemp input stale; wind input not_published |
+| Havasu\|AZ | AZ | 55 (Fair) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
+| Kentucky Lake\|TN | TN | 71 (Good) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
+| Lake Fork Reservoir\|TX | TX | 74 (Good) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
+| Lake Martin\|AL | AL | 62 (Fair) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
+| Lanier (Sidney Lanier)\|GA | GA | 62 (Fair) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
 | (off-directory: mississippi-memphis) | — | 62 (Fair) | not a directory lake | — | — | — |
 | (off-directory: mobile-bay-al) | — | 69 (Good) | not a directory lake | — | — | — |
-| Norfork|AR | AR | 35 (Poor) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
-| Okeechobee|FL | FL | 62 (Fair) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
-| Pickwick Lake|TN | TN | 62 (Fair) | EVALUATED_PILOT | None/None/None of None | none | lake input stale; waterClarity input stale; waterTemp input stale; wind input stale |
-| Table Rock Lake|MO | MO | 67 (Good) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
-| Toledo Bend Reservoir|TX | TX | 85 (Prime) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
-| Wheeler|AL | AL | 62 (Fair) | EVALUATED_PILOT | None/None/None of None | none | lake input stale; waterClarity input stale; waterTemp input stale; wind input stale |
-| Wilson|AL | AL | not captured | EVALUATED_PILOT | None/None/None of None | none | lake input stale; waterClarity input stale; waterTemp input stale; wind input stale |
-| Mille Lacs Lake|MN | MN | not captured | NOT_EVALUATED | 0/3/2 of 5 | none | — |
-| Lake Mead|NV | NV | not captured | NOT_EVALUATED | 0/3/2 of 5 | none | — |
-| Shasta|CA | CA | not captured | NOT_EVALUATED | 0/3/2 of 5 | none | — |
-| Lake Powell|UT | UT | not captured | NOT_EVALUATED | 0/3/2 of 5 | none | — |
-| Lake Sakakawea|ND | ND | not captured | NOT_EVALUATED | 0/4/1 of 5 | none | — |
-| Lake Oahe|SD | SD | not captured | NOT_EVALUATED | 0/4/1 of 5 | none | — |
-| Lake Erie|OH | OH | not captured | NOT_EVALUATED | 0/3/2 of 5 | none | — |
-| Ouachita (L. Ouachita)|AR | AR | not captured | NOT_EVALUATED | 0/4/1 of 5 | none | — |
-| Lake Murray SC|SC | SC | not captured | NOT_EVALUATED | 0/4/1 of 5 | none | — |
+| Norfork\|AR | AR | 35 (Poor) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
+| Okeechobee\|FL | FL | 62 (Fair) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
+| Pickwick Lake\|TN | TN | 62 (Fair) | EVALUATED_PILOT | None/None/None of None | none | lake input stale; waterClarity input stale; waterTemp input stale; wind input stale |
+| Table Rock Lake\|MO | MO | 67 (Good) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
+| Toledo Bend Reservoir\|TX | TX | 85 (Prime) | NOT_EVALUATED | 0/4/1 of 5 | none | — |
+| Wheeler\|AL | AL | 62 (Fair) | EVALUATED_PILOT | None/None/None of None | none | lake input stale; waterClarity input stale; waterTemp input stale; wind input stale |
+| Wilson\|AL | AL | not captured | EVALUATED_PILOT | None/None/None of None | none | lake input stale; waterClarity input stale; waterTemp input stale; wind input stale |
+| Mille Lacs Lake\|MN | MN | not captured | NOT_EVALUATED | 0/3/2 of 5 | none | — |
+| Lake Mead\|NV | NV | not captured | NOT_EVALUATED | 0/3/2 of 5 | none | — |
+| Shasta\|CA | CA | not captured | NOT_EVALUATED | 0/3/2 of 5 | none | — |
+| Lake Powell\|UT | UT | not captured | NOT_EVALUATED | 0/3/2 of 5 | none | — |
+| Lake Sakakawea\|ND | ND | not captured | NOT_EVALUATED | 0/4/1 of 5 | none | — |
+| Lake Oahe\|SD | SD | not captured | NOT_EVALUATED | 0/4/1 of 5 | none | — |
+| Lake Erie\|OH | OH | not captured | NOT_EVALUATED | 0/3/2 of 5 | none | — |
+| Ouachita (L. Ouachita)\|AR | AR | not captured | NOT_EVALUATED | 0/4/1 of 5 | none | — |
+| Lake Murray SC\|SC | SC | not captured | NOT_EVALUATED | 0/4/1 of 5 | none | — |
 
 `None/None/None of None` means the pilot state carries no `inputCounts` block. Its inputs are listed under `freshness.staleReasons` instead.
 

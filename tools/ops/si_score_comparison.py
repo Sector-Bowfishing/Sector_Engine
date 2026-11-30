@@ -21,13 +21,14 @@ print("| Lake | Region | Conditions Score (2026-11-06 golden) | SI evaluationSta
 print("|---|---|---|---|---|---|---|")
 n = 0
 for lid, sc, band, at in rows:
+    cell = lid.replace("|", "\\|")   # a | inside a lake id would split the Markdown cell
     if lid.startswith("("):
-        print(f"| {lid} | — | {sc} ({band}) | not a directory lake | — | — | — |"); continue
+        print(f"| {cell} | — | {sc} ({band}) | not a directory lake | — | — | — |"); continue
     k = lake_key(lid); v = si.get(k)
-    if v is None: print(f"| {lid} | {lid.split('|')[-1]} | {sc if sc is not None else 'not captured'} | key {k} not in SI run | — | — | — |"); continue
+    if v is None: print(f"| {cell} | {lid.split('|')[-1]} | {sc if sc is not None else 'not captured'} | key {k} not in SI run | — | — | — |"); continue
     n += 1
     ic = v.get("inputCounts", {}); scf = [x for x in ("score", "rating", "shootingScore", "recommendation") if x in v]
-    print(f"| {lid} | {lid.split('|')[-1]} | {f'{sc} ({band})' if sc is not None else 'not captured'} | {v.get('evaluationStatus')} | "
+    print(f"| {cell} | {lid.split('|')[-1]} | {f'{sc} ({band})' if sc is not None else 'not captured'} | {v.get('evaluationStatus')} | "
           f"{ic.get('published')}/{ic.get('stale')}/{ic.get('notPublished')} of {ic.get('total')} | {', '.join(scf) or 'none'} | "
           f"{'; '.join((v.get('freshness') or {}).get('staleReasons', [])) or '—'} |")
 print(f"\nlakes with an SI state: {n}", file=sys.stderr)
