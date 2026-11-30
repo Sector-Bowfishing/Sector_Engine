@@ -14,7 +14,7 @@ Rules for every session: **[`BRAIN_OPERATING_CONTRACT.md`](BRAIN_OPERATING_CONTR
 | `tests/golden/` | `water_temp_run_updates.json`: the runner's real write set on deterministic inputs, produced only by `WaterTemperaturePublicationFixtureTests` |
 | `tests/*.py` | Brain Certification Kit V1 adapter (`water_temp_cert_spec.py`) |
 | `research/` | research rules (README). Never data |
-| `deploy/` | `deploy-job.sh` (Cloud Run job `water-temp-brain` from the brain-jobs image; **no scheduler**: the Brain Orchestrator starts it when stale; approval-gated) |
+| `deploy/` | `deploy-job.sh` (Cloud Run job `water-temp-brain` from the brain-jobs image; **no scheduler**: the Brain Orchestrator checks it about hourly (`dueAfterHours 0.75`) and `WaterTempRefreshPlanner` recomputes only lakes 6 h old or whose Weather change signal changed while CHANGE/WATCH, `--force` recomputes all; approval-gated) |
 
 ```bash
 swift build --product WaterTempBrainJob

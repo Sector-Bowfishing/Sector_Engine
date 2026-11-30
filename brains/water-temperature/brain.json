@@ -42,6 +42,13 @@
   ],
   "consumes": [
     {
+      "kind": "brain",
+      "brainId": "weather",
+      "contractId": "weather-publication-v1",
+      "minVersion": "1.0.0",
+      "requirement": "OPTIONAL"
+    },
+    {
       "kind": "registry",
       "registry": "lakes",
       "contractId": "registry.lakes",
@@ -127,8 +134,8 @@
       "fam.sources",
       "fam.validation"
     ],
-    "internalExecution": "water-temp-brain Cloud Run job started by brain-orchestrator when 6 h stale, 5 pilot lakes",
-    "execution": {"authority": "brain-orchestrator", "trigger": "TIME", "minIntervalHours": 6.0, "refresh": "pilot-lake water temperature; due when 6 h old", "dependsOn": [], "independentSchedule": false, "controlledBy": "fam.control-execution-control (global + per-Brain; fail closed; read by the orchestrator only)"},
+    "internalExecution": "water-temp-brain Cloud Run job started by brain-orchestrator about hourly (dueAfterHours 0.75), 5 pilot lakes; the Brain's own planner recomputes only lakes that are due",
+    "execution": {"authority": "brain-orchestrator", "trigger": "TIME", "minIntervalHours": 6.0, "refresh": "pilot-lake water temperature; checked about hourly, each lake recomputed when 6 h old (10 min tolerance) or sooner when the Weather Brain's weatherChange signature for that lake changes while CHANGE or WATCH (OPTIONAL: an absent, unreadable or stale Weather state leaves the 6 h cadence unchanged); minIntervalHours stays the per-lake 6 h ceiling", "dependsOn": ["weather"], "independentSchedule": false, "controlledBy": "fam.control-execution-control (global + per-Brain; fail closed; read by the orchestrator only)"},
     "customerPublication": {
       "status": "NOT_ELIGIBLE",
       "approvalRef": null
