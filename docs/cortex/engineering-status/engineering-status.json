@@ -15,8 +15,8 @@
     "evaluatedAt": "2026-10-23",
     "session": "docs/cortex/sessions/2026-10-23-research-automation.md",
     "productionBasis": "Production columns are judged from the code at the recorded deployed commit 7dae7051 (orchestrator image sha256:cb2e6922) or marked NOT_VERIFIED; no live image or bucket was inspected. The deployed lake-brain image (brain-jobs:a6622f99) is from feat/lake-consolidated, not main, so Lake production is NOT_VERIFIED.",
-    "sourceDigest": "sha256:fdf04ec3a3eb0dda7359b728ebd90ef9ab03813f99b2a5e55c7e9f52f01659ff",
-    "certificationDigest": "sha256:fdf04ec3a3eb0dda7359b728ebd90ef9ab03813f99b2a5e55c7e9f52f01659ff",
+    "sourceDigest": "sha256:427ad9e17be2b4682e78fde773a59c108f0fce195e52500180fb626f59cdba6d",
+    "certificationDigest": "sha256:427ad9e17be2b4682e78fde773a59c108f0fce195e52500180fb626f59cdba6d",
     "certificationCurrent": true,
     "verificationCommit": "3e8a3857"
   },
@@ -1710,6 +1710,11 @@
       },
       "dataDependencies": {
         "consumes": [
+          {
+            "kind": "brain",
+            "id": "weather",
+            "requirement": "OPTIONAL"
+          },
           {
             "kind": "registry",
             "id": "lakes",

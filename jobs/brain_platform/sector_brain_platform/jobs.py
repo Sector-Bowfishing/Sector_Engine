@@ -138,12 +138,12 @@ MANIFEST: dict[str, dict] = {
     },
     "water-temp-brain": {
         "displayName": "Water Temperature Brain", "owner": "water-temp", "kind": "Cloud Run job",
-        "classification": "INTERNAL", "environment": "cloud-run-job", "trigger": "orchestrator", "expectedRunsPerDay": 4,
-        "purpose": "Runs the production water-temperature path for the 5 pilot lakes (arguments baked into the job; internal operation since 2026-10-22) and publishes the Water Temp slot. Started by brain-orchestrator only when the 6-h freshness rule requires it; no every-3-h cron.",
+        "classification": "INTERNAL", "environment": "cloud-run-job", "trigger": "orchestrator", "expectedRunsPerDay": 24,
+        "purpose": "Runs the production water-temperature path for the 5 pilot lakes (arguments baked into the job; internal operation since 2026-10-22) and publishes the Water Temp slot. Started by brain-orchestrator about hourly (dueAfterHours 0.75, smart refresh 2026-11-30); the Brain's own planner recomputes only lakes 6 h old or whose Weather change signal changed (CHANGE/WATCH), so most runs fetch and write no lake. No cron.",
         "inputs": ["usgs-nwis-00010", "usace-cwms-water-temp", "open-meteo-forecast", "registry:lakes (compiled Engine directory)"],
         "outputs": ["/brains/water-temp", "/lakes/{k}/states/waterTemp", "/lakeFleet/{k}/slots/waterTemp", "/snapshots/{k}/latest/waterTemperature"],
-        "brainDependencies": [], "statePaths": ["/brains/water-temp", "/health/brains/water-temp", "/lakes/{k}/states/waterTemp"], "brainPublishInJob": True,
-        "retryPolicy": "orchestrator backoff 5 / 15 / 45 min after a FAILED run", "freshnessPolicy": "TIME: staleAfterHours 6",
+        "brainDependencies": ["weather"], "statePaths": ["/brains/water-temp", "/health/brains/water-temp", "/lakes/{k}/states/waterTemp"], "brainPublishInJob": True,
+        "retryPolicy": "orchestrator backoff 5 / 15 / 45 min after a FAILED run", "freshnessPolicy": "TIME: dueAfterHours 0.75, staleAfterHours 6; per lake every 6 h (10 min tolerance), sooner when /lakes/{k}/states/weather weatherChange changes while CHANGE/WATCH (OPTIONAL: absent or stale Weather = the 6 h cadence)",
     },
     "water-clarity-brain": {
         "displayName": "Water Clarity Brain", "owner": "water-clarity", "kind": "Cloud Run job",

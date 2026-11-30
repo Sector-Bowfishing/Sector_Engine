@@ -147,6 +147,19 @@ public struct BrainSourceRef: Codable, Equatable, Sendable {
     }
 }
 
+/// A signal published by another Brain that a state was computed with (for example the Weather Brain's `weatherChange`). The consumer
+/// records it in its own state so its next run can tell whether the signal has changed since. Optional and additive: absent when none was used.
+public struct BrainConsumedSignal: Codable, Equatable, Sendable {
+    public var brainId: String
+    public var field: String
+    public var level: String?
+    public var signature: String
+    public var generatedAt: String?
+    public init(brainId: String, field: String, level: String? = nil, signature: String, generatedAt: String? = nil) {
+        self.brainId = brainId; self.field = field; self.level = level; self.signature = signature; self.generatedAt = generatedAt
+    }
+}
+
 public struct BrainProvenance: Codable, Equatable, Sendable {
     public var brainId: String
     public var brainVersion: String?
@@ -158,12 +171,16 @@ public struct BrainProvenance: Codable, Equatable, Sendable {
     public var readiness: String?
     public var qualityFlags: [String]?
     public var validationRef: String?
+    /// Other Brains' signals this state was computed with (nil = none). See BrainConsumedSignal.
+    public var consumedSignals: [BrainConsumedSignal]?
     public init(brainId: String, brainVersion: String? = nil, modelVersion: String? = nil, processingVersion: String? = nil,
                 generatedAt: String? = nil, sources: [BrainSourceRef]? = nil, inputAgeHours: Double? = nil,
-                readiness: String? = nil, qualityFlags: [String]? = nil, validationRef: String? = nil) {
+                readiness: String? = nil, qualityFlags: [String]? = nil, validationRef: String? = nil,
+                consumedSignals: [BrainConsumedSignal]? = nil) {
         self.brainId = brainId; self.brainVersion = brainVersion; self.modelVersion = modelVersion
         self.processingVersion = processingVersion; self.generatedAt = generatedAt; self.sources = sources
         self.inputAgeHours = inputAgeHours; self.readiness = readiness; self.qualityFlags = qualityFlags; self.validationRef = validationRef
+        self.consumedSignals = consumedSignals
     }
 }
 
