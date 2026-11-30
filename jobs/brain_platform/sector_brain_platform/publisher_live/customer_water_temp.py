@@ -8,21 +8,20 @@ in the same write set). Gates, all fail closed:
   1. readiness   the Water Temp Brain's status is BETA or higher
   2. publication the lake's state exists and its stored lakeId matches
   3. fresh       stale and evidenceStale are both False
-  4. source      kind `measured` with a source observation time (lastObservationAt) -> AVAILABLE; kind `modeled` with its lake-local
-                 day and zone -> ESTIMATE (see below)
-  5. value       currentTempF is a finite number in degF
+  4. observed    kind `measured` AND observationType `OBSERVED`, with a lake-sensor source (usgsLakeSensor / cwmsLakeSensor) in its
+                 provenance and a source observation time (lastObservationAt). Anything else (modeled, estimate, proxy, satellite,
+                 unavailable) gets no copy: NOT_OBSERVED
+  5. value       currentTempF is a finite number and `unit` is exactly "degF" (a missing or other unit is refused, never converted)
   6. not expired lastObservationAt is not more than 10 minutes in the future, and observedAt + staleAfterHours (the Brain's own rule) is not before now; that sum is the copy's freshUntil
 
-Modeled lakes (owner approval, Sector_Ops #51, 2026-11-15, P4): the approved launch "Estimate" is copied as `status: ESTIMATE`,
-`kind: modeled`, with no range (the schema has none). A modeled state has no source observation time and the copy may never use the
-Brain's run time, so its time is the model's own valid time: the lake-local calendar day it was computed for (`lakeLocalDate` in
-`lakeTimeZone`, the model is daily). observedAt = the start of that local day, freshUntil = the end of it; a day that is not the lake's
-current local day (or a missing or unknown date or zone) gets no copy (STALE / NO_OBSERVATION_TIME).
+Observed only (owner direction, Michael, 2026-11-29): customer copies carry real values only. A lake with no fresh observed value
+shows nothing and is never filled. The modeled "Estimate" copy of owner P4 (Sector_Ops #51, 2026-11-15) is no longer written; a stored
+ESTIMATE copy is withdrawn with UNKNOWN by the plan_lakes rule like any other copy that stops passing. The schema is unchanged; the
+writer only emits AVAILABLE or UNKNOWN.
 """
 from __future__ import annotations
 
 import datetime as dt
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..keys import lake_key
 from . import customer_copies as CC
@@ -31,6 +30,10 @@ SCHEMA = "sector-customer-water-temp-v1"
 COPY = "waterTemp"
 SLOT = "waterTemp"
 BRAIN_KEY = "brains/water-temp"
+UNIT = "degF"
+#: Provenance source types that are a real in-lake reading (the Engine's WaterTemperatureState.SourceKind sensor cases).
+OBSERVED_SOURCE_TYPES = frozenset({"usgsLakeSensor", "cwmsLakeSensor"})
+NOT_OBSERVED = "NOT_OBSERVED"
 
 
 def copy_path(lake_id: str) -> str:
@@ -42,6 +45,13 @@ def stale_after_hours(updates: dict):
     return CC.stale_after_hours(updates, BRAIN_KEY)
 
 
+def _observed_source(state) -> bool:
+    """True when the state's provenance names a lake sensor/gauge source (never a model, proxy or satellite source)."""
+    prov = state.get("provenance")
+    sources = prov.get("sources") if isinstance(prov, dict) else None
+    return isinstance(sources, list) and any(isinstance(s, dict) and s.get("sourceType") in OBSERVED_SOURCE_TYPES for s in sources)
+
+
 def copy_for(state, lake_id: str, *, readiness: str | None, stale_hours, runner: str, publish_id: str, now: dt.datetime) -> tuple[dict | None, str]:
     if not lake_id:
         return None, "NO_PUBLICATION"
@@ -51,17 +61,15 @@ def copy_for(state, lake_id: str, *, readiness: str | None, stale_hours, runner:
         return None, "NO_PUBLICATION"
     if state.get("stale") is not False or state.get("evidenceStale") is not False:
         return None, "STALE"
-    if state.get("kind") == "modeled":
-        return _estimate(state, lake_id, runner=runner, publish_id=publish_id, now=now)
-    if state.get("kind") != "measured":
-        return None, "NO_SOURCE"
+    if state.get("kind") != "measured" or state.get("observationType") != "OBSERVED" or not _observed_source(state):
+        return None, NOT_OBSERVED
     observed = CC.utc(state.get("lastObservationAt"))
     if observed is None:
         return None, "NO_OBSERVATION_TIME"
     if CC.future(observed, now):
         return None, "STALE"
     value = CC._num(state.get("currentTempF"))
-    if value is None or state.get("unit", "degF") != "degF":
+    if value is None or state.get("unit") != UNIT:
         return None, "NO_VALUE"
     if CC._num(stale_hours) is None or stale_hours <= 0:
         return None, "STALE"
@@ -70,36 +78,6 @@ def copy_for(state, lake_id: str, *, readiness: str | None, stale_hours, runner:
         return None, "STALE"
     return {"schema": SCHEMA, "lakeId": lake_id, "status": "AVAILABLE", "valueF": value, "kind": "measured", "observedAt": CC._iso(observed),
             "freshUntil": CC._iso(until), "runner": CC.check_runner(runner), "publishId": publish_id}, "AVAILABLE"
-
-
-def _local_day(state):
-    """(start, end) in UTC of the state's lake-local model day, or None when the date or zone is missing or invalid."""
-    day, zone = state.get("lakeLocalDate"), state.get("lakeTimeZone")
-    if not isinstance(day, str) or not isinstance(zone, str):
-        return None
-    try:
-        tz = ZoneInfo(zone)
-        d = dt.date.fromisoformat(day)
-    except (ZoneInfoNotFoundError, ValueError, TypeError):
-        return None
-    start = dt.datetime(d.year, d.month, d.day, tzinfo=tz)
-    end = dt.datetime.combine(d + dt.timedelta(days=1), dt.time(0), tzinfo=tz)
-    return start.astimezone(dt.timezone.utc), end.astimezone(dt.timezone.utc)
-
-
-def _estimate(state, lake_id, *, runner, publish_id, now):
-    """The approved modeled "Estimate" (P4): valid for its lake-local day only, never timed by the Brain's run."""
-    span = _local_day(state)
-    if span is None:
-        return None, "NO_OBSERVATION_TIME"
-    start, end = span
-    if now < start or now >= end:
-        return None, "STALE"
-    value = CC._num(state.get("currentTempF"))
-    if value is None or state.get("unit", "degF") != "degF":
-        return None, "NO_VALUE"
-    return {"schema": SCHEMA, "lakeId": lake_id, "status": "ESTIMATE", "valueF": value, "kind": "modeled", "observedAt": CC._iso(start),
-            "freshUntil": CC._iso(end), "runner": CC.check_runner(runner), "publishId": publish_id}, "ESTIMATE"
 
 
 def unknown_copy(lake_id: str, *, runner: str, publish_id: str) -> dict:

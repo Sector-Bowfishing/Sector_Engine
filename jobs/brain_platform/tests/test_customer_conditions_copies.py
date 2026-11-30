@@ -202,40 +202,59 @@ def wt_plan(u=WT_GOLDEN, previous=None, readiness="BETA", now=WT_NOW):
 def test_water_temp_measured_is_available_with_the_brains_own_freshness():
     writes, why = wt_plan()
     assert WT.stale_after_hours(WT_GOLDEN) == 6
-    assert writes[WT.copy_path("Guntersville|AL")] == {"schema": "sector-customer-water-temp-v1", "lakeId": "Guntersville|AL", "status": "AVAILABLE",
+    assert writes == {WT.copy_path("Guntersville|AL"): {"schema": "sector-customer-water-temp-v1", "lakeId": "Guntersville|AL", "status": "AVAILABLE",
                       "valueF": 80.6, "kind": "measured", "observedAt": "2026-07-15T01:00:00Z", "freshUntil": "2026-07-15T07:00:00Z",
-                      "runner": "pulse", "publishId": "7def2674"}
-    assert why == {"Guntersville|AL": "AVAILABLE", "Lake Hartwell|SC": "ESTIMATE", "Wheeler|AL": "ESTIMATE"}
+                      "runner": "pulse", "publishId": "7def2674"}}
+    assert why == {"Guntersville|AL": "AVAILABLE", "Lake Hartwell|SC": "NOT_OBSERVED", "Wheeler|AL": "NOT_OBSERVED"}
 
 
-def test_water_temp_modeled_is_an_estimate_for_its_lake_local_day_only():
-    """Owner approval P4 (Sector_Ops #51, 2026-11-15): the approved launch "Estimate" is copied as ESTIMATE, kind modeled, no range,
-    timed by the model's lake-local day (never the Brain's run time)."""
-    writes, _ = wt_plan()
-    assert writes[WT.copy_path("Wheeler|AL")] == {"schema": "sector-customer-water-temp-v1", "lakeId": "Wheeler|AL", "status": "ESTIMATE",
-                                                  "valueF": 80, "kind": "modeled", "observedAt": "2026-07-14T05:00:00Z",
-                                                  "freshUntil": "2026-07-15T05:00:00Z", "runner": "pulse", "publishId": "7def2674"}
+def test_water_temp_modeled_lakes_get_no_copy_observed_only():
+    """Owner direction (Michael, 2026-11-29): customer copies carry real values only. A modeled lake shows nothing; it is never filled
+    with the model value (this replaces the P4 ESTIMATE copy of 2026-11-15). Valid lake-local day or not, the answer is the same."""
+    writes, why = wt_plan()
+    assert WT.copy_path("Wheeler|AL") not in writes and WT.copy_path("Lake Hartwell|SC") not in writes
+    assert not any(c.get("status") == "ESTIMATE" or c.get("kind") == "modeled" for c in writes.values())
     assert not any(k in c for c in writes.values() for k in ("lowF", "highF", "rangeF", "band"))         # no range is ever copied
-    nextday = dt.datetime(2026, 7, 15, 5, 0, tzinfo=dt.timezone.utc)                                      # local midnight: the day is over
-    assert wt_plan(now=nextday)[1]["Wheeler|AL"] == "STALE"
-    early = dt.datetime(2026, 7, 14, 4, 59, tzinfo=dt.timezone.utc)                                       # before the local day starts
-    assert wt_plan(now=early)[1]["Wheeler|AL"] == "STALE"
+    for now in (WT_NOW, dt.datetime(2026, 7, 15, 5, 0, tzinfo=dt.timezone.utc), dt.datetime(2026, 7, 14, 4, 59, tzinfo=dt.timezone.utc)):
+        assert wt_plan(now=now)[1]["Wheeler|AL"] == "NOT_OBSERVED"
 
 
-@pytest.mark.parametrize("change,reason", [
-    ({"lakeLocalDate": None}, "NO_OBSERVATION_TIME"),
-    ({"lakeTimeZone": None}, "NO_OBSERVATION_TIME"),
-    ({"lakeTimeZone": "Mars/Olympus"}, "NO_OBSERVATION_TIME"),
-    ({"lakeLocalDate": "2026-07-13"}, "STALE"),
-    ({"currentTempF": None}, "NO_VALUE"),
-    ({"stale": True}, "STALE"),
-    ({"evidenceStale": True}, "STALE"),
+def test_a_previously_written_estimate_copy_is_withdrawn_with_unknown_once():
+    old = {WT.copy_path(x): {"schema": WT.SCHEMA, "lakeId": x, "status": "ESTIMATE", "valueF": 80, "kind": "modeled",
+                             "observedAt": "2026-07-14T05:00:00Z", "freshUntil": "2026-07-15T05:00:00Z", "runner": "pulse", "publishId": "old"}
+           for x in ("Wheeler|AL", "Lake Hartwell|SC")}
+    writes, why = wt_plan(previous=old)
+    unknown = lambda x: {"schema": WT.SCHEMA, "lakeId": x, "status": "UNKNOWN", "runner": "pulse", "publishId": "7def2674"}
+    assert writes[WT.copy_path("Wheeler|AL")] == unknown("Wheeler|AL")
+    assert writes[WT.copy_path("Lake Hartwell|SC")] == unknown("Lake Hartwell|SC")
+    assert writes[WT.copy_path("Guntersville|AL")]["status"] == "AVAILABLE"
+    assert why["Wheeler|AL"] == why["Lake Hartwell|SC"] == "NOT_OBSERVED"
+    again = wt_plan(previous={**old, **writes})[0]                                                       # already UNKNOWN: not rewritten
+    assert set(again) == {WT.copy_path("Guntersville|AL")}
+    gone, why = wt_plan({}, previous=old)                                                                # the lake left the write set
+    assert {p: c["status"] for p, c in gone.items()} == {p: "UNKNOWN" for p in old}
+
+
+@pytest.mark.parametrize("change", [
+    {"kind": "modeled", "observationType": "MODELED"},
+    {"kind": "modeled"},                                                                   # observed label with a modeled kind
+    {"observationType": "MODELED"},                                                        # measured kind with a modeled label
+    {"observationType": "ESTIMATE"},
+    {"observationType": None},
+    {"kind": "estimate"},
+    {"kind": "proxy"},
+    {"kind": "satellite"},
+    {"kind": "unavailable", "observationType": "UNKNOWN"},
+    {"provenance": {"sources": [{"sourceType": "energyBalanceModel", "sourceId": "open-meteo-forecast"}]}},
+    {"provenance": {"sources": [{"sourceType": "viirsSkinTemp", "sourceId": "VNP21A1N", "lastObservationAt": "2026-07-15T01:00:00Z"}]}},
+    {"provenance": {"sources": []}},
+    {"provenance": None},
 ])
-def test_water_temp_modeled_estimate_fails_closed(change, reason):
+def test_water_temp_anything_but_an_observed_sensor_reading_is_withdrawn(change):
     u = copy.deepcopy(WT_GOLDEN)
-    u["lakes/Wheeler_AL/states/waterTemp"].update(change)
-    assert wt_plan(u)[1]["Wheeler|AL"] == reason
-    assert WT.copy_path("Wheeler|AL") not in wt_plan(u)[0]
+    u["lakes/Guntersville_AL/states/waterTemp"].update(change)
+    writes, why = wt_plan(u, previous=wt_plan()[0])
+    assert writes[WT.copy_path("Guntersville|AL")]["status"] == "UNKNOWN" and why["Guntersville|AL"] == "NOT_OBSERVED"
 
 
 @pytest.mark.parametrize("change,reason", [
@@ -243,16 +262,38 @@ def test_water_temp_modeled_estimate_fails_closed(change, reason):
     ({"evidenceStale": True}, "STALE"),
     ({"evidenceStale": None}, "STALE"),
     ({"lastObservationAt": None}, "NO_OBSERVATION_TIME"),
+    ({"lastObservationAt": "2026-07-15T01:00:00"}, "NO_OBSERVATION_TIME"),                 # zoneless: never guessed
     ({"lastObservationAt": "2026-07-14T20:59:00Z"}, "STALE"),                              # observation + 6 h is before now
+    ({"lastObservationAt": "2026-07-15T03:10:01Z"}, "STALE"),                              # more than 10 min in the future
     ({"currentTempF": None}, "NO_VALUE"),
+    ({"currentTempF": float("nan")}, "NO_VALUE"),
+    ({"currentTempF": "80.6"}, "NO_VALUE"),
+    ({"currentTempF": True}, "NO_VALUE"),
     ({"unit": "degC"}, "NO_VALUE"),
-    ({"kind": "unavailable"}, "NO_SOURCE"),
+    ({"unit": "F"}, "NO_VALUE"),
+    ({"unit": None}, "NO_VALUE"),
+    ({"kind": "unavailable"}, "NOT_OBSERVED"),
 ])
 def test_water_temp_each_failing_gate_writes_no_copy(change, reason):
     u = copy.deepcopy(WT_GOLDEN)
     u["lakes/Guntersville_AL/states/waterTemp"].update(change)
     writes, why = wt_plan(u)
     assert WT.copy_path("Guntersville|AL") not in writes and why["Guntersville|AL"] == reason
+    withdrawn, _ = wt_plan(u, previous=wt_plan()[0])                                       # a stored AVAILABLE copy is withdrawn
+    assert withdrawn[WT.copy_path("Guntersville|AL")]["status"] == "UNKNOWN"
+
+
+def test_water_temp_missing_unit_is_refused_not_defaulted():
+    u = copy.deepcopy(WT_GOLDEN)
+    del u["lakes/Guntersville_AL/states/waterTemp"]["unit"]
+    assert wt_plan(u) == ({}, {"Guntersville|AL": "NO_VALUE", "Lake Hartwell|SC": "NOT_OBSERVED", "Wheeler|AL": "NOT_OBSERVED"})
+
+
+def test_water_temp_cwms_sensor_is_an_observed_source():
+    u = copy.deepcopy(WT_GOLDEN)
+    u["lakes/Guntersville_AL/states/waterTemp"]["provenance"]["sources"] = [{"sourceType": "cwmsLakeSensor", "sourceId": "CWMS:X",
+                                                                             "lastObservationAt": "2026-07-15T01:00:00Z"}]
+    assert wt_plan(u)[1]["Guntersville|AL"] == "AVAILABLE"
 
 
 def test_water_temp_without_the_brains_stale_rule_writes_nothing_and_below_beta_clears():
@@ -261,7 +302,7 @@ def test_water_temp_without_the_brains_stale_rule_writes_nothing_and_below_beta_
     assert WT.copy_path("Guntersville|AL") not in wt_plan(u)[0] and wt_plan(u)[1]["Guntersville|AL"] == "STALE"
     before = wt_plan()[0]
     cleared = wt_plan(previous=before, readiness="CALIBRATION")[0]
-    assert {p: c["status"] for p, c in cleared.items()} == {WT.copy_path(x): "UNKNOWN" for x in ("Guntersville|AL", "Lake Hartwell|SC", "Wheeler|AL")}
+    assert {p: c["status"] for p, c in cleared.items()} == {WT.copy_path("Guntersville|AL"): "UNKNOWN"}
 
 
 # ---------- generation binding ----------

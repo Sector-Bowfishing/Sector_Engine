@@ -75,9 +75,9 @@ def test_switch_on_writes_only_the_brains_own_copies_with_readiness_from_the_wri
     rep = LN.write_pass("water-temp", wt_beta(), RECORD, rtdb=db, env={"PUBLISHER_CUSTOMER_WATER_TEMP": "1"}, runner="pulse", now=WT_NOW)
     assert len(db.updates) == 1
     keys = set(db.updates[0])
-    assert keys == {WT.copy_path(x) for x in ("Guntersville|AL", "Lake Hartwell|SC", "Wheeler|AL")}
+    assert keys == {WT.copy_path("Guntersville|AL")}                # observed only (owner direction 2026-11-29): modeled lakes get no copy
     assert all(k.startswith("customer/lakes/") and k.endswith("/waterTemp") for k in keys)
-    assert rep["readiness"] == "BETA" and rep["written"] == 3 and rep["statuses"] == {"AVAILABLE": 1, "ESTIMATE": 2}
+    assert rep["readiness"] == "BETA" and rep["written"] == 1 and rep["statuses"] == {"AVAILABLE": 1}
     assert db.gets == ["customer/lakes"]                         # readiness came from the write set: no extra status read
 
 
@@ -106,9 +106,18 @@ def test_switch_off_but_set_withdraws_every_stored_copy_once():
     on = {"PUBLISHER_CUSTOMER_WATER_TEMP": "1"}
     LN.write_pass("water-temp", wt_beta(), RECORD, rtdb=db, env=on, runner="pulse", now=WT_NOW)
     rep = LN.write_pass("water-temp", wt_beta(), RECORD, rtdb=db, env={"PUBLISHER_CUSTOMER_WATER_TEMP": "0"}, runner="pulse", now=WT_NOW)
-    assert rep["written"] == 3 and rep["statuses"] == {"UNKNOWN": 3}
+    assert rep["written"] == 1 and rep["statuses"] == {"UNKNOWN": 1}   # only the observed lake ever had a copy
     again = LN.write_pass("water-temp", wt_beta(), RECORD, rtdb=db, env={"PUBLISHER_CUSTOMER_WATER_TEMP": "0"}, runner="pulse", now=WT_NOW)
     assert again["written"] == 0                                  # once: already UNKNOWN
+
+
+def test_a_stored_estimate_copy_is_withdrawn_with_unknown_when_the_switch_is_on():
+    """Observed only (owner direction, Michael, 2026-11-29): an ESTIMATE copy written under the old P4 rule is withdrawn, not left stale."""
+    db = FakeDb({"customer": {"lakes": {"Wheeler_AL": {"waterTemp": {"schema": WT.SCHEMA, "lakeId": "Wheeler|AL", "status": "ESTIMATE",
+                                                                      "valueF": 80, "kind": "modeled"}}}}})
+    rep = LN.write_pass("water-temp", wt_beta(), RECORD, rtdb=db, env={"PUBLISHER_CUSTOMER_WATER_TEMP": "1"}, runner="pulse", now=WT_NOW)
+    assert db.updates[0][WT.copy_path("Wheeler|AL")]["status"] == "UNKNOWN"
+    assert rep["statuses"] == {"AVAILABLE": 1, "UNKNOWN": 1} and rep["reasons"]["NOT_OBSERVED"] == 2
 
 
 def test_the_level_copy_uses_its_eligible_list_and_release():
@@ -151,7 +160,7 @@ def test_a_refused_key_never_reaches_the_database(monkeypatch):
 def test_water_temp_publishes_beta_so_its_own_readiness_passes_the_gate():
     """B1 (Sector_Ops #51, owner-approval-2026-11-16/sector-ops-51-b1-b5): Water Temp's registry status is BETA, so the
     lane gate passes on the readiness the Brain itself publishes. Per-lake readiness stays CALIBRATION; modeled values
-    go out only as ESTIMATE."""
+    get no copy (observed only, owner direction 2026-11-29)."""
     assert LN.readiness_from(WT_GOLDEN, "water-temp") == "BETA"
     db = FakeDb()
     rep = LN.write_pass("water-temp", WT_GOLDEN, RECORD, rtdb=db, env={"PUBLISHER_CUSTOMER_WATER_TEMP": "1"}, runner="pulse", now=WT_NOW)
@@ -210,9 +219,9 @@ def test_water_temp_without_stale_hours_in_the_write_set_uses_the_stored_value()
     hours = u["brains/water-temp"].pop("staleAfterHours")
     db = FakeDb({"brains": {"water-temp": {"staleAfterHours": hours}}})
     rep = LN.write_pass("water-temp", u, RECORD, rtdb=db, env={"PUBLISHER_CUSTOMER_WATER_TEMP": "1"}, runner="pulse", now=WT_NOW)
-    assert rep["written"] == 3 and rep["statuses"] == {"AVAILABLE": 1, "ESTIMATE": 2}
+    assert rep["written"] == 1 and rep["statuses"] == {"AVAILABLE": 1}
     none = LN.write_pass("water-temp", u, RECORD, rtdb=FakeDb(), env={"PUBLISHER_CUSTOMER_WATER_TEMP": "1"}, runner="pulse", now=WT_NOW)
-    assert none["statuses"] == {"ESTIMATE": 2} and none["reasons"].get("STALE") == 1     # the observed copy needs the threshold; modeled ones use the lake-local day
+    assert none["written"] == 0 and none["reasons"].get("STALE") == 1     # the observed copy needs the threshold; modeled lakes never get one
 
 
 def test_switch_off_reads_no_stale_hours():
