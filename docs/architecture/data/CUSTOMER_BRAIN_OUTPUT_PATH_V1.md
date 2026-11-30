@@ -127,14 +127,17 @@ so a new run cannot make an old evaluation look fresh; a generation binding is `
 | Copy | Schema | Publisher writer (switch) | Source | Engine reader |
 |---|---|---|---|---|
 | `/customer/lakes/{k}/clarity` | `sector-customer-clarity-v1` | `customer_clarity.py` (`PUBLISHER_CUSTOMER_CLARITY=1`) | Water Clarity state; observed → AVAILABLE, modeled → ESTIMATE; `observedAt` = the state's `evaluationTime` | `ClarityBrainOutputAPI` → `clarityBrain` |
-| `/customer/lakes/{k}/waterTemp` | `sector-customer-water-temp-v1` | `customer_water_temp.py` (`PUBLISHER_CUSTOMER_WATER_TEMP=1`) | Water Temp state; `measured` → AVAILABLE, `freshUntil` = `lastObservationAt` + the Brain's `staleAfterHours`; `modeled` → ESTIMATE (owner P4), no range, valid for its lake-local day only | `WaterTempBrainOutputAPI` → `waterTempBrain` |
+| `/customer/lakes/{k}/waterTemp` | `sector-customer-water-temp-v1` | `customer_water_temp.py` (`PUBLISHER_CUSTOMER_WATER_TEMP=1`) | Water Temp state; observed only (owner direction, 2026-11-29): `measured`/`OBSERVED` from a lake sensor, in `degF` → AVAILABLE, `freshUntil` = `lastObservationAt` + the Brain's `staleAfterHours`; anything else (modeled, estimate, proxy, satellite, stale, no value, missing or other unit) → no copy, a stored copy withdrawn with UNKNOWN | `WaterTempBrainOutputAPI` → `waterTempBrain` |
 | `/customer/lakes/{k}/generationBinding` | `sector-customer-generation-binding-v1` | `customer_generation_binding.py` (`PUBLISHER_CUSTOMER_GENERATION_BINDING=1`) | Lake reviewed bindings contract, proposed `damBinding` per record | `GenerationBindingOutputAPI` |
 | `/customer/wind/outlookModel` | `sector-customer-wind-outlook-model-v1` | `customer_wind_outlook_model.py` (`PUBLISHER_CUSTOMER_WIND_MODEL=1`) | Wind `activeProductionModel.outlookModel` (proposed); stale after 14 days | `WindOutlookModelOutputAPI` |
 
 Gaps (each needs the owning Brain, then the owner):
-- **Water Temp modeled lakes: closed** (owner approval P4, Sector_Ops #51, 2026-11-15). The approved launch "Estimate" is copied as
-  `status: ESTIMATE`, `kind: modeled`, with no range. Its time is the model's own valid day (`lakeLocalDate` in `lakeTimeZone`): `observedAt` =
-  the start of that local day, `freshUntil` = its end. A missing or unknown date or zone, or a day that is not the lake's current day, gets no copy.
+- **Water Temp is observed only** (owner direction, Michael, 2026-11-29; replaces owner approval P4 of Sector_Ops #51, 2026-11-15).
+  Customer copies carry real values only: a copy is written only for a fresh `measured` / `OBSERVED` reading whose provenance names a
+  lake sensor (`usgsLakeSensor`, `cwmsLakeSensor`), with a finite `currentTempF` and `unit` exactly `degF` (a missing or other unit is
+  refused, never converted). A lake with no such value shows nothing and is never filled; a modeled, estimated, proxy or satellite value
+  gets reason `NOT_OBSERVED`, and a stored copy, including an `ESTIMATE` written under P4, is withdrawn once with `status: UNKNOWN`.
+  The schema `sector-customer-water-temp-v1` is unchanged (it still allows `ESTIMATE`); only the writer's output changed.
 - **Lake dam bindings** are not published. `reviewed-lake-bindings-v1` binds lakes to pool-level sources, not to a generating dam,
   so every lake gets `NO_DAM_BINDING` and the Engine keeps `TailwaterRegistry`.
 - **Wind outlook decision** is not published, so the writer writes nothing (`NO_PUBLICATION`) and the Engine keeps the env path.
