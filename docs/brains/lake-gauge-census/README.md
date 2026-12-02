@@ -16,7 +16,7 @@ for every bound lake it lists series that are **not** the lake's bound primary, 
 
 | File | What |
 |---|---|
-| [`LGC-2026-12-01.1.rules.json`](LGC-2026-12-01.1.rules.json) + `.sha256` (`b0bf0fbe…`) | **Current** rules: `.6` unchanged except the CWMS query encoding (`cwms.timeseriesQuery`, `fetch.queryEncoding`) and RISE recorded `ROBOTS_DISALLOWED` (`recordedDisabledProviders`; `data.usbr.gov` is never contacted) |
+| [`LGC-2026-12-01.1.rules.json`](LGC-2026-12-01.1.rules.json) + `.sha256` (`eaa01f89…`) | **Current** rules: `.6` unchanged except the CWMS query encoding (`cwms.timeseriesQuery`, `fetch.queryEncoding`) and RISE recorded `ROBOTS_DISALLOWED` (`recordedDisabledProviders`; `data.usbr.gov` is never contacted) |
 | [`LGC-2026-11-23.6.rules.json`](LGC-2026-11-23.6.rules.json) + `.sha256` (`5c04e319…`) | Sixth registration, kept byte for byte, **superseded after its positive controls failed** ([why](LGC-2026-11-23.6.SUPERSEDED.md)); the tool refuses it. Its text: pre-registered rules (committed alone, before the code that follows them), including the shared run ledger, the #51 trail and origin-evidence binding; hosts and terms, classification cues, stage A selection (S1–S9), independence tiers and the unlabelled-CWMS border rule, stage B binding review (R1–R9, checks (b)–(d), the 15 ft history/live rule), the no-relaxation clause, and `notBefore` 2026-12-01T12:00Z |
 | [`LGC-2026-11-23.5.rules.json`](LGC-2026-11-23.5.rules.json) + `.sha256` | Fifth registration, kept byte for byte, **superseded and never used** ([why](LGC-2026-11-23.5.SUPERSEDED.md)); the tool refuses it |
 | [`LGC-2026-11-23.4.rules.json`](LGC-2026-11-23.4.rules.json) + `.sha256` | Fourth registration, kept byte for byte, **superseded and never used** ([why](LGC-2026-11-23.4.SUPERSEDED.md)); the tool refuses it |
@@ -25,7 +25,7 @@ for every bound lake it lists series that are **not** the lake's bound primary, 
 | [`LGC-2026-11-23.rules.json`](LGC-2026-11-23.rules.json) + `.sha256` | First registration, kept byte for byte, **superseded and never used** ([why](LGC-2026-11-23.SUPERSEDED.md)); the tool refuses it |
 | [`MINI_REQUEST_DRAFT.md`](MINI_REQUEST_DRAFT.md) | Draft Sector_Ops #51 request for the Mac mini (not posted) |
 | `tools/research/lake_gauge_census.py` | The census (GET only, metadata only) |
-| `tools/research/tests/test_lake_gauge_census.py` + `fixtures/lake_gauge_census/world.json` | 114 offline tests on a synthetic world (with a synthetic #51 for the ledger trail) (plus `tva_robots.txt`, TVA's `Disallow: /` file) |
+| `tools/research/tests/test_lake_gauge_census.py` + `fixtures/lake_gauge_census/world.json` | 115 offline tests on a synthetic world (with a synthetic #51 for the ledger trail) (plus `tva_robots.txt`, TVA's `Disallow: /` file) |
 
 ## How the census works
 

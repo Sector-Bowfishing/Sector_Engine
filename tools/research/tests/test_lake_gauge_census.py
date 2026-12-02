@@ -1081,3 +1081,11 @@ def test_full_run_under_the_real_rules_marks_rise_disabled_and_sends_nothing_to_
     assert not any(urllib.parse.urlsplit(u).hostname == "data.usbr.gov" for u in w.calls)
     lakes = res["lakes"]
     assert lakes and all("PROVIDER_DISABLED:rise" in _incomplete(res, l["lakeId"]) for l in lakes)
+
+
+def test_controls_still_exit_3_when_a_cwms_control_fails_under_the_real_rules(env, monkeypatch):
+    """RISE disabled by rule is not a control failure, but a failed USGS or CWMS control still exits 3."""
+    anchored(env)
+    monkeypatch.setattr(G, "CONTROLS", SYN_CONTROLS[:1] + [{"lakeId": "Testb Lake|ZZ", "provider": "cwms", "key": ("cwms", "NOPE.Elev.Inst.1Hour.0.OBS")}]
+                        + SYN_CONTROLS[2:])
+    assert run_cli(env, ["controls"]) == 3
