@@ -1,6 +1,6 @@
-# Lake gauge census (LGC-2026-11-23.6)
+# Lake gauge census (LGC-2026-12-01.1)
 
-Status: tool and pre-registered rules only. **Nothing has been fetched.** No binding, accepted list, `LakeSourceBindingsGenerated.swift`,
+Status: tool and pre-registered rules only. Under `.6` only the positive controls ran (2026-12-01, controls-run-1); **the census has not run.** No binding, accepted list, `LakeSourceBindingsGenerated.swift`,
 knowledge release, score or rubric changes here.
 
 ## Why
@@ -16,7 +16,8 @@ for every bound lake it lists series that are **not** the lake's bound primary, 
 
 | File | What |
 |---|---|
-| [`LGC-2026-11-23.6.rules.json`](LGC-2026-11-23.6.rules.json) + `.sha256` (`5c04e319…`) | **Current** pre-registered rules (committed alone, before the code that follows them), including the shared run ledger, the #51 trail and origin-evidence binding; hosts and terms, classification cues, stage A selection (S1–S9), independence tiers and the unlabelled-CWMS border rule, stage B binding review (R1–R9, checks (b)–(d), the 15 ft history/live rule), the no-relaxation clause, and `notBefore` 2026-12-01T12:00Z |
+| [`LGC-2026-12-01.1.rules.json`](LGC-2026-12-01.1.rules.json) + `.sha256` (`b0bf0fbe…`) | **Current** rules: `.6` unchanged except the CWMS query encoding (`cwms.timeseriesQuery`, `fetch.queryEncoding`) and RISE recorded `ROBOTS_DISALLOWED` (`recordedDisabledProviders`; `data.usbr.gov` is never contacted) |
+| [`LGC-2026-11-23.6.rules.json`](LGC-2026-11-23.6.rules.json) + `.sha256` (`5c04e319…`) | Sixth registration, kept byte for byte, **superseded after its positive controls failed** ([why](LGC-2026-11-23.6.SUPERSEDED.md)); the tool refuses it. Its text: pre-registered rules (committed alone, before the code that follows them), including the shared run ledger, the #51 trail and origin-evidence binding; hosts and terms, classification cues, stage A selection (S1–S9), independence tiers and the unlabelled-CWMS border rule, stage B binding review (R1–R9, checks (b)–(d), the 15 ft history/live rule), the no-relaxation clause, and `notBefore` 2026-12-01T12:00Z |
 | [`LGC-2026-11-23.5.rules.json`](LGC-2026-11-23.5.rules.json) + `.sha256` | Fifth registration, kept byte for byte, **superseded and never used** ([why](LGC-2026-11-23.5.SUPERSEDED.md)); the tool refuses it |
 | [`LGC-2026-11-23.4.rules.json`](LGC-2026-11-23.4.rules.json) + `.sha256` | Fourth registration, kept byte for byte, **superseded and never used** ([why](LGC-2026-11-23.4.SUPERSEDED.md)); the tool refuses it |
 | [`LGC-2026-11-23.3.rules.json`](LGC-2026-11-23.3.rules.json) + `.sha256` | Third registration, kept byte for byte, **superseded and never used** ([why](LGC-2026-11-23.3.SUPERSEDED.md)); the tool refuses it |
@@ -24,7 +25,7 @@ for every bound lake it lists series that are **not** the lake's bound primary, 
 | [`LGC-2026-11-23.rules.json`](LGC-2026-11-23.rules.json) + `.sha256` | First registration, kept byte for byte, **superseded and never used** ([why](LGC-2026-11-23.SUPERSEDED.md)); the tool refuses it |
 | [`MINI_REQUEST_DRAFT.md`](MINI_REQUEST_DRAFT.md) | Draft Sector_Ops #51 request for the Mac mini (not posted) |
 | `tools/research/lake_gauge_census.py` | The census (GET only, metadata only) |
-| `tools/research/tests/test_lake_gauge_census.py` + `fixtures/lake_gauge_census/world.json` | 109 offline tests on a synthetic world (with a synthetic #51 for the ledger trail) (plus `tva_robots.txt`, TVA's `Disallow: /` file) |
+| `tools/research/tests/test_lake_gauge_census.py` + `fixtures/lake_gauge_census/world.json` | 114 offline tests on a synthetic world (with a synthetic #51 for the ledger trail) (plus `tva_robots.txt`, TVA's `Disallow: /` file) |
 
 ## How the census works
 
@@ -35,12 +36,13 @@ for every bound lake it lists series that are **not** the lake's bound primary, 
 2. **Outlines**: the public Lake Registry (`sector-lake-registry`, `registry/lakes.v1.json` and each lake's analysis outline). A lake
    with no outline is `POINT_ONLY`: its candidates can never be shortlisted, only sent to hand review (R1 cannot be evaluated).
 3. **Positive controls** first: Allegheny Reservoir PA (USGS 03012520 62615, CWMS `Kinzua-Lake…RESOPS`), Bluestone Lake WV (USGS
-   03179800 62614, CWMS `Bluestone-Lake…OBS`), Alcova Reservoir WY (RISE 114). A provider whose known series is not rediscovered as a
+   03179800 62614, CWMS `Bluestone-Lake…OBS`). The RISE control (Alcova Reservoir WY, RISE 114) is not run while RISE is disabled by rule. A provider whose known series is not rediscovered as a
    pool is disabled for the whole run and reported (this catches an API shape change before it produces a silent zero).
 4. **Discovery** per lake, inside the outline's bounding box plus 1.5 km:
    - USGS WaterServices site catalog for parameters 62614, 62615, 00062 (OGC API fallback when WaterServices fails);
    - CWMS Data API location catalog per district office, then the `Elev` time-series catalog (with extents) of each nearby location;
-   - RISE locations, then their catalog items whose title names an elevation.
+   - RISE: **disabled by rule** under LGC-2026-12-01.1 (`ROBOTS_DISALLOWED`, no request to `data.usbr.gov`); every lake is marked
+     `PROVIDER_DISABLED:rise` (incomplete, never "no candidate"). The RISE code stays for a future registration.
 5. **Classification** from metadata: `POOL`, `TAILWATER`, `RIVER`, `RULE_CURVE` or `UNKNOWN`, from station names, CWMS
    sub-location / sub-parameter / version, RISE item titles and the position against the outline. Guide, curve, rule, plan, target,
    forecast, conservation, flood, control, inflow, upper, lower, top, bottom in a version, sub-parameter or item title mean a plan
@@ -65,9 +67,9 @@ that, and only when the file's sha256 is listed in the rules or bound with `regi
 for a series whose version already names an agency is refused. None exists yet.
 
 **Run binding.** The run is bound to the shared run ledger `tools/research/protocol_run_ledger.py` (#251), opened with
-`Ledger.for_brain("lake-brain", "LGC-2026-11-23.6", <rules sha256>, result_steps={"census"})`. The root is the folder Cortex
+`Ledger.for_brain("lake-brain", "LGC-2026-12-01.1", <rules sha256>, result_steps={"census"})`. The root is the folder Cortex
 `research-path sector/engine lake-brain` returns (a differing `SECTOR_RESEARCH_ROOT` is refused); the ledger is
-`<root>/_ledgers/LGC-2026-11-23.6.jsonl`, and the outputs and cache are under `<root>/gauge-census/LGC-2026-11-23.6/`
+`<root>/_ledgers/LGC-2026-12-01.1.jsonl`, and the outputs and cache are under `<root>/gauge-census/LGC-2026-12-01.1/`
 (`controls-run-<N>/`, `census-run-<N>/`, `cache/`, write-once). There is no `--out` or `--research-folder`. The (step, key) pairs are
 fixed: `controls`/`all` (not a result step) and `census`/`all` (the only result step).
 
@@ -86,7 +88,8 @@ candidate there is `UNCERTAIN`. From the committed bindings, only **130 of 298**
 `INDEPENDENT_*` row at all, and the border rule lowers that further for lakes bound to unlabelled CWMS series. The census reports the
 live figure (`summary.structuralCap`). Bound RISE items take their coordinates from the RISE locations already fetched.
 
-Safety: GET only; hosts allowlisted (USGS, USACE CDA, USBR RISE, the Lake Registry); `www.tva.com`, NWPS, HADS and SWOT are never
+Safety: GET only; hosts allowlisted (USGS, USACE CDA, the Lake Registry; `data.usbr.gov` is a never-host under LGC-2026-12-01.1); query
+parameters percent-encoded (only `,` `:` `$` literal: CWMS rejects a raw `^` or `\` with HTTP 400); `www.tva.com`, NWPS, HADS and SWOT are never
 queried; no request before 2026-12-01T12:00Z (in the fetcher, so every subcommand); redirects never followed; robots.txt per RFC 9309
 (401/403/429, 5xx, a redirect or no answer = disallow, recorded `ROBOTS_DISALLOWED` per path); `tva.com`, NWPS and HADS are refused by the fetcher even if a rules file listed them (TVA's robots.txt is `Disallow: /`); 1 s between requests per host; every retry counts against a
 12,000-request budget; a failed request, chunk or lake is recorded under `errorsByStage` and the run still writes its output
