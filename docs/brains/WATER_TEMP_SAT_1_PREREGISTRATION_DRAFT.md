@@ -20,7 +20,8 @@ daytime readings was applied to other years (coverage 0.737, winter/spring bias 
 - **Excluded:** the 4 lakes protected by earlier tests (as listed in the WT-NOW records).
 - **One split rule (training vs scored):** sort the eligible lakes by SHA-256 of their lake id; every third lake (positions
   0, 3, 6, ...) is **training**, all others are **scored**. Training lakes fit the offset and `tau` and are never scored.
-- The eligible list, the split and its SHA-256 are committed here before 2026-12-01: `lakes: <to fill>`, `sha256: <to fill>`.
+- The eligible list, the split and its SHA-256 are committed here **before scoring starts** (in a commit dated before the scoring
+  start below): `lakes: <to fill>`, `sha256: <to fill>`. No scoring, and no look at any scored-window satellite or sensor value, before that commit.
 - A scored lake whose sensor reports on fewer than 60% of scored nights is dropped from the result and listed as such.
 
 ## Arms (fixed now)
@@ -41,7 +42,7 @@ the sensor (sensor lakes are scored only on what S would show without the sensor
 2. S's mean bias is within ±1.0 °C in each of: Dec-Feb, Mar-Apr.
 3. S is worse than M by more than 0.5 °C mean absolute error on at most 20% of lakes.
 4. Reported, not gating: the same numbers for lakes north of 37°N alone, and for ice nights (`possibleIce`).
-   November 2026 is not scored (scoring starts 2026-12-01).
+   Nights before the scoring start are not scored (scoring starts 2026-12-17; see Dates).
 
 A failed bar is a failed test: no re-tuning against the scored months. A fix is a new pre-registration with new months.
 
@@ -53,8 +54,24 @@ A failed bar is a failed test: no re-tuning against the scored months. A fix is 
   `skin_temp.py --start 2018-01-01 --end 2025-12-31 --lakes <training lakes> ...` (it skips nights already complete, so it
   can run in pieces).
 
+## Dates (re-dated 2026-12-08)
+
+- **Scoring starts 2026-12-17** (the first scored night is 2026-12-17 00:00-04:00 local). It was 2026-12-01.
+- **Why this date.** The offset and `tau` must be fitted and frozen before scoring starts, and they need the 2018-2025 training
+  backfill. That is 8 years, about 2,900 nights. The README puts a caught-up night at a few minutes (up to 17 tiles, 0.5-1.5 GB
+  each, deleted after extraction), so it is roughly 4-8 days of continuous running on the Mac mini, less when only the training
+  lakes' tiles are needed. The mini has been down since 2026-12-03 ("STOP: DevSSD not mounted", Sector_Ops #51, 2026-12-08 05:54Z).
+  If it is back by 2026-12-09, a backfill started then can finish, with a day left for the fit and the freeze, before 2026-12-17.
+  A later date wastes winter nights. The Dec-Feb bias bar needs as many of them as possible.
+- **Freeze deadline: 2026-12-16 23:59Z.** The lake list, split, SHA-256, offset and `tau` are committed by then.
+- **Slip rule (fixed now, no peeking).** If anything required for the freeze is not committed by the deadline, the scoring start moves
+  to the next Thursday (2026-12-24, then 2026-12-31, ...), and the deadline moves with it. Nothing else changes. The first and final
+  read-outs keep their dates. If the start slips past 2027-01-14, the Dec-Feb bar (pass rule 2) is scored on fewer than 7 weeks:
+  that is reported, and the bar still applies.
+- The training backfill must not read any night on or after the scoring start.
+
 ## Owner decisions needed
 
 - Sign-off on the bars above.
-- Who scores it (a Claude session on the Mac mini) and when: scoring starts 2026-12-01; first read-out 2027-02-05 on
-  December-January, final 2027-05-07 on December-April.
+- Who scores it (a Claude session on the Mac mini) and when: scoring starts 2026-12-17 (slip rule above); first read-out
+  2027-02-05 on December-January, final 2027-05-07 on December-April.
