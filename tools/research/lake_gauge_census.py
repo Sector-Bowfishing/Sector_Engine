@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Lake gauge census: GET-only, metadata-only discovery of gauge-grade level series for every directory lake (rules LGC-2026-11-23.6).
+"""Lake gauge census: GET-only, metadata-only discovery of gauge-grade level series for every directory lake (rules LGC-2026-12-01.1).
 
-Two purposes, one pass (docs/brains/lake-gauge-census/LGC-2026-11-23.6.rules.json, pre-registered and hashed before any request;
-it supersedes LGC-2026-11-23.5, .4, .3, .2 and the first registration, none of which was ever used). Every networked step is
+Two purposes, one pass (docs/brains/lake-gauge-census/LGC-2026-12-01.1.rules.json, pre-registered and hashed before any request;
+it supersedes LGC-2026-11-23.6, which stopped at its positive controls, and .5, .4, .3, .2 and the first registration, none of which was ever used). Every networked step is
 bound to the shared run ledger (tools/research/protocol_run_ledger.py) at the Cortex research-path root for lake-brain, with a
 public Run anchor / Run start / Run result trail on Sector_Ops #51: only census run #1 counts, outputs are write-once, the
 arguments are fixed by the rules, and origin evidence is bound with bind_inputs before the census begins.:
@@ -49,8 +49,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from protocol_run_ledger import Ledger, LedgerRefusal, sha256_tree  # noqa: E402
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
-RULES = os.path.join(REPO, "docs", "brains", "lake-gauge-census", "LGC-2026-11-23.6.rules.json")
-RULES_ID = "LGC-2026-11-23.6"
+RULES = os.path.join(REPO, "docs", "brains", "lake-gauge-census", "LGC-2026-12-01.1.rules.json")
+RULES_ID = "LGC-2026-12-01.1"
 DIRECTORY = os.path.join(REPO, "brains", "moon", "runtime", "knowledge", "lakes-directory.json")
 REVIEWED = os.path.join(REPO, "jobs", "brain_platform", "sector_brain_platform", "publisher_live", "customer_lake_level_eligible.json")
 GENERATED = os.path.join(REPO, "brains", "lake", "runtime", "LakeBrain", "LakeSourceBindingsGenerated.swift")
@@ -68,6 +68,9 @@ CWMS_ACCEPT = "application/json;version=2"
 RISE = "https://data.usbr.gov/rise/api/{path}"
 RISE_ACCEPT = "application/vnd.api+json"
 # Pagination caps; reaching one with pages left marks the listing truncated (never complete).
+# Query characters left literal. Everything else is percent-encoded: CWMS (Tomcat) rejects a raw '^' or '\\' with an HTML
+# HTTP 400 before the API sees it (LGC-2026-11-23.6 controls-run-1: 35 of 35 time-series lookups).
+QUERY_SAFE = ",:$"
 CWMS_LOCATION_PAGES, CWMS_TS_PAGES, RISE_LOCATION_PAGES, OGC_PAGES = 50, 10, 399, 20
 WATERSERVICES_EMPTY = b"No sites found matching all criteria"
 
@@ -390,7 +393,7 @@ class Fetcher:
         if self.now() < self.not_before:
             raise Refused(f"no request may be sent before {self.rules['notBefore']} ({self.rules['notBeforeReason']})")
         if params:
-            url = url + ("&" if "?" in url else "?") + urllib.parse.urlencode(params, safe=",:^\\$")
+            url = url + ("&" if "?" in url else "?") + urllib.parse.urlencode(params, safe=QUERY_SAFE)
         if self._never(urllib.parse.urlsplit(url).hostname):
             raise Refused(f"host {urllib.parse.urlsplit(url).hostname} is never queried")
         if urllib.parse.urlsplit(url).hostname not in self.hosts:
@@ -723,6 +726,8 @@ class Census:
         self.geometry_hashes: dict = {}
         self.no_coordinates: dict[str, int] = {}
         self.incomplete: dict[str, list[str]] = {}
+        for prov, rec in (rules.get("recordedDisabledProviders") or {}).items():  # disabled by rule before any request, never probed
+            self.disabled[prov] = f"{rec['code']} {rec['host']}{rec['path']} (disabled by rule)"
 
     def mark(self, lake: dict, code: str):
         """Discovery for this lake is incomplete: it can never be counted as 'no candidate'."""
@@ -1427,7 +1432,12 @@ CONTROLS = [  # positive controls: reviewed lakes whose bound series the discove
 
 def run_controls(census: Census, targets: dict[str, dict]) -> dict:
     res = {}
+    preset = dict(census.disabled)  # providers the rules disable before any request: their controls are not run
     for ctl in CONTROLS:
+        if ctl["provider"] in preset:
+            res.setdefault(ctl["provider"], []).append({"control": ctl["lakeId"], "key": list(ctl["key"]), "found": False, "class": None,
+                                                        "skipped": preset[ctl["provider"]], "error": None})
+            continue
         lake = targets.get(ctl["lakeId"])
         if lake is None:
             res.setdefault(ctl["provider"], []).append({"control": ctl["lakeId"], "found": False, "why": "lake not in directory"})
@@ -1443,9 +1453,12 @@ def run_controls(census: Census, targets: dict[str, dict]) -> dict:
         res.setdefault(ctl["provider"], []).append({"control": ctl["lakeId"], "key": list(ctl["key"]), "found": bool(hit),
                                                     "class": hit[0]["class"] if hit else None, "error": err})
     for prov, rows in res.items():
+        if prov in preset:
+            continue
         if not all(r["found"] and r["class"] == "POOL" for r in rows):
             census.disabled[prov] = "positive control not rediscovered"
-    return {"results": res, "disabledProviders": dict(census.disabled)}
+    return {"results": res, "disabledProviders": dict(census.disabled), "disabledByRule": preset,
+            "disabledByControls": {k: v for k, v in census.disabled.items() if k not in preset}}
 
 
 # ------------------------------------------------------------------------------------------------------------------ run
@@ -1707,7 +1720,7 @@ def run_controls_step(args, rules: dict, digest: str, now: dt.datetime, transpor
         _end_attempt(ledger, CONTROLS_STEP, fetcher, ex)
         raise
     print(json.dumps(res, indent=1, default=str))
-    return 0 if not res["disabledProviders"] else 3
+    return 0 if not res["disabledByControls"] else 3  # a provider the rules disable before any request is not a control failure
 
 
 def run_census_step(args, rules: dict, digest: str, now: dt.datetime, transport=None, sleep=time.sleep, poster=None) -> int:

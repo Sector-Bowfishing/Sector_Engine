@@ -129,4 +129,55 @@ final class LakeLevelOutputTests: XCTestCase {
         XCTAssertNil(o.change24hFt)
         XCTAssertNil(o.datum)
     }
+
+    // MARK: - GET /lake/level wiring (LakeLevelRoute): the reader comes from BrainOutputReaderConfig, as /lakes/ready.
+
+    static let bothFlags = ["SECTOR_LAKE_LEVEL_OUTPUT": "1", BrainOutputReaderConfig.envKey: BrainOutputReaderConfig.rtdbValue]
+    /// A validated lake (on `validatedLakeIds`), for the route tests.
+    static let validated = "Bluestone Lake|WV"
+
+    func testRouteWithFlagsUnsetIsUnchangedUnknown() async {
+        let route = LakeLevelRoute.fromEnvironment([:])
+        XCTAssertFalse(route.eligibility.enabled)
+        XCTAssertNil(route.reader)
+        let o = await route.output(lakeId: Self.validated, now: Self.now)
+        XCTAssertEqual(o, .unknown(Self.validated, LakeLevelOutputAPI.notEnabled))
+        // The output flag alone (reader unset) answers exactly what the route answered before this change: NO_READER.
+        let flagOnly = LakeLevelRoute.fromEnvironment(["SECTOR_LAKE_LEVEL_OUTPUT": "1"])
+        XCTAssertNil(flagOnly.reader)
+        let f = await flagOnly.output(lakeId: Self.validated, now: Self.now)
+        XCTAssertEqual(f, .unknown(Self.validated, LakeLevelOutputAPI.noReader))
+        // Any reader value other than `rtdb` is no reader.
+        XCTAssertNil(LakeLevelRoute.fromEnvironment(["SECTOR_LAKE_LEVEL_OUTPUT": "1", BrainOutputReaderConfig.envKey: "yes"]).reader)
+    }
+
+    func testRouteWithBothFlagsGetsTheConfiguredReader() {
+        let route = LakeLevelRoute.fromEnvironment(Self.bothFlags)
+        XCTAssertTrue(route.eligibility.enabled)
+        XCTAssertTrue(route.reader is RTDBCustomerCopyReader)
+        XCTAssertEqual(route.eligibility.eligibleLakeIds, LakeLevelEligibility.validatedLakeIds)
+    }
+
+    func testRouteServesAValidatedLakesCustomerCopy() async {
+        XCTAssertTrue(LakeLevelEligibility.validatedLakeIds.contains(Self.validated))
+        let copy = Self.copy(lakeId: Self.validated)
+        let fake = Reader(nodes: [LakeLevelOutputAPI.copyPath(Self.validated): copy])
+        // The env's gates (both flags set), with the fake standing in for the RTDB reader.
+        let route = LakeLevelRoute(eligibility: LakeLevelRoute.fromEnvironment(Self.bothFlags).eligibility, reader: fake)
+        let o = await route.output(lakeId: Self.validated, now: Self.now)
+        XCTAssertEqual(o.status, LakeLevelOutput.available)
+        XCTAssertNil(o.reason)
+        XCTAssertEqual(o.lakeId, Self.validated)
+        XCTAssertEqual(o.elevationFt, 555.62)
+        XCTAssertEqual(o.trend, "FALLING")
+    }
+
+    func testRouteLakeNotValidatedIsUnknown() async {
+        let lake = "Brookville Lake|IN"   // held: no reviewed binding, never listed
+        XCTAssertFalse(LakeLevelEligibility.validatedLakeIds.contains(lake))
+        let fake = Reader(nodes: [LakeLevelOutputAPI.copyPath(lake): Self.copy(lakeId: lake)])
+        let route = LakeLevelRoute(eligibility: LakeLevelRoute.fromEnvironment(Self.bothFlags).eligibility, reader: fake)
+        let o = await route.output(lakeId: lake, now: Self.now)
+        XCTAssertEqual(o, .unknown(lake, LakeLevelOutputAPI.notValidatedHere))
+    }
 }
