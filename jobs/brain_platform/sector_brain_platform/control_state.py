@@ -80,10 +80,20 @@ def build_jobs(manifest: dict, jobs: dict, executions: list[dict], states: dict 
 
 def merge_execution(prev: dict | None, new: dict) -> dict:
     """Execution records are re-observed (RUNNING -> SUCCEEDED, Cloud Run re-listing). A `consumed[]` once recorded is immutable: a later
-    observation without lineage keeps it; a later observation with DIFFERENT lineage keeps the first and flags `lineageConflict` (never silent)."""
-    if not prev or "consumed" not in prev:
+    observation without lineage keeps it; a later observation with DIFFERENT lineage keeps the first and flags `lineageConflict` (never silent).
+    A re-observation with trigger UNKNOWN keeps the recorded trigger, and a recorded `earlySignature` is kept (earlyRefresh, checklist nw4)."""
+    if not prev:
         return new
     out = dict(new)
+    # the orchestrator's own start record knows why it started; a Cloud Run re-listing does not (trigger UNKNOWN, no earlySignature): keep them
+    if prev.get("trigger") not in (None, "UNKNOWN") and out.get("trigger") in (None, "UNKNOWN"):
+        out["trigger"] = prev["trigger"]
+        if prev.get("reason"):
+            out["reason"] = prev["reason"]                                    # not "started outside the orchestrator (trigger not recorded)"
+    if prev.get("earlySignature") and not out.get("earlySignature"):
+        out["earlySignature"] = prev["earlySignature"]
+    if "consumed" not in prev:
+        return out
     if "consumed" not in new:
         out["consumed"] = prev["consumed"]
     elif new["consumed"] != prev["consumed"]:

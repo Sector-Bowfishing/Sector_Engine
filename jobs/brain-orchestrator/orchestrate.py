@@ -432,6 +432,18 @@ def runner_primary_is_cloud(brain_id: str) -> bool:
         return False
 
 
+def early_start_check(brain: dict, brain_id: str, records: list[dict], brains: dict, now: dt.datetime, mine_today: list[dict]) -> tuple[bool, str, str | None]:
+    """earlyRefresh wiring (checklist nw4): reads the Brain's last start and the signature recorded at its last early start from the execution
+    ledger plus this cycle's records, and the upstream registry from `brains`, then asks O.early_refresh_gate. Kept out of main() so it is tested
+    against a ledger whose records were re-observed from Cloud Run (control_state.merge_execution keeps trigger and earlySignature)."""
+    pol = O.early_refresh_policy(brain) or {}
+    every = [e for e in records if e.get("brainId") == brain_id and e.get("startedAt")]
+    last_start = max((t for t in (O.parse_time(e["startedAt"]) for e in every) if t is not None), default=None)
+    last_sig = next((e.get("earlySignature") for e in sorted(every, key=lambda e: e["startedAt"], reverse=True) if e.get("earlySignature")), None)
+    return O.early_refresh_gate(brain, upstream_state=brains.get(pol.get("from")), ledger_today=mine_today,
+                                last_start=last_start, now=now, last_early_signature=last_sig)
+
+
 def runner_grants_today(a, brain_id: str, now: dt.datetime) -> int:
     """Grants made today for this Brain: each counts as a run against the execution control's maxRunsPerDay (a grant is a run outside Cloud Run)."""
     try:
@@ -784,12 +796,7 @@ def main(argv=None) -> int:
             mine = [e for e in ledger + exec_records if e.get("brainId") == b and (e.get("startedAt") or "").startswith(day)
                     and e.get("status") in ("STARTED", "RUNNING", "SUCCEEDED", "SKIPPED", "FAILED", "DEGRADED")]
             if O.is_early_start(manifest["brains"][b], trigger):         # earlyRefresh (checklist nw4): bounded early starts on an upstream CHANGE signal
-                pol = O.early_refresh_policy(manifest["brains"][b])
-                every = [e for e in ledger + exec_records if e.get("brainId") == b and e.get("startedAt")]
-                last_start = max((t for t in (O.parse_time(e["startedAt"]) for e in every) if t is not None), default=None)
-                last_sig = next((e.get("earlySignature") for e in sorted(every, key=lambda e: e["startedAt"], reverse=True) if e.get("earlySignature")), None)
-                eok, ewhy, early_sig = O.early_refresh_gate(manifest["brains"][b], upstream_state=brains.get(pol.get("from")), ledger_today=mine,
-                                                            last_start=last_start, now=now, last_early_signature=last_sig)
+                eok, ewhy, early_sig = early_start_check(manifest["brains"][b], b, ledger + exec_records, brains, now, mine)
                 if not eok:
                     deferred.append({"brainId": b, "why": ewhy})
                     print(f"HOLD {b:20s} {ewhy}", flush=True)
