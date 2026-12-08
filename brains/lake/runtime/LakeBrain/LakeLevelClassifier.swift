@@ -252,7 +252,7 @@ public enum LakeLevelClassifier {
 
         let kind: LakeStateKind = sel.ref.capability == .nearbyGaugeProxy ? .proxy : .observed
         let current = r2(sel.latest.ft + sel.ref.datumOffsetFt)
-        let ageH = r2(now.timeIntervalSince(sel.latest.at) / 3600)
+        let ageH = r2(runClockAge(now.timeIntervalSince(sel.latest.at)) / 3600)
         if let raw = x.live.first(where: { $0.ref == sel.ref })?.readings.max(by: { $0.at < $1.at }), raw.at > sel.latest.at,
            rejections.contains(where: { $0.sourceId == sel.ref.sourceId && $0.at == raw.at }) {
             flags.append("implausibleLatestRejected:\(sel.ref.sourceId)")
@@ -384,10 +384,18 @@ public enum LakeLevelClassifier {
             release: kind == .observed ? releaseState(x.releaseBySource[src.sourceId], src: src, now: now) : nil)
     }
 
+    /// A run fixes `now` once, at its start, and a long run fetches a lake's readings minutes later, so a reading published during the run
+    /// is newer than `now` (Lake Hartwell's customer copy carried sourceAgeHours -0.13 on 2026-12-01). An age up to `runClockToleranceS`
+    /// below zero is that run-clock lag and reads as 0. A larger negative age is a timestamp error and is kept, so it stays visible.
+    static let runClockToleranceS: TimeInterval = 3600
+    static func runClockAge(_ seconds: TimeInterval) -> TimeInterval {
+        seconds < 0 && seconds >= -runClockToleranceS ? 0 : seconds
+    }
+
     /// The newest release reading of the level's own source (LB-09). nil when the source publishes none.
     static func releaseState(_ obs: [ReleaseObservation]?, src: LevelSeriesRef, now: Date) -> LakeReleaseState? {
         guard let r = obs?.last(where: { $0.outflowCfs != nil || $0.tailwaterFt != nil }) else { return nil }
-        let age = now.timeIntervalSince(r.at)
+        let age = runClockAge(now.timeIntervalSince(r.at))
         return LakeReleaseState(outflowCfs: r.outflowCfs, tailwaterElevationFt: r.tailwaterFt, observationTime: BrainPlatform.iso(r.at),
                                 sourceAgeHours: r2(age / 3600), sourceId: src.sourceId,
                                 stale: age > Double(src.cadenceMin + src.lagMin) * 60)
