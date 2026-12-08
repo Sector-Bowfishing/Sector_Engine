@@ -1,0 +1,135 @@
+{
+ "pack": "lake-binding-pack-operator-2026-11-30",
+ "status": "PROPOSED - for owner review; not in any release, not read by any generator, test or runtime",
+ "requestedBy": "Lake Brain checklist el5 (operator and state lake-level readers)",
+ "provider": {
+  "id": "eccc",
+  "name": "Environment and Climate Change Canada, Water Survey of Canada (MSC Datamart real-time hydrometric CSV)",
+  "readerState": "reader only (brains/lake/runtime/LakeBrain/LakeLevelFeedsECCC.swift); NOT a LevelSeriesRef.Provider case. Adding the case, the history kind and the dispatch lines changes packaged files and so needs a Lake knowledge release",
+  "licence": "ECCC Data Servers End-use Licence v2.1.1; attribution 'Data Source: Environment and Climate Change Canada'",
+  "robots": "dd.weather.gc.ca has no robots.txt (404); api.weather.gc.ca (OGC API) disallows /collections/*/items and is not used"
+ },
+ "held": [
+  {
+   "lakeId": "Lake of the Woods|MN",
+   "candidate": "eccc ON:05PE014 (Keewatin)",
+   "reason": "R3 trap: outlet bay; LWCB leaves Keewatin out of the lake mean because it reads low as outflow rises"
+  },
+  {
+   "lakeId": "Apopka|FL",
+   "reason": "SJRWMD HOLD: terms silent on republication; Cmd_E datum NAVD88 (portal FAQ) vs NGVD29 (2026-10 research) unresolved"
+  },
+  {
+   "lakeId": "Crescent Lake|FL",
+   "reason": "SJRWMD HOLD (terms, datum)"
+  },
+  {
+   "lakeId": "Griffin|FL",
+   "reason": "SJRWMD HOLD (terms, datum)"
+  },
+  {
+   "lakeId": "Harris|FL",
+   "reason": "SJRWMD HOLD (terms, datum)"
+  },
+  {
+   "lakeId": "Jesup|FL",
+   "reason": "SJRWMD HOLD (terms, datum)"
+  },
+  {
+   "lakeId": "Lake George|FL",
+   "reason": "SJRWMD HOLD (terms, datum)"
+  },
+  {
+   "lakeId": "Lochloosa|FL",
+   "reason": "SJRWMD HOLD (terms, datum)"
+  },
+  {
+   "lakeId": "Orange Lake|FL",
+   "reason": "SJRWMD HOLD (terms, datum)"
+  },
+  {
+   "lakeId": "East Lake Tohopekaliga|FL",
+   "reason": "SFWMD DBHYDRO HOLD: API needs client credentials, terms silent; its SFWMD stage is mirrored in CWMS SAJ (separate review)"
+  },
+  {
+   "lakeId": "Holt Lake|AL",
+   "reason": "Alabama Power FORBIDDEN (Southern Company terms)"
+  },
+  {
+   "lakeId": "Weiss|AL",
+   "reason": "Alabama Power FORBIDDEN; also coordinate-flag held"
+  },
+  {
+   "lakeId": "Sinclair|GA",
+   "reason": "Georgia Power FORBIDDEN; also coordinate-flag held"
+  },
+  {
+   "lakeId": "Burton|GA",
+   "reason": "Georgia Power FORBIDDEN; also coordinate-flag held"
+  },
+  {
+   "lakeId": "Duke Energy lakes (Hickory, James, Norman, Tillery NC; Jocassee, Keowee, Robinson, Wateree, Wylie SC)",
+   "reason": "Duke FORBIDDEN (owner rule)"
+  },
+  {
+   "lakeId": "CDEC reservoirs (Almanor, Berryessa, Folsom, Isabella, Oroville, Shasta, Trinity CA)",
+   "reason": "CDEC HOLD: owner rule (DWR written permission); robots Disallow /"
+  },
+  {
+   "lakeId": "NH DES lakes (Winnipesaukee, Winnisquam, Newfound, Ossipee, Squam, Sunapee, Great East NH)",
+   "reason": "NH DES HOLD: disclaimers only"
+  }
+ ],
+ "records": [
+  {
+   "lakeId": "Lake of the Woods|MN",
+   "capability": "DIRECT_LAKE_GAUGE",
+   "timeZone": "America/Chicago",
+   "live": [
+    {
+     "provider": "eccc",
+     "capability": "DIRECT_LAKE_GAUGE",
+     "station": "ON:05PD029",
+     "series": "level",
+     "cadenceMin": 60,
+     "lagMin": 120,
+     "datumOffsetFt": "TO_CONFIRM"
+    }
+   ],
+   "history": [
+    {
+     "kind": "ecccDaily",
+     "station": "ON:05PD029",
+     "offsetFt": "TO_CONFIRM"
+    }
+   ],
+   "historyClass": "INSUFFICIENT",
+   "historyNote": "the Datamart keeps 30 days; the long record is HYDAT (bulk archive), not read by the reader",
+   "datum": "geodetic sea-level datum, presumed CGVD28 (LWCB); not stated in the feed - TO_CONFIRM",
+   "review": {
+    "protocol": "LAKE_BRAIN_BINDING_REVIEW_PROTOCOL R1-R9",
+    "result": "MACHINE_VERIFIED (this session, 2026-11-30 ~02:40Z); R8 FLAG after review (2026-12-08; R6 offset confirmed by raw capture): not ready for release",
+    "R1": "PASS (gauge on Cyclone Island inside the lake; no outline polygon - Lake of the Woods is held-large-water in the geometry contract; 14 km from the directory centre point)",
+    "R2": "PASS (station name 'LAKE OF THE WOODS AT CYCLONE ISLAND' contains every word of the lake name)",
+    "R3": "PASS (main-lake gauge used in the LWCB lake mean; not an outlet, tailwater or river gauge)",
+    "R4": "PASS (border lake; gauge on the Ontario side, same water body; precedent Rainy Lake|MN bound to NWPS FFCQ6 at Fort Frances ON)",
+    "R5": "PASS (no other directory lake within 50 km claims the gauge)",
+    "R6": "PASS (latest 2026-11-30T01:25Z, about 1.2 h old; 5-minute rows, file refreshed hourly). Offset confirmed by a raw byte capture 2026-12-08T07:02Z (Sector_Ops #51, sha256 9cd263ce4f54ecbc3319c188a3eb739208b2470b56dde6efc11f9f6af4aff913): all 594 rows -05:00, correct as instants (newest 06:25Z before Last-Modified 07:01Z). One capture; a second during a level change would confirm the offset never flips",
+    "R7": {
+     "result": "PASS",
+     "median30dM": 322.7915,
+     "median30dFt": 1059.03,
+     "fullPoolFt": 1061.0,
+     "fullPoolConfidence": "low",
+     "deltaFt": -1.97,
+     "method": "median of the 30 daily 12:00 rows 2026-10-31..2026-11-29",
+     "fullPoolSource": "LakeDirectory fullPoolFt"
+    },
+    "R8": "FLAG (review 2026-11-30): the datum is presumed, not stated. Sea-level datum (value inside the treaty range 321.87-323.39 m on sea-level datum; LWCB: Canadian levels on CGVD28); the feed does not name it. Resolve by owner decision (accept CGVD28 with datumOffsetFt 0) or a week of 05PD029 vs USGS 05140520 63160 on the Mac mini",
+    "R9": "PASS: USGS 05140520 Lake of the Woods at Warroad 63160 (NAVD88) 1060.05 ft vs ECCC 1058.97 ft at 19:25 CST, +1.08 ft (within 2 ft; 50 km apart on a wind-affected lake; part may be the CGVD28-NAVD88 difference)",
+    "evidence": "research lake-brain/research/operator-readers-2026-11-30 (README, raw/eccc, raw/usgs, terms/terms_check.csv)"
+   },
+   "historyCompleteYears": 0
+  }
+ ]
+}
