@@ -160,6 +160,18 @@ final class LakeBrainTests: XCTestCase {
                         baseline: baseline, now: now, processingVersion: "test")
     }
 
+    func testAReadingNewerThanTheRunClockHasAgeZeroNotNegative() {
+        // 2026-12-01: Lake Hartwell's customer copy had sourceAgeHours -0.13; the run's `now` is fixed at start, the reading came later
+        let r = ref(.directOperatorPool, "R1")
+        let reading = iso("2026-06-01T12:00:00Z")
+        let x = inputs(binding([r]), live: [(r, hourly(reading, hours: 30, start: 600, step: 0.0))], now: iso("2026-06-01T11:52:00Z"))
+        XCTAssertEqual(LakeLevelClassifier.evaluate(x).sourceAgeHours, 0)
+        XCTAssertEqual(LakeLevelClassifier.runClockAge(-480), 0)
+        XCTAssertEqual(LakeLevelClassifier.runClockAge(-3600), 0)
+        XCTAssertEqual(LakeLevelClassifier.runClockAge(-3 * 3600), -3 * 3600, "a reading hours in the future is a timestamp error: kept visible")
+        XCTAssertEqual(LakeLevelClassifier.runClockAge(1800), 1800)
+    }
+
     func testReleaseOnlyFromTheLevelSourceAndOnlyWhenObserved() {
         let now = iso("2026-06-01T12:30:00Z")
         let r = ref(.directOperatorPool, "R1")
