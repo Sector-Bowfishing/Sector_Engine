@@ -565,6 +565,20 @@ def test_executions_are_bounded_and_replace_by_id():
     assert len(build(new_executions=many)["executions"]) == O.EXECUTION_LEDGER_MAX
 
 
+def test_early_starts_outlive_the_ledger_bound_for_24_hours():
+    """earlyRefresh (checklist nw4): busy hourly Brains push the newest EXECUTION_LEDGER_MAX records under a UTC day, so an early start would drop
+    out before the next cycles could count it against maxPerDay. It is kept for 24 h past the bound, then dropped like any other record."""
+    def early(eid, hours_ago):
+        r = O.execution_record(eid, "water-temp", "DEPENDENCY_CHANGED", "early", NOW - dt.timedelta(hours=hours_ago), None, "SUCCEEDED")
+        r["earlySignature"] = f"sig-{eid}"
+        return r
+    old = [early("early-20h", 20), early("early-30h", 30)]
+    busy = [O.execution_record(f"w{i}", "wind", "SCHEDULE", "due", NOW - dt.timedelta(minutes=i), NOW, "SUCCEEDED") for i in range(200)]
+    ex = build(new_executions=old + busy)["executions"]
+    assert "early-20h" in ex and "early-30h" not in ex and len(ex) == O.EXECUTION_LEDGER_MAX + 1
+    assert ex["early-20h"]["earlySignature"] == "sig-early-20h"
+
+
 def test_publication_is_content_aware_and_ignores_evaluation_timestamps():
     st = build()
     first = C.changed_paths(st, None)

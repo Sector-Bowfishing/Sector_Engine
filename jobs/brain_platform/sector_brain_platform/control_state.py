@@ -171,7 +171,11 @@ def build_control_state(manifest: dict, mode: str, now: dt.datetime, *, registri
     by_id = {e["executionId"]: e for e in (prev.get("executions") or {}).values() if e.get("brainId") != "platform"}   # the orchestrator's own wake-ups are not Brain executions
     for e in (new_executions or []):                                              # a re-observed execution (now finished) replaces its earlier record ...
         by_id[e["executionId"]] = merge_execution(by_id.get(e["executionId"]), e)   # ... but recorded consumption lineage is historical truth: never dropped, never rewritten
-    execs = sorted(by_id.values(), key=lambda x: x.get("startedAt", ""), reverse=True)[:O.EXECUTION_LEDGER_MAX]
+    ordered = sorted(by_id.values(), key=lambda x: x.get("startedAt", ""), reverse=True)
+    # an early start (earlyRefresh, checklist nw4) is kept for 24 h even past the bound: the next cycles count it against maxPerDay and read
+    # its earlySignature, and the newest EXECUTION_LEDGER_MAX records span less than a UTC day (at most maxPerDay x 2 extra records)
+    execs = ordered[:O.EXECUTION_LEDGER_MAX] + [e for e in ordered[O.EXECUTION_LEDGER_MAX:] if e.get("earlySignature")
+                                                and (parse_time(e.get("startedAt") or "") or now - dt.timedelta(days=2)) > now - dt.timedelta(hours=24)]
     latest, recent = merge_decisions(prev.get("latestDecisions"), prev.get("decisions"), evaluation["decisions"])
     jobs_out, scheds = build_jobs(manifest, jobs, execs, scheduler_states)
     changes = evaluation["changes"]
