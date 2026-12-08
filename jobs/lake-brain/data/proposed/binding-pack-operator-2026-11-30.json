@@ -108,13 +108,13 @@
    "datum": "geodetic sea-level datum, presumed CGVD28 (LWCB); not stated in the feed - TO_CONFIRM",
    "review": {
     "protocol": "LAKE_BRAIN_BINDING_REVIEW_PROTOCOL R1-R9",
-    "result": "MACHINE_VERIFIED (this session, 2026-11-30 ~02:40Z); R8 FLAG and R6 TO_CONFIRM after review (2026-12-08): not ready for release",
+    "result": "MACHINE_VERIFIED (this session, 2026-11-30 ~02:40Z); R8 FLAG after review (2026-12-08; R6 offset confirmed by raw capture): not ready for release",
     "R1": "PASS (gauge on Cyclone Island inside the lake; no outline polygon - Lake of the Woods is held-large-water in the geometry contract; 14 km from the directory centre point)",
     "R2": "PASS (station name 'LAKE OF THE WOODS AT CYCLONE ISLAND' contains every word of the lake name)",
     "R3": "PASS (main-lake gauge used in the LWCB lake mean; not an outlet, tailwater or river gauge)",
     "R4": "PASS (border lake; gauge on the Ontario side, same water body; precedent Rainy Lake|MN bound to NWPS FFCQ6 at Fort Frances ON)",
     "R5": "PASS (no other directory lake within 50 km claims the gauge)",
-    "R6": "PASS, TO_CONFIRM (latest 2026-11-30T01:25Z, about 1.2 h old; 5-minute rows, file refreshed hourly). The age rests on the fixture offset -05:00, but Kenora keeps Central standard time (-06:00): if the raw file says -06:00 the age is 1 h different. Needs a raw byte capture from the Mac mini",
+    "R6": "PASS (latest 2026-11-30T01:25Z, about 1.2 h old; 5-minute rows, file refreshed hourly). Offset confirmed by a raw byte capture 2026-12-08T07:02Z (Sector_Ops #51, sha256 9cd263ce4f54ecbc3319c188a3eb739208b2470b56dde6efc11f9f6af4aff913): all 594 rows -05:00, correct as instants (newest 06:25Z before Last-Modified 07:01Z). One capture; a second during a level change would confirm the offset never flips",
     "R7": {
      "result": "PASS",
      "median30dM": 322.7915,

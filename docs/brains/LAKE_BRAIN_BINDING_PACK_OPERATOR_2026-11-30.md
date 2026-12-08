@@ -24,16 +24,16 @@ A source is USABLE only when three things hold: its terms allow republication, r
 | California DWR CDEC | HOLD | Owner rule: no binding without DWR's written permission. robots.txt is `Disallow: /`. |
 | NH DES (rtiamanzi), Hawaii UHSLC/DLNR | HOLD | Disclaimers only, no republication grant (2026-11-22 research). |
 
-## The one candidate lake (R8 FLAG, R6 TO_CONFIRM)
+## The one candidate lake (R8 FLAG)
 
 | Lake | Source | Live series | Datum | R1–R8 | R9 | 30-day median vs full pool (ft) | History |
 |---|---|---|---|---|---|---|---|
-| Lake of the Woods\|MN | ECCC 05PD029, Lake of the Woods at Cyclone Island (ON) | `eccc` `ON:05PD029` level, 5-min, file refreshed hourly | Sea-level geodetic, presumed CGVD28 (TO_CONFIRM) | R1–R7 PASS (R6 TO_CONFIRM), **R8 FLAG** (see notes) | PASS: USGS 05140520 Warroad `63160` NAVD88, 1060.05 ft vs 1058.97 ft, +1.08 ft | 1059.03 vs 1061.0 (−1.97; full pool confidence low) | INSUFFICIENT (Datamart keeps 30 days) |
+| Lake of the Woods\|MN | ECCC 05PD029, Lake of the Woods at Cyclone Island (ON) | `eccc` `ON:05PD029` level, 5-min, file refreshed hourly | Sea-level geodetic, presumed CGVD28 (TO_CONFIRM) | R1–R7 PASS, **R8 FLAG** (see notes) | PASS: USGS 05140520 Warroad `63160` NAVD88, 1060.05 ft vs 1058.97 ft, +1.08 ft | 1059.03 vs 1061.0 (−1.97; full pool confidence low) | INSUFFICIENT (Datamart keeps 30 days) |
 
 Today `Lake of the Woods|MN` is `apiLevel: usgsOnly` and has no binding. The lake id matches `LakeDirectory` exactly.
 
 ### What to know before approving
-- **R6 rests on the time offset, which is TO_CONFIRM.** The transcribed rows carry -05:00, but Kenora keeps Central standard time (-06:00). Only a raw byte capture of the file (Mac mini) settles it. Do not approve the binding before that.
+- **R6 time offset: confirmed.** Kenora keeps Central time, but the feed stamps -05:00. A raw byte capture on 2026-12-08 (Sector_Ops #51, sha256 `9cd263ce…f913`) shows all 594 rows at -05:00 and correct as instants: the newest row, 06:25Z, precedes the file's Last-Modified, 07:01Z. The reader parses each offset as written. One capture only; a second during a level change would confirm the offset never flips.
 - **R1 has no outline.** The gauge is on Cyclone Island in the main lake, 14 km from the directory centre point. In the geometry contract Lake of the Woods is `held-large-water`, so the Engine has no outline to measure against.
 - **R4 is a border case.** The gauge is on the Ontario side of the same lake. The precedent is Rainy Lake|MN, bound to NWPS FFCQ6 at Fort Frances, ON, with R4 passed.
 - **R3 depends on picking the right gauge.** Keewatin (05PE014) is held as a trap. The Lake of the Woods Control Board leaves it out of the lake mean because the bay near the outlet reads low when outflow rises. The four outlet and Norman Dam sites are also traps.
