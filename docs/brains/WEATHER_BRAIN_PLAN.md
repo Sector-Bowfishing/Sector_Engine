@@ -42,7 +42,7 @@ Hard limit: an observation older than 4 h is never current. Brain level: `dueAft
 `staleAfterHours 3`. The per-lake planner fetches only lakes whose `nextCheckAt` is reached, so a steady night costs about half the
 requests of a changing one.
 
-## 4. How Lake and Water Temp consume the signal (Water Temp wired 2026-11-30, checklist nw4; Lake not yet)
+## 4. How Lake and Water Temp consume the signal (Water Temp wired 2026-12-08, checklist nw4; Lake not yet)
 
 Both read `/lakes/{k}/states/weather/weatherChange` (`level`, `events`, `signature`). The registry projection
 `/brains/weather/weatherChange` (`changeLakeCount`, `signature` over the CHANGE lakes) is a declared material field, so the Orchestrator
@@ -56,12 +56,13 @@ sees a material change when a lake enters or moves within CHANGE.
 - **Water Temp.** Manifest: the same OPTIONAL dependency, `DEPENDENCY_CHANGED` allowed, and `dueAfterHours ≤ 6` so every lake is
   refreshed at least every 6 h. Per lake, the run recomputes a lake early when its Weather `level` is `CHANGE` and the `signature` differs
   from the one recorded in the lake's last Water Temp state; otherwise every 6 h.
-  **Wired 2026-11-30 (checklist nw4):** `WaterTempRefreshPlanner` (`brains/water-temperature/runtime/WaterTemperatureBrain/WaterTemperatureBrainRunner.swift`)
-  refreshes early on `CHANGE` **or `WATCH`** with a new signature (owner checklist wording; STEADY never refreshes early), records the signature
-  it used in `provenance.consumedSignals`, and ignores a Weather state that is absent, unreadable, older than 3 h, marked stale or past its
-  `freshUntil` (the 6 h cadence then decides alone). Manifest: `dueAfterHours 0.75`, the OPTIONAL `weather` edge with
-  `deferIfUpstreamStarted false`, `DEPENDENCY_CHANGED` allowed. Because the signature includes the newest observation time, a lake that stays
-  CHANGE or WATCH is recomputed about every Weather update (hourly); read the WATCH share from the §6 step 1 dry run before enabling Weather.
+  **Wired 2026-12-08 (checklist nw4, redesigned after review).** The early decision is the Orchestrator's, from the registry projection
+  above, not a per-lake planner in the job. No `dueAfterHours`: the 6 h SCHEDULE cadence stays (about 4 starts a day) and every start
+  recomputes all 5 pilot lakes, so the job's last success still means every lake is fresh. `earlyRefresh` (control manifest) allows a
+  `DEPENDENCY_CHANGED` start only when `changeLakeCount > 0` and the `signature` differs from the one recorded on Water Temp's last early
+  start (`earlySignature` on the execution record), at most 4 a day, 120 min after the last Water Temp start, and only after every other
+  Brain of the cycle has had its start slot. WATCH (which includes missing data) never starts it early. The CHANGE signature is fleet-wide
+  (the directory, not only the 5 pilot lakes), so expect the daily cap to be reached on active days: about 8 starts, not 24.
 - Each consumer change is its own PR with its own review, because it changes that Brain's runtime decisions.
 
 ## 5. Validation (pre-registered 2026-11-22, before any data)

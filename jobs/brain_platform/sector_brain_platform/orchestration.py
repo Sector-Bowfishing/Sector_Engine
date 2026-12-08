@@ -417,6 +417,63 @@ def plan_waves(run_ids: list[str], m: dict) -> list[list[str]]:
     return waves
 
 
+
+# ------------------------------------------------------------------------------------------------------------ early refresh (checklist nw4)
+def early_refresh_policy(brain: dict) -> dict | None:
+    """A Brain's `earlyRefresh` block (control manifest), or None. It bounds the starts a DEPENDENCY_CHANGED trigger may add on top of the
+    Brain's SCHEDULE cadence: Water Temp (nw4, 2026-12-08) keeps its 6 h cadence and may start sooner on a Weather CHANGE signal."""
+    p = (brain or {}).get("earlyRefresh")
+    return p if isinstance(p, dict) and p.get("trigger") else None
+
+
+def is_early_start(brain: dict, trigger: str) -> bool:
+    p = early_refresh_policy(brain)
+    return bool(p) and trigger == p["trigger"]
+
+
+def early_signal(upstream_state: dict | None, field: str = "weatherChange") -> tuple[str | None, int]:
+    """(signature, changeLakeCount) of an upstream registry's change summary (Weather `weatherChange`, publish.change_summary). (None, 0) when absent."""
+    w = (upstream_state or {}).get(field)
+    if not isinstance(w, dict):
+        return None, 0
+    n = w.get("changeLakeCount")
+    n = int(n) if isinstance(n, (int, float)) and not isinstance(n, bool) else 0
+    sig = w.get("signature") if isinstance(w.get("signature"), str) and w.get("signature") else None
+    return sig, n
+
+
+def early_refresh_gate(brain: dict, *, upstream_state: dict | None, ledger_today: list[dict], last_start: dt.datetime | None,
+                       now: dt.datetime, last_early_signature: str | None) -> tuple[bool, str, str | None]:
+    """Pure. May an early (earlyRefresh.trigger) start go ahead now? -> (ok, why, signature to record on the start).
+    Holds unless: the upstream reports at least one CHANGE lake (WATCH, which includes missing data, never counts) and a signature different
+    from the one recorded at the last early start; fewer than maxPerDay early starts today; and minIntervalMinutes since the Brain's last start.
+    Slot yielding (yieldsStartSlots) is the caller's ordering: see early_last()."""
+    p = early_refresh_policy(brain) or {}
+    sig, n = early_signal(upstream_state, p.get("signalField", "weatherChange"))
+    if sig is None or n <= 0:
+        return False, f"early refresh: no CHANGE lake in {p.get('from')} {p.get('signalField')} (WATCH and STEADY never start it early)", None
+    if sig == last_early_signature:
+        return False, f"early refresh: {p.get('from')} {p.get('signalField')} signature {sig} already acted on", None
+    early_today = [e for e in ledger_today if e.get("trigger") == p["trigger"]]
+    mx = int(p.get("maxPerDay", 0) or 0)
+    if len(early_today) >= mx:
+        return False, f"early refresh: maxPerDay {mx} reached ({len(early_today)} early start(s) today); the SCHEDULE cadence still runs", None
+    gap = float(p.get("minIntervalMinutes", 0) or 0)
+    if last_start is not None and (now - last_start).total_seconds() / 60 < gap:
+        return False, f"early refresh: last start {int((now - last_start).total_seconds() // 60)} min ago (< minIntervalMinutes {gap:g})", None
+    return True, f"early refresh: {n} CHANGE lake(s), {p.get('signalField')} signature {sig} (early start {len(early_today) + 1} of {mx} today)", sig
+
+
+def early_last(order: list[str], triggers: dict[str, str], m: dict) -> list[str]:
+    """Start order with every early start (earlyRefresh with yieldsStartSlots) moved after all other Brains, keeping the rest in order. Moving a
+    consumer later never breaks a dependency wave (its upstream is earlier already), and it means an early start only takes a
+    maxStartsPerCycle slot that no other Brain of the cycle needed."""
+    def yields(b):
+        p = early_refresh_policy((m.get("brains") or {}).get(b) or {})
+        return bool(p) and p.get("yieldsStartSlots", True) and triggers.get(b) == p["trigger"]
+    return [b for b in order if not yields(b)] + [b for b in order if yields(b)]
+
+
 # ------------------------------------------------------------------------------------------------------------ concurrency, retry, cost
 def acquire_lock(locks: dict, key: str, execution_id: str, now: dt.datetime, ttl_minutes: int = 30) -> tuple[bool, dict]:
     """Single-flight per `brain|scope`. A live lock held by another execution refuses; an expired one is replaced. Returns (acquired, new locks)."""

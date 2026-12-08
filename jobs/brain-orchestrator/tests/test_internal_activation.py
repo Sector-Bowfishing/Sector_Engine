@@ -72,7 +72,7 @@ def test_a_cycle_starts_only_due_active_pilot_jobs(live_cycle):
 def test_fresh_pilot_jobs_are_not_started(live_cycle):
     setup, calls = live_cycle
     t = tree()
-    t["brains"]["water-temp"]["lastSuccessfulRun"] = ago(0.5)                       # Water Temp is checked about hourly (due 0.75 h) since 2026-11-30 (smart refresh): keep it fresh here
+    t["brains"]["water-temp"]["lastSuccessfulRun"] = ago(1)
     t["brains"]["water-clarity"] = {"lastSuccessfulRun": ago(2), "staleAfterHours": 26, "stalenessModel": "TIME", "status": "CALIBRATION", "version": "1"}
     t["brains"]["lake-brain"]["lastSuccessfulRun"] = ago(0.5)                       # Lake runs about hourly (due 0.75 h) since 2026-11-21 (Sector_Ops #51): keep it fresh here
     setup(t)
@@ -86,7 +86,7 @@ def test_a_scoped_job_success_stops_hourly_reruns_while_the_fleet_registry_stays
     t = tree()
     t["brains"]["water-temp"]["lastSuccessfulRun"] = ago(196)                       # fleet registry, untouched by scoped runs
     t["brains"]["water-clarity"] = {"lastSuccessfulRun": ago(2), "staleAfterHours": 26, "stalenessModel": "TIME", "status": "CALIBRATION", "version": "1"}
-    t["jobs"] = {"water-temp-brain": {"lastSuccessfulAt": ago(0.5)}}                 # inside dueAfterHours 0.75 (smart refresh, 2026-11-30)
+    t["jobs"] = {"water-temp-brain": {"lastSuccessfulAt": ago(1)}}
     t["brains"]["lake-brain"]["lastSuccessfulRun"] = ago(0.5)                       # Lake runs about hourly (due 0.75 h) since 2026-11-21 (Sector_Ops #51): keep it fresh here
     setup(t)
     assert OR.main([]) == 0 and calls["start"] == []
@@ -98,7 +98,7 @@ def test_a_scoped_job_success_stops_hourly_reruns_while_the_fleet_registry_stays
     calls["start"].clear()
     db = setup(t2)
     monkeypatch.setattr(OR, "sync_jobs", lambda *a, **k: (t2["jobs"], {}, 0))       # this cycle's /jobs records feed the control plane
-    assert OR.main([]) == 0 and calls["start"] == ["water-temp"]                     # due again (dueAfterHours 0.75; the fleet registry alone would say 196 h)
+    assert OR.main([]) == 0 and calls["start"] == ["water-temp"]                     # due again after its 6 h rule
     row = db.tree["control"]["orchestratorV1"]["brains"]["water-temp"]
     assert "scoped run" in row["lastSuccessfulRunBasis"]                             # the control plane labels the scoped basis
 

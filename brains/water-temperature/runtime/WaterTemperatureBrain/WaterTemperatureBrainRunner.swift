@@ -14,12 +14,6 @@
 //  every brain (`stale`, `issueCount`, `hasObservations`, `riverSystem`, …)
 //  belong to the Lake Brain and are left alone.
 //
-//  Smart refresh (checklist nw4, 2026-11-30): the Orchestrator checks this Brain about hourly (dueAfterHours 0.75) and
-//  WaterTempRefreshPlanner recomputes only the lakes that are due: a lake's last compute is 6 h old (10 min tolerance), or the
-//  Weather Brain's weatherChange signature for the lake differs from the one recorded in its state and the level is CHANGE or
-//  WATCH. A lake that is not due is not fetched and none of its nodes are written; its published state still counts in the
-//  run's fleet counts. With no usable Weather signal (absent, unreadable or stale) the cadence is exactly the former 6 h.
-//
 
 import Foundation
 import SectorEngine
@@ -35,8 +29,6 @@ public struct WaterTemperatureBrainRunOptions: Sendable {
     /// and `/health/sources/{id}` are Orchestrator-derived from what the Publisher published (health_mirror); the job never writes them, its failure path
     /// included. Off by default: the direct writer is unchanged until Water Temp's approved CENTRAL cutover.
     public var artifactMode: Bool = false
-    /// Recompute every lake in scope, ignoring WaterTempRefreshPlanner (`--force`; a manual or admin full refresh).
-    public var force: Bool = false
     public init() {}
 }
 
@@ -49,12 +41,7 @@ public struct WaterTemperatureBrainRunResult: Sendable {
     public var health = "UNKNOWN"
     public var durationMs = 0
     public var writeError: String? = nil
-    /// Every lake in scope: the states computed this run, and the published states of lakes that were not due.
     public var states: [WaterTemperatureBrain.State] = []
-    /// One planner decision per lake in scope (sorted by lake id).
-    public var plans: [WaterTempRefreshPlanner.Decision] = []
-    /// Lakes fetched and recomputed this run (the rest kept their published state).
-    public var computedLakes = 0
     public var ok: Bool { writeError == nil && health != "FAILED" }
 }
 
@@ -100,60 +87,29 @@ public enum WaterTemperatureBrainRunner {
             return result
         }
 
-        // ---- plan (per lake: is it due?) and compute (bounded concurrency; same fetch + resolver as /conditions)
-        let force = options.force
-        var outcomes: [LakeOutcome] = []
+        // ---- compute (bounded concurrency; same fetch + resolver as /conditions)
+        var inputs: [WaterTemperatureBrain.LakeInputs] = []
         var i = 0
         while i < lakes.count {
             let batch = lakes[i..<min(i + max(1, options.concurrency), lakes.count)]
-            await withTaskGroup(of: LakeOutcome.self) { g in
-                for lake in batch {
-                    g.addTask {
-                        let k = BrainPlatform.lakeKey(lake.id)
-                        var publishedData: Data? = nil, weatherData: Data? = nil
-                        if let store {
-                            publishedData = try? await store.get("lakes/\(k)/states/\(WaterTemperatureBrain.slot)")
-                            weatherData = try? await store.get("lakes/\(k)/states/\(WaterTempRefreshPlanner.weatherSlot)")
-                        }
-                        let published = publishedData.flatMap { try? JSONDecoder().decode(WaterTemperatureBrain.State.self, from: $0) }
-                        let weather = WaterTempRefreshPlanner.readWeather(weatherData, now: now)
-                        var plan = WaterTempRefreshPlanner.plan(lakeId: lake.id, published: published, publishedPresent: publishedData != nil,
-                                                                weather: weather, now: now)
-                        if force && plan.action == .skip { plan.action = .compute; plan.reasons = ["forced (--force)"] }
-                        if plan.action == .skip, let published { return LakeOutcome(lake: lake, plan: plan, inputs: nil, published: published) }
-                        return LakeOutcome(lake: lake, plan: plan, inputs: await fetchInputs(lake), published: nil)
-                    }
-                }
-                for await x in g { outcomes.append(x) }
+            await withTaskGroup(of: WaterTemperatureBrain.LakeInputs.self) { g in
+                for lake in batch { g.addTask { await fetchInputs(lake) } }
+                for await x in g { inputs.append(x) }
             }
             i += options.concurrency
         }
-        outcomes.sort { $0.lake.id < $1.lake.id }
+        inputs.sort { $0.lake.id < $1.lake.id }
         let generatedAt = generationClock()
-        var inputs: [WaterTemperatureBrain.LakeInputs] = []          // the computed lakes only: what this run fetched and writes
-        var computedStates: [WaterTemperatureBrain.State] = []
-        for o in outcomes {
-            result.plans.append(o.plan)
-            let st: WaterTemperatureBrain.State
-            if let x = o.inputs {
-                let resolved = WaterTemperatureResolver.resolve(measurement: x.measurement, model: x.model, at: generatedAt)
-                var computed = WaterTemperatureBrain.state(from: x, resolved: resolved, now: generatedAt, processingVersion: options.processingVersion)
-                // Record the Weather signal this compute saw, so the next run can tell whether it changed (nil = no usable signal).
-                computed.provenance.consumedSignals = o.plan.weather.map { [$0.consumed] }
-                st = computed
-                inputs.append(x)
-                computedStates.append(st)
-                if x.modelFetchFailed { result.modelFailures += 1 }
-            } else {
-                st = o.published!
-            }
+        for x in inputs {
+            let resolved = WaterTemperatureResolver.resolve(measurement: x.measurement, model: x.model, at: generatedAt)
+            let st = WaterTemperatureBrain.state(from: x, resolved: resolved, now: generatedAt, processingVersion: options.processingVersion)
             result.states.append(st)
             result.kindCounts[st.kind, default: 0] += 1
             result.readinessCounts[st.provenance.readiness ?? "UNKNOWN", default: 0] += 1
+            if x.modelFetchFailed { result.modelFailures += 1 }
             if st.stale { result.staleLakes += 1 }
         }
-        result.lakes = outcomes.count
-        result.computedLakes = inputs.count
+        result.lakes = inputs.count
         result.health = health(lakes: result.lakes, unavailable: result.kindCounts["unavailable", default: 0],
                                modelFailures: result.modelFailures, writeFailed: false)
 
@@ -168,7 +124,7 @@ public enum WaterTemperatureBrainRunner {
             for chunk in stride(from: 0, to: inputs.count, by: options.chunkSize) {
                 var paths: [String: Data] = [:]
                 for j in chunk..<min(chunk + options.chunkSize, inputs.count) {
-                    let lake = inputs[j].lake, st = computedStates[j], k = BrainPlatform.lakeKey(lake.id)
+                    let lake = inputs[j].lake, st = result.states[j], k = BrainPlatform.lakeKey(lake.id)
                     let stateJSON = try BrainJSON.encode(st)
                     paths["lakes/\(k)/states/\(WaterTemperatureBrain.slot)"] = stateJSON
                     paths["lakes/\(k)/profiles/\(WaterTemperatureBrain.slot)"] = try BrainJSON.encode(WaterTemperatureBrain.profile(for: lake))
@@ -216,8 +172,7 @@ public enum WaterTemperatureBrainRunner {
                     status: result.health, lastRun: BrainPlatform.iso(t0), lastSuccess: BrainPlatform.iso(finished),
                     durationMs: result.durationMs, latestError: nil, running: false)),
             ]
-            // sources/* describe what THIS run fetched: a run that recomputed no lake fetched nothing and leaves them alone.
-            for (id, rec) in (fullFleet && !inputs.isEmpty ? sourceRecords(inputs: inputs, now: finished) : [:]) {
+            for (id, rec) in (fullFleet ? sourceRecords(inputs: inputs, now: finished) : [:]) {
                 tail["sources/\(id)"] = try BrainJSON.encode(rec.0)
                 tail["health/sources/\(id)"] = try BrainJSON.encode(rec.1)
             }
@@ -270,12 +225,12 @@ public enum WaterTemperatureBrainRunner {
         entry.platform = BrainPlatformRef.current
         entry.stalenessModel = "TIME"
         entry.dependsOn = []
-        entry.schedule = ["cadence": "orchestrator-checked about hourly (no scheduler; dueAfterHours 0.75); each lake recomputed when 6 h old or when its Weather change signal changes", "jobId": "water-temp-brain", "running": "false"]
+        entry.schedule = ["cadence": "orchestrator-started when stale (no scheduler; staleAfterHours 6)", "jobId": "water-temp-brain", "running": "false"]
         entry.descriptor = ["components": ["waterTempState": [
             "status": "ACTIVE (production's own resolver, published per lake)",
             "inputs": "USGS/CWMS lake sensors, USGS nearby gauges, Open-Meteo forcing via production fetchers",
             "staleness": "time-based: staleAfterHours \(WaterTemperatureBrain.staleAfterHours)",
-            "recomputeWhen": "per lake (WaterTempRefreshPlanner): nothing published yet; last compute 6 h old (10 min tolerance); brain version changed; the Weather Brain's weatherChange signature differs from the one recorded in the state and the level is CHANGE or WATCH (an absent, unreadable or stale Weather state changes nothing)"]]]
+            "recomputeWhen": "published state older than staleAfterHours; a configured sensor has a newer reading; brain or model version changed"]]]
         return entry
     }
 
@@ -375,125 +330,6 @@ public enum WaterTemperatureBrainRunner {
         ]
         if options.artifactMode { w = w.filter { !$0.key.hasPrefix("health/") } }
         return w
-    }
-}
-
-/// One lake's plan and, when it was due, its fetched inputs; a lake that was not due carries its published state instead.
-struct LakeOutcome {
-    let lake: DirectoryLake
-    var plan: WaterTempRefreshPlanner.Decision
-    let inputs: WaterTemperatureBrain.LakeInputs?
-    let published: WaterTemperatureBrain.State?
-}
-
-// MARK: - Smart refresh (checklist nw4)
-
-/// Pure: which lakes a run recomputes. The Lake Brain's planner pattern (LakeBrainPlanner, #216), with the Weather Brain's change signal
-/// (brains/weather/contracts/weather-state-v1.md section 4) as the early trigger. No I/O: the runner reads the two states and passes them in.
-public enum WaterTempRefreshPlanner {
-    /// Every lake is recomputed at least this often (the Brain's own stale rule, unchanged).
-    public static var maxAgeHours: Double { WaterTemperatureBrain.staleAfterHours }
-    /// A lake due within this many minutes is taken now, not an hour late (Orchestrator grants land a few minutes either side of the
-    /// hour; the Lake Brain's LakeLevelValidity.plannerToleranceMin).
-    public static let plannerToleranceMin = 10
-    public static let weatherBrainId = "weather"
-    public static let weatherSlot = "weather"                 // /lakes/{k}/states/weather
-    public static let weatherField = "weatherChange"
-    /// The Weather Brain's own Brain-level stale rule (contract STALE_AFTER_HOURS): an older Weather state is ignored.
-    public static let weatherMaxAgeHours = 3.0
-    public static let weatherLevels: Set<String> = ["CHANGE", "WATCH", "STEADY"]
-    /// Levels on which a changed signature refreshes a lake early. STEADY never does.
-    public static let earlyLevels: Set<String> = ["CHANGE", "WATCH"]
-
-    public struct WeatherSignal: Equatable, Sendable {
-        public var level: String
-        public var signature: String
-        public var generatedAt: String
-        public var consumed: BrainConsumedSignal {
-            BrainConsumedSignal(brainId: weatherBrainId, field: weatherField, level: level, signature: signature, generatedAt: generatedAt)
-        }
-    }
-
-    /// A Weather state is usable, or ignored with the reason (ignored = the 6 h cadence alone decides).
-    public enum WeatherRead: Equatable, Sendable {
-        case usable(WeatherSignal)
-        case ignored(String)
-        public var signal: WeatherSignal? { if case .usable(let s) = self { return s }; return nil }
-    }
-
-    struct WeatherStateDoc: Decodable {
-        struct Change: Decodable { var level: String?; var signature: String? }
-        struct Freshness: Decodable { var freshUntil: String?; var stale: Bool?; var generatedAt: String? }
-        var generatedAt: String?
-        var weatherChange: Change?
-        var freshness: Freshness?
-    }
-
-    /// Decodes `/lakes/{k}/states/weather`. Usable only when it carries a known level and a signature, was generated within
-    /// weatherMaxAgeHours, is not marked stale and its freshUntil has not passed. Anything else is ignored, never an error.
-    public static func readWeather(_ data: Data?, now: Date) -> WeatherRead {
-        guard let data else { return .ignored("no Weather state") }
-        guard let doc = try? JSONDecoder().decode(WeatherStateDoc.self, from: data) else { return .ignored("Weather state unreadable") }
-        guard let level = doc.weatherChange?.level, weatherLevels.contains(level),
-              let sig = doc.weatherChange?.signature, !sig.isEmpty else { return .ignored("Weather state has no weatherChange signal") }
-        guard let genS = doc.generatedAt ?? doc.freshness?.generatedAt, let gen = BrainPlatform.parseTime(genS) else {
-            return .ignored("Weather state has no generatedAt")
-        }
-        let ageH = now.timeIntervalSince(gen) / 3600
-        if ageH > weatherMaxAgeHours { return .ignored(String(format: "Weather state is stale (%.1f h old > %g h)", ageH, weatherMaxAgeHours)) }
-        if doc.freshness?.stale == true { return .ignored("Weather state is stale (freshness.stale)") }
-        guard let fu = BrainPlatform.parseTime(doc.freshness?.freshUntil), fu > now else {
-            return .ignored("Weather state is stale (freshUntil passed or missing)")
-        }
-        return .usable(WeatherSignal(level: level, signature: sig, generatedAt: genS))
-    }
-
-    /// The Weather signature recorded in a published Water Temp state (nil = it was computed without a usable signal).
-    public static func recordedSignature(_ st: WaterTemperatureBrain.State?) -> String? {
-        st?.provenance.consumedSignals?.first { $0.brainId == weatherBrainId && $0.field == weatherField }?.signature
-    }
-
-    public struct Decision: Equatable, Sendable {
-        public enum Action: String, Sendable { case compute = "COMPUTE", skip = "SKIP" }
-        public var lakeId: String
-        public var action: Action
-        public var reasons: [String]
-        /// The usable Weather signal this run saw (recorded with the state when the lake is computed).
-        public var weather: WeatherSignal?
-        /// Why the Weather signal was not used, when it was not.
-        public var weatherIgnored: String?
-    }
-
-    /// Pure: should this lake be recomputed now? `publishedPresent` is true when a state node exists, even one this version cannot decode.
-    public static func plan(lakeId: String, published: WaterTemperatureBrain.State?, publishedPresent: Bool,
-                            weather: WeatherRead, now: Date) -> Decision {
-        var reasons: [String] = []
-        let signal = weather.signal
-        var ignored: String? = nil
-        if case .ignored(let why) = weather { ignored = why }
-        if let p = published {
-            if p.provenance.brainVersion != WaterTemperatureBrain.brainVersion {
-                reasons.append("brain version \(p.provenance.brainVersion ?? "?") → \(WaterTemperatureBrain.brainVersion)")
-            }
-            if let gen = BrainPlatform.parseTime(p.provenance.generatedAt) {
-                let ageMin = now.timeIntervalSince(gen) / 60
-                if ageMin >= maxAgeHours * 60 - Double(plannerToleranceMin) {
-                    reasons.append(String(format: "last compute %.1f h ago (every %g h)", ageMin / 60, maxAgeHours))
-                }
-            } else {
-                reasons.append("published state has no generatedAt")
-            }
-            if let s = signal, earlyLevels.contains(s.level) {
-                let before = recordedSignature(p)
-                if before != s.signature { reasons.append("weather \(s.level): signature \(before ?? "none") → \(s.signature)") }
-            }
-        } else {
-            reasons.append(publishedPresent ? "published state unreadable" : "nothing published yet")
-        }
-        let skip = reasons.isEmpty
-        let current = "current: last compute \(published?.provenance.generatedAt ?? "?")" + (signal.map { ", weather \($0.level) unchanged" } ?? "")
-        return Decision(lakeId: lakeId, action: skip ? .skip : .compute, reasons: skip ? [current] : reasons,
-                        weather: signal, weatherIgnored: ignored)
     }
 }
 

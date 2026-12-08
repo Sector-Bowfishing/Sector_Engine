@@ -760,11 +760,15 @@ def main(argv=None) -> int:
     for d in evaluation["decisions"]:
         if d["brainId"] not in todo and d["decision"] in ("MANUAL_APPROVAL", "WAITING", "BLOCKED_DEPENDENCY") and d["trigger"] != "SCHEDULE":
             deferred.append({"brainId": d["brainId"], "why": f"{d['decision']}: {d['reason']}"})
-    for wave in O.plan_waves(sorted(todo), manifest) if todo else []:
+    # dependency waves, flattened; an early start (earlyRefresh, checklist nw4) goes after every other Brain so it only takes a spare start slot
+    run_triggers = {b: next((d["trigger"] for d in evaluation["decisions"] if d["brainId"] == b and d["decision"] == "RUN"), "SCHEDULE") for b in todo}
+    start_order = O.early_last([b for wave in (O.plan_waves(sorted(todo), manifest) if todo else []) for b in wave], run_triggers, manifest)
+    for wave in [start_order] if start_order else []:
         for b in wave:
             dec = next((d for d in evaluation["decisions"] if d["brainId"] == b and d["decision"] == "RUN"), None)
             trigger = dec["trigger"] if dec else "SCHEDULE"
             why = dec["reason"] if dec else "legacy TIME/plan logic (--legacy-execution)"
+            early_sig = None
             tgt = (manifest["brains"][b].get("executionTarget") or {})
             ex = EXECUTORS.get(b)
             if b in NOT_STARTED_HERE or not ex or not tgt.get("startedByOrchestrator", False):
@@ -779,6 +783,18 @@ def main(argv=None) -> int:
             # the execution control gate (PL-16, PL-17): global + per-Brain enablement, starts-per-cycle, runs-per-day, cost-per-day
             mine = [e for e in ledger + exec_records if e.get("brainId") == b and (e.get("startedAt") or "").startswith(day)
                     and e.get("status") in ("STARTED", "RUNNING", "SUCCEEDED", "SKIPPED", "FAILED", "DEGRADED")]
+            if O.is_early_start(manifest["brains"][b], trigger):         # earlyRefresh (checklist nw4): bounded early starts on an upstream CHANGE signal
+                pol = O.early_refresh_policy(manifest["brains"][b])
+                every = [e for e in ledger + exec_records if e.get("brainId") == b and e.get("startedAt")]
+                last_start = max((t for t in (O.parse_time(e["startedAt"]) for e in every) if t is not None), default=None)
+                last_sig = next((e.get("earlySignature") for e in sorted(every, key=lambda e: e["startedAt"], reverse=True) if e.get("earlySignature")), None)
+                eok, ewhy, early_sig = O.early_refresh_gate(manifest["brains"][b], upstream_state=brains.get(pol.get("from")), ledger_today=mine,
+                                                            last_start=last_start, now=now, last_early_signature=last_sig)
+                if not eok:
+                    deferred.append({"brainId": b, "why": ewhy})
+                    print(f"HOLD {b:20s} {ewhy}", flush=True)
+                    continue
+                why = f"{why}; {ewhy}"
             runner_path = a.runner_leases and ex["kind"] == "cloud-run-job" and not runner_primary_is_cloud(b)
             granted_today = runner_grants_today(a, b, now) if runner_path else 0
             ok, gwhy = EC.gate(ctl, b, trigger, admin=admin if a.run_now == b else None, starts_this_cycle=starts, runs_today=len(mine) + granted_today,
@@ -841,6 +857,8 @@ def main(argv=None) -> int:
                                      job_id=tgt.get("job") or ex.get("jobId"), consumed=res.get("consumed"))
             if res.get("consumptionIssue"):
                 rec["consumptionIssue"] = res["consumptionIssue"]
+            if early_sig:
+                rec["earlySignature"] = early_sig                       # the upstream signal this early start acted on (earlyRefresh)
             if admin and a.run_now == b:
                 rec["admin"] = {"requestedBy": admin["requestedBy"], "reason": admin["reason"][:200]}           # auditable ADMIN run
             if res.get("skipped"):

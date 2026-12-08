@@ -38,7 +38,7 @@
       "components" : {
         "waterTempState" : {
           "inputs" : "USGS/CWMS lake sensors, USGS nearby gauges, Open-Meteo forcing via production fetchers",
-          "recomputeWhen" : "per lake (WaterTempRefreshPlanner): nothing published yet; last compute 6 h old (10 min tolerance); brain version changed; the Weather Brain's weatherChange signature differs from the one recorded in the state and the level is CHANGE or WATCH (an absent, unreadable or stale Weather state changes nothing)",
+          "recomputeWhen" : "published state older than staleAfterHours; a configured sensor has a newer reading; brain or model version changed",
           "staleness" : "time-based: staleAfterHours 6.0",
           "status" : "ACTIVE (production's own resolver, published per lake)"
         }
@@ -71,7 +71,7 @@
       "status" : "RESEARCH_NOT_PROMOTED"
     },
     "schedule" : {
-      "cadence" : "orchestrator-checked about hourly (no scheduler; dueAfterHours 0.75); each lake recomputed when 6 h old or when its Weather change signal changes",
+      "cadence" : "orchestrator-started when stale (no scheduler; staleAfterHours 6)",
       "jobId" : "water-temp-brain",
       "running" : "false"
     },
