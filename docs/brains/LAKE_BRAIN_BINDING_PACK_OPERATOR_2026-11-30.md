@@ -24,19 +24,20 @@ A source is USABLE only when three things hold: its terms allow republication, r
 | California DWR CDEC | HOLD | Owner rule: no binding without DWR's written permission. robots.txt is `Disallow: /`. |
 | NH DES (rtiamanzi), Hawaii UHSLC/DLNR | HOLD | Disclaimers only, no republication grant (2026-11-22 research). |
 
-## The one lake that passes R1–R9
+## The one candidate lake (R8 FLAG, R6 TO_CONFIRM)
 
 | Lake | Source | Live series | Datum | R1–R8 | R9 | 30-day median vs full pool (ft) | History |
 |---|---|---|---|---|---|---|---|
-| Lake of the Woods\|MN | ECCC 05PD029, Lake of the Woods at Cyclone Island (ON) | `eccc` `ON:05PD029` level, 5-min, file refreshed hourly | Sea-level geodetic, presumed CGVD28 (TO_CONFIRM) | PASS (see notes) | PASS: USGS 05140520 Warroad `63160` NAVD88, 1060.05 ft vs 1058.97 ft, +1.08 ft | 1059.03 vs 1061.0 (−1.97; full pool confidence low) | INSUFFICIENT (Datamart keeps 30 days) |
+| Lake of the Woods\|MN | ECCC 05PD029, Lake of the Woods at Cyclone Island (ON) | `eccc` `ON:05PD029` level, 5-min, file refreshed hourly | Sea-level geodetic, presumed CGVD28 (TO_CONFIRM) | R1–R7 PASS (R6 TO_CONFIRM), **R8 FLAG** (see notes) | PASS: USGS 05140520 Warroad `63160` NAVD88, 1060.05 ft vs 1058.97 ft, +1.08 ft | 1059.03 vs 1061.0 (−1.97; full pool confidence low) | INSUFFICIENT (Datamart keeps 30 days) |
 
 Today `Lake of the Woods|MN` is `apiLevel: usgsOnly` and has no binding. The lake id matches `LakeDirectory` exactly.
 
 ### What to know before approving
+- **R6 rests on the time offset, which is TO_CONFIRM.** The transcribed rows carry -05:00, but Kenora keeps Central standard time (-06:00). Only a raw byte capture of the file (Mac mini) settles it. Do not approve the binding before that.
 - **R1 has no outline.** The gauge is on Cyclone Island in the main lake, 14 km from the directory centre point. In the geometry contract Lake of the Woods is `held-large-water`, so the Engine has no outline to measure against.
 - **R4 is a border case.** The gauge is on the Ontario side of the same lake. The precedent is Rainy Lake|MN, bound to NWPS FFCQ6 at Fort Frances, ON, with R4 passed.
 - **R3 depends on picking the right gauge.** Keewatin (05PE014) is held as a trap. The Lake of the Woods Control Board leaves it out of the lake mean because the bay near the outlet reads low when outflow rises. The four outlet and Norman Dam sites are also traps.
-- **R8.** The feed does not name its datum. The level, 322.8 m, sits inside the treaty range of 321.87–323.39 m (1056–1061 ft) on sea-level datum, and LWCB says Canadian levels are on CGVD28. The 1.08 ft gap to USGS NAVD88 may be partly the datum difference and partly wind setup between stations about 50 km apart. Whether the binding needs a `datumOffsetFt` is `TO_CONFIRM`.
+- **R8 is FLAG, not PASS (review 2026-11-30).** The feed does not name its datum. The level, 322.8 m, sits inside the treaty range of 321.87–323.39 m (1056–1061 ft) on sea-level datum, and LWCB says Canadian levels are on CGVD28. The 1.08 ft gap to USGS NAVD88 may be partly the datum difference and partly wind setup between stations about 50 km apart. Whether the binding needs a `datumOffsetFt` is `TO_CONFIRM`.
 - **History is 30 days only.** The long record is HYDAT, a bulk download the reader does not read. Rainy Lake|MN runs with history NONE today.
 - **An alternative.** USGS 05140520 itself publishes `63160` (lake elevation above NAVD88). The Engine's USGS lake-parameter list (`usgsElevationParams`) does not include `63160`, so it was used only for R9. Binding USGS instead would be a separate change to that list.
 - **Attribution.** If an ECCC reading is shown, the licence requires "Data Source: Environment and Climate Change Canada".

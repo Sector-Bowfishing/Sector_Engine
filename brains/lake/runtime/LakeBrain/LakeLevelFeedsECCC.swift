@@ -9,7 +9,9 @@
 //  `LakeLevelFeeds.recent` (FeedResult) and `LakeLevelFeeds.daily` ([DailyLevel]?) so that wiring is one line each.
 //
 //  Endpoint: `https://dd.weather.gc.ca/today/hydrometric/csv/{PROV}/{hourly|daily}/{PROV}_{ID}_{hourly|daily}_hydrometric.csv`
-//    hourly = the last 2 complete days + today; daily = the last 30 complete days + today. Both hold 5-minute rows.
+//    hourly = about the last complete day + today; daily = about the last 30 days. Both hold 5-minute rows. These spans are what the
+//    2026-11-29 transcription showed (hourly from 11-28 00:00, daily from 10-31); ECCC's own description says up to 2 days for the
+//    hourly file. TO_CONFIRM with a raw byte capture. Windows of up to 24 h read the hourly file, so a short file never truncates them.
 //  Answer (header, then one row per reading):
 //    ID,Date,Water Level / Niveau d'eau (m),Grade,Symbol / Symbole,QA/QC,Discharge / Débit (cms),Grade,Symbol / Symbole,QA/QC
 //    05PD029,2026-11-29T20:25:00-05:00,322.775,,,1,,,,
@@ -44,8 +46,6 @@ struct LakeECCCHydrometricClient: Sendable {
     static let provinces: Set<String> = ["AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT"]
     /// The only series read: water level. Discharge is refused (it is a flow, not a lake level).
     static let levelSeries = "level"
-    /// Days the `daily` file reaches back (30 complete days + today).
-    static let dailyFileDays = 31
 
     enum Frequency: String { case hourly, daily }
 
@@ -139,14 +139,14 @@ struct LakeECCCHydrometricClient: Sendable {
     // MARK: live
 
     /// The last `hours` of 5-minute water level, in feet on the station's datum. `series` must be nil or `level`.
-    /// Up to 48 h comes from the `hourly` file; longer windows read the `daily` file (30 days).
+    /// Up to 24 h comes from the `hourly` file (about 1 complete day + today); longer windows read the `daily` file (about 30 days).
     func recent(station: String, series: String?, hours: Int, now: Date) async -> FeedResult {
         guard let (prov, id) = Self.station(station) else { return .failed("ECCC binding needs PROV:STATION (e.g. ON:05PD029), got \(station)") }
         guard series == nil || series == Self.levelSeries else {
             return .failed("ECCC \(id): series \(series ?? "") is not water level (discharge is a flow, not a lake level)")
         }
         let h = max(1, hours)
-        let url = Self.url(prov: prov, id: id, h <= 48 ? .hourly : .daily)
+        let url = Self.url(prov: prov, id: id, h <= 24 ? .hourly : .daily)
         guard let r = await get(url) else { return .failed("ECCC \(id) unreachable") }
         guard r.isSuccess else { return .failed("ECCC \(id): HTTP \(r.status)") }
         switch Self.parse(r.body, station: id) {

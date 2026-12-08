@@ -118,6 +118,17 @@ final class LakeBrainECCCTests: XCTestCase {
         XCTAssertEqual(r.observations.count, 7, "the 12:00 rows of 11-23 .. 11-29")
     }
 
+    func testWindowsUpTo24HoursReadTheHourlyFileAndLongerOnesTheDailyFile() async throws {
+        // review 2026-11-30: the transcribed hourly file held about 1 complete day + today, so 25-48 h windows no longer read it
+        let seen = Seen(), seen2 = Seen()
+        let hourly = try Self.fixture("ON_05PD029_hourly_hydrometric.csv")
+        let daily = try Self.fixture("ON_05PD029_daily_hydrometric.csv")
+        _ = await client(seen) { _ in Self.ok(hourly) }.recent(station: "ON:05PD029", series: nil, hours: 24, now: now)
+        _ = await client(seen2) { _ in Self.ok(daily) }.recent(station: "ON:05PD029", series: nil, hours: 25, now: now)
+        XCTAssertTrue(seen.urls.first?.contains("/hourly/") ?? false, "\(seen.urls)")
+        XCTAssertTrue(seen2.urls.first?.contains("/daily/") ?? false, "\(seen2.urls)")
+    }
+
     func testRecentRefusesDischargeAndMalformedStationsWithoutARequest() async {
         let seen = Seen()
         let c = client(seen) { _ in Self.ok(Data()) }
