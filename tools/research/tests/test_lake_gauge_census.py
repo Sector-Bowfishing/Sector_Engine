@@ -15,6 +15,12 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 import lake_gauge_census as G  # noqa: E402
 
 RULES, DIGEST = G.load_rules()
+# The committed rules disable RISE before any request (recordedDisabledProviders: ROBOTS_DISALLOWED, data.usbr.gov never contacted).
+# The RISE code is kept for a future registration; the synthetic-world tests exercise it with this test-only variant that
+# re-enables RISE. The real rules' behaviour is pinned by the LGC-2026-12-01.1 tests at the end of this file.
+RULES_RISE = dict(RULES, hosts=dict(RULES["hosts"], **{"data.usbr.gov": {"provider": "rise", "agency": "USBR", "terms": "test only"}}),
+                  fetch=dict(RULES["fetch"], neverHosts=[h for h in RULES["fetch"]["neverHosts"] if h != "data.usbr.gov"]))
+RULES_RISE.pop("recordedDisabledProviders")
 WORLD = json.load(open(os.path.join(HERE, "fixtures", "lake_gauge_census", "world.json")))
 NOW = dt.datetime(2026, 12, 1, 12, 0, tzinfo=dt.timezone.utc)
 SENTINEL = str(WORLD["ivValueSentinel"])
@@ -179,11 +185,11 @@ def targets():
     return {"lakes": [{k: v for k, v in l.items() if k != "outline"} for l in WORLD["lakes"]], "inputs": {"synthetic": "x"}}
 
 
-def fetcher(tmp_path, world, now=NOW, rules=RULES):
+def fetcher(tmp_path, world, now=NOW, rules=RULES_RISE):
     return G.Fetcher(rules, out=str(tmp_path / "out"), transport=world, sleep=lambda s: None, now=lambda: now)
 
 
-def run(tmp_path, world=None, skip_controls=True, evidence=None, rules=RULES, usgs_api="auto"):
+def run(tmp_path, world=None, skip_controls=True, evidence=None, rules=RULES_RISE, usgs_api="auto"):
     world = world or World()
     f = fetcher(tmp_path, world, rules=rules)
     res = G.run_census(rules, DIGEST, f, NOW, registry_dir(tmp_path), usgs_api=usgs_api, skip_controls=skip_controls,
@@ -206,10 +212,10 @@ def cand(l, provider, series):
 # ------------------------------------------------------------------------------------------------------------- rules
 def test_rules_hash_is_the_committed_preregistration():
     assert DIGEST == open(G.RULES + ".sha256").read().split()[0]
-    assert RULES["rulesId"] == "LGC-2026-11-23.6" and RULES["notBefore"] == "2026-12-01T12:00:00Z"
+    assert RULES["rulesId"] == "LGC-2026-12-01.1" and RULES["notBefore"] == "2026-12-01T12:00:00Z"
     side = lambda n: open(os.path.join(os.path.dirname(G.RULES), n + ".sha256")).read().split()[0]
-    assert RULES["supersedes"]["sha256"] == side("LGC-2026-11-23.5.rules.json")
-    assert [e["sha256"] for e in RULES["supersedes"]["earlier"]] == [side(f"LGC-2026-11-23{x}.rules.json") for x in (".4", ".3", ".2", "")]
+    assert RULES["supersedes"]["rulesId"] == "LGC-2026-11-23.6" and RULES["supersedes"]["sha256"] == side("LGC-2026-11-23.6.rules.json")
+    assert [e["sha256"] for e in RULES["supersedes"]["earlier"]] == [side(f"LGC-2026-11-23{x}.rules.json") for x in (".5", ".4", ".3", ".2", "")]
     assert RULES["runBinding"]["resultSteps"] == sorted(G.RESULT_STEPS) == ["census"]
     assert set(RULES["runBinding"]["steps"]) == {G.CONTROLS_STEP, G.CENSUS_STEP} and G.KEY == "all"
     assert "--out" not in json.dumps(RULES["publication"]["output"]).replace("no --out", "")
@@ -377,7 +383,7 @@ def test_no_level_value_is_written(tmp_path):
 def test_only_get_to_allowlisted_hosts_and_never_tva(tmp_path):
     _, f, w = run(tmp_path)
     hosts = {urllib.parse.urlsplit(u).hostname for u in w.calls}
-    assert hosts <= set(RULES["hosts"]) and "www.tva.com" not in hosts
+    assert hosts <= set(RULES_RISE["hosts"]) and "www.tva.com" not in hosts
     assert f.count == len(w.calls)
 
 
@@ -499,7 +505,7 @@ def test_iv_only_for_the_binding_pre_shortlist(tmp_path):
 
 
 def test_rise_bound_coordinates_come_from_the_fetched_locations(tmp_path):
-    c = G.Census(RULES, fetcher(tmp_path, World()), NOW)
+    c = G.Census(RULES_RISE, fetcher(tmp_path, World()), NOW)
     assert c.rise_item_coords(["9001", "9003"]) == {"9001": (35.03, -89.93), "9003": (40.0, -100.0)}
 
 
@@ -707,7 +713,7 @@ def test_ogc_path_finds_the_same_pool(tmp_path):
 
 
 def test_oversize_usgs_box_marks_the_lake(tmp_path):
-    c = G.Census(RULES, fetcher(tmp_path, World()), NOW)
+    c = G.Census(RULES_RISE, fetcher(tmp_path, World()), NOW)
     big = {"lakeId": "Big|ZZ", "lat": 40, "lon": -90, "_polys": [[[[-100, 30], [-80, 30], [-80, 45], [-100, 45], [-100, 30]]]]}
     assert c.usgs(big) == [] and c.incomplete["Big|ZZ"] == ["USGS_BOX_TOO_LARGE"]
 
@@ -780,11 +786,11 @@ def test_rise_unconfirmed_is_origin_unknown_against_every_family(other):
 
 
 def test_geometry_failures_mark_lakes(tmp_path):
-    c = G.Census(RULES, fetcher(tmp_path, World(registry_index_status=503)), NOW)
+    c = G.Census(RULES_RISE, fetcher(tmp_path, World(registry_index_status=503)), NOW)
     lakes = [dict(l) for l in targets()["lakes"]]
     c.load_geometry(lakes, G.REGISTRY_BASE)
     assert all(c.incomplete[l["lakeId"]] == ["GEOMETRY_UNAVAILABLE"] for l in lakes)
-    c = G.Census(RULES, fetcher(tmp_path / "b", World(outline_status={"Testa Reservoir|ZZ": 404})), NOW)
+    c = G.Census(RULES_RISE, fetcher(tmp_path / "b", World(outline_status={"Testa Reservoir|ZZ": 404})), NOW)
     lakes = [dict(l) for l in targets()["lakes"]]
     c.load_geometry(lakes, G.REGISTRY_BASE)
     assert c.incomplete == {"Testa Reservoir|ZZ": ["GEOMETRY_UNAVAILABLE"]}  # Testc has no geometry by design: not incomplete
@@ -1020,8 +1026,66 @@ def test_root_comes_from_cortex_research_path(monkeypatch):
         return "L"
     monkeypatch.setattr(G.Ledger, "for_brain", staticmethod(fake_for_brain))
     assert G.open_ledger(RULES, DIGEST) == "L"
-    assert seen["brain"] == "lake-brain" and seen["pid"] == "LGC-2026-11-23.6" and seen["result_steps"] == frozenset({"census"})
+    assert seen["brain"] == "lake-brain" and seen["pid"] == "LGC-2026-12-01.1" and seen["result_steps"] == frozenset({"census"})
 
 
 def test_old_local_ledger_module_is_gone():
     assert not os.path.exists(os.path.join(os.path.dirname(G.__file__), "lake_census_run_ledger.py"))
+
+
+# ------------------------------------------------------------------------------------------------- LGC-2026-12-01.1
+def test_regex_characters_are_percent_encoded_in_the_query(tmp_path):
+    """CWMS (Tomcat) answers an HTML 400 to a raw '^' or '\\' (LGC-2026-11-23.6 controls-run-1: 35 of 35 lookups)."""
+    f, w = fetcher(tmp_path, World()), None
+    seen = []
+    f.transport = lambda url, headers: (seen.append(url), (404, b"") if url.endswith("/robots.txt") else (200, b'{"entries": []}'))[1]
+    f.get(G.CWMS.format(kind="TIMESERIES"), {"office": "LRP", "like": "^" + re.escape("Kinzua-Lake") + r"\.Elev",
+                                              "include-extents": "true", "page-size": 500}, accept=G.CWMS_ACCEPT, cache=False)
+    q = urllib.parse.urlsplit(seen[-1]).query
+    assert q == "office=LRP&like=%5EKinzua%5C-Lake%5C.Elev&include-extents=true&page-size=500"
+    assert "^" not in seen[-1] and "\\" not in seen[-1]
+    assert dict(urllib.parse.parse_qsl(q))["like"] == r"^Kinzua\-Lake\.Elev"  # the server decodes the same regex
+
+
+def test_rules_record_the_cwms_query_and_rise_robots_disallowed():
+    q = RULES["cwms"]["timeseriesQuery"]
+    assert "include-extents=true" in q["parameters"] and "%5EKinzua%5C-Lake%5C.Elev" in q["change"]
+    rise = RULES["recordedDisabledProviders"]["rise"]
+    assert rise["code"] == "ROBOTS_DISALLOWED" and rise["host"] == "data.usbr.gov"
+    assert "data.usbr.gov" in RULES["fetch"]["neverHosts"] and "data.usbr.gov" not in RULES["hosts"]
+    assert set(RULES["recordedDisabledProviders"]) == {"rise"}
+
+
+def test_rise_is_disabled_by_rule_and_data_usbr_gov_is_never_contacted(tmp_path):
+    w = World(robots={"data.usbr.gov": "User-agent: *\nAllow: /\n"})  # even a permissive robots.txt is never read
+    f = fetcher(tmp_path, w, rules=RULES)
+    c = G.Census(RULES, f, NOW)
+    assert c.disabled == {"rise": "ROBOTS_DISALLOWED data.usbr.gov/rise/api/location (disabled by rule)"}
+    with pytest.raises(G.Refused, match="never queried"):
+        f.get(G.RISE.format(path="location"), {"page": 1}, accept=G.RISE_ACCEPT)
+    assert not any(urllib.parse.urlsplit(u).hostname == "data.usbr.gov" for u in w.calls)
+
+
+def test_controls_skip_a_provider_disabled_by_rule(tmp_path, monkeypatch):
+    monkeypatch.setattr(G, "CONTROLS", SYN_CONTROLS)
+    w = World()
+    c = G.Census(RULES, fetcher(tmp_path, w, rules=RULES), NOW)
+    res = G.run_controls(c, {})
+    assert res["results"]["rise"][0]["skipped"].startswith("ROBOTS_DISALLOWED")
+    assert set(res["disabledByRule"]) == {"rise"} and set(res["disabledByControls"]) == {"usgs", "cwms"}  # lakes absent here
+    assert not any(urllib.parse.urlsplit(u).hostname == "data.usbr.gov" for u in w.calls)
+
+
+def test_full_run_under_the_real_rules_marks_rise_disabled_and_sends_nothing_to_rise(tmp_path):
+    res, f, w = run(tmp_path, rules=RULES)
+    assert not any(urllib.parse.urlsplit(u).hostname == "data.usbr.gov" for u in w.calls)
+    lakes = res["lakes"]
+    assert lakes and all("PROVIDER_DISABLED:rise" in _incomplete(res, l["lakeId"]) for l in lakes)
+
+
+def test_controls_still_exit_3_when_a_cwms_control_fails_under_the_real_rules(env, monkeypatch):
+    """RISE disabled by rule is not a control failure, but a failed USGS or CWMS control still exits 3."""
+    anchored(env)
+    monkeypatch.setattr(G, "CONTROLS", SYN_CONTROLS[:1] + [{"lakeId": "Testb Lake|ZZ", "provider": "cwms", "key": ("cwms", "NOPE.Elev.Inst.1Hour.0.OBS")}]
+                        + SYN_CONTROLS[2:])
+    assert run_cli(env, ["controls"]) == 3

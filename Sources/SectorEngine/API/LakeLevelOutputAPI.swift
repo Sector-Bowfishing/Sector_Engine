@@ -8,9 +8,9 @@
 //  writes a small CUSTOMER-lane copy per eligible lake
 //  (`/customer/lakes/{k}/level`, schema `sector-customer-lake-level-v1`) and the
 //  Engine serves that through a read-only reader. Every gate fails closed to
-//  UNKNOWN. In this build the output is off, the eligible-lake list is empty and
-//  the server has no reader, so every lake is UNKNOWN until the owner approves
-//  each of those separately.
+//  UNKNOWN. By default the output is off and the server has no reader
+//  (`SECTOR_BRAIN_OUTPUT_READER` unset), so every lake is UNKNOWN until the owner
+//  approves each of those separately.
 //
 
 import Foundation
@@ -127,6 +127,27 @@ public struct LakeLevelEligibility: Sendable {
         "Wanaque Reservoir|NJ", "Wappapello Lake|MO", "Watts Bar Lake|TN", "Weiss|AL", "West Point|GA", "Wheeler|AL",
         "Wild Horse Reservoir|NV", "Willard Bay Reservoir|UT", "Wilson Lake|KS", "Wilson|AL", "Youghiogheny River Lake|MD",
     ]
+}
+
+/// What `GET /lake/level` serves with: the lake-level gates and the Brain-copy reader, both from the environment, so the
+/// route reads the CUSTOMER-lane copy through the same `BrainOutputReaderConfig` reader `/conditions` and `/lakes/ready` use.
+/// With `SECTOR_BRAIN_OUTPUT_READER` unset (the default) the reader is nil and every lake stays UNKNOWN (NO_READER), as before.
+public struct LakeLevelRoute: Sendable {
+    public let eligibility: LakeLevelEligibility
+    public let reader: BrainOutputReader?
+
+    public init(eligibility: LakeLevelEligibility, reader: BrainOutputReader?) {
+        self.eligibility = eligibility
+        self.reader = reader
+    }
+
+    public static func fromEnvironment(_ env: [String: String] = ProcessInfo.processInfo.environment) -> LakeLevelRoute {
+        LakeLevelRoute(eligibility: .fromEnvironment(env), reader: BrainOutputReaderConfig.reader(from: env))
+    }
+
+    public func output(lakeId: String, now: Date = Date()) async -> LakeLevelOutput {
+        await LakeLevelOutputAPI.output(lakeId: lakeId, eligibility: eligibility, reader: reader, now: now)
+    }
 }
 
 public enum LakeLevelOutputAPI {
