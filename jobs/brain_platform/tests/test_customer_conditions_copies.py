@@ -166,7 +166,7 @@ def test_clarity_fallback_unavailable_and_timeless_states_get_no_copy(scenario, 
     ({"freshness": {"stale": False, "freshUntil": "2026-10-13T08:30:00"}}, "STALE"),       # zoneless: never guessed
     ({"clarityFt": None}, "NO_VALUE"),
     ({"clarityFt": float("nan")}, "NO_VALUE"),
-    ({"kind": "modeled"}, "NOT_OBSERVED"),                                                   # observed basis labelled modeled is neither
+    ({"kind": "modeled"}, "NOT_OBSERVED"),                                                   # observed basis labelled modeled: not observed
 ])
 def test_clarity_each_failing_gate_writes_no_copy(change, reason):
     u = clarity_updates("gaugeFalling")
