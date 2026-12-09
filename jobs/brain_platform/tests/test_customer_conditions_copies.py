@@ -91,16 +91,28 @@ def cl_plan(u, previous=None, readiness="BETA", now=CL_NOW):
     return CL.plan(u, previous or {}, readiness=readiness, now=now, env=ON, **RUN)
 
 
-def test_clarity_observed_is_available_with_its_range_and_modeled_is_an_estimate():
+def test_clarity_observed_is_available_with_its_range_and_modeled_gets_no_copy():
+    """Observed only (owner rule, applied to Clarity 2026-12-08): the rain-decay modeled state (Guntersville) gets no copy and never an ESTIMATE."""
     writes, why = cl_plan(clarity_updates("gaugeFalling", "guntersvilleRain"))
     a = writes[CL.copy_path("Gauge A|AL")]
     assert CL.copy_path("Guntersville|AL") == "customer/lakes/Guntersville_AL/clarity"
     assert a == {"schema": "sector-customer-clarity-v1", "lakeId": "Gauge A|AL", "status": "AVAILABLE", "centralFt": 3.21, "lowFt": 1.33, "highFt": 4.45,
                  "confidence": "medium", "observedAt": "2026-10-12T06:12:03Z", "freshUntil": "2026-10-13T08:12:03Z", "runner": "pulse", "publishId": "7def2674"}
-    g = writes[CL.copy_path("Guntersville|AL")]
-    assert g["status"] == "ESTIMATE" and g["centralFt"] == 2.52 and g["confidence"] == "low"
-    assert "lowFt" not in g and "highFt" not in g                                    # absent in the state: absent in the copy, never invented
-    assert why == {"Gauge A|AL": "AVAILABLE", "Guntersville|AL": "ESTIMATE"}
+    assert CL.copy_path("Guntersville|AL") not in writes                              # never filled with the model value
+    assert why == {"Gauge A|AL": "AVAILABLE", "Guntersville|AL": "NOT_OBSERVED"}
+    assert not any(c.get("status") == "ESTIMATE" for c in writes.values())
+
+
+def test_a_stored_clarity_estimate_copy_is_withdrawn_once_with_unknown():
+    """A modeled ESTIMATE copy written before 2026-12-08 is withdrawn with UNKNOWN once, then left alone."""
+    before = {CL.copy_path("Guntersville|AL"): {"schema": "sector-customer-clarity-v1", "lakeId": "Guntersville|AL", "status": "ESTIMATE", "centralFt": 2.52,
+                                                 "confidence": "low", "observedAt": "2026-10-12T06:12:03Z", "freshUntil": "2026-10-13T08:12:03Z",
+                                                 "runner": "pulse", "publishId": "old"}}
+    writes, why = CL.plan(clarity_updates("gaugeFalling", "guntersvilleRain"), before, readiness="BETA", now=CL_NOW, env={"PUBLISHER_CUSTOMER_CLARITY": "1"}, **RUN)
+    assert writes[CL.copy_path("Guntersville|AL")]["status"] == "UNKNOWN"
+    assert why["Guntersville|AL"] == "NOT_OBSERVED"
+    again, _ = CL.plan(clarity_updates("gaugeFalling", "guntersvilleRain"), {**before, **writes}, readiness="BETA", now=CL_NOW, env={"PUBLISHER_CUSTOMER_CLARITY": "1"}, **RUN)
+    assert CL.copy_path("Guntersville|AL") not in again                               # once: already UNKNOWN
 
 
 def test_an_old_evaluation_republished_by_a_new_run_is_stale():
@@ -141,7 +153,7 @@ def test_clarity_observed_at_is_the_evaluation_time_never_the_run_time():
     assert c["observedAt"] == st["evaluationTime"] != st["generatedAt"]
 
 
-@pytest.mark.parametrize("scenario,reason", [("noRain", "NO_SOURCE"), ("malformed", "STALE"), ("partial", "STALE")])
+@pytest.mark.parametrize("scenario,reason", [("noRain", "NOT_OBSERVED"), ("malformed", "STALE"), ("partial", "STALE")])
 def test_clarity_fallback_unavailable_and_timeless_states_get_no_copy(scenario, reason):
     writes, why = cl_plan(clarity_updates(scenario))
     assert writes == {} and list(why.values()) == [reason]
@@ -154,7 +166,7 @@ def test_clarity_fallback_unavailable_and_timeless_states_get_no_copy(scenario, 
     ({"freshness": {"stale": False, "freshUntil": "2026-10-13T08:30:00"}}, "STALE"),       # zoneless: never guessed
     ({"clarityFt": None}, "NO_VALUE"),
     ({"clarityFt": float("nan")}, "NO_VALUE"),
-    ({"kind": "modeled"}, "NO_SOURCE"),                                                   # observed basis labelled modeled is neither
+    ({"kind": "modeled"}, "NOT_OBSERVED"),                                                   # observed basis labelled modeled is neither
 ])
 def test_clarity_each_failing_gate_writes_no_copy(change, reason):
     u = clarity_updates("gaugeFalling")
