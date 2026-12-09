@@ -86,7 +86,7 @@ package final class WaterLevelService {
     static let usgsHopTimeout: TimeInterval = 2.5
 
     /// Sector_Ops #51 (2026-12-09): the legacy water-temperature read (parameter 00010, asked by site or by site type)
-    /// gets 7 s. Measured from the Pulse Mac mini that day, 50 reads of the five Water Temp lakes' LK boxes: p50 4.35 s,
+    /// gets 7 s. Measured that day, 50 reads of the five Water Temp lakes' LK boxes: p50 4.35 s,
     /// p95 5.44 s, max 10.3 s, so at 2.5 s every read timed out and the Brain never learned whether a lake sensor was
     /// there. 7 s is the p95 plus about 30 % and stays inside the snapshot's 9 s waterTemp deadline. Every other USGS
     /// hop (level, discharge, turbidity, the OGC chain) keeps `usgsHopTimeout`.
