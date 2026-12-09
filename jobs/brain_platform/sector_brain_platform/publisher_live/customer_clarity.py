@@ -9,13 +9,19 @@ Source: the Water Clarity Brain's published per-lake state (`lakes/{k}/states/wa
   3. fresh       freshness.stale is False, evidenceStale is not True, evaluationTime and freshUntil parse with a zone, evaluationTime is
                  not more than 10 minutes in the future, and now <= min(freshUntil, evaluationTime + the Brain's staleAfterHours). The second
                  bound stops a new run re-publishing an old evaluation from looking fresh (freshUntil is run time + staleAfterHours)
-  4. source      kind observed + basis OBSERVATION -> AVAILABLE; kind modeled + basis MODEL -> ESTIMATE; anything else
-                 (FALLBACK neutral, unavailable) -> no copy
+  4. source      kind observed + basis OBSERVATION -> AVAILABLE; anything else (modeled, FALLBACK neutral, unavailable) -> no copy
+                 (observed only, see below)
   5. value       clarityFt is a finite number
 
 Values are copied from the state unchanged: centralFt = clarityFt, lowFt/highFt (only when the Brain published them),
 confidence = engine.confidenceLabel. observedAt is the state's `evaluationTime` (the time of the Engine evaluation the estimate
 restates; clarity-publication-v1 freshness.inputGeneratedAt), never the Brain's run time.
+
+Observed only (owner direction, Michael, 2026-11-29 for Water Temp; applied to Clarity 2026-12-08 on his "yes to all"): customer copies carry real
+values only. A lake with no fresh observed clarity shows nothing and is never filled. The modeled rain-decay ESTIMATE copy is no longer written;
+a stored ESTIMATE copy is withdrawn with UNKNOWN once by the plan_lakes rule like any other copy that stops passing. The schema is unchanged
+(ESTIMATE stays in its vocabulary, unused); the writer only emits AVAILABLE or UNKNOWN. A gauge-derived clarity (GAUGE_OBSERVED: a live in-lake
+turbidity measurement converted to Secchi feet by a fitted curve) counts as observed.
 """
 from __future__ import annotations
 
@@ -52,12 +58,9 @@ def copy_for(state, lake_id: str, *, readiness: str | None, stale_hours, runner:
     if now > until:
         return None, "STALE"
     kind, basis = state.get("kind"), state.get("basis")
-    if kind == "observed" and basis == "OBSERVATION":
-        status = "AVAILABLE"
-    elif kind == "modeled" and basis == "MODEL":
-        status = "ESTIMATE"
-    else:
-        return None, "NO_SOURCE"
+    if not (kind == "observed" and basis == "OBSERVATION"):
+        return None, "NOT_OBSERVED"                  # observed only (owner rule): modeled, fallback and unavailable get no copy
+    status = "AVAILABLE"
     central = CC._num(state.get("clarityFt"))
     if central is None:
         return None, "NO_VALUE"
