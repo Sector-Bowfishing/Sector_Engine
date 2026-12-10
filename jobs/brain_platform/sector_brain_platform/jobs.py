@@ -138,12 +138,12 @@ MANIFEST: dict[str, dict] = {
     },
     "water-temp-brain": {
         "displayName": "Water Temperature Brain", "owner": "water-temp", "kind": "Cloud Run job",
-        "classification": "INTERNAL", "environment": "cloud-run-job", "trigger": "orchestrator", "expectedRunsPerDay": 4,
-        "purpose": "Runs the production water-temperature path for the 5 pilot lakes (arguments baked into the job; internal operation since 2026-10-22) and publishes the Water Temp slot. Started by brain-orchestrator only when the 6-h freshness rule requires it; no every-3-h cron.",
+        "classification": "INTERNAL", "environment": "cloud-run-job", "trigger": "orchestrator", "expectedRunsPerDay": 8,
+        "purpose": "Runs the production water-temperature path for the 5 pilot lakes (arguments baked into the job; internal operation since 2026-10-22) and publishes the Water Temp slot. Started by brain-orchestrator when 6 h stale (about 4 a day), and sooner on a Weather CHANGE signal through the earlyRefresh gate (at most 4 more a day, 120 min apart; smart refresh nw4, 2026-12-08). Every start recomputes all 5 lakes. No cron.",
         "inputs": ["usgs-nwis-00010", "usace-cwms-water-temp", "open-meteo-forecast", "registry:lakes (compiled Engine directory)"],
         "outputs": ["/brains/water-temp", "/lakes/{k}/states/waterTemp", "/lakeFleet/{k}/slots/waterTemp", "/snapshots/{k}/latest/waterTemperature"],
-        "brainDependencies": [], "statePaths": ["/brains/water-temp", "/health/brains/water-temp", "/lakes/{k}/states/waterTemp"], "brainPublishInJob": True,
-        "retryPolicy": "orchestrator backoff 5 / 15 / 45 min after a FAILED run", "freshnessPolicy": "TIME: staleAfterHours 6",
+        "brainDependencies": ["weather"], "statePaths": ["/brains/water-temp", "/health/brains/water-temp", "/lakes/{k}/states/waterTemp"], "brainPublishInJob": True,
+        "retryPolicy": "orchestrator backoff 5 / 15 / 45 min after a FAILED run", "freshnessPolicy": "TIME: staleAfterHours 6; sooner on DEPENDENCY_CHANGED from weather when its registry weatherChange has a CHANGE lake and a new signature (earlyRefresh: max 4 a day, 120 min apart, yields start slots; OPTIONAL: absent or stale Weather = the 6 h cadence)",
     },
     "water-clarity-brain": {
         "displayName": "Water Clarity Brain", "owner": "water-clarity", "kind": "Cloud Run job",

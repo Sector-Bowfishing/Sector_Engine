@@ -129,4 +129,8 @@ def test_jobs_manifest_brain_dependencies_are_legacy_and_consistent_with_declara
     for jid, m in JOB_MANIFEST.items():
         if m.get("owner") in reg and m.get("brainDependencies") is not None:
             declared = sorted(r["target"] for r in DD.declared_dependencies(reg[m["owner"]]) if r["dependencyType"] == "BRAIN")
-            assert sorted(m["brainDependencies"]) == declared, jid
+            if m.get("brainPublishInJob"):
+                assert sorted(m["brainDependencies"]) == declared, jid       # the job that runs the Brain itself: exactly what it declares
+            else:
+                # a support job of the same owner (e.g. water-temp-tva-archive, which reads no Brain) may need fewer, never one the Brain does not declare
+                assert set(m["brainDependencies"]) <= set(declared), jid
