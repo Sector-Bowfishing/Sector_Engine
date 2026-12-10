@@ -189,8 +189,8 @@ def test_clarity_without_stale_hours_in_the_write_set_uses_the_stored_value():
     db = FakeDb({"brains": {"water-clarity": {"status": "BETA", "staleAfterHours": CL_BASELINE["registry"]["staleAfterHours"]}}})
     rep = LN.write_pass("water-clarity", cl_states_only(), RECORD, rtdb=db, env=CL_ON, runner="pulse", now=CL_NOW)
     assert "brains/water-clarity/staleAfterHours" in db.gets
-    assert rep["written"] == 2 and "STALE" not in rep["reasons"]
-    assert all(c["status"] in ("AVAILABLE", "ESTIMATE") for c in db.updates[0].values())
+    assert rep["written"] == 1 and "STALE" not in rep["reasons"]            # observed only: the modeled Guntersville state gets no copy
+    assert all(c["status"] == "AVAILABLE" for c in db.updates[0].values())
 
 
 def test_clarity_with_no_stale_hours_anywhere_stays_stale():
@@ -211,7 +211,7 @@ def test_the_write_set_value_wins_and_the_stored_value_is_not_read():
     u["brains/water-clarity/staleAfterHours"] = CL_BASELINE["registry"]["staleAfterHours"]
     db = FakeDb({"brains": {"water-clarity": {"status": "BETA", "staleAfterHours": 0.0001}}})
     rep = LN.write_pass("water-clarity", u, RECORD, rtdb=db, env=CL_ON, runner="pulse", now=CL_NOW)
-    assert rep["written"] == 2 and "brains/water-clarity/staleAfterHours" not in db.gets
+    assert rep["written"] == 1 and "brains/water-clarity/staleAfterHours" not in db.gets
 
 
 def test_water_temp_without_stale_hours_in_the_write_set_uses_the_stored_value():

@@ -2,7 +2,7 @@
 
 Standards: Rehtac Cortex 3.1.6 @ a785035, pack sector/engine
 
-**Status: recommendation only. No behavior is changed by this document.** The change is customer-visible, so Michael decides.
+**Status: implemented in #280 (Michael approved in chat 2026-12-08, "yes to all").** The sections "What is published today" and the status table below describe the behavior BEFORE that change, kept as the record of what was decided.
 
 ## What is published today
 - The Publisher writes `customer/lakes/{k}/clarity` (`publisher_live/customer_clarity.py`, schema `sector-customer-clarity-v1`) when the switch `PUBLISHER_CUSTOMER_CLARITY=1` is on (switched on with the Dec 1 Publisher deploy at d7197fb3).
