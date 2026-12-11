@@ -54,7 +54,7 @@ def no_network(monkeypatch):
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     root = tmp_path / "Sector Research" / "wind-brain"
-    out = root / "run-r7"
+    out = root / "wsw-2026-12-11-r7"
     out.mkdir(parents=True)
     issue = Issue()
     monkeypatch.setattr(R, "_open_ledger", lambda forbid_under=(): PRL.Ledger(root, R.PROTOCOL_ID, R.REGISTERED_SHA256, forbid_under,
@@ -295,7 +295,7 @@ def test_monthly_pw_fetch_needs_the_completed_smoke(home, tmp_path, monkeypatch,
         return {"nbmBytes": 0, "metarBytes": 0, "metarDaysFetched": 0, "budget": {"bytes": 0}}
     monkeypatch.setattr(R, "do_fetch", fake_fetch)
     monkeypatch.setattr(R, "smoke_document", lambda st_root, cfg, pairs, res, psha: {"qmdProbServed": False, "pw15FieldsPerLead": {},
-                                                                                       "projectedWindowBytes": None})
+                                                                                       "projectedWindowBytes": 30_000_000_000})
     assert R.main(["fetch", "--window", "pw", "--month", "smoke", "--out", str(home), "--fit-sha", fsha, "--min-free-gb", "0"]) == 0
     assert seen["with_pw15"] is True and len(seen["pairs"]) == 5 and len(seen["cfg"]["stations"]) == 8
     assert R.main(["fetch", "--window", "pw", "--month", "smoke", "--out", str(home), "--fit-sha", fsha, "--min-free-gb", "0"]) == 3   # one shot
@@ -676,3 +676,18 @@ def test_smoke_records_the_thresholds_found(tmp_path):
     root, _ = _store(tmp_path / "b", init, R.LEADS, thr=(1.0, 2.0, 3.0, 4.0), probs=(90.0, 60.0, 30.0, 10.0))
     doc = R.smoke_document(root, one, pairs, res, R.REGISTERED_SHA256)
     assert doc["qmdProbServed"] is False and doc["thresholdsFoundMS"]["18"] == [1.0, 2.0, 3.0, 4.0]
+
+
+def test_out_folder_must_be_r7s_own(tmp_path):
+    import pytest
+    with pytest.raises(R.Refused):
+        R.guard_r7_out(str(tmp_path / "wsw-2026-11-25-r6"))
+    assert R.guard_r7_out(str(tmp_path / "wsw-2026-12-11-r7")).endswith("wsw-2026-12-11-r7")
+
+
+def test_monthly_fetch_refuses_above_smoke_projection():
+    import pytest
+    R.guard_projection({"projectedWindowBytes": R.SMOKE_STOP_BYTES})
+    for bad in ({"projectedWindowBytes": R.SMOKE_STOP_BYTES + 1}, {}):
+        with pytest.raises(R.Refused):
+            R.guard_projection(bad)

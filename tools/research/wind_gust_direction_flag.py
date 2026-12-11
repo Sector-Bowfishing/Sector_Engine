@@ -339,6 +339,24 @@ def guard_pw_stations(led, out: str) -> tuple[dict, dict]:
     return doc, pw2_config(doc)
 
 
+OUT_NAME = "wsw-2026-12-11-r7"
+
+
+def guard_r7_out(out: str) -> str:
+    """The protocol's `writes`: R7 writes only under <root>/wsw-2026-12-11-r7, never into R6's (or any other) run folder
+    (review of #285: both runners share the store layout, so a mistaken --out could overwrite R6's bound stores)."""
+    if os.path.basename(os.path.realpath(out)) != OUT_NAME:
+        raise Refused(f"REFUSED: --out must be the research folder's {OUT_NAME} (got {out})")
+    return out
+
+
+def guard_projection(smoke: dict) -> None:
+    """The smoke step's projected PW download must stay under the stop mark before any monthly pw fetch (R7 request step 7)."""
+    proj = smoke.get("projectedWindowBytes")
+    if proj is None or proj > SMOKE_STOP_BYTES:
+        raise Refused(f"REFUSED: the smoke projection {proj} bytes is missing or above {SMOKE_STOP_BYTES}; stop and report")
+
+
 def guard_smoke(led, out: str) -> dict:
     """The monthly pw fetches, rows and score need the completed fetch:pw:smoke and its unchanged qmd-smoke.json."""
     done = [e for e in led.entries() if e["step"] == "fetch" and e["key"] == "fetch:pw:smoke" and e["status"] == PRL.COMPLETED]
@@ -987,7 +1005,9 @@ def _cmd_fetch(a, psha, led) -> int:
                 raise Refused(f"REFUSED: {SMOKE_FILE} already exists; the smoke result is never overwritten")
             with_pw15 = True
         else:
-            with_pw15 = bool(guard_smoke(led, a.out).get("qmdProbServed"))
+            sm = guard_smoke(led, a.out)
+            guard_projection(sm)
+            with_pw15 = bool(sm.get("qmdProbServed"))
     if began(led, "rows", "rows:pw") if a.window == "pw" else began(led, "fit", "fit:cal_h1"):
         raise Refused("REFUSED: the inputs of this window are fixed (rows or fit has begun); no further fetch")
     pairs = month_pairs(a.window, a.month)
@@ -1141,7 +1161,7 @@ def main(argv=None) -> int:
         if not a.out:
             raise Refused("REFUSED: --out is required")
         led = _open_ledger(forbid_under=[a.out])
-        a.out = WSW.guard_out(a.out, led)
+        a.out = guard_r7_out(WSW.guard_out(a.out, led))
         guard_clock(led)
         if a.cmd == "fit":
             return _cmd_fit(a, psha, led)
