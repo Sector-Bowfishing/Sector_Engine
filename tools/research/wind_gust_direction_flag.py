@@ -27,7 +27,7 @@ station rule, budget and host checks, quantile mapping, contingency tables, trut
     confirm-result --step S --window W  retry confirming a posted 'Run result:' comment
     audit                               the ledger summary, checked against #51
 
-Scoring and fitting are standard library (the bootstrap sums block counts with numpy). fetch/rows import the Wind runtime (numpy,
+Scoring and fitting are standard library. fetch/rows import the Wind runtime (numpy,
 eccodes) lazily: the same decoder, row-scan fix, self-check and pW15 code as the corpus and the shadow.
 """
 from __future__ import annotations
@@ -514,22 +514,28 @@ def contributions(scored: list[dict], fit: dict) -> list[tuple[tuple, list]]:
 
 
 def resample_totals(contribs: list[tuple[tuple, list]], n: int = BOOT_N, seed: int = BOOT_SEED):
-    """Block bootstrap: blocks = station x UTC valid date (sorted), n resamples drawn with random.Random(seed). Returns (n x len(COLS)
-    totals as a numpy array, number of blocks)."""
-    import numpy as np
+    """Block bootstrap: blocks = station x UTC valid date (sorted), n resamples drawn with random.Random(seed). Returns (n rows of
+    len(COLS) integer totals, number of blocks). Standard library only (the CI architecture job has no numpy); the draw order is
+    the same as before, so the totals are identical."""
+    from collections import Counter
     blocks: dict[tuple, list] = {}
     for b, v in contribs:
         acc = blocks.setdefault(b, [0] * len(COLS))
         for i, x in enumerate(v):
             acc[i] += x
     keys = sorted(blocks)
-    M = np.array([blocks[k] for k in keys], dtype=np.int64).reshape(len(keys), len(COLS))
+    M = [blocks[k] for k in keys]
     B = len(keys)
     rng = random.Random(seed)
-    tot = np.zeros((n, len(COLS)), dtype=np.int64)
-    for i in range(n):
-        picks = [rng.randrange(B) for _ in range(B)]
-        tot[i] = np.bincount(picks, minlength=B) @ M
+    tot = []
+    for _ in range(n):
+        picks = Counter(rng.randrange(B) for _ in range(B))
+        row = [0] * len(COLS)
+        for j, c in picks.items():
+            mj = M[j]
+            for i in range(len(COLS)):
+                row[i] += c * mj[i]
+        tot.append(row)
     return tot, B
 
 

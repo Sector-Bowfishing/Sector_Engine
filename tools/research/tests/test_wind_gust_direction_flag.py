@@ -468,7 +468,7 @@ def test_bootstrap_is_deterministic_with_the_seed():
     t2, b2 = R.resample_totals(list(reversed(c)), 50, R.BOOT_SEED)        # input order does not matter (blocks sorted)
     t3, _ = R.resample_totals(c, 50, R.BOOT_SEED + 1)
     assert b1 == b2 == len({(r["station"], r["valid"][:10]) for r in rows})
-    assert (t1 == t2).all() and not (t1 == t3).all()
+    assert t1 == t2 and t1 != t3
     a = R.bootstrap(rows, _fit(UP3), 80)
     assert a == R.bootstrap(rows, _fit(UP3), 80) and a["seed"] == 20261211 and a["blocks"] == "station x UTC valid date"
     big = _g_rows()
