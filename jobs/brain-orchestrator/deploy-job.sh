@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # brain-orchestrator: the hourly scale-to-zero executor (docs/brains/ORCHESTRATOR_DESIGN.md; cost work 2026-10-13).
-# 1 vCPU / 512 Mi, single task, hourly Cloud Scheduler wake-up at :50 UTC (after wind-hourly at :05 and the
+# 1 vCPU / 1 Gi, single task, hourly Cloud Scheduler wake-up at :50 UTC (after wind-hourly at :05 and the
 # TVA archive at :20, so a cycle sees the hour's Brain publishes).
 #
 # Service account (identity split, Sector_Ops #19, owner approval 2026-11-18): this job runs as its OWN account `brain-orchestrator`.
@@ -275,7 +275,7 @@ elif [[ -n "$IMAGE" ]]; then
 fi
 run gcloud run jobs deploy "$JOB" "${BUILD_FLAGS[@]}" \
   --project "$PROJECT_ID" --region "$REGION" --service-account "$SA" \
-  --tasks 1 --max-retries 0 --cpu 1 --memory 512Mi --task-timeout 30m \
+  --tasks 1 --max-retries 0 --cpu 1 --memory 1Gi --task-timeout 30m \
   --labels "commit=$LABEL_COMMIT" ${ARGS_FLAG[@]+"${ARGS_FLAG[@]}"} \
   "${ENV_FLAGS[@]}"
 if [[ "$SKIP_IAM" != "1" ]]; then     # the scheduler's caller starts this job

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """brain-orchestrator — the low-cost executor of docs/brains/ORCHESTRATOR_DESIGN.md (cost work 2026-10-13, Phase 15).
 
-One hourly wake-up (Cloud Scheduler → this scale-to-zero Cloud Run job, 1 vCPU / 512 Mi, usually < 1 min):
+One hourly wake-up (Cloud Scheduler → this scale-to-zero Cloud Run job, 1 vCPU / 1 Gi, usually < 1 min):
 
   1. SYNC  /jobs/{jobId} from Cloud Scheduler + Cloud Run (the one canonical path; sector_brain_platform.jobs).
   2. PLAN  with sector_brain_platform.orchestrator.plan(): TIME brains (Lake, Water Temp) from their published
