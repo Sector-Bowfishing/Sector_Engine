@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # brain-orchestrator: the hourly scale-to-zero executor (docs/brains/ORCHESTRATOR_DESIGN.md; cost work 2026-10-13).
-# 1 vCPU / 512 Mi, single task, hourly Cloud Scheduler wake-up at :50 UTC (after wind-hourly at :05 and the
+# 1 vCPU / 1 Gi, single task, hourly Cloud Scheduler wake-up at :50 UTC (after wind-hourly at :05 and the
 # TVA archive at :20, so a cycle sees the hour's Brain publishes).
 #
 # Service account (identity split, Sector_Ops #19, owner approval 2026-11-18): this job runs as its OWN account `brain-orchestrator`.

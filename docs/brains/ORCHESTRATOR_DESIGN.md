@@ -44,7 +44,7 @@ Guarantees:
 - **Lake targeting:** `targets[]` passes through to every run (a brain may refresh a subset).
 
 ## Executor — `jobs/brain-orchestrator` (built 2026-10-13, cost-efficient scheduling work)
-A single scale-to-zero Cloud Run job `brain-orchestrator` (1 vCPU / 512 Mi, single task, usually < 1 min) on an
+A single scale-to-zero Cloud Run job `brain-orchestrator` (1 vCPU / 1 Gi, single task, usually < 1 min) on an
 **hourly** Cloud Scheduler wake-up (`50 * * * *` UTC — after `wind-hourly` at :05 and the TVA archive at :20).
 Each cycle (`orchestrate.py`):
 

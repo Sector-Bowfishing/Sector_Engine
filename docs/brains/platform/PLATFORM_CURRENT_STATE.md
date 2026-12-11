@@ -10,7 +10,7 @@ Method: `git fetch --all --prune`; `gcloud run jobs/scheduler describe/list` (re
 | Cloud Run job | `brain-orchestrator`, us-central1, project `sector-9393c`, generation **8** |
 | Deployed commit | **`5fd727effa4a`** (label `commit`, env `DEPLOYMENT_VERSION=brain-orchestrator@5fd727effa4a`) = tip of `feat/lake-opsvis-on-durability`, last modified 2026-10-14T04:28:18Z by mgcather07@gmail.com |
 | Image | `…/brain-orchestrator@sha256:23ceb4d91d200acabf8b555ba410cf66b45e51038492619c2585c5f4f5b0a18f` |
-| Resources | 1 vCPU / 512 Mi, task timeout 1800 s, 1 task, max-retries 0 |
+| Resources | 1 vCPU / 1 Gi, task timeout 1800 s, 1 task, max-retries 0 |
 | Env | `BRAIN_TOKEN_MODE=metadata`, `BRAIN_RTDB_URL=https://sector-brain.firebaseio.com`, `ENGINE_URL`, `LAKE_BRAIN_ARCHIVE=gs://sector-lake-brain`, `BIOLOGY_BUCKET=sector-biology-private`, `ORCHESTRATOR_SCOPE=pilots`, `WATER_TEMP_SCOPE=fleet` |
 | Recent cycles | 02:50Z, 03:50Z, 04:28Z (manual redeploy run) all succeeded, ~70–80 s |
 
