@@ -275,7 +275,7 @@ elif [[ -n "$IMAGE" ]]; then
 fi
 run gcloud run jobs deploy "$JOB" "${BUILD_FLAGS[@]}" \
   --project "$PROJECT_ID" --region "$REGION" --service-account "$SA" \
-  --tasks 1 --max-retries 0 --cpu 1 --memory 512Mi --task-timeout 30m \
+  --tasks 1 --max-retries 0 --cpu 1 --memory 1Gi --task-timeout 30m \
   --labels "commit=$LABEL_COMMIT" ${ARGS_FLAG[@]+"${ARGS_FLAG[@]}"} \
   "${ENV_FLAGS[@]}"
 if [[ "$SKIP_IAM" != "1" ]]; then     # the scheduler's caller starts this job
