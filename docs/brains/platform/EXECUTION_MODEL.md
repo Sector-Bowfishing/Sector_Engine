@@ -44,7 +44,7 @@ _The table below describes the state before the freeze._
 
 | Surface | Today | Assessment |
 |---|---|---|
-| Cloud Run | `brain-orchestrator` 1 vCPU/1 Gi, ≤30 min cap, ~8 s typical, scale-to-zero | ok |
+| Cloud Run | `brain-orchestrator` 1 vCPU/512 Mi, ≤30 min cap, ~8 s typical, scale-to-zero | ok |
 | Scheduler | 4 enabled jobs (lake-surface-dispatch daily, tva-archive hourly, wind-hourly hourly, orchestrator hourly); 4 paused | ok; each remaining recurring job maps to reason A or D |
 | RTDB writes | score publish skips identical content (`_content`, RTDB-empty-container fix); `--if-changed` control publish | **Observation:** the 03:51Z cycle rewrote 627 of 628 control paths because Wind updates every lake's `lastUpdatedAt` hourly; ~620 small writes/hour. Candidate saving: stop rewriting fleet rollups for `lastUpdatedAt`-only drift. Needs Ops freshness decision → `DECISION_QUEUE` D-4 |
 | Artifact storage | frozen artifacts in git; research archives in GCS buckets | no per-request reads |
