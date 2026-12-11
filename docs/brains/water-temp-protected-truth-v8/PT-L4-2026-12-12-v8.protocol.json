@@ -1,0 +1,853 @@
+{
+ "schema": "sector-water-temp-protected-truth-protocol-v8",
+ "protocolId": "PT-L4-2026-12-12-v8",
+ "supersedes": "PT-L4-2026-12-11-v7 (sha256 1cd98f9ee586a6187d2c052e257b92e07d0ce4c7ef7e441d4f4f91b57cbe7cec, docs/brains/water-temp-protected-truth-v7/PT-L4-2026-12-11-v7.protocol.json), whose own supersedes field lists v6 (and through it v1 to v5). v7 ran select, fetch-forcing and fetch-results (all counted); its compare is terminal (STARTED, never COMPLETED) and produced no result. v8 changes only how duplicate step-B result rows are handled and re-runs compare on v7's counted inputs.",
+ "brainId": "water-temp",
+ "gap": "WATER-VAL-001",
+ "scoreGate": "level4ProtectedTruth (docs/brains/scoring/frozen-scores.json, water-temp)",
+ "status": "PRE-REGISTERED",
+ "preRegisteredAt": "2026-12-12",
+ "preRegisteredBy": "Claude (Engine worktree session) under Owner direction 2026-12-11; registration takes effect only after the #51 human review below",
+ "direction": "Owner direction recorded on Sector_Ops #51 (comment 7093610553, 2026-11-23 06:42Z chat answer): no agency emails; if Wheeler and Wilson stay short, replace the short lakes with a rule written and hashed before any value is opened, selecting only on how many public held-out casts exist, never on values. Owner rule applied since v3: nothing is excluded to improve a result, and unknowns count against.",
+ "stepBAuthority": {
+  "id": "Owner direction (Michael, 2026-12-11, chat to the Mac mini session)",
+  "text": [
+   "Build a protected truth set that meets or beats the 25-cast minimum on at least 5 lakes across seasons; run the Level-4 comparison against the frozen rule (pass mark 2.5 C RMSE vs private rule v3).",
+   "Do NOT change any score, rubric, or published value, and do not publish anything; results are evidence for Michael to approve."
+  ],
+  "recordedOn": "Sector_Ops #51 research record by the Mac mini session",
+  "alsoDirected": "pre-register the test and hash it BEFORE reading any data",
+  "humanReview": {
+   "rule": "v7's compare is terminal. By runLedger.recovery (v6 and v7), recovery needs a new protocol id AND a revised protocol document (new sha256) that records the #51 human review. v8 compare may run only after a human (not the session that runs the step) posts a review comment on Sector_Ops #51 that names this protocol's sha256 (the .sha256 sidecar value) and agrees that compare may run.",
+   "runnerCheck": "compare requires --human-review-comment-id: the numeric id of that #51 comment (digits only). The runner records it in the run ledger (STARTED args) and in compare.json. It is a string check, not proof; the #51 comment itself is the control, as v6's Owner request and v7's owner direction were string checks.",
+   "required": true
+  }
+ },
+ "whyV7Stopped": {
+  "what": "v7 compare began (STARTED, START_CONFIRMED on Sector_Ops #51, start comment 7638169845) and refused inside truth_values (water_temp_protected_truth_v6.py): 'REFUSED: reading 21GAEPD_WQX-A00382025@1.0 appears twice in the step-B results'. The refusal comes before any pairing with M0, so no RMSE, bias, model output or comparison of any kind was computed.",
+  "ledgerState": "By the run-ledger rules a STARTED attempt with no end is terminal: v7 compare stays STARTED for ever (ledger PT-L4-2026-12-11-v7.jsonl, 548 entries, head entry sha256 0529a4060f61571ec9153e7ab377b0e966addd93d0a66cdf76558fad22705f0e).",
+  "cause": "Step A (v6 census) counted readings as a set of reading ids (ActivityIdentifier@depth), so a reading id carried by two Result rows looked like one reading. Step B's truth_values refuses any reading id that appears twice. The v6 and v7 protocols said duplicate reading ids are refused but did not say how a duplicate is resolved."
+ },
+ "blindCharacterisation": {
+  "method": "After the refusal, a script grouped the v7 step-B Temperature rows by reading id and compared rows within each group, printing only counts. No ResultMeasureValue, forcing value, difference or spread was printed or looked at.",
+  "counts": {
+   "readingIdsSeenTwice": 16,
+   "byteIdenticalDuplicateRows": 6,
+   "differOnlyInResultMeasureValue": 10
+  },
+  "meaning": "6 reading ids are exact duplicate rows (the same row returned twice). 10 are replicate measurements at the same activity and depth (same metadata, different value). How far apart the replicate values are is NOT known; the 1.0 deg C spread limit below was written without knowing it."
+ },
+ "dataExaminedBeforeRegistration": "v7's step-B values (WQP Result rows and Open-Meteo forcing for the 5 selected lakes) were fetched under v7 and their files' sha256 are recorded in the v7 ledger. They were loaded into memory once by v7 compare, which refused before pairing; nobody has printed, viewed, summarised or compared any of those values, and no metric was computed. The only facts known about them are the counts in blindCharacterisation and file names, ledger lines and sha256 sums. The five lakes' values are therefore fetched but never compared or viewed. Everything else known before this registration is listed in v7's dataExaminedBeforeRegistration (step-A counts, exclusions, station review).",
+ "changesFromV7": [
+  "Duplicate step-B result rows (truthUnit.duplicateReadings) are resolved by a rule written blind, instead of refusing the whole comparison.",
+  "compare.json lists every collapse and replicate decision (duplicateReadings) without values.",
+  "No select and no fetch of its own: v7's counted selection.json, forcing folder and results folder are fixed inputs (inputs.v7), each verified against the v7 run ledger's COMPLETED entries and the pins below.",
+  "Step-B gate adds stepBAuthority.humanReview (--human-review-comment-id); --owner-direction is unchanged (v7's stepBAuthority.id).",
+  "Run ledger: new protocol id and ledger with one result step, compare (key 'selection', v7's key)."
+ ],
+ "unchangedFromV7": "Everything else: the 5 lakes (v7's counted selection), universe, frozenLakes, exclusions, independence, truth unit (qualifying cast, depth order, surface value, range check -0.5..40 deg C), M0 model, forcing, pairing, sufficiency rules, pass mark (2.5 deg C per lake and pooled equal-lake), metrics including per-season reporting, and publication. Those sections are copied verbatim from v7 below.",
+ "inputs": {
+  "root": "the water-temperature research root (Cortex `research-path sector/engine water-temp`; /Volumes/DevSSD/Research/SectorResearch/water-temperature on the Mac mini)",
+  "rule": "v8 runs no step A and no fetch. compare reads exactly v7's counted outputs below. Before reading any value it refuses unless (1) the v7 ledger exists, its hash chain and head verify (read-only use of protocol_run_ledger), it has exactly ledgerEntries entries and its last entry sha256 is ledgerHeadEntrySha256, and v7 compare has no COMPLETED entry; (2) selection.json is v7 select's counted, Run-result-confirmed SELECTED output (v7's own step-B gate, run against the v7 ledger) and its sha256 is selectionSha256; (3) fetch-forcing and fetch-results each have a counted COMPLETED run whose outputs are exactly the pinned provenance sha256 and whose STARTED inputs name selectionSha256; (4) each folder's sha256-tree-v1 equals the pin; (5) every forcing and result file matches the sha256 bound for it in the v7 ledger (INPUTS_BOUND) and, one to one, the fetch provenance (paths, sha256, request parameters derived from the selection, endpoint URL), exactly as v7 compare checked; (6) the resulting input map is identical to the inputs recorded on v7 compare's STARTED entry (canonical JSON sha256 v7CompareStartedInputsSha256).",
+  "v7": {
+   "protocol": {
+    "path": "docs/brains/water-temp-protected-truth-v7/PT-L4-2026-12-11-v7.protocol.json",
+    "sha256": "1cd98f9ee586a6187d2c052e257b92e07d0ce4c7ef7e441d4f4f91b57cbe7cec"
+   },
+   "ledger": {
+    "path": "_ledgers/PT-L4-2026-12-11-v7.jsonl",
+    "ledgerEntries": 548,
+    "ledgerHeadEntrySha256": "0529a4060f61571ec9153e7ab377b0e966addd93d0a66cdf76558fad22705f0e",
+    "v7CompareStartedInputsSha256": "de32df4c23dc9be8d7326dfcfc9465aeb99f046a9acaed21585ab76b4bc10170"
+   },
+   "selection": {
+    "path": "protected-truth-v7/selection.json",
+    "sha256": "bda7d5383c1e45d17516a4d74af3bd104852ba5698717372a2b0bdd61b0fca6b",
+    "lakes": [
+     "Claytor Lake|VA",
+     "Lake Gaston|VA",
+     "West Point|GA",
+     "Oconee|GA",
+     "Sinclair|GA"
+    ],
+    "total": 530
+   },
+   "forcing": {
+    "path": "protected-truth-v7/forcing",
+    "provenance": "forcing.provenance.json",
+    "provenanceSha256": "4734b60901b2030b24edb5a452a88e108a89be404f8ed481b18eaebb5579e901",
+    "treeSha256": "af46d334cd94c93cf67e307089df4091f60d5f011ebcc8836dcced50665e04cf"
+   },
+   "results": {
+    "path": "protected-truth-v7/results",
+    "provenance": "results.provenance.json",
+    "provenanceSha256": "2659f1337a679263fe6381de10ed3c298ffdc2d6ddae1d45e50824db6bacfebb",
+    "treeSha256": "5f5c6ffad3be6dbc10d5c3d6e3d4dccc312e80c0ca7629260dc76048478736b5"
+   },
+   "stationsReviewed": {
+    "path": "protected-truth-v6/stations.reviewed.csv",
+    "sha256": "06599d92ca56cfdc5f771f76756a712786e690fb0cc231279165316939769b92"
+   }
+  },
+  "v6": {
+   "protocol": {
+    "path": "docs/brains/water-temp-protected-truth-v6/PT-L4-2026-11-23-v6.protocol.json",
+    "sha256": "0569912d4057a229a1ed89b0095abcdd0336ee65840a300e8bb304c40246f37f",
+    "rule": "census.json and exclusions.json must name this protocolSha256; census.json must name the pinned stations.reviewed.csv and exclusions.json hashes."
+   },
+   "files": {
+    "census": {
+     "path": "protected-truth-v6/census.json",
+     "sha256": "7be5394d5d897110fd4629aef6e1f2c18c86f824795dd9b85b99b0e56731f176"
+    },
+    "exclusions": {
+     "path": "protected-truth-v6/exclusions.json",
+     "sha256": "7d5c23cef15b4899ec3e7ab66243b00063864f89a018e6af6ae0437892d67356"
+    },
+    "stationsReviewed": {
+     "path": "protected-truth-v6/stations.reviewed.csv",
+     "sha256": "06599d92ca56cfdc5f771f76756a712786e690fb0cc231279165316939769b92"
+    }
+   },
+   "use": "only through v7: v7 select's inputs, and the pinned station file that v7's step-B gate re-checks"
+  }
+ },
+ "universe": {
+  "definition": "Directory lakes classified region SE and lakeClass R1_run_of_river_pool or R2_flow_through_reservoir in the Lake Registry v1 classification, as committed in brains/vegetation/runtime/knowledge/fleet.json (registryGeneratedAt 2026-10-13T20:20:54Z): the registry's Southeast run-of-river and flow-through reservoirs, used here as the main-stem reservoirs of the Southeast and TVA region. 62 directory ids.",
+  "sameWater": [
+   [
+    "Kentucky Lake|KY",
+    "Kentucky Lake|TN"
+   ],
+   [
+    "Eufaula / W.F. George|AL",
+    "Walter F. George / Eufaula|GA"
+   ]
+  ],
+  "sameWaterRule": "Directory ids that are one water count as one candidate. A station is counted once for the water; the water's lakeId for pairing is the first id in the list.",
+  "points": "Engine directory points (Sources/SectorEngine/Support/LakeDirectory.swift); the model is paired at this point.",
+  "geometry": "Lake Registry v1 analysis polygon (public bucket sector-lake-registry, lakes/{lakeKey}/geometry.v1.analysis.geojson.gz) with the index bbox. A lake with no registry geometry is NO_GEOMETRY and is not ranked.",
+  "lakes": [
+   {
+    "lakeId": "Allatoona|GA",
+    "point": [
+     34.16,
+     -84.725
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Badin Lake|NC",
+    "point": [
+     35.42,
+     -80.1
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Bankhead|AL",
+    "point": [
+     33.45,
+     -87.35
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Blackshear|GA",
+    "point": [
+     31.83,
+     -83.955
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Bluestone Lake|WV",
+    "point": [
+     37.62,
+     -80.9
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Buckhorn Lake|KY",
+    "point": [
+     37.34,
+     -83.4
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Burnsville Lake|WV",
+    "point": [
+     38.85,
+     -80.63
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Burton|GA",
+    "point": [
+     34.77,
+     -83.55
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Catherine|AR",
+    "point": [
+     34.45,
+     -93.0
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Cheat Lake|WV",
+    "point": [
+     39.7,
+     -79.85
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Cherokee Lake|TN",
+    "point": [
+     36.25,
+     -83.45
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Chickamauga Lake|TN",
+    "point": [
+     35.4,
+     -85.05
+    ],
+    "lakeClass": "R1_run_of_river_pool",
+    "tennesseeRiverMile": {
+     "dam": 471.0,
+     "upstreamDam": 529.9
+    }
+   },
+   {
+    "lakeId": "Claytor Lake|VA",
+    "point": [
+     37.06,
+     -80.63
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Columbus Lake|MS",
+    "point": [
+     33.56,
+     -88.49
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Dardanelle|AR",
+    "point": [
+     35.35,
+     -93.2
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Douglas Lake|TN",
+    "point": [
+     36.0,
+     -83.35
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Eufaula / W.F. George|AL",
+    "point": [
+     31.9,
+     -85.1
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Fort Loudoun Lake|TN",
+    "point": [
+     35.85,
+     -84.15
+    ],
+    "lakeClass": "R1_run_of_river_pool",
+    "tennesseeRiverMile": {
+     "dam": 602.3,
+     "upstreamDam": 652.0
+    }
+   },
+   {
+    "lakeId": "Guntersville|AL",
+    "point": [
+     34.42,
+     -86.26
+    ],
+    "lakeClass": "R1_run_of_river_pool",
+    "tennesseeRiverMile": {
+     "dam": 349.0,
+     "upstreamDam": 424.7
+    }
+   },
+   {
+    "lakeId": "Hamilton|AR",
+    "point": [
+     34.45,
+     -93.12
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Herrington Lake|KY",
+    "point": [
+     37.75,
+     -84.7
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "High Rock Lake|NC",
+    "point": [
+     35.63,
+     -80.25
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Hiwassee Lake|NC",
+    "point": [
+     35.2,
+     -84.05
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Jordan|AL",
+    "point": [
+     32.62,
+     -86.26
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Kentucky Lake|KY",
+    "point": [
+     36.9,
+     -88.07
+    ],
+    "lakeClass": "R2_flow_through_reservoir",
+    "tennesseeRiverMile": {
+     "dam": 22.4,
+     "upstreamDam": 206.7
+    }
+   },
+   {
+    "lakeId": "Kentucky Lake|TN",
+    "point": [
+     36.2,
+     -88.05
+    ],
+    "lakeClass": "R2_flow_through_reservoir",
+    "tennesseeRiverMile": {
+     "dam": 22.4,
+     "upstreamDam": 206.7
+    }
+   },
+   {
+    "lakeId": "Lake Barkley|KY",
+    "point": [
+     36.92,
+     -87.94
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Lake Bistineau|LA",
+    "point": [
+     32.4,
+     -93.4
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Lake Chesdin|VA",
+    "point": [
+     37.23,
+     -77.65
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Lake D'Arbonne|LA",
+    "point": [
+     32.71,
+     -92.46
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Lake Gaston|VA",
+    "point": [
+     36.52,
+     -77.9
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Lake Greenwood|SC",
+    "point": [
+     34.19,
+     -81.94
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Lake Hickory|NC",
+    "point": [
+     35.78,
+     -81.25
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Lake Marion|SC",
+    "point": [
+     33.5,
+     -80.35
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Lake Martin|AL",
+    "point": [
+     32.7,
+     -85.92
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Lake Norman|NC",
+    "point": [
+     35.55,
+     -80.95
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Lake Robinson|SC",
+    "point": [
+     34.47,
+     -80.15
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Lake Russell (R.B. Russell)|GA",
+    "point": [
+     34.05,
+     -82.65
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Lake Wateree|SC",
+    "point": [
+     34.42,
+     -80.87
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Lake Wylie|SC",
+    "point": [
+     35.1,
+     -81.05
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Lay|AL",
+    "point": [
+     33.0,
+     -86.52
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Logan Martin|AL",
+    "point": [
+     33.47,
+     -86.32
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Millwood|AR",
+    "point": [
+     33.68,
+     -93.95
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Neely Henry|AL",
+    "point": [
+     33.8,
+     -86.05
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Nickajack Lake|TN",
+    "point": [
+     35.03,
+     -85.53
+    ],
+    "lakeClass": "R1_run_of_river_pool",
+    "tennesseeRiverMile": {
+     "dam": 424.7,
+     "upstreamDam": 471.0
+    }
+   },
+   {
+    "lakeId": "Nimrod|AR",
+    "point": [
+     34.95,
+     -93.17
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Oconee|GA",
+    "point": [
+     33.43,
+     -83.25
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Okatibbee Lake|MS",
+    "point": [
+     32.49,
+     -88.81
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Old Hickory Lake|TN",
+    "point": [
+     36.28,
+     -86.62
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Pickwick Lake|TN",
+    "point": [
+     35.05,
+     -88.2
+    ],
+    "lakeClass": "R1_run_of_river_pool",
+    "tennesseeRiverMile": {
+     "dam": 206.7,
+     "upstreamDam": 259.4
+    }
+   },
+   {
+    "lakeId": "R.D. Bailey Lake|WV",
+    "point": [
+     37.6,
+     -81.83
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Seminole|GA",
+    "point": [
+     30.8,
+     -84.88
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "Sinclair|GA",
+    "point": [
+     33.15,
+     -83.26
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Summersville Lake|WV",
+    "point": [
+     38.23,
+     -80.89
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Sutton Lake|WV",
+    "point": [
+     38.66,
+     -80.66
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Tygart Lake|WV",
+    "point": [
+     39.32,
+     -80.03
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Walter F. George / Eufaula|GA",
+    "point": [
+     31.9,
+     -85.05
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Watts Bar Lake|TN",
+    "point": [
+     35.75,
+     -84.75
+    ],
+    "lakeClass": "R1_run_of_river_pool",
+    "tennesseeRiverMile": {
+     "dam": 529.9,
+     "upstreamDam": 602.3
+    }
+   },
+   {
+    "lakeId": "Weiss|AL",
+    "point": [
+     34.18,
+     -85.65
+    ],
+    "lakeClass": "R1_run_of_river_pool"
+   },
+   {
+    "lakeId": "West Point|GA",
+    "point": [
+     32.92,
+     -85.18
+    ],
+    "lakeClass": "R2_flow_through_reservoir"
+   },
+   {
+    "lakeId": "Wheeler|AL",
+    "point": [
+     34.63,
+     -87.03
+    ],
+    "lakeClass": "R1_run_of_river_pool",
+    "tennesseeRiverMile": {
+     "dam": 274.9,
+     "upstreamDam": 349.0
+    }
+   },
+   {
+    "lakeId": "Wilson|AL",
+    "point": [
+     34.77,
+     -87.45
+    ],
+    "lakeClass": "R1_run_of_river_pool",
+    "tennesseeRiverMile": {
+     "dam": 259.4,
+     "upstreamDam": 274.9
+    }
+   }
+  ],
+  "stationReview": "Off the Tennessee River, a station whose name names a river is MAIN_BODY only when that river is the river impounded by the lake's own dam (the reviewer establishes this from the dam record and the map, metadata only), and EMBAYMENT otherwise; the draft marks such rows UNCLASSIFIED for that review. On a Tennessee main-stem lake any other river is EMBAYMENT. A MAIN_BODY station must have coordinates."
+ },
+ "frozenLakes": [
+  "Guntersville|AL",
+  "Wheeler|AL",
+  "Wilson|AL",
+  "Pickwick Lake|TN"
+ ],
+ "exclusions": {
+  "rule": "A candidate is EXCLUDED (never ranked, never retained) if any of these holds. Exclusion uses metadata only.",
+  "M0_TUNING": "One of its directory ids is in the M0 calibration lake list (a required input file, possibly empty, recorded with its sha256 and content), or an M0 calibration sensor site (the research-home calibration snapshot, rows with inM0CalibrationSet) lies inside its polygon or within 10 mi of its point. The runner refuses without both inputs.",
+  "RESOLVER_SENSOR": "It has a tempSensor binding (docs/data/temp_sensors.csv; in the universe: Lake Russell (R.B. Russell)|GA and Okatibbee Lake|MS), or any USGS 00010 site of type LK lies within 10 mi of its point (the resolver's nearest-lake-gauge fallback, WaterLevelService.nearestWaterTemp), whatever that site's recent activity.",
+  "WT_SAT_1": "It is in the WT-SAT-1 lake list. While that list is unfrozen, every lake with a USGS 00010 site of type LK inside its polygon is excluded (WT-SAT-1 eligibility starts from those sensors). Once the list is committed, its lakes are excluded as well.",
+  "note": "The four frozen lakes are excluded from WT-SAT-1 by that draft; they are tested here like any other candidate under the M0 and resolver rules."
+ },
+ "independence": {
+  "window": {
+   "census": "2021-01-01 to 2026-11-22 inclusive (fixed cutoff, censusCutoff) for replacement candidates.",
+   "frozenHoldout": "For the four frozen lakes the census window is the Stage 3C.3 holdout window, 2021-01-01 to 2026-06-30: their retention test (>= 25) and their counted casts use only that window, so no post-June 2026 cast enters for them. The census also reports their count to the cutoff, for information only; using it would need the owner to adopt a different rule under a new protocol id.",
+   "replacementLakes": "No replacement lake has been used to fit, tune or select any Water Temp model (the exclusions remove every lake with an M0 or resolver sensor), so all its casts in the census window are held out."
+  },
+  "protection": "As v6: truth values are opened only in step B, only for the v7-selected lakes' counted casts. They may never be used afterwards to calibrate, tune or select a model; the v7-selected lakes become protected lakes."
+ },
+ "truthUnit": {
+  "name": "qualifying cast",
+  "definition": "One local calendar date (WQP ActivityStartDate as reported) at one MAIN_BODY station with at least one counted reading. A counted reading is a whitelisted WQP Result-depth row with CharacteristicName exactly 'Temperature, water', ResultStatusIdentifier not 'Rejected', a recognised unit code (ResultMeasure/MeasureUnitCode deg C or deg F), and depth <= 1.5 m, where depth is ResultDepthHeightMeasure when it parses and ActivityDepthHeightMeasure otherwise (m, ft or cm). Activity metadata is not used to count.",
+  "key": "(water lakeId, MonitoringLocationIdentifier, ActivityStartDate)",
+  "crossOrganizationDuplicates": "As v1: same water and date, station coordinates within 0.002 degrees: one cast, the one with more depth records kept.",
+  "surfaceValue": "Step B, from the counted readings only: mean of the readings at 0 to 1.0 m, else the shallowest reading <= 1.5 m, deg F converted. Unknown units are rejected in step A from metadata. The only step-B truth reject is a value missing or outside -0.5 to 40 deg C: it is counted per lake and reported, and a lake whose scored casts fall below 25 because of it FAILS. A counted reading that step B does not return at all is an unknown and fails its lake (CAST_NOT_RETURNED). Whether out-of-range values may be excluded at all is open for the owner; until he rules, this text governs.",
+  "depthOrder": "ResultDepthHeightMeasure first, then ActivityDepthHeightMeasure; the same order in step A (counting) and step B (surface value).",
+  "duplicateReadings": {
+   "readingId": "ActivityIdentifier@depth (depth in m by depthOrder, rounded to 4 decimals), per cast, as in v6 and v7.",
+   "whitelistedColumns": [
+    "OrganizationIdentifier",
+    "MonitoringLocationIdentifier",
+    "ActivityIdentifier",
+    "ActivityStartDate",
+    "CharacteristicName",
+    "ResultStatusIdentifier",
+    "ResultMeasure/MeasureUnitCode",
+    "ActivityDepthHeightMeasure/MeasureValue",
+    "ActivityDepthHeightMeasure/MeasureUnitCode",
+    "ResultDepthHeightMeasure/MeasureValue",
+    "ResultDepthHeightMeasure/MeasureUnitCode",
+    "ResultMeasureValue"
+   ],
+   "scope": "Only rows that are counted readings by metadata (CharacteristicName, status, recognised unit, depth <= 1.5 m, as v6/v7) and whose reading id is a counted reading of the cast are grouped; every other row is ignored as before.",
+   "rule": [
+    "(1) Rows of one reading id that are byte-identical in every whitelisted column collapse to one row.",
+    "(2) If one row remains, it is the reading, handled exactly as v7 (value missing or unparseable: truth reject 'no value').",
+    "(3) If two or more distinct rows remain, they are replicates. Each is converted to deg C with the existing to_c (deg F converted). If any replicate has a missing, unparseable or non-finite value, or a unit to_c does not recognise, the reading is a truth reject 'replicate: no value'. Otherwise, if max - min of the replicates exceeds 1.0 deg C, the reading is a truth reject 'replicate spread > 1.0 C'. Otherwise the reading's value is the arithmetic mean of the replicates.",
+    "(4) The range check (-0.5 to 40 deg C, truth reject 'outside -0.5..40 C') applies to the reading's value: the single value, or the replicate mean.",
+    "(5) The surface value of the cast is then formed from its readings exactly as in surfaceValue."
+   ],
+   "spreadMaxC": 1.0,
+   "rejectsCount": "Like every step-B truth reject: counted per lake, reported, and counted against the lake's 25 (SCORED_BELOW_25).",
+   "record": "compare.json duplicateReadings lists every reading id that had more than one row: cast key, reading id, rows, distinct rows, kind (identical, replicate, or identical+replicate) and outcome (collapsed to one reading, mean of N replicates, or truth reject with its reason). It holds no values, so it can be quoted in logs and on #51. duplicateSummary gives the counts.",
+   "whyBlind": "Written after v7's refusal using only the counts in blindCharacterisation; no replicate value or spread was known."
+  }
+ },
+ "stepA": {
+  "runInV8": false,
+  "rule": "v8 runs no step A. v7's counted selection (built from v6's counted step-A outputs) is fixed.",
+  "asRunInV7": {
+   "runInV7": false,
+   "rule": "v7 runs no exclusions, stations or census step. v6's counted step-A outputs (inputs.files) are the census, exclusions and reviewed station file of v7.",
+   "asRunInV6": {
+    "metadata": "WQP Station and Activity metadata per candidate bbox, stored only as whitelisted columns (identifiers, names, coordinates, dates, depths, organisation, type; no comment or measure columns). Activity metadata is kept for the record and is not used to count.",
+    "resultDepth": {
+     "rule": "WQP Result rows for the same query are read through a column whitelist. Only these columns are parsed and stored: OrganizationIdentifier, MonitoringLocationIdentifier, ActivityIdentifier, ActivityStartDate, CharacteristicName, ResultStatusIdentifier, ResultMeasure/MeasureUnitCode (the unit, not the value), ActivityDepthHeightMeasure/MeasureValue, ActivityDepthHeightMeasure/MeasureUnitCode, ResultDepthHeightMeasure/MeasureValue, ResultDepthHeightMeasure/MeasureUnitCode. ResultMeasureValue and every other column are never indexed or written. The raw response is not stored; only the whitelisted rows are, and their sha256 is recorded.",
+     "limitation": "The temperature value is present in the downloaded HTTP bytes and Python's csv module splits it into each parsed row in memory. The runner's code indexes only the whitelisted positions, so it never reads, converts, stores or prints the value, and the stored file has no value column. A test proves the value positions are never indexed."
+    },
+    "usgsSites": "USGS Water Data OGC API metadata (monitoring-locations with site type, and time-series-metadata for parameter 00010) per candidate bbox widened by 10 mi; identifiers, types and coordinates only. Stored only as whitelisted properties (monitoring_location_id, site_type_code, parameter_code, geometry).",
+    "stations": "Station classes (v1 classes) from metadata, assigned by the candidate polygon (100 m tolerance); Tennessee river miles (station name or ADEM TENR-nnn id) resolve overlaps and mark the 2.0 river miles below the upstream dam as TAILWATER. The draft file and the reviewed file are both hashed and both hashes are posted on Sector_Ops #51 before the census. A reviewer may change only rows the hashed draft marked UNCLASSIFIED, from names and coordinates, before the census and without counts, with a one-line reviewNote each; a row the draft assigned to a lake keeps that lakeId. The census requires both posted hashes and refuses on any mismatch, added or removed rows, changed names or coordinates, or a MAIN_BODY row without coordinates.",
+    "census": "Count qualifying casts per candidate water from the Result-depth rows only: 2021-01-01 to 2026-11-22 for replacement candidates, 2021-01-01 to 2026-06-30 for the four frozen lakes (their count to the cutoff is reported for information). Readings rejected for characteristic, status, unit or depth are counted and reported per water. census writes once."
+   }
+  }
+ },
+ "selection": {
+  "runInV8": false,
+  "rule": "v8 runs no select. The 5 lakes and their counted casts and readings are v7's counted selection.json (inputs.v7.selection).",
+  "asRunInV7": {
+   "seasons": "Meteorological seasons by the month of the cast key date (the ActivityStartDate in '<lakeId>|<MonitoringLocationIdentifier>|<YYYY-MM-DD>'): DJF = December, January, February (a December cast and the next January's casts are both DJF; years are pooled), MAM = March-May, JJA = June-August, SON = September-November.",
+   "casts": "A lake's qualifying casts are the cast keys in census.json waters[lakeId].casts whose date lies in the lake's v6 census window: 2021-01-01 to 2026-06-30 for the four frozen lakes, 2021-01-01 to 2026-11-22 for every other candidate (the v6 windows, re-applied to the keys). qualifyingCasts is their number.",
+   "eligible": "A lake is ELIGIBLE iff (a) its exclusions.json entry is empty (not EXCLUDED), (b) it has >= 25 qualifying casts, and (c) at least 2 seasons each hold >= 5 of its qualifying casts. Otherwise it is not eligible; a non-excluded lake with >= 25 casts that fails (c) is recorded as SEASON_RULE with its season counts.",
+   "retain": "Each frozen lake that is ELIGIBLE (holdout window to 2026-06-30) is retained, with those casts only, in frozenLakes order.",
+   "replace": "The remaining slots (to 5 lakes) are filled from the other ELIGIBLE candidates, ranked by qualifying casts descending, ties broken by sha256(lakeId) ascending (hex of the UTF-8 lakeId).",
+   "sufficiency": "SELECTED when 5 lakes are chosen and their total qualifying casts is >= 150. Otherwise INSUFFICIENT_TRUTH, the shortfall is reported and no value is opened.",
+   "freeze": "selection.json (write-once) lists the 5 lakes, each lake's season counts, counted cast keys and counted readings (as in the census), the ranked eligible pool with season counts, every SEASON_RULE lake with its season counts, the frozen four's status, and the sha256 of the three pinned inputs. select is a result step (key 'all'): its counted COMPLETED run, with its Run start and Run result records on Sector_Ops #51, is the only valid selection; the ledger records the selection.json sha256. Every step-B command refuses any other selection.",
+   "neverUses": "Temperature values, model output, residuals or any other value. Only cast keys (dates), counts, exclusions and lake ids."
+  }
+ },
+ "stepB": {
+  "gate": "compare runs only with: --owner-direction exactly stepBAuthority.id; --human-review-comment-id (digits) per stepBAuthority.humanReview; every inputs.rule check passing (including v7's own step-B gate over the v7 ledger: counted, confirmed SELECTED selection and the pinned station file).",
+  "fetch": "None in v8. The v7 fetch-forcing and fetch-results outputs are used as fetched (asRunInV7.fetch, asRunInV7.forcing).",
+  "compare": "As v7 (production M0, pairing each counted cast with M0 for its lake-local date, per-season metrics), with truthUnit.duplicateReadings in place of v7's refusal of duplicate reading ids. compare runs once (v8 run ledger), records every input hash, the v7 ledger head, the human-review comment id and its output hash.",
+  "asRunInV7": {
+   "gate": "Runs only after: v7 select's counted COMPLETED run in the ledger, outcome SELECTED, with its Run result confirmed on #51; and with --owner-direction exactly equal to stepBAuthority.id. Every step-B command refuses a selection whose sha256 differs from the ledger's, and a station file whose sha256 differs from inputs.files.stationsReviewed. The --owner-direction check is a string check, not proof; the owner's recorded direction is the control.",
+   "fetch": "WQP Result rows for each counted cast only: one query per (MonitoringLocationIdentifier, ActivityStartDate) with startDateLo = startDateHi = that date, one file per query. fetch-results writes once.",
+   "compare": "As v1 (production M0, discovery.py), pairing each counted cast with M0 for its lake-local date. Before reading any value, compare checks the result and forcing files against the run ledger's recorded hashes and one-to-one against the fetch provenance (paths, sha256, request parameters derived from the selection, URL equal to the WQP Result or Open-Meteo archive endpoint); it refuses missing, extra or duplicate files and duplicate reading ids. compare runs once per selection (run ledger) and records every input hash and its output hash. v7 adds the per-season metrics (metrics.reported).",
+   "forcing": "Open-Meteo archive daily forcing at each selected water's point, for exactly [earliest counted cast date - 46 days, latest counted cast date] of that water, derived from the selection; the window is not a command-line choice. Full request parameters are recorded. Forcing that does not contain every day from 45 days before each counted cast to the cast is refused. fetch-forcing writes once."
+  }
+ },
+ "metrics": {
+  "primary": {
+   "perLakeRmseC": "sqrt(mean((M0 - truth)^2)) over the lake's paired casts, deg C",
+   "pooledEqualLakeRmseC": "sqrt(mean over the 5 lakes of each lake's mean squared error), deg C"
+  },
+  "reported": [
+   "perLakeBiasC (M0 - truth)",
+   "perLakeMaeC",
+   "shareAbsErrorOver2.78C",
+   "per-season RMSE when a season has >= 5 casts",
+   "unpairedCasts",
+   "truthRejectsStepB with reasons",
+   "stepARejects (status, depth) per water",
+   "seasonPooled: for each season with >= 5 paired casts across the 5 selected lakes, RMSE and bias (M0 - truth) over those casts (every paired cast of a selected lake, a failed lake's included; reported only, not part of the pass mark)",
+   "seasonPerLake: for each lake and season with >= 5 paired casts, RMSE and bias"
+  ]
+ },
+ "passMark": {
+  "sufficiency": "A selected lake FAILS if any counted reading is not returned in step B (CAST_NOT_RETURNED), if any counted cast is unpaired (UNPAIRED_CAST), if its forcing is missing (FORCING_MISSING), or if fewer than 25 casts remain scored after step-B truth rejects (SCORED_BELOW_25).",
+  "pooledEqualLakeRmseC": {
+   "op": "<=",
+   "value": 2.5
+  },
+  "perLakeRmseC": {
+   "op": "<=",
+   "value": 2.5,
+   "appliesTo": "each of the 5 selected lakes"
+  },
+  "source": "Unchanged from v1 (tools/research/discovery.json pooledRmseC 2.5, pre-declared 2026-10-23). Whether this replaces the private Stage 3C.3 pass mark is the owner's rubric decision; Stage 3C.3's rule was defined on the four frozen lakes and has no recorded form for replacement lakes.",
+  "outcomes": [
+   "INSUFFICIENT_TRUTH (step A only)",
+   "PASS",
+   "FAIL"
+  ],
+  "rule": "PASS only if all 5 lakes are scored (no lake failed the sufficiency rules above), each lake's RMSE <= 2.5 deg C and the pooled equal-lake RMSE <= 2.5 deg C. Otherwise FAIL.",
+  "ownerWording": "The owner's direction names 'pass mark 2.5 C RMSE vs private rule v3'; this protocol applies the 2.5 deg C mark exactly as v6 does (per lake and pooled equal-lake) and makes no other comparison."
+ },
+ "publication": {
+  "runOutput": "Local files in the water-temperature research folder only, labelled INTERNAL_EXPERIMENTAL and NOT_FOR_CUSTOMERS.",
+  "report": "A short summary on Sector_Ops #51 (research record): counts, season counts, selection and its hash; metrics and outcome only if step B ran.",
+  "scorer": "frozen-scores.json water-temp is published verbatim. A PASS changes nothing by itself. Adopting this protocol (with replacement lakes) as the Level-4 rule is a rubric decision, and changing the score, the protectedLakes constants or the validation nodes is a separate owner-approved change.",
+  "authoritativeScoresUnchanged": true,
+  "ownerDirection": "Results are evidence for Michael to approve. Nothing is published to customers, and no score, rubric or published value changes."
+ },
+ "limitations": [
+  "The universe is the registry's SE R1/R2 classes; the registry classification is a research feature set, so a main-stem reservoir classed R3 or R4 is not a candidate and a tributary reservoir classed R1 or R2 is.",
+  "Casts are mostly daytime grabs and data-logger profiles; M0 is a daily value at the lake point, which may be tens of km from the station.",
+  "Replacement lakes did not exist in Stage 3C.3; their Level-4 result is comparable to the frozen four only after the owner adopts this protocol.",
+  "Off the Tennessee, the main-stem river decision for a named river rests on the reviewer reading the dam record and the map; it is made before the census and never sees a count.",
+  "Truth-side rejects for out-of-range values are allowed by this protocol and counted against the lake's 25; the owner may rule on whether any truth-side exclusion is allowed (a new protocol id if he changes it).",
+  "v7 reuses v6's census: its universe, station review and windows are v6's, and the per-lake cast counts were known before this registration (season distributions were not).",
+  "The season rule asks for 2 seasons with >= 5 casts each; it does not require every season, and the reported per-season metrics cover only seasons with >= 5 paired casts.",
+  "v8 is a recovery protocol written after v7's step-B values were fetched and held in memory by a refused compare. No value was viewed and no metric computed, but the duplicate rule was written knowing that 16 reading ids repeat (6 identical, 10 replicates).",
+  "Rows equal in every whitelisted column but differing in a column outside the whitelist collapse; since their value and unit are equal this changes nothing numerically.",
+  "The 1.0 deg C replicate spread limit is a judgement, not derived from data; a reading it rejects counts against its lake."
+ ],
+ "minimums": {
+  "perLake": 25,
+  "total": 150,
+  "lakes": 5
+ },
+ "seasonRule": {
+  "minSeasons": 2,
+  "minCastsPerSeason": 5
+ },
+ "censusCutoff": "2026-11-22",
+ "runLedger": {
+  "module": "tools/research/protocol_run_ledger.py (shared Engine module), opened with Ledger.for_brain('water-temp', 'PT-L4-2026-12-12-v8', <this file's sha256>, result_steps=RESULT_STEPS). The root is the folder `cortex.py research-path sector/engine water-temp` returns (a differing SECTOR_RESEARCH_ROOT is refused) and never lies inside an --out folder. The ledger is <root>/_ledgers/PT-L4-2026-12-12-v8.jsonl. The v7 ledger in the same folder is only read (chain verified, never appended).",
+  "resultSteps": [
+   "compare"
+  ],
+  "resultStepsRule": "compare is the only step and the only result step. RESULT_STEPS is a constant of the runner and is recorded in the ledger's genesis entry and in the anchor.",
+  "keys": {
+   "compare": "selection"
+  },
+  "keysRule": "v7's key for compare, fixed by this table, never derived from a folder, host, time or hash.",
+  "anchor": "Before compare, the ledger's anchor is posted on Sector_Ops #51 as a research record (never an Owner header): the text of post_anchor_text(), first line 'Run anchor: PT-L4-2026-12-12-v8 <anchor> compare <protocol sha256>'. begin() refuses unless the earliest 'Run anchor:' for this protocol id carries this ledger's anchor, result steps and protocol sha256 and predates the ledger's first start; compare also calls require_external_anchor() before begin.",
+  "resultStepFlow": "begin -> post start_text() on #51 -> confirm_started() (if it says 'not listed yet', wait and retry; never repost) -> compute -> complete -> post result_text() on #51 -> confirm_result() (same wait-and-retry rule).",
+  "runsThatCount": "Only the first counted COMPLETED run of each (step, key) counts; a re-run is refused or recorded as counted: false. A STARTED attempt with no end is terminal. abort_before_result is allowed only before any value is seen and before any output is recorded; compare and select never abort once they compute.",
+  "recovery": "Recovery from a terminal or repeated step, or from an edited #51 record, needs a new protocol id AND a revised protocol document (new sha256) that records the #51 human review.",
+  "publicRecords": "The anchor, start and result comments are posted by the session that runs the step (the Mac mini under standing item 7), as research records, never with an Owner header. Nobody edits or deletes a #51 comment that names this protocol id (v8); a correction is a new comment and a mistake goes to human review."
+ }
+}
