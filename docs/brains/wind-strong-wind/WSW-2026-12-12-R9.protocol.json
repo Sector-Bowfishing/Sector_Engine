@@ -1,0 +1,325 @@
+{
+ "schema": "sector-wind-strong-night-classifier-protocol-v1",
+ "protocolId": "WSW-2026-12-12-R9",
+ "supersedes": [],
+ "relatedProtocols": [
+  {
+   "protocolId": "WSW-2026-12-12-R8",
+   "sha256": "9e5ba9c5a4ec4c8ae839a7d44b8652b868addd6a7948dbda1817e253c42e5a11",
+   "relation": "R8's counted fit:cal_h1 came back NOT_FITTED (Sector_Ops #51 comment 7647270834). Two causes: (1) R8's Newton-Raphson in fit_logistic has no step control and an unpenalized intercept; with 49 events in 47,176 fit rows every fitted p rounded to 0 by iteration 7 and the Hessian became singular; (2) NBM's 80 m wind is the 10 m wind times about 1.25 (5-95% range 1.22-1.28), so the NBM shear term carries no information. R8's NOT_FITTED is final for R8. R9 is a NEW protocol, NOT a recovery of R8: a new source (HRRR), a new method (three HRRR features, a damped Newton solver), a new training window (CAL9, 2024-25 cool season) and new scored stations (PW4, which exclude R8's PW3). R9 reuses R8's runner by import (presence rule, selection walk, B0 NBM fetch and rows, threshold rule, completeness rule, bootstrap) and never modifies tools/research/wind_strong_night_r8.py. R9 reads no R8 output except the ids and coordinates in R8's counted pw/pw3-stations.json."
+  },
+  {
+   "protocolId": "WSW-2026-11-25-R6",
+   "sha256": "cd309fb947076ff87ad924d1e52e107dae2179a4138205ea5c9f782754fd8262",
+   "relation": "R6's runner (tools/research/wind_strong_wind.py) is reused by import through R8 and never modified (exclusions, ranking, Budget, budgeted_fetch, host checks, truth_gap, table, the dimension 1 gate and WI4 credit). R9 reads no R6 output except the ids and coordinates in R6's counted pw/pw-stations.json."
+  },
+  {
+   "protocolId": "WSW-2026-12-11-R7",
+   "sha256": "55ba9f07d5888040ec2cf94314d833a0881f002d50a1e769658ff9fdbee6ff8e",
+   "relation": "R9 reads no R7 output except the ids and coordinates in R7's counted pw/pw2-stations.json, and excludes those stations with a 25 km buffer (as R8)."
+  }
+ ],
+ "brainId": "wind",
+ "gaps": [
+  "WIND-CNF-001 (strong-wind nights are not forecast)"
+ ],
+ "rubricItemsInformed": [
+  "frozen rubric v1 dimension 1 Speed (night), condition '>= 15 mph POD >= 0.5 and FAR <= 0.5 at every lead' (scoreboard.py dims_1_to_4; night = valid hour 01..08 UTC, sector_wind.validate._night; leads 1/3/6/12/18)",
+  "wind-specialist-capability-v2 WI4 (strong-wind event detection), reported as R6 computes it"
+ ],
+ "status": "PRE-REGISTERED",
+ "preRegisteredAt": "2026-12-12T08:00:23Z (the real UTC time the protocol was finalized and its sha256 computed; binding from the commit on main that adds this file and its sidecar; nothing runs before that commit and the run anchor on Sector_Ops #51)",
+ "draftedAt": "2026-12-12",
+ "preRegisteredBy": "Claude (Mac mini session, implementing subagent of the coordinating session) under Owner direction 2026-12-11",
+ "ownerDirection": "Michael, 2026-12-11, in chat with the Mac mini session: make Wind genuinely stronger; each method pre-registered and scored once on a never-read window; never read the sealed H2 holdout; strong-night detection needs POD >= 0.5 and FAR <= 0.5.",
+ "labels": [
+  "INTERNAL_EXPERIMENTAL",
+  "NOT_FOR_CUSTOMERS"
+ ],
+ "dataExaminedBeforeRegistration": {
+  "a_hrrrIdx": "The HRRR wrfsfc .idx files saved in the coordinating session's scratchpad hrrr_meta/ folder (field names and byte offsets only, no GRIB message): 2024-10-15 03Z f18, 2025-01-15 07Z f01, 2025-03-01 01Z f12 (CAL9), 2025-12-01 05Z f06 and 2026-02-15 08Z f03 (PW4). Each holds exactly one instantaneous message for each of the six fields (fieldAvailability), 170-173 messages per file; the six messages total 9.27-9.84 MB per file.",
+  "b_r8Diagnosis": "R8's post-hoc diagnosis on its CAL+H1 NBM training rows (NBM v5.0, the frozen 8, 2026-05..10): the NBM 80 m / 10 m speed ratio is about 1.25 (5-95% range 1.22-1.28), so NBM's 80 m wind is a scaled copy of its 10 m wind. This motivated leaving NBM for the shear and inversion features. It used no CAL9 or PW4 value.",
+  "c_cal9Metar": "The CAL9 METAR at the frozen 8 stations (valid dates 2024-10-07..2025-03-31) was read by earlier research (W-NOW-3, R6). Reading it again for TRAINING is allowed; CAL9 is never scored.",
+  "notRead": "No HRRR value in CAL9 or PW4 has been read. No observation at any PW4 candidate station has been read (PW4 stations do not exist yet: they are chosen by the counted select:pw step from metadata). No NBM value at a PW4 candidate has been read. Nothing belonging to the sealed H2 holdout was opened.",
+  "decoderTest": "One HRRR file was decoded to test the decoder, and only this one: 2024-08-15 03Z f06 (outside CAL9 and PW4), fetched at 2026-12-12T08:00:01Z through the R9 runner's own ingest_hrrr_pair (its .idx and the six byte ranges, 9,243,185 bytes in 7 requests, 1.4 s). It decoded on the HRRR CONUS grid lambert:1799x1059:21.138123:237.280472:3000.0 (grid sha256 7c462bbdcdd3dc7aea15651ae2e4811d72f50d6dffb575f6af06f783b78df710, uvRelativeToGrid true), with nearest-point distances of 0.43-1.62 km at the frozen 8 stations and plausible values; it passed the row/column self-check. No setting or rule was changed after it.",
+  "thisSession": "Read in the repository: the R8 protocol, runner, tests and design note; the R6 runner; sector_wind grib.py, ingest.py, interp.py, store.py and validate.py; protocol_run_ledger.py. Read on the research SSD: the ids and coordinates of R8's counted pw/pw3-stations.json (sha256 707712da9f29d70abc89858fbdfd975da4e3607bee23905ed613f85a15ba311d; metadata only). Network: only the single decoder-test HRRR file named in decoderTest (its .idx and six byte ranges)."
+ },
+ "neverReadAudit": {
+  "rule": "A PW4 row is admissible only if neither its HRRR or NBM value at the station nor its observation was read by any earlier study. PW4 stations are outside every station set already read, by id and by a 25 km buffer.",
+  "setsAlreadyRead": [
+   {
+    "set": "the 8 frozen stations (lakes.json: 15M, 4A6, 8A1, 9A4, DCU, HSV, MSL, SNH)",
+    "inPW4": "excluded by id and 25 km buffer (they are the CAL9 training stations)"
+   },
+   {
+    "set": "iem-wind stations HSV, DCU, MSL, BNA, MEM, TUL, STL, FSM (2015-2024)",
+    "inPW4": "excluded by id and 25 km buffer"
+   },
+   {
+    "set": "the 134 W-NOW-3 stations (out/stations.csv sha256 a5474abe8e33cdc89b84e58c28b1cd26563e565a44e8aafb7a63236a92de21d3)",
+    "inPW4": "excluded by id and 25 km buffer"
+   },
+   {
+    "set": "W1/W1b point stations (points.json sha256 e24da5030c4fdeb47cad4c9eed319d28df0a80e67074acf46082a44a1483bf65)",
+    "inPW4": "excluded by id and 25 km buffer"
+   },
+   {
+    "set": "R6 PW stations HDL, IIY, HSA, M08, CWV, 4A7, SEM, SXS (pw-stations.json sha256 e313964e97962623c4daaa04dfd274fa8359e867e60b58b4e90952986fdb509f)",
+    "inPW4": "excluded by id and 25 km buffer"
+   },
+   {
+    "set": "R7 PW2 stations RNC, BHC, 0A9, PVE, 48A, DBN, AUB, NJW (pw2-stations.json sha256 3c5361cd348ed2e89fce5a9cba67715a2dd93c8b9943df16570729976e24c3bf)",
+    "inPW4": "excluded by id and 25 km buffer"
+   },
+   {
+    "set": "R8 PW3 stations RMG, GZH, HEZ, WDR, AYS, LMS, MRC, MMI (pw3-stations.json sha256 707712da9f29d70abc89858fbdfd975da4e3607bee23905ed613f85a15ba311d); R8 fetched no PW3 value (NOT_FITTED stops before any PW3 fetch), but R9 excludes them anyway",
+    "inPW4": "excluded by id and 25 km buffer (new in R9)"
+   }
+  ],
+  "conclusion": "By construction PW4 stations are outside every station set above, so PW4 HRRR and NBM values and observations on the valid dates 2025-10-07..2026-02-28 have not been read by any study known to this repository. The operator re-confirms from the wind-brain manifest before select; any other study found reading AL/TN/MS/GA ASOS/AWOS values in that period stops the run."
+ },
+ "purpose": "Wind dimension 1 (strong-wind nights, WIND-CNF-001): test whether a classifier on three HRRR near-surface fields (10 m speed, 80 m / 10 m shear and the TMP 2 m - TMP surface inversion), fitted on the 2024-25 cool season at the frozen 8 stations, detects observed >= 15 mph night winds (valid hours 01..08 UTC; METAR >= 6.7056 m/s) better (CSI) than the deterministic NBM at every lead 1/3/6/12/18, on a never-read window (2025-26 cool season) at fresh stations. The dimension 1 gate (POD >= 0.5 and FAR <= 0.5 at every lead) is reported for every method. Nothing is admitted to any score.",
+ "methodChoice": {
+  "primary": "H-S: ridge logistic classifier on standardized HRRR x1 = S10, x2 = ln((S80 + 0.5)/(S10 + 0.5)), x3 = TMP 2 m - TMP surface, fitted with a damped Newton solver and its threshold on CAL9.",
+  "secondary": "H-W: the same model on x1 only (descriptive, no decision). H-S - H-W isolates what the shear and inversion add over re-thresholding the HRRR 10 m speed.",
+  "reference": "B0: R8's B0 exactly (NBM v4.3 deterministic WIND 10 m >= 6.7056 m/s, R8's NBM fetch, bilinear interpolation and carrier rule, imported). B0 is built only in the scored window.",
+  "why": [
+   "R8's stability predictor was NBM's 80 m / 10 m shear. NBM's 80 m wind turned out to be about 1.25 x its 10 m wind everywhere (5-95% 1.22-1.28, R8 post-hoc diagnosis), so the NBM shear carries no information, and NBM's TMP:surface is a sea surface temperature (R8 fieldAvailability), so NBM offers no inversion proxy. HRRR is a convection-allowing model with its own boundary layer: its 80 m and 10 m winds are separate prognostic fields, and its TMP:surface is the land skin temperature, so TMP 2 m - TMP surface > 0 marks a surface inversion. Both are the decoupling signal R8 wanted.",
+   "R8 rejected HRRR because a per-station calibration could only be fitted at the frozen 8, which have no never-read window before H2. R9 does not calibrate per station: one pooled classifier on standardized features is fitted at the frozen 8 on a past cool season (CAL9, read by earlier research and allowed for training) and applied unchanged at fresh stations on the following cool season. Training and scoring winters differ on purpose, so no synoptic event is shared.",
+   "R8's NOT_FITTED was mechanical: its undamped Newton overshot on a rare-event set (49 events / 47,176 rows) until every p rounded to 0 and the Hessian was singular. A penalized logistic likelihood with ridge slopes is strictly concave and has a finite maximizer whenever both classes occur; a damped Newton that accepts only improving steps converges to it from logit(ybar). A unit test reproduces an R8-like set (47,000 rows, 49 events, one strongly separating feature) on which R8's fit_logistic raises, and shows the R9 solver reaches the same coefficients as an independent reference within 1e-6.",
+   "One HRRR wrfsfc file per (init, lead) serves every station; only six instantaneous messages (about 9.8 MB) are fetched by byte range, and only the per-station point values are stored."
+  ]
+ },
+ "windows": {
+  "PW4": {
+   "role": "the one scored window (never read at PW4 stations)",
+   "nightValidDates": [
+    "2025-10-07",
+    "2026-02-28"
+   ],
+   "pairs": "every (init, lead) with lead in 1, 3, 6, 12, 18 and valid time at hour 01..08 UTC on a valid date in 2025-10-07..2026-02-28: HOURLY inits, first 2025-10-06T07Z, last 2026-02-28T07Z. 145 dates x 8 valid hours x 5 leads = 5800 pairs (identical to R8's pw pairs), up to 46400 planned rows (8 stations).",
+   "sources": "HRRR (H-S, H-W) and NBM v4.3 (B0) for the same (init, lead)",
+   "whyThisWindow": "The cool season after CAL9 (training and scoring winters differ), wholly before the H2 seal, covered month by month by the GHCNh count inventory used by the presence rule (counts through 2026-02 on 2026-12-11), and one NBM generation (v4.3) for B0.",
+   "stations": "PW4 (pw4Stations)",
+   "observationDays": "the valid dates 2025-10-07..2026-02-28",
+   "fetchMonths": "smoke (the 40 pairs of 2025-10-07), then grouped by VALID date: 2025-10, 2025-11, 2025-12, 2026-01, 2026-02"
+  },
+  "CAL9": {
+   "role": "fitting only (H-S, H-W and their thresholds). Its METAR at the frozen 8 was read by earlier research; never scored here.",
+   "nightValidDates": [
+    "2024-10-07",
+    "2025-03-31"
+   ],
+   "pairs": "every HOURLY HRRR init whose valid time is at hour 01..08 UTC on a valid date in 2024-10-07..2025-03-31, leads 1, 3, 6, 12, 18: first init 2024-10-06T07Z, 176 dates x 8 x 5 = 7040 pairs, 56320 planned rows.",
+   "stations": "the 8 frozen stations of lakes.json (sha256 1ded19e9b838b08d659cb9a7572f4569bacab0ff81bccebccbcc546270dede51), R8's station configuration",
+   "source": "HRRR only (no NBM); METAR under R8's observation rule",
+   "observationDays": "valid dates 2024-10-07..2025-03-31",
+   "fetchMonths": "grouped by VALID date: 2024-10, 2024-11, 2024-12, 2025-01, 2025-02, 2025-03",
+   "truthCap": "The runner refuses any fit row whose valid date is outside 2024-10-07..2025-03-31, whose valid hour is not 01..08 UTC, whose valid time is on or after 2026-10-07, or whose init is not valid - lead."
+  },
+  "H2": {
+   "role": "NONE. R9 has no H2 step and no H2 key; no init or valid time on or after 2026-10-07 is requested in any window. Nothing belonging to the sealed H2 holdout (research/h2-*, validation/candidate-archive/FROZEN_*, validation/provider-bakeoff/FROZEN_*/raw/noaa, history-live-mirror) is read."
+  }
+ },
+ "fieldAvailability": {
+  "checkedAt": "2026-12-11/12, .idx only (plus the one decoder-test file outside both windows)",
+  "hrrrSource": "https://noaa-hrrr-bdp-pds.s3.amazonaws.com/hrrr.YYYYMMDD/conus/hrrr.tHHz.wrfsfcfFF.grib2 (+ .idx), NOAA Open Data Dissemination, public",
+  "hrrrFields": [
+   "UGRD:10 m above ground",
+   "VGRD:10 m above ground",
+   "UGRD:80 m above ground",
+   "VGRD:80 m above ground",
+   "TMP:2 m above ground",
+   "TMP:surface"
+  ],
+  "matchRule": "exact variable, level and step 'N hour fcst' with an empty tail, exactly one message each (never the 'a-b hour max fcst' or 'ave' messages, never a different lead); a missing or duplicated message makes the pair missing (recorded with the error).",
+  "evidence": "Five .idx files (dataExaminedBeforeRegistration.a_hrrrIdx): CAL9 2024-10-15 03Z f18, 2025-01-15 07Z f01, 2025-03-01 01Z f12; PW4 2025-12-01 05Z f06, 2026-02-15 08Z f03. All six fields present exactly once in every file, at messages 60, 61, 64, 71, 77, 78.",
+  "messageBytes": "six messages 9.27-9.84 MB per pair (idx byte offsets); .idx about 10.4 KB",
+  "nbmForB0": "R8's fieldAvailability (WIND 10 m, WDIR 10 m, WIND 80 m deterministic in NBM v4.3 core; 30/30 checked)",
+  "notUsed": "HPBL, GUST, MAXUW/MAXVW, the other HRRR levels and every max/ave message."
+ },
+ "transferCaveat": {
+  "statement": "H-S is fitted on HRRR at the 8 frozen stations in the 2024-25 cool season and applied to HRRR at PW4 stations in the 2025-26 cool season. HRRR v4 was operational throughout both seasons (no version change). A PW4 result measures the method's transfer across season and site; it is NOT a measurement of today's forecast at the home lakes.",
+  "howTheResultIsUsed": "Evidence for a later decision only, labelled 'HRRR (fit 2024-25 cool season, frozen 8) vs NBM v4.3, 2025-26 cool-season nights at PW4 stations (season and site-transfer caveats)'. It changes no score."
+ },
+ "pw4Stations": {
+  "rule": "Fixed before any value is read; chosen from metadata only, by R8's select logic (R8.select_pw3, imported) with R9's salt.",
+  "metadataSources": "as R8 pw3Stations.metadataSources: IEM GeoJSON listings AL_ASOS, TN_ASOS, MS_ASOS, GA_ASOS (candidates) and OK_ASOS, MO_ASOS, AR_ASOS (coordinates of TUL, STL, FSM); the NCEI GHCNh ghcnh-inventory.txt (monthly record COUNTS). Fetched by select, stored under pw/metadata/ with their sha256.",
+  "candidates": "IEM AL_ASOS, TN_ASOS, MS_ASOS and GA_ASOS stations with properties.archive_begin on or before 2024-01-01 (R6 rule).",
+  "excluded": [
+   "the 8 frozen stations (lakes.json)",
+   "the 134 W-NOW-3 stations (sha256-pinned csv)",
+   "every station named in points.json (sha256-pinned)",
+   "the iem-wind stations HSV, DCU, MSL, BNA, MEM, TUL, STL, FSM",
+   "R6's PW stations (counted pw-stations.json, sha256 e313964e97962623c4daaa04dfd274fa8359e867e60b58b4e90952986fdb509f)",
+   "R7's PW2 stations (counted pw2-stations.json, sha256 3c5361cd348ed2e89fce5a9cba67715a2dd93c8b9943df16570729976e24c3bf)",
+   "R8's PW3 stations RMG, GZH, HEZ, WDR, AYS, LMS, MRC, MMI (counted pw3-stations.json, sha256 707712da9f29d70abc89858fbdfd975da4e3607bee23905ed613f85a15ba311d, passed with --r8-pw3-stations)",
+   "any candidate within 25 km (inclusive, haversine, Earth radius 6371.0088 km) of ANY excluded station"
+  ],
+  "presenceRule": "R8's presenceRule unchanged (IEM online true, archive_end null, METAR_RESET_MINUTE present, GHCNH_ID present and in the inventory, GHCNh count >= 24 x days in EACH of 2025-10, 2025-11, 2025-12, 2026-01, 2026-02; select refuses if the inventory lags: fewer than 90% of US stations with a non-zero 2026-01 count have a non-zero 2026-02 count).",
+  "selection": "rank the passing candidates by sha256('WSW-2026-12-12-R9|' + id) ascending (lowercase hex compared as strings); walk the ranking; skip a station whose state (network prefix) already has 3; stop at 8. If the walk reaches fewer than 8, it keeps the 7 or 6 it reaches. If fewer than 6 stations pass, the select result is NOT_EVALUABLE: it is recorded (counted, posted), no station is chosen and nothing is fetched in any window (no CAL9 fetch, no fit).",
+  "implementation": "the runner calls R8.select_pw3 with R8's salt temporarily set to R9's and R6's PW_COUNT temporarily set to 8, then 7, then 6 (the first that succeeds; both restored), with the R6, R7 and R8 PW3 stations as extra exclusions, and re-checks every chosen station's rank key against the R9 salt and against the R6/R7/R8 ids.",
+  "stationValue": "HRRR: the nearest grid point (pointValue). NBM (B0 only): R8's bilinear blend from a station-centred carrier box of +/-0.15 degrees; rows whose NBM weights are not bilinear count B0's input as missing (R8 carrier rule).",
+  "configuration": "lakes = one carrier box per PW4 station (key pw-<id>, for NBM B0); stations = the PW4 stations with IEM network, lat, lon and sensorHeightM 10.0. METAR truth for those ids only.",
+  "output": "pw/pw4-stations.json (schema sector-wind-wsw-r9-pw4-stations-v1, with status SELECTED or NOT_EVALUABLE), written once, labelled INTERNAL_EXPERIMENTAL / NOT_FOR_CUSTOMERS; its sha256 is the counted select:pw output."
+ },
+ "truth": {
+  "source": "Iowa Environmental Mesonet ASOS/AWOS archive (asos.py), report types 3 and 4, through sector_wind.ingest.ingest_metar_day (as R6/R7/R8). Independent of every forecast.",
+  "pairing": "for each station and valid hour, the report within 10 minutes of the top of the hour, nearest wins (sector_wind.validate.load_obs). Missing sknt = no observation for that hour.",
+  "event": "observed sknt x 0.514444 (rounded to 0.01 m/s) >= 6.7056 m/s (15 mph, R8's T15) at a night valid hour."
+ },
+ "forecastRows": {
+  "fetch": "for every planned (init, lead): the HRRR wrfsfc .idx, then the six messages of fieldAvailability.hrrrFields as concurrent HTTP byte ranges (ThreadPoolExecutor, at most 8 workers; Python urllib through R6's budgeted fetch, made thread-safe with one lock), decoded with sector_wind.grib (ecCodes). All six must share one grid key, the grid must be the HRRR CONUS 1799 x 1059, the 10 m speed must pass the row/column self-check (ratio < 3.0) in a +/-0.25 degree box, and every station value must be plausible (|u|,|v| <= 120 m/s; 170 K <= T <= 350 K). Only per-station point values are written (one object per (init, lead) for all stations); the GRIB bytes are discarded. In PW4 the same (init, lead) also gets R8's NBM pair (R8.ingest_pair, imported). Resumable inside a key: a stored pair is never re-downloaded.",
+  "pointValue": "the nearest HRRR grid point to the station's lat/lon, by great-circle distance (haversine, R = 6371.0088 km) over the HRRR latitudes/longitudes from ecCodes. The index is computed once per grid and cached in the store (grids/hrrr/nearest-<grid sha256 prefix>.json) with the grid's sha256 (latitudes + longitudes, float64); it is recomputed only if the grid hash or a station coordinate changes. A station farther than 3 km from every grid point makes the pair fail (recorded).",
+  "speeds": "S10 = hypot(UGRD 10 m, VGRD 10 m), S80 = hypot(UGRD 80 m, VGRD 80 m). HRRR u/v are grid-relative; a rotation does not change the speed, so none is applied.",
+  "cycleStatus": "an (init, lead) is complete when its HRRR object is stored (and, in PW4, R8's NBM pair is complete); otherwise it is missing with its error. PW4 missing pairs = the union of HRRR-missing and NBM-missing pairs."
+ },
+ "methods": {
+  "B0": {
+   "name": "deterministic NBM v4.3 (reference)",
+   "rule": "event forecast iff the NBM S10 (R8's blend_wind of WIND/WDIR 10 m) >= 6.7056 m/s",
+   "parameters": "none"
+  },
+  "H-S": {
+   "name": "HRRR decoupling classifier (primary)",
+   "features": {
+    "x1": "S10 (m/s)",
+    "x2": "ln((S80 + 0.5) / (S10 + 0.5)) (shear)",
+    "x3": "TMP 2 m - TMP surface (K); positive means a surface inversion"
+   },
+   "model": "p = 1 / (1 + exp(-(b0 + b1 z1 + b2 z2 + b3 z3))), z_j = (x_j - mean_j) / sd_j with the CAL9 fit rows' mean and population sd",
+   "fit": {
+    "data": "CAL9 only: every planned CAL9 row (8 frozen stations, five leads pooled) with an observation and all three features.",
+    "estimator": "maximum penalized likelihood, penalty (lambda/2) (b1^2 + b2^2 + b3^2) with lambda = 1.0 on the standardized slopes (intercept not penalized). DAMPED Newton with backtracking: start b = (logit(event share), 0, 0, 0); each iteration solves (X'WX + lambda I_slopes) step = gradient; converged when max|step| < 1e-8 (checked before the line search) within 100 iterations; otherwise the step is tried at t = 1, 1/2, 1/4, ... (up to 30 halvings) and the first t at which the penalized log-likelihood improves (gain > 0, summed row by row with math.fsum) is accepted. No improving t within 30 halvings, a singular system, or no convergence in 100 iterations: NOT_FITTED. Standard library only.",
+    "minimumRows": 5000,
+    "minimumEventRows": 30,
+    "notFitted": "fewer fit rows than 5000 or fewer event rows than 30, a zero sd, no convergence, or no feasible threshold: status NOT_FITTED with the reason (recorded and posted with the fit; outcome NOT_FITTED; no PW4 fetch, rows or score; no other window is substituted; final for R9)."
+   },
+   "threshold": {
+    "rule": "identical to R8 (R8.choose_threshold, imported): p* in 0.01, 0.02, ..., 0.99; on the CAL9 fit rows plus the CAL9 rows with an observation but a missing feature (scored as 'no event forecast'): the largest pooled CSI with FAR <= 0.5 at every lead that has a forecast event and pooled CSI > 0, ties to the larger p*; else the largest pooled CSI with pooled FAR <= 0.5 ('pooled'); else NOT_FITTED (NO_FEASIBLE_THRESHOLD).",
+    "forecast": "event forecast iff p >= p*"
+   }
+  },
+  "H-W": {
+   "name": "HRRR 10 m speed only (secondary, descriptive)",
+   "model": "the same estimator, penalty, solver, rows and threshold rule with z1 only; its implied 10 m speed cut is recorded. At scoring it needs only S10.",
+   "role": "descriptive: reported with H-S - H-W bootstrap intervals and its dimension 1 gate; no decision. A NOT_FITTED H-W does not change the H-S outcome."
+  },
+  "missing": "a row with any of S10, S80, TMP 2 m, TMP surface missing is 'no event forecast' for H-S (kept in the scoring, never dropped); a missing S10 is 'no event' for H-W; a missing NBM S10 is 'no event' for B0."
+ },
+ "scoring": {
+  "rowSet": "scored rows = every planned PW4 row with an observation (built or not). All methods are scored on the same rows; a missing forecast is 'no event forecast' (counts against).",
+  "perLead": "hits, misses, false alarms, POD, FAR, CSI, observed and forecast events for B0, H-S and H-W at each lead; pooled the same.",
+  "rubricDim1Gate": "per method (B0, H-S, H-W): over the leads that have rows, POD >= 0.5 and (FAR <= 0.5 or no forecast events) at every lead (scoreboard.py dimension 1; a lead with no observed events fails). Reported with R6's WI4 credit.",
+  "uncertainty": "R8's block bootstrap (imported): blocks = station x UTC valid date, exactly 2000 resamples, seed 20261213 (random.Random), percentiles type 7; one set of resamples for every statistic.",
+  "multipleComparisons": "one method (H-S) x 5 leads = 5 comparisons, Bonferroni: the lower bound is the 0.5th percentile of the bootstrap CSI(H-S) - CSI(B0) at each lead. H-S - H-W is descriptive (2.5th and 97.5th percentiles); a resample with no hit, miss or false alarm for a method has CSI 0."
+ },
+ "decision": {
+  "outcomes": "NOT_EVALUABLE (select only) | NOT_FITTED | INCOMPLETE | INSUFFICIENT_EVENTS | NOT_SUPPORTED | SUPPORTED, for H-S. Only SUPPORTED is a pass, and it is always reported with the dimension 1 gate of B0, H-S and H-W (PASS or FAIL per lead).",
+  "precedence": "identical to R8: NOT_FITTED, then INCOMPLETE (R6's truth gap: a missing observation day, more than 5% of planned rows without an observation or more than 15% at a station; or more than 1% of planned (init, lead) pairs missing), then INSUFFICIENT_EVENTS (fewer than 8 observed events at any lead), then SUPPORTED iff the Bonferroni lower bound of CSI(H-S) - CSI(B0) > 0 at EVERY lead, else NOT_SUPPORTED. A NOT_EVALUABLE select stops everything before the fit.",
+  "gateStatement": "SUPPORTED means H-S adds skill over B0; it does not mean dimension 1 passes. The dimension 1 gate (POD >= 0.5 and FAR <= 0.5 at every lead) is a separate fact, reported for B0, H-S and H-W.",
+  "label": "every outcome is labelled 'HRRR (fit 2024-25 cool season, frozen 8) vs NBM v4.3, 2025-26 cool-season nights at PW4 stations (season and site-transfer caveats)'",
+  "noChangesAfterResults": "No feature, penalty, solver setting, threshold or rule is changed after any PW4 value is read. A changed method needs a new protocol id and data not used to choose it."
+ },
+ "accounting": {
+  "principle": "Unknowns count against (Michael's rule). Every planned station-row is accounted for.",
+  "counts": [
+   "plannedPairs, plannedRows (= pairs x stations), plannedObsDays",
+   "missingPairs (union of hrrrMissingPairs and, in PW4, R8's NBM missingPairs), rowsBuilt, rowsNotBuilt",
+   "obsMissing (and per station)",
+   "s10Missing, s80Missing, t2mMissing, tsfcMissing, featuresMissing",
+   "PW4: R8's NBM accounting (missingPairs, rowsBuilt, rowsNotBuilt, s10Missing, weightsNotBilinear)"
+  ],
+  "incomplete": "INCOMPLETE (earns nothing) when any planned observation day has no stored METAR file, more than 5% of planned rows have no observation, more than 15% at any station, or more than 1% of planned (init, lead) pairs are missing after the fetch (missing pairs at or under 1% are scored as 'no event forecast' for every method that lacks its input). The fit refuses on the same gaps in CAL9 (the operator re-runs the fetch for transient errors before fit; fetch never re-downloads a stored pair)."
+ },
+ "outputsAndAdmission": {
+  "labels": [
+   "INTERNAL_EXPERIMENTAL",
+   "NOT_FOR_CUSTOMERS"
+  ],
+  "writes": "local files under <research root>/wsw-2026-12-12-r9 (the folder Cortex research-path returns for wind, on the research SSD). Never the boot disk and never Michael's MacBook Pro. No Firebase, no bucket, no score file, no evidence file in the repository, no schedule, no cloud job.",
+  "admission": "Nothing here changes frozen-scores.json, the wind-measurements-evidence file, GAPS.json or any published score. A future change goes through refresh_wind_score.py (HELD) and Michael's decision."
+ },
+ "budget": {
+  "downloadBytesPerWindow": 100000000000,
+  "projectedStopBytes": 95000000000,
+  "wallClockHoursPerWindow": 48,
+  "selectBytes": 200000000,
+  "hosts": [
+   "noaa-hrrr-bdp-pds.s3.amazonaws.com (NOAA Open Data Dissemination, public; added to R6's host list only inside the R9 fetch)",
+   "noaa-nbm-grib2-pds.s3.amazonaws.com (PW4 B0 only)",
+   "mesonet.agron.iastate.edu (IEM, public)",
+   "www.ncei.noaa.gov (select only: the GHCNh inventory, as R8)"
+  ],
+  "enforcedInCode": "R6's Budget and budgeted_fetch, reused by import (thread-safe wrapper): cumulative bytes and wall clock per window across runs, every attempt counted, redirects refused, every host checked before a request, free space (>= 80 GB) checked before each pair and observation day, saved after each and on SIGTERM/SIGINT. Python urllib only (no curl).",
+  "estimate": "From .idx byte offsets (no message read): CAL9 7040 pairs x about 9.86 MB = about 69 GB; PW4 5800 pairs x (9.86 MB HRRR + 4.0 MB NBM) = about 80 GB; METAR about 176 + 145 station-days x 8 stations (well under 1 GB); select about 0.1 GB. R6's 60 GB per-window budget does not fit HRRR, so R9's budget is 100 GB per window. Requests: about 7 per CAL9 pair and 11 per PW4 pair. Stored: point values only (a few MB per window).",
+  "projection": "PW4: fetch:pw:smoke fetches the 40 pairs of 2025-10-07 and records bytes and the projection; no other PW4 month starts if the projection exceeds 95 GB. CAL9 (no smoke): before each CAL9 month the runner projects the window from the measured bytes per stored pair (once >= 40 pairs are stored; before that the plan estimate) and refuses to start above 95 GB.",
+  "busyMinutes": "a fetch month may not START between :36 and :59 UTC (Pulse busy minutes :40-:59), as R7/R8.",
+  "monthAtATime": "fetch takes one --month key at a time (or smoke)."
+ },
+ "runBinding": {
+  "module": "protocol_run_ledger.Ledger.for_brain('wind', 'WSW-2026-12-12-R9', <this sha256>, result_steps=RESULT_STEPS), --out folders forbidden as roots; ledger <root>/_ledgers/WSW-2026-12-12-R9.jsonl.",
+  "resultSteps": [
+   "select",
+   "fit",
+   "rows",
+   "score"
+  ],
+  "keys": {
+   "select": [
+    "select:pw"
+   ],
+   "fit": [
+    "fit:cal9"
+   ],
+   "fetch": [
+    "fetch:cal9:2024-10",
+    "fetch:cal9:2024-11",
+    "fetch:cal9:2024-12",
+    "fetch:cal9:2025-01",
+    "fetch:cal9:2025-02",
+    "fetch:cal9:2025-03",
+    "fetch:pw:smoke",
+    "fetch:pw:2025-10",
+    "fetch:pw:2025-11",
+    "fetch:pw:2025-12",
+    "fetch:pw:2026-01",
+    "fetch:pw:2026-02"
+   ],
+   "rows": [
+    "rows:pw"
+   ],
+   "score": [
+    "score:pw"
+   ]
+  },
+  "keyRule": "Keys are exactly the list above; none is derived from the time, the folder, the host or the run. There is no h2 key.",
+  "order": "anchor -> select:pw -> fetch:cal9:2024-10..2025-03 -> fit:cal9 (fit sha posted on #51; if NOT_FITTED, stop) -> fetch:pw:smoke -> fetch:pw:2025-10..2026-02 -> rows:pw -> score:pw. Every pw fetch, rows and score need --fit-sha equal to the counted fit; fit refuses unless all six CAL9 fetch months are COMPLETED; no fetch of a window once its rows (pw) or the fit (cal9) has begun. A NOT_EVALUABLE select stops before any fetch.",
+  "fetchRetries": "R8's rule: a month with failed pairs exits Refused and is re-run (stored pairs kept and skipped) up to FETCH_RETRIES = 2 times; the next run completes the month with a write-once fetch-failures-<month>.json, and the completeness rule decides at fit/rows.",
+  "guards": "--out must be the research folder's wsw-2026-12-12-r9 inside the Cortex research path, with no r6/r7/r7b/r8 run folder among its path components; the system clock may not be earlier than the newest ledger entry; the projected-bytes guard (budget.projection); write-once outputs.",
+  "anchor": "Before ANY step, the 'Run anchor: WSW-2026-12-12-R9 ...' text from post_anchor_text() is posted once on Sector_Ops #51.",
+  "resultStepSequence": "as R6/R7/R8: begin -> start text posted once on #51 -> confirm_started -> compute -> complete -> result text posted once -> confirm_result. Research records (standing approval item 7), never 'Owner approval' comments. confirm-result retries the confirmation; audit re-checks the ledger against #51.",
+  "oneShot": "as R6/R7/R8: every (step, key) runs once; an error before any output is aborted and may be retried; a STARTED attempt with no end is terminal; recovery is a new protocol id.",
+  "inputs": "select binds R6's pw-stations.json, R7's pw2-stations.json, R8's pw3-stations.json, the W-NOW-3 csv, points.json, lakes.json, the R9 runner, R8's runner, R6's runner and the ledger module, and records the fetched listings and inventory sha256 in its output. fit binds the CAL9 store's hrrr/ and metar/ trees. rows binds the pw store's hrrr/, nbm/, metar/, grids/, pw4-stations.json, lakes.json, the three runners, the ledger module and the Wind runtime; score re-checks them.",
+  "clock": "The runner refuses any step when the system clock is earlier than the newest ledger entry.",
+  "limits": "As the module's threat model: it stops careless and non-disclosing re-runs, not a deliberate actor with the same credentials; the public #51 trail plus human review is the assurance."
+ },
+ "openDetailsDecided": [
+  "R9 is a new protocol, not a recovery of R8 (supersedes is empty): new source, method, training window and stations. R8's NOT_FITTED stands.",
+  "HRRR wrfsfc CONUS from the public AWS bucket; six instantaneous messages per (init, lead) by .idx byte range; at most 8 concurrent range requests; point values only.",
+  "Point value = nearest HRRR grid point by great-circle distance (not bilinear): one file serves every station and a 3 km grid's nearest point is within about 2.1 km; the nearest-point index is cached per grid with the grid's sha256.",
+  "Features x1 = S10, x2 = ln((S80 + 0.5)/(S10 + 0.5)), x3 = TMP 2 m - TMP surface; a row with any feature missing is 'no event forecast' and stays in the scoring (as R8).",
+  "Damped Newton with backtracking (accept only improving steps, up to 30 halvings; converged at max|step| < 1e-8 within 100 iterations). The improvement is computed as a row-by-row difference summed with math.fsum so that a real improvement near the optimum is not lost to rounding of a large total.",
+  "Ridge lambda = 1.0 on standardized slopes, the intercept unpenalized from logit(ybar); minimum 5000 fit rows and 30 event rows; threshold rule R8's (imported).",
+  "H-W is fitted on the same rows as H-S (rows with all three features, as R8's C-W used the rows with both of its features) and scored with S10 only.",
+  "CAL9 = HRRR at the frozen 8, valid dates 2024-10-07..2025-03-31 (fetch months 2024-10..2025-03); PW4 = valid dates 2025-10-07..2026-02-28 (R8's scored window and presence months) at fresh stations; different winters on purpose.",
+  "PW4 stations: R8's select logic with salt 'WSW-2026-12-12-R9|', R8's PW3 stations added to the exclusions (with the 25 km buffer); up to 8, keeping 7 or 6 when the walk reaches fewer; fewer than 6 = NOT_EVALUABLE and nothing is fetched. The station file is named pw4-stations.json.",
+  "PW4 missing pairs = the union of HRRR-missing and NBM-missing (init, lead) pairs; the 1% rule applies to that union.",
+  "Bootstrap seed 20261213 (R8 used 20261212), 2000 resamples, blocks station x UTC valid date, Bonferroni 1 method x 5 leads (0.5th percentile).",
+  "Budget 100 GB per window and a 95 GB projected-bytes stop (R6's 60 GB per window does not fit about 69-80 GB of HRRR plus NBM); CAL9 gets a measured projection guard in code since it has no smoke step.",
+  "Dimension 1 gate reported for B0, H-S and H-W in every scored outcome."
+ ],
+ "runnerChangesNeeded": [
+  "new runner tools/research/wind_strong_night_r9.py pinning this sha256; R8's and R6's runners are reused by import and not modified"
+ ]
+}
