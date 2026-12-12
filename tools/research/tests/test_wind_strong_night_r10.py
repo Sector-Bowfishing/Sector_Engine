@@ -29,7 +29,7 @@ def no_network(monkeypatch):
     monkeypatch.delenv(PRL.ENV_ROOT, raising=False)
     monkeypatch.setattr(PRL, "_gh_api", lambda path: (_ for _ in ()).throw(AssertionError(f"real gh reached: {path}")))
     monkeypatch.setattr(R, "_sleep", lambda s: None)
-    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2026, 12, 13, 10, 5, tzinfo=UTC))
+    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2099, 1, 5, 10, 5, tzinfo=UTC))
     for mod in (R, R9, R8):
         monkeypatch.setattr(mod, "fetch_metadata", lambda budget, opener=None: (_ for _ in ()).throw(AssertionError("network reached")))
     R9._GRID_SHA.clear()
@@ -419,10 +419,10 @@ def test_cal_fetch_uses_the_counted_cal_stations_and_the_fixed_keys(home, tmp_pa
     assert seen["window"] == "cal" and seen["stations"] == cal_ids and seen["n"] == len(R.month_pairs("cal", "2024-10"))
     assert seen["budget"].endswith(f"{R.PROTOCOL_ID}.budget-cal.json")
     assert R._open_ledger().entries()[-1]["key"] == "fetch:cal:2024-10"
-    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2026, 12, 13, 10, 41, tzinfo=UTC))
+    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2099, 1, 5, 10, 41, tzinfo=UTC))
     assert R.main(_fetch("cal", "2024-11", home)) == 3
     assert "busy minutes" in capsys.readouterr().err
-    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2026, 12, 13, 11, 5, tzinfo=UTC))
+    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2099, 1, 5, 11, 5, tzinfo=UTC))
     assert R.main(_fetch("pw", "smoke", home)) == 3                                  # pw needs the counted fit
     assert "no counted fit" in capsys.readouterr().err
 

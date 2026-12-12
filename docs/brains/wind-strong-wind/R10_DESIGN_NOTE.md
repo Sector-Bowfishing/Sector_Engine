@@ -151,3 +151,9 @@ python $R confirm-result --step <step> --window <cal|pw>     # when a result is 
 3. **A wider training geography.** IIY (east Georgia), SEM and SXS (central and south Alabama) widen the training
    geography beyond the Tennessee Valley lakes. This helps transfer to PW5, but the fit no longer describes the home
    lakes alone.
+4. **R7b's never-read tripwire.** R7b's audit text says that any other study found reading AL/TN/MS/GA ASOS/AWOS values in
+   2025-01-02..05-28 stops its run. R10's CAL METAR fetch covers 2025-01..03, but only at the CAL stations. Their values
+   in that period were already read: R6's PW stations by R6's scored run (score:pw posted on #51, 2026-12-12T02:12Z), and
+   the frozen 8 by R9's cal9 fetch and earlier research. Every CAL station is 25 km or more from every R7 PW2 station
+   (the PW2 selection buffer), and no PW2 value is fetched. So R10 reads nothing in R7b's scored data, and R7b's
+   operator should read the tripwire as being about PW2 values, not about any ASOS value in the region.
