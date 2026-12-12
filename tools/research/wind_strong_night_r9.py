@@ -89,6 +89,7 @@ BUSY_FROM_MINUTE = R8.BUSY_FROM_MINUTE              # 36
 BUDGET_BYTES = 100_000_000_000                      # per window (HRRR is ~9.8 MB per pair; R6's 60 GB does not fit)
 PROJECTED_STOP_BYTES = 95_000_000_000               # smoke (pw) and measured (cal9) projection stop
 PROJECTION_MIN_PAIRS = 40
+SMOKE_MIN_STORED = 30                               # smoke projection floor: at least 30 of the 40 smoke pairs stored
 FIT_FILE = "wsw-r9-fit.json"
 STATIONS_FILE = "pw4-stations.json"
 STATIONS_SCHEMA = "sector-wind-wsw-r9-pw4-stations-v1"
@@ -644,8 +645,8 @@ def guard_smoke(led, out: str) -> dict:
         raise Refused(f"REFUSED: {SMOKE_FILE} in --out differs from the completed smoke step")
     sm = json.load(open(path))
     proj = sm.get("projectedWindowBytes")
-    if sm.get("pairsFailed") or sm.get("storedPairs") != sm.get("pairs"):
-        raise Refused("REFUSED: the smoke record has failed or unstored pairs; no PW4 month starts")
+    if (sm.get("storedPairs") or 0) < SMOKE_MIN_STORED:
+        raise Refused(f"REFUSED: the smoke record has {sm.get('storedPairs')} stored pairs (< {SMOKE_MIN_STORED}); no PW4 month starts")
     if proj is None or proj > PROJECTED_STOP_BYTES:
         raise Refused(f"REFUSED: the smoke projection {proj} bytes is missing or above {PROJECTED_STOP_BYTES}; stop and report")
     return sm
@@ -774,6 +775,20 @@ def station_index(st, grid_key: str, stations: dict) -> tuple[dict, str, str]:
     return doc["stations"], gsha, key
 
 
+@contextlib.contextmanager
+def _pair_errors(grib, stage: str):
+    """Per-pair error conversion: any Exception (gribapi errors, ValueError, KeyError, IndexError, ...) becomes grib.DecodeError, a
+    failed pair under the FETCH_RETRIES rule. Network errors already arrive as grib.FetchError (R6's budgeted fetch) and stay failed
+    pairs. OSError is re-raised: inside these blocks it can only come from a LOCAL write or read (e.g. the nearest-point cache), which
+    must stop the run, not be counted as a missing pair. KeyboardInterrupt and SystemExit (Refused, BudgetExceeded) always propagate."""
+    try:
+        yield
+    except (grib.FetchError, grib.DecodeError, OSError):
+        raise
+    except Exception as e:
+        raise grib.DecodeError(f"{stage} failed ({type(e).__name__}: {e})") from e
+
+
 def ingest_hrrr_pair(st, stations: dict, init: dt.datetime, lead: int, workers: int = HRRR_WORKERS) -> str:
     """One (init, lead): the HRRR .idx, then the six messages as concurrent byte ranges, decoded with sector_wind.grib; one object with
     the point values at every station (the GRIB bytes are discarded). Returns 'complete' or the error (nothing written on error)."""
@@ -783,11 +798,12 @@ def ingest_hrrr_pair(st, stations: dict, init: dt.datetime, lead: int, workers: 
     from sector_wind import DECODER_VERSION, SCHEMA
     url = hrrr_url(init, lead)
     try:
-        ent = pick_messages(grib.read_idx(url), lead)
+        with _pair_errors(grib, ".idx"):
+            ent = pick_messages(grib.read_idx(url), lead)
         names = [n for _, _, n in HRRR_FIELDS]
         with ThreadPoolExecutor(max_workers=min(workers, HRRR_WORKERS)) as ex:
             blobs = list(ex.map(lambda n: grib.fetch(url, (ent[n].start, ent[n].end)), names))
-        try:   # protocol forecastRows.cycleStatus: ANY decode/grid/point error makes the pair missing (FETCH_RETRIES rule)
+        with _pair_errors(grib, "decode"):   # forecastRows.cycleStatus: ANY decode/grid/point error makes the pair missing
             fl = {n: grib.decode(b) for n, b in zip(names, blobs)}
             del blobs
             keys = {f.grid_key for f in fl.values()}
@@ -818,10 +834,6 @@ def ingest_hrrr_pair(st, stations: dict, init: dt.datetime, lead: int, workers: 
                       for h in ("10", "80")}
                 point[sid] = {"s10": sp["10"], "s80": sp["80"], "t2m": None if v["t2m"] is None else round(v["t2m"], 3),
                               "tsfc": None if v["tsfc"] is None else round(v["tsfc"], 3)}
-        except (grib.FetchError, grib.DecodeError):
-            raise
-        except Exception as e:   # gribapi errors, ValueError, KeyError, IndexError, ...; never KeyboardInterrupt/SystemExit
-            raise grib.DecodeError(f"decode failed ({type(e).__name__}: {e})") from e
     except (grib.FetchError, grib.DecodeError) as e:
         st.append_ledger({"product": "HRRR", "cycle": f"{init:%Y-%m-%dT%H:%M:%SZ}", "lead": lead, "status": "failed", "error": str(e)[:200]})
         return str(e)[:200]
@@ -910,13 +922,15 @@ def do_fetch(window: str, out: str, pairs, budget, min_free_gb: float = WSW.DEFA
 def smoke_document(pairs, res: dict, psha: str) -> dict:
     """budget.projection for PW4, from the pairs that STORED successfully only: the window's cumulative bytes so far (every smoke
     attempt, failed requests included, minus this run's METAR) per stored smoke pair x all planned pairs, plus METAR per day x days.
-    Refuses when any smoke pair failed or is not stored (the operator re-runs smoke under the retry rule)."""
-    if res["pairsFailed"] or res.get("storedPairs") != len(pairs):
-        raise Refused(f"REFUSED: smoke has {res['pairsFailed']} failed pairs and {res.get('storedPairs')} of {len(pairs)} stored; "
-                      f"no projection is made from a partial smoke")
+    Refuses below the floor of 30 stored smoke pairs. Smoke pairs still missing are left to the 2025-10 month's own retries and to the
+    1% rule at rows."""
+    stored = res.get("storedPairs") or 0
+    if stored < SMOKE_MIN_STORED:
+        raise Refused(f"REFUSED: only {stored} of {len(pairs)} smoke pairs stored (< {SMOKE_MIN_STORED}); no projection is made; "
+                      f"stop and report")
     n_all, d_all = len(night_pairs("pw")), len(obs_days("pw"))
     fbytes = res["budget"]["bytes"] - res["metarBytes"]
-    proj = round(fbytes / res["storedPairs"] * n_all + res["metarBytes"] / max(res["metarDaysFetched"], 1) * d_all) if fbytes > 0 else None
+    proj = round(fbytes / stored * n_all + res["metarBytes"] / max(res["metarDaysFetched"], 1) * d_all) if fbytes > 0 else None
     return {"schema": "sector-wind-wsw-r9-smoke-v1", "protocolId": PROTOCOL_ID, "protocolSha256": psha, "labels": LABELS,
             "validDate": f"{SMOKE_DATE}", "pairs": len(pairs), "pairsFailed": res["pairsFailed"], "storedPairs": res["storedPairs"],
             "windowBytesSoFar": res["budget"]["bytes"], "hrrrBytes": res["hrrrBytes"],
@@ -1095,39 +1109,40 @@ def _cmd_fetch(a, psha, led) -> int:
     led.begin("fetch", key, {"window": a.window, "month": a.month, "pairs": len(pairs)})
     try:
         res = do_fetch(a.window, a.out, pairs, _budget(led, a.window), a.min_free_gb, cfg=cfg)
-        outputs = None
-        if smoke and not res.get("pairsFailed"):
-            p = os.path.join(a.out, "pw", SMOKE_FILE)
-            WSW._write_once(p, smoke_document(pairs, res, psha))
-            outputs = {"smoke": Path(p)}
     except BaseException as e:
         led.abort_before_result("fetch", key, f"{type(e).__name__}: {e}"[:300])
         raise
-    if res.get("pairsFailed") and smoke:
-        # budget.projection: the projection is made only from a smoke whose pairs all stored. A failed smoke is aborted and re-run
-        # (stored pairs kept); it never completes with failures.
-        prior = sum(1 for e in led.entries() if e["step"] == "fetch" and e["key"] == key and e["status"] == PRL.ABORTED
-                    and "pairs failed" in str(e.get("reason") or ""))
-        led.abort_before_result("fetch", key, f"{res['pairsFailed']} pairs failed; re-run the smoke")
-        print(json.dumps(res, indent=1))
-        tail = f"retry {prior + 1} of {FETCH_RETRIES}" if prior < FETCH_RETRIES else \
-            f"{FETCH_RETRIES} retries used: stop and report before re-running"
-        raise Refused(f"REFUSED: {res['pairsFailed']} pairs failed in {key}; the smoke projection is made only when every smoke pair "
-                      f"stored; re-run the same fetch command (stored pairs are kept; {tail})")
-    if res.get("pairsFailed") and not smoke:
-        # R8's rule (review of #286): failed pairs get FETCH_RETRIES re-runs (stored pairs are kept and skipped); then the month
-        # completes with its failures in a write-once file, and the completeness rule (<= 1% of pairs missing) decides.
+    outputs = None
+    if res.get("pairsFailed"):
+        # R8's rule (review of #286), smoke included: failed pairs get FETCH_RETRIES re-runs (stored pairs are kept and skipped); then
+        # the key completes with its failures in a write-once file, and the completeness rule (<= 1% of pairs missing) decides at
+        # fit/rows. For smoke the projection floor (>= 30 of 40 stored) must also hold.
         prior = sum(1 for e in led.entries() if e["step"] == "fetch" and e["key"] == key and e["status"] == PRL.ABORTED
                     and "pairs failed" in str(e.get("reason") or ""))
         if prior < FETCH_RETRIES:
-            led.abort_before_result("fetch", key, f"{res['pairsFailed']} pairs failed; re-run this month")
+            led.abort_before_result("fetch", key, f"{res['pairsFailed']} pairs failed; re-run this key")
             print(json.dumps(res, indent=1))
             raise Refused(f"REFUSED: {res['pairsFailed']} pairs failed in {key}; re-run the same fetch command "
                           f"(stored pairs are kept; retry {prior + 1} of {FETCH_RETRIES})")
+        if smoke and (res.get("storedPairs") or 0) < SMOKE_MIN_STORED:
+            led.abort_before_result("fetch", key, f"{res['pairsFailed']} pairs failed after {FETCH_RETRIES} retries; "
+                                                  f"{res.get('storedPairs')} stored, below the smoke floor")
+            print(json.dumps(res, indent=1))
+            raise Refused(f"REFUSED: after {FETCH_RETRIES} retries only {res.get('storedPairs')} of {len(pairs)} smoke pairs stored "
+                          f"(< {SMOKE_MIN_STORED}); no projection is made; stop and report")
         p = os.path.join(a.out, a.window, f"fetch-failures-{a.month}.json")
         WSW._write_once(p, {"key": key, "pairsFailed": res["pairsFailed"], "errors": res.get("errors", []),
-                            "afterRetries": FETCH_RETRIES, "rule": "the completeness rule (<= 1% of pairs missing) decides at fit/rows"})
-        outputs = dict(outputs or {}, failures=Path(p))
+                            "afterRetries": FETCH_RETRIES, "rule": "the completeness rule (<= 1% of pairs missing) decides at fit/rows"
+                            + ("; smoke pairs still missing are left to the 2025-10 month's own retries" if smoke else "")})
+        outputs = {"failures": Path(p)}
+    if smoke:
+        try:
+            p = os.path.join(a.out, "pw", SMOKE_FILE)
+            WSW._write_once(p, smoke_document(pairs, res, psha))
+        except BaseException as e:
+            led.abort_before_result("fetch", key, f"{type(e).__name__}: {e}"[:300])
+            raise
+        outputs = dict(outputs or {}, smoke=Path(p))
     led.complete("fetch", key, outputs)
     res.update({"freeGbBefore": round(free, 1), "key": key})
     if projection:
@@ -1202,6 +1217,7 @@ def _cmd_score(a, psha, led) -> int:
     guard_pw_stations(led, a.out)
     fit, fsha = guard_fit_sha(led, a.out, a.fit_sha)
     guard_results_confirmed(led)
+    guard_confirmed(led, "rows", "rows:pw", "pw")
     rkey, key = key_for("rows", "pw"), key_for("score", "pw")
     try:
         rows_entry = led.require("rows", rkey)

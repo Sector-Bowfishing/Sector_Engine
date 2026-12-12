@@ -919,25 +919,86 @@ def test_rows_refuses_until_every_pw_fetch_completed_and_none_is_open(home, monk
     R.guard_pw_fetched(R._open_ledger())                                           # all completed, none open: passes
 
 
-def test_a_failed_smoke_is_aborted_and_never_projected(home, monkeypatch, capsys):
+def _smoke_res(failed, stored):
+    return {"window": "pw", "pairsFetched": 40, "pairsFailed": failed, "storedPairs": stored, "errors": [], "metarDaysFetched": 1,
+            "hrrrBytes": 390, "nbmBytes": 156, "metarBytes": 3, "budget": {"bytes": 3 + 20 * stored}}
+
+
+def test_smoke_with_one_permanently_failing_pair_completes_after_the_retries_and_pw_proceeds(home, monkeypatch, capsys):
+    real_guard_smoke = R.guard_smoke
     _bypass_pw_guards(monkeypatch)
-    res = {"window": "pw", "pairsFetched": 40, "pairsFailed": 1, "storedPairs": 39, "errors": [], "metarDaysFetched": 1,
-           "hrrrBytes": 390, "nbmBytes": 156, "metarBytes": 3, "budget": {"bytes": 600}}
-    monkeypatch.setattr(R, "do_fetch", lambda *a, **k: dict(res))
+    monkeypatch.setattr(R, "do_fetch", lambda *a, **k: _smoke_res(1, 39))
     smoke = ["fetch", "--window", "pw", "--month", "smoke", "--out", str(home), "--fit-sha", "f" * 64, "--min-free-gb", "0"]
+    for i in range(R.FETCH_RETRIES):
+        assert R.main(smoke) == 3
+        assert f"retry {i + 1} of {R.FETCH_RETRIES}" in capsys.readouterr().err
+        assert not (home / "pw" / R.SMOKE_FILE).exists()
+    assert R.main(smoke) == 0                                                         # completes, failures recorded
+    led = R._open_ledger()
+    last = led.entries()[-1]
+    assert last["key"] == "fetch:pw:smoke" and last["status"] == PRL.COMPLETED and set(last["outputs"]) == {"smoke", "failures"}
+    assert json.loads((home / "pw" / "fetch-failures-smoke.json").read_text())["pairsFailed"] == 1
+    doc = json.loads((home / "pw" / R.SMOKE_FILE).read_text())
+    assert doc["storedPairs"] == 39 and doc["projectedWindowBytes"] == 20 * 5800 + 3 * 145   # from the 39 stored pairs only
+    sm = real_guard_smoke(led, str(home))                                             # the floor and the 95 GB stop both hold
+    assert sm["pairsFailed"] == 1
+    monkeypatch.setattr(R, "guard_smoke", real_guard_smoke)
+    monkeypatch.setattr(R, "do_fetch", lambda *a, **k: {"window": "pw", "pairsFetched": 1, "pairsFailed": 0, "storedPairs": 1,
+                                                        "errors": []})
+    assert R.main(["fetch", "--window", "pw", "--month", "2025-10", "--out", str(home), "--fit-sha", "f" * 64,
+                   "--min-free-gb", "0"]) == 0                                       # PW4 months proceed
+
+
+def test_smoke_below_the_floor_refuses_after_the_retries(home, monkeypatch, capsys):
+    _bypass_pw_guards(monkeypatch)
+    monkeypatch.setattr(R, "do_fetch", lambda *a, **k: _smoke_res(11, 29))
+    smoke = ["fetch", "--window", "pw", "--month", "smoke", "--out", str(home), "--fit-sha", "f" * 64, "--min-free-gb", "0"]
+    for _ in range(R.FETCH_RETRIES):
+        assert R.main(smoke) == 3
+    capsys.readouterr()
     assert R.main(smoke) == 3
-    assert "only when every smoke pair stored" in capsys.readouterr().err
+    assert "only 29 of 40 smoke pairs stored (< 30)" in capsys.readouterr().err
     last = R._open_ledger().entries()[-1]
-    assert last["key"] == "fetch:pw:smoke" and last["status"] == PRL.ABORTED and not (home / "pw" / R.SMOKE_FILE).exists()
+    assert last["key"] == "fetch:pw:smoke" and last["status"] == PRL.ABORTED
+    assert not (home / "pw" / R.SMOKE_FILE).exists() and not (home / "pw" / "fetch-failures-smoke.json").exists()
     with pytest.raises(R.Refused):
-        R.smoke_document([None] * 40, res, "x" * 64)
-    with pytest.raises(R.Refused):
-        R.smoke_document([None] * 40, dict(res, pairsFailed=0), "x" * 64)            # 39 of 40 stored
-    ok = dict(res, pairsFailed=0, storedPairs=40, budget={"bytes": 803})
-    doc = R.smoke_document([None] * 40, ok, "x" * 64)                                # (803 - 3) / 40 stored x 5800 + 3 x 145
-    assert doc["projectedWindowBytes"] == 20 * 5800 + 3 * 145 and doc["storedPairs"] == 40
-    res.update(pairsFailed=0, storedPairs=40)
-    assert R.main(smoke) == 0 and json.loads((home / "pw" / R.SMOKE_FILE).read_text())["storedPairs"] == 40
+        R.smoke_document([None] * 40, _smoke_res(11, 29), "x" * 64)
+    assert R.smoke_document([None] * 40, _smoke_res(10, 30), "x" * 64)["storedPairs"] == 30
+
+
+def test_score_needs_a_confirmed_rows_result(home, monkeypatch, capsys):
+    _bypass_pw_guards(monkeypatch)
+    assert R.main(["score", "--window", "pw", "--out", str(home), "--fit-sha", "f" * 64]) == 3
+    assert "confirm-result --step rows --window pw" in capsys.readouterr().err
+    assert not any(e["step"] == "score" for e in R._open_ledger().entries())
+
+
+def test_malformed_idx_is_a_failed_pair_and_local_write_errors_stop(tmp_path, monkeypatch):
+    np, grib, _, store, _ = _runtime()
+    st = store.LocalStore(str(tmp_path / "store"))
+    init = dt.datetime(2024, 11, 1, 1, tzinfo=UTC)
+    _fake_grib(monkeypatch, grib, np)
+    monkeypatch.setattr(grib, "read_idx", lambda url: (_ for _ in ()).throw(ValueError("invalid literal for int()")))
+    assert R.ingest_hrrr_pair(st, STN, init, 6).startswith(".idx failed (ValueError")
+    monkeypatch.setattr(grib, "read_idx", lambda url: [("UGRD", "10 m above ground")])           # entries without fields
+    assert R.ingest_hrrr_pair(st, STN, init, 6).startswith(".idx failed (AttributeError")
+    _fake_grib(monkeypatch, grib, np)
+    monkeypatch.setattr(grib, "fetch", lambda url, rng=None, **kw: (_ for _ in ()).throw(grib.FetchError(f"{url}: timed out")))
+    assert "timed out" in R.ingest_hrrr_pair(st, STN, init, 6)                         # network: a failed pair
+    assert not st.exists(R.hrrr_key(init, 6))
+    _fake_grib(monkeypatch, grib, np)
+    R._NEAREST.clear()
+    real_put, wrote = st.put_json, []
+
+    def put_json(key, obj, *a, **k):
+        if key.startswith("grids/hrrr/nearest-"):
+            raise OSError(28, "No space left on device")
+        wrote.append(key)
+        return real_put(key, obj, *a, **k)
+    monkeypatch.setattr(st, "put_json", put_json)
+    with pytest.raises(OSError, match="No space left"):
+        R.ingest_hrrr_pair(st, STN, init, 6)                                           # the nearest-point cache write: stops
+    assert wrote == [] and not st.exists(R.hrrr_key(init, 6))                          # not recorded as a missing pair either
 
 
 def test_any_decode_error_is_a_failed_pair(tmp_path, monkeypatch):

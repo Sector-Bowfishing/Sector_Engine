@@ -141,7 +141,9 @@ These guards are kept from R8 and adapted:
 
 - Estimates: CAL9 is about 69 GB, PW4 about 80 GB (HRRR plus NBM for B0), and METAR is under 1 GB.
 - R6's 60 GB per window does not fit these totals.
-- PW4 is projected from the smoke step.
+- PW4 is projected from the smoke step, using only the smoke pairs that were stored. Smoke follows R8's retry rule: after
+  FETCH_RETRIES it completes with a write-once `fetch-failures-smoke.json`, if at least 30 of the 40 pairs are stored.
+  Below 30 it refuses. Smoke pairs still missing are left to the 2025-10 month's own retries and to the 1% rule at rows.
 - CAL9 has no smoke step. Before each month, it is projected from the measured bytes per stored pair, or from the plan
   estimate until 40 pairs are stored.
 
