@@ -664,3 +664,160 @@ def test_score_refuses_rows_of_a_dropped_station():
     r9 = R9.score([dict(r) for r in kept], T9._fit(), kacc, boot_n=40)
     assert r9["metrics"] == res["metrics"] and r9["bootstrap"]["seed"] == 20261213
     assert R.score(kept, {"H-S": {"status": "NOT_FITTED", "reason": "x"}}, kacc, rec)["outcome"] == "NOT_FITTED"
+
+
+# ---------------------------------------------------------------------------------------- review fixes (PR #291 MED-1, LOW-1..3)
+def test_symlinks_under_a_bound_store_or_the_pw_store_are_refused(root, monkeypatch, tmp_path):
+    _bound_inputs(root, monkeypatch)
+    target = root / R.R10_CAL_STORE_REL / "metar" / "x.json.gz"
+    link = root / R.R10_CAL_STORE_REL / "hrrr" / "linked.json.gz"
+    os.symlink(target, link)                                                         # a file symlink inside the store
+    monkeypatch.setattr(R, "R10_CAL_STORE_TREE_SHA256", PRL.sha256_tree(root / R.R10_CAL_STORE_REL))   # even with a matching hash
+    with pytest.raises(R.Refused) as e:
+        R.verify_cal_binding(str(root))
+    assert "is a symlink" in str(e.value)
+    os.unlink(link)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    os.symlink(outside, root / R.R9_CAL_STORE_REL / "grids")                         # a folder symlink: os.walk would not hash it
+    monkeypatch.setattr(R, "R10_CAL_STORE_TREE_SHA256", PRL.sha256_tree(root / R.R10_CAL_STORE_REL))
+    monkeypatch.setattr(R, "R9_CAL_STORE_TREE_SHA256", PRL.sha256_tree(root / R.R9_CAL_STORE_REL))
+    with pytest.raises(R.Refused) as e:
+        R.verify_cal_binding(str(root))
+    assert "grids" in str(e.value) and "is a symlink" in str(e.value)
+    sroot = root / R.OUT_NAME / "pw" / "store"
+    (sroot / "metar").mkdir(parents=True)
+    os.symlink(outside, sroot / "hrrr")
+    with pytest.raises(R.Refused) as e:
+        R.compute_rows(str(sroot), str(root / R.OUT_NAME), {}, "x" * 64, 1)
+    assert "is a symlink" in str(e.value)
+    p = _pw5_file(root, monkeypatch)
+    real = p.parent / "real-pw5.json"                                                # inside R10's folder: only the symlink check stops it
+    real.write_bytes(p.read_bytes())
+    p.unlink()
+    os.symlink(real, p)
+    with pytest.raises(R.Refused) as e:
+        R.read_pw5(str(root))
+    assert "is a symlink" in str(e.value)
+
+
+def test_station_files_are_parsed_from_the_bytes_that_were_hashed(root, monkeypatch):
+    _bound_inputs(root, monkeypatch)
+    reads = []
+    real_open = open
+
+    def counting_open(path, *a, **k):
+        if str(path).endswith((".json",)) and "wsw-2026-12-12-r10" in str(path):
+            reads.append(str(path))
+        return real_open(path, *a, **k)
+    monkeypatch.setattr("builtins.open", counting_open)
+    R.cal_configs(str(root))
+    R.read_pw5(str(root))
+    assert sorted(reads) == sorted([str(root / R.R10_CAL_STATIONS_REL), str(root / R.R10_PW5_STATIONS_REL)])   # one read each
+
+
+def test_fit_retry_after_a_mid_fit_exception_accepts_the_identical_data_quality_file(root, monkeypatch):
+    _bound_inputs(root, monkeypatch)
+    out = root / R.OUT_NAME
+    monkeypatch.setattr(R, "cal_union", lambda r: _fitted_union())
+    hashes = R.verify_cal_binding(str(root))
+    real_write = R.write_or_same
+    calls = {"n": 0}
+
+    def flaky(path, body):
+        if path.endswith(R.FIT_FILE) and calls["n"] == 0:
+            calls["n"] += 1
+            raise OSError("SYNTHETIC disk error after the data-quality file")
+        return real_write(path, body)
+    monkeypatch.setattr(R, "write_or_same", flaky)
+    with pytest.raises(OSError):
+        R.compute_fit(str(root), str(out), hashes, R.REGISTERED_SHA256, 1)
+    dq_path = out / "cal" / R.DATA_QUALITY_FILE
+    assert dq_path.exists() and not (out / R.FIT_FILE).exists()
+    outputs, result = R.compute_fit(str(root), str(out), hashes, R.REGISTERED_SHA256, 2)     # the retry succeeds
+    fit = json.loads((out / R.FIT_FILE).read_text())
+    assert fit["runNumber"] == 2 and fit["dataQualitySha256"] == R.sha256_file(str(dq_path)) and result["runNumber"] == 2
+    (out / R.FIT_FILE).unlink()
+    dq_path.write_text(dq_path.read_text().replace('"OK"', '"TAMPERED"', 1))
+    with pytest.raises(R.Refused) as e:
+        R.compute_fit(str(root), str(out), hashes, R.REGISTERED_SHA256, 3)            # a different file is never overwritten
+    assert "different content" in str(e.value)
+
+
+def test_rows_retry_after_a_mid_write_exception_accepts_identical_files(root, monkeypatch):
+    out = root / R.OUT_NAME
+    sroot = out / "pw" / "store"
+    sroot.mkdir(parents=True)
+    rows, acc = _rows_with_missing({"P1": 0, "P2": 0, "P3": 0, "P4": 0, "P5": 0, "P6": 400})
+    monkeypatch.setattr(R, "build_rows", lambda w, r, cfg: ([dict(x) for x in rows], dict(acc)))
+    real_write = R.write_or_same
+    calls = {"n": 0}
+
+    def flaky(path, body):
+        if path.endswith("accounting.json") and calls["n"] == 0:
+            calls["n"] += 1
+            raise OSError("SYNTHETIC disk error")
+        return real_write(path, body)
+    monkeypatch.setattr(R, "write_or_same", flaky)
+    with pytest.raises(OSError):
+        R.compute_rows(str(sroot), str(out), {}, "x" * 64, 1)
+    assert (out / "pw" / "rows.jsonl").exists() and not (out / "pw" / "accounting.json").exists()
+    outputs, summary = R.compute_rows(str(sroot), str(out), {}, "x" * 64, 2)
+    assert summary["dataQuality"]["dropped"] == ["P6"] and summary["runNumber"] == 2 and (out / "pw" / "accounting.json").exists()
+
+
+def test_cli_retry_after_a_mid_fit_exception_is_refused_by_the_ledger_not_by_the_files(home, monkeypatch, capsys):
+    """The run ledger treats a second public 'Run start:' for fit:cal as a REPEAT (one-shot rule); the leftover files no longer are
+    the reason a retry stops."""
+    _bound_inputs(home.parent, monkeypatch)
+    monkeypatch.setattr(R, "cal_union", lambda r: _fitted_union())
+    real_write = R.write_or_same
+    calls = {"n": 0}
+
+    def flaky(path, body):
+        if path.endswith(R.FIT_FILE) and calls["n"] == 0:
+            calls["n"] += 1
+            raise R.Refused("REFUSED: SYNTHETIC failure after the data-quality file")
+        return real_write(path, body)
+    monkeypatch.setattr(R, "write_or_same", flaky)
+    assert R.main(["fit", "--out", str(home)]) == 3
+    assert any(e["key"] == "fit:cal" and e["status"] == PRL.ABORTED for e in R._open_ledger().entries())
+    capsys.readouterr()
+    assert R.main(["fit", "--out", str(home)]) == 3
+    err = capsys.readouterr().err
+    assert "REPEAT" in err and "already exists" not in err
+
+
+def test_a_store_changed_during_the_union_refuses_and_aborts_fit(home, monkeypatch, capsys):
+    root = home.parent
+    _union_setup(root, monkeypatch, r9_missing={"8A1": 32, "15M": 10, "9A4": 5}, r10_missing={"SEM": 6})
+    real_build = R.build_rows
+
+    def mutating(window, store, cfg):
+        res = real_build(window, store, cfg)
+        (root / R.R10_CAL_STORE_REL / "metar" / "late.json.gz").write_bytes(b"SYNTHETIC LATE WRITE")
+        return res
+    monkeypatch.setattr(R, "build_rows", mutating)
+    capsys.readouterr()
+    assert R.main(["fit", "--out", str(home)]) == 3
+    assert "changed while it was read" in capsys.readouterr().err
+    es = [e for e in R._open_ledger().entries() if e["key"] == "fit:cal"]
+    assert [e["status"] for e in es][-1] == PRL.ABORTED and not any(e["status"] == PRL.COMPLETED for e in es)
+    assert not (home / R.FIT_FILE).exists() and not (home / "cal" / R.DATA_QUALITY_FILE).exists()
+
+
+def test_one_fit_through_the_real_union_and_binding_on_synthetic_stores(home, monkeypatch):
+    root = home.parent
+    _union_setup(root, monkeypatch, r9_missing={"8A1": 32, "15M": 10, "9A4": 5}, r10_missing={"SEM": 6})
+    assert R.main(["fit", "--out", str(home)]) == 0
+    e = R._open_ledger().require("fit", "fit:cal")
+    fit = json.loads((home / R.FIT_FILE).read_text())
+    dq = json.loads((home / "cal" / R.DATA_QUALITY_FILE).read_text())
+    kept = ["4A6", "DCU", "HSV", "IIY", "MSL", "SNH", "SXS"]
+    assert fit["calStations"] == kept and sorted(fit["dataQuality"]["dropped"]) == ["15M", "8A1", "9A4", "SEM"]
+    assert fit["calStores"]["r9Store"] == R.R9_CAL_STORE_TREE_SHA256 and fit["overlap"]["agree"]
+    assert fit["accounting"]["plannedRows"] == 7 * 160 and fit["dataQualitySha256"] == e["outputs"]["dataQuality"]
+    assert fit["H-S"]["status"] == "NOT_FITTED" and "(< 5000" in fit["H-S"]["reason"]     # 1120 synthetic rows: below R9's minimum
+    assert dq["dataQuality"]["kept"] == kept and "runNumber" not in dq and e["result"]["dataQuality"]["kept"] == kept
+    bound = {k for x in R._open_ledger().entries() if x["status"] == PRL.INPUTS_BOUND for k in x["inputs"]}
+    assert {"r9CalStore", "r10CalStore", "r10CalStations", "lakes.json", "runner", "r10Runner"} <= bound

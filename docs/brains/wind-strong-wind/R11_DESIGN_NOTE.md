@@ -161,6 +161,12 @@ python $R confirm-result --step <fit|rows|score> --window <cal|pw>
 - **Overlap rows come from R10's store.** If R9's store disagrees, CAL is INCOMPLETE. R11 does not pick a store after
   seeing the data.
 - **PW rows.jsonl holds only the kept stations' rows.** The data-quality file holds every station's presence counts.
+- **Outputs are written last, and retry-safe.** fit:cal and rows:pw build every output first and write the files back to
+  back at the end. The data-quality files (and the PW rows and accounting) carry no run number or time, so an identical
+  leftover file from a failed attempt is accepted and a different one refuses. The run ledger's one-shot rule still
+  decides whether a retry may run at all: after a public "Run start:" a second attempt is a REPEAT.
+- **No symlinks.** A symlink at or under a bound store, R10's station files or the PW store is refused. A tree hash does
+  not follow a symlinked folder, but a read would. Station files are read once, and the same bytes are hashed and parsed.
 - **No select budget, and no CAL bytes.** Only PW downloads, about 80 GB, under R9's 100 GB budget and its 95 GB
   projection stop.
 

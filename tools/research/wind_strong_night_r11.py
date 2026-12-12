@@ -235,6 +235,47 @@ def _guard_not_h2(path: str) -> str:
     return path
 
 
+def refuse_symlinks(path: str, name: str) -> None:
+    """No symlink at or anywhere under a path that is read (os.walk does not hash a symlinked folder, but a store read follows it)."""
+    if os.path.islink(path):
+        raise Refused(f"REFUSED: {name} ({path}) is a symlink; R11 reads no symlinked input")
+    if os.path.isdir(path):
+        for dirpath, dirnames, filenames in os.walk(path):
+            for n in dirnames + filenames:
+                if os.path.islink(os.path.join(dirpath, n)):
+                    raise Refused(f"REFUSED: {os.path.join(dirpath, n)} under {name} is a symlink; R11 reads no symlinked input")
+
+
+def read_pinned(path: str, sha: str, name: str) -> bytes:
+    """The file's bytes, read ONCE, hashed and returned (the caller parses these same bytes)."""
+    refuse_symlinks(path, name)
+    if not os.path.isfile(path):
+        raise Refused(f"REFUSED: {name} is missing ({path})")
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    got = sha256_bytes(raw)
+    if got != sha:
+        raise Refused(f"REFUSED: {name} hashes to {got}, not the frozen {sha}; nothing is read")
+    return raw
+
+
+def _json_body(obj) -> bytes:
+    return json.dumps(obj, indent=1, sort_keys=True).encode()          # WSW._write_once's serialization
+
+
+def write_or_same(path: str, body: bytes) -> str:
+    """Write once; an existing file is accepted only if it is byte-identical (a retry of the same deterministic output)."""
+    if os.path.exists(path):
+        with open(path, "rb") as fh:
+            if fh.read() == body:
+                return sha256_bytes(body)
+        raise Refused(f"REFUSED: {os.path.basename(path)} already exists with different content; it is never overwritten")
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "xb") as fh:
+        fh.write(body)
+    return sha256_bytes(body)
+
+
 def cal_paths(root: str) -> dict:
     """The bound CAL inputs under the research root (fixed relative paths), each inside R9's or R10's run folder."""
     p = {"r9Store": os.path.join(root, R9_CAL_STORE_REL), "r10Store": os.path.join(root, R10_CAL_STORE_REL),
@@ -255,6 +296,7 @@ def verify_cal_binding(root: str) -> dict:
     want = {"r9Store": R9_CAL_STORE_TREE_SHA256, "r10Store": R10_CAL_STORE_TREE_SHA256, "r10CalStations": R10_CAL_STATIONS_SHA256}
     got = {}
     for name, path in p.items():
+        refuse_symlinks(path, f"the bound CAL input {name}")
         if name.endswith("Store"):
             if not os.path.isdir(path):
                 raise Refused(f"REFUSED: the bound CAL store {name} is missing ({path})")
@@ -273,7 +315,7 @@ def cal_configs(root: str) -> dict:
     """The CAL sources (protocol calUnion.sourceRule): R10's CAL stations from R10's store (R10's cal_config, R10's coordinates);
     the frozen-8 stations NOT in R10's file from R9's store (lakes.json coordinates); the frozen-8 stations in both are read from
     both stores only for the overlap check."""
-    doc = json.load(open(cal_paths(root)["r10CalStations"]))
+    doc = json.loads(read_pinned(cal_paths(root)["r10CalStations"], R10_CAL_STATIONS_SHA256, "the R10 CAL station document"))
     if doc.get("protocolSha256") != R10.REGISTERED_SHA256 or doc.get("schema") != R10.CAL_STATIONS_SCHEMA or doc.get("status") != "SELECTED":
         raise Refused("REFUSED: the R10 CAL station document is not R10's counted SELECTED document")
     r10 = R10.cal_config(doc)
@@ -377,9 +419,7 @@ def pw_paths(root: str) -> str:
 def read_pw5(root: str) -> tuple[dict, dict]:
     """R10's counted PW5 station document, sha256 pinned, and its fetch/rows configuration (R9's pw4_config)."""
     path = pw_paths(root)
-    if not os.path.isfile(path) or sha256_file(path) != R10_PW5_STATIONS_SHA256:
-        raise Refused(f"REFUSED: R10's pw5-stations.json is missing or does not hash to the frozen {R10_PW5_STATIONS_SHA256}")
-    doc = json.load(open(path))
+    doc = json.loads(read_pinned(path, R10_PW5_STATIONS_SHA256, "R10's pw5-stations.json"))
     if doc.get("protocolSha256") != R10.REGISTERED_SHA256 or doc.get("schema") != R10.STATIONS_SCHEMA or doc.get("status") != "SELECTED":
         raise Refused("REFUSED: the PW5 station document is not R10's counted SELECTED document")
     if tuple(s["id"] for s in doc["stations"]) != R10_PW5_IDS:
@@ -663,45 +703,55 @@ def _cmd_fetch(a, psha, led) -> int:
 def _cmd_fit(a, psha, led) -> int:
     root = str(led.root)
     hashes = verify_cal_binding(root)               # before bind/begin: a changed input refuses WITHOUT beginning fit:cal
-    fit_path = os.path.join(a.out, FIT_FILE)
-    dq_path = os.path.join(a.out, "cal", DATA_QUALITY_FILE)
     files = cal_input_files(root)
     led.bind_inputs("fit", "fit:cal", files)
-
-    def compute(run):
-        if os.path.exists(fit_path) or os.path.exists(dq_path):
-            raise Refused("REFUSED: a fit or CAL data-quality file already exists in --out")
-        u = cal_union(root)
-        if verify_cal_binding(root) != hashes:      # the stores did not change while they were read
-            raise Refused("REFUSED: a bound CAL input changed while it was read")
-        rep = cal_report(u)
-        WSW._write_once(dq_path, dict(rep, schema="sector-wind-wsw-r11-cal-data-quality-v1", protocolId=PROTOCOL_ID, protocolSha256=psha,
-                                      labels=LABELS, inputHashes=hashes, runNumber=run))
-        base = {"schema": "sector-wind-wsw-r11-fit-v1", "protocolId": PROTOCOL_ID, "protocolSha256": psha, "labels": LABELS,
-                "window": "CAL: HRRR hourly inits, night valid hours 01..08 UTC on valid dates 2024-10-07..2025-03-31, the union of the "
-                          "R9 CAL9 and R10 CAL stores (read only) after the data-quality drop",
-                "calStores": hashes, "dataQuality": u["dataQuality"], "overlap": u["overlap"], "calStations": u["dataQuality"]["kept"]
-                if u["status"] == "OK" else [], "accounting": rep["keptAccounting"], "runNumber": run,
-                "frozenAt": f"{_utcnow():%Y-%m-%dT%H:%M:%SZ}"}
-        if u["status"] != "OK":
-            nf = {"status": "NOT_FITTED", "reason": f"CAL INCOMPLETE: {u['why']}"}
-            fit = dict(base, status="INCOMPLETE", why=u["why"], **{"H-S": dict(nf), "H-W": dict(nf)})
-        else:
-            for r in u["rows"]:
-                r["obsEvent"] = r.get("obsSpeed") is not None and r["obsSpeed"] >= T15
-            fit = dict(base, **R9.fit_from_rows(u["rows"], u["acc"]))
-        WSW._write_once(fit_path, fit)
-        summ = {m: {k: fit[m].get(k) for k in ("status", "reason", "pStar", "thresholdRule", "calCsi", "fitRows", "fitEventRows", "coef",
-                                               "iterations")} for m in ("H-S", "H-W")}
-        dq = u["dataQuality"]
-        return {"fit": Path(fit_path), "dataQuality": Path(dq_path)}, dict(
-            summ, status=fit["status"], dataQuality={"status": dq["status"], "dropped": dq["dropped"], "kept": dq["kept"],
-                                                     "obsMissingByStation": dq["obsMissingByStation"],
-                                                     "plannedRowsPerStation": dq["plannedRowsPerStation"]},
-            overlapAgree=u["overlap"]["agree"], why=u["why"], runNumber=run)
-    entry, run = result_step(led, "fit", "fit:cal", {"source": "R9 + R10 CAL stores (read only)", "storeHashes": hashes}, files, compute)
+    entry, run = result_step(led, "fit", "fit:cal", {"source": "R9 + R10 CAL stores (read only)", "storeHashes": hashes}, files,
+                             lambda run: compute_fit(root, a.out, hashes, psha, run))
     print(f"fit sha256 {entry['outputs']['fit']} (run {run}, counted {entry['counted']}). Post it on Sector_Ops #51 before any PW fetch.")
     return 0
+
+
+def compute_fit(root: str, out: str, hashes: dict, psha: str, run: int) -> tuple[dict, dict]:
+    """fit:cal's compute: everything is built first; the two output files are written back to back at the end. The data-quality file
+    is deterministic (no run number, no time), so an identical file left by an attempt that failed after writing it is accepted."""
+    fit_path = os.path.join(out, FIT_FILE)
+    dq_path = os.path.join(out, "cal", DATA_QUALITY_FILE)
+    if os.path.exists(fit_path):
+        raise Refused("REFUSED: a fit file already exists in --out")
+    u = cal_union(root)
+    try:                                            # the stores did not change while they were read
+        again = verify_cal_binding(root)
+    except Refused as e:
+        raise Refused(f"REFUSED: a bound CAL input changed while it was read ({e.msg})") from None
+    if again != hashes:
+        raise Refused("REFUSED: a bound CAL input changed while it was read")
+    rep = cal_report(u)
+    dq_body = _json_body(dict(rep, schema="sector-wind-wsw-r11-cal-data-quality-v1", protocolId=PROTOCOL_ID, protocolSha256=psha,
+                              labels=LABELS, inputHashes=hashes))
+    base = {"schema": "sector-wind-wsw-r11-fit-v1", "protocolId": PROTOCOL_ID, "protocolSha256": psha, "labels": LABELS,
+            "window": "CAL: HRRR hourly inits, night valid hours 01..08 UTC on valid dates 2024-10-07..2025-03-31, the union of the "
+                      "R9 CAL9 and R10 CAL stores (read only) after the data-quality drop",
+            "calStores": hashes, "dataQuality": u["dataQuality"], "overlap": u["overlap"], "calStations": u["dataQuality"]["kept"]
+            if u["status"] == "OK" else [], "accounting": rep["keptAccounting"], "runNumber": run,
+            "frozenAt": f"{_utcnow():%Y-%m-%dT%H:%M:%SZ}", "dataQualitySha256": sha256_bytes(dq_body)}
+    if u["status"] != "OK":
+        nf = {"status": "NOT_FITTED", "reason": f"CAL INCOMPLETE: {u['why']}"}
+        fit = dict(base, status="INCOMPLETE", why=u["why"], **{"H-S": dict(nf), "H-W": dict(nf)})
+    else:
+        for r in u["rows"]:
+            r["obsEvent"] = r.get("obsSpeed") is not None and r["obsSpeed"] >= T15
+        fit = dict(base, **R9.fit_from_rows(u["rows"], u["acc"]))
+    fit_body = _json_body(fit)
+    summ = {m: {k: fit[m].get(k) for k in ("status", "reason", "pStar", "thresholdRule", "calCsi", "fitRows", "fitEventRows", "coef",
+                                           "iterations")} for m in ("H-S", "H-W")}
+    dq = u["dataQuality"]
+    result = dict(summ, status=fit["status"], dataQuality={"status": dq["status"], "dropped": dq["dropped"], "kept": dq["kept"],
+                                                          "obsMissingByStation": dq["obsMissingByStation"],
+                                                          "plannedRowsPerStation": dq["plannedRowsPerStation"]},
+                  overlapAgree=u["overlap"]["agree"], why=u["why"], runNumber=run)
+    write_or_same(dq_path, dq_body)
+    write_or_same(fit_path, fit_body)
+    return {"fit": Path(fit_path), "dataQuality": Path(dq_path)}, result
 
 
 def _cmd_rows(a, psha, led) -> int:
@@ -714,30 +764,37 @@ def _cmd_rows(a, psha, led) -> int:
     guard_pw_fetched(led)
     key = key_for("rows", "pw")
     sroot = store_root(a.out, "pw")
-    rows_path, acc_path = os.path.join(a.out, "pw", "rows.jsonl"), os.path.join(a.out, "pw", "accounting.json")
-    dq_path = os.path.join(a.out, "pw", DATA_QUALITY_FILE)
+    refuse_symlinks(sroot, "the PW store")
     files = input_files(root, a.out)
     led.bind_inputs("rows", key, files)
-
-    def compute(run):
-        if any(os.path.exists(p) for p in (rows_path, acc_path, dq_path)):
-            raise Refused("REFUSED: rows are already recorded in --out; they are never overwritten")
-        rows, acc = build_rows("pw", sroot, cfg)
-        kept_rows, kept_acc, rec = apply_drop(rows, acc)          # presence only, before anything is scored
-        before = {k: v for k, v in acc.items() if not k.endswith("Keys")}
-        WSW._write_once(dq_path, {"schema": "sector-wind-wsw-r11-pw-data-quality-v1", "protocolId": PROTOCOL_ID, "protocolSha256": psha,
-                                  "labels": LABELS, "dataQuality": rec, "accountingBeforeDrop": before, "runNumber": run})
-        with open(rows_path, "x") as fh:
-            fh.writelines(json.dumps(r, sort_keys=True) + "\n" for r in kept_rows)
-        WSW._write_once(acc_path, dict(kept_acc, dataQuality=rec))
-        summary = {k: v for k, v in kept_acc.items() if not k.endswith("Keys") and k not in ("obsMissingByStation", "missingObsDays", "nbm")}
-        summary.update({"missingObsDays": len(kept_acc.get("missingObsDays") or []), "runNumber": run,
-                        "dataQuality": {"status": rec["status"], "dropped": rec["dropped"], "kept": rec["kept"],
-                                        "obsMissingByStation": rec["obsMissingByStation"], "plannedRowsPerStation": rec["plannedRowsPerStation"]}})
-        return {"rows": Path(rows_path), "accounting": Path(acc_path), "dataQuality": Path(dq_path)}, summary
-    entry, run = result_step(led, "rows", key, {"fitSha256": fsha, "window": "pw"}, files, compute)
+    entry, run = result_step(led, "rows", key, {"fitSha256": fsha, "window": "pw"}, files,
+                             lambda run: compute_rows(sroot, a.out, cfg, psha, run))
     print(json.dumps({"key": key, "run": run, "counted": entry["counted"], **entry["outputs"]}, indent=1))
     return 0
+
+
+def compute_rows(sroot: str, out: str, cfg: dict, psha: str, run: int) -> tuple[dict, dict]:
+    """rows:pw's compute: rows, then the drop rule (presence only, before anything is scored); all three outputs are built first and
+    written back to back at the end. They are deterministic (no run number, no time), so identical files left by an attempt that
+    failed while writing them are accepted."""
+    rows_path, acc_path = os.path.join(out, "pw", "rows.jsonl"), os.path.join(out, "pw", "accounting.json")
+    dq_path = os.path.join(out, "pw", DATA_QUALITY_FILE)
+    refuse_symlinks(sroot, "the PW store")
+    rows, acc = build_rows("pw", sroot, cfg)
+    kept_rows, kept_acc, rec = apply_drop(rows, acc)
+    before = {k: v for k, v in acc.items() if not k.endswith("Keys")}
+    dq_body = _json_body({"schema": "sector-wind-wsw-r11-pw-data-quality-v1", "protocolId": PROTOCOL_ID, "protocolSha256": psha,
+                          "labels": LABELS, "dataQuality": rec, "accountingBeforeDrop": before})
+    rows_body = "".join(json.dumps(r, sort_keys=True) + "\n" for r in kept_rows).encode()
+    acc_body = _json_body(dict(kept_acc, dataQuality=rec))
+    summary = {k: v for k, v in kept_acc.items() if not k.endswith("Keys") and k not in ("obsMissingByStation", "missingObsDays", "nbm")}
+    summary.update({"missingObsDays": len(kept_acc.get("missingObsDays") or []), "runNumber": run,
+                    "dataQuality": {"status": rec["status"], "dropped": rec["dropped"], "kept": rec["kept"],
+                                    "obsMissingByStation": rec["obsMissingByStation"], "plannedRowsPerStation": rec["plannedRowsPerStation"]}})
+    write_or_same(dq_path, dq_body)
+    write_or_same(rows_path, rows_body)
+    write_or_same(acc_path, acc_body)
+    return {"rows": Path(rows_path), "accounting": Path(acc_path), "dataQuality": Path(dq_path)}, summary
 
 
 def _cmd_score(a, psha, led) -> int:
@@ -751,12 +808,16 @@ def _cmd_score(a, psha, led) -> int:
         rows_entry = led.require("rows", rkey)
     except PRL.LedgerRefusal as e:
         raise Refused(f"REFUSED: no counted rows for this window ({e})")
+    refuse_symlinks(store_root(a.out, "pw"), "the PW store")
     ihash = led.check_inputs("rows", rkey, input_files(root, a.out))
     paths = {"rows": os.path.join(a.out, "pw", "rows.jsonl"), "accounting": os.path.join(a.out, "pw", "accounting.json"),
              "dataQuality": os.path.join(a.out, "pw", DATA_QUALITY_FILE)}
+    raw = {}
     for name, path in paths.items():
-        if not os.path.exists(path) or sha256_file(path) != rows_entry["outputs"][name]:
-            raise Refused(f"REFUSED: {os.path.basename(path)} differs from the counted rows entry")
+        try:
+            raw[name] = read_pinned(path, rows_entry["outputs"][name], f"pw/{os.path.basename(path)}")
+        except Refused:
+            raise Refused(f"REFUSED: {os.path.basename(path)} differs from the counted rows entry") from None
     res_path = os.path.join(a.out, "pw", RESULT_FILE)
     inputs = {"fit": fsha, "rows": rows_entry["outputs"]["rows"], "accounting": rows_entry["outputs"]["accounting"],
               "dataQuality": rows_entry["outputs"]["dataQuality"]}
@@ -764,9 +825,9 @@ def _cmd_score(a, psha, led) -> int:
     def compute(run):
         if os.path.exists(res_path):
             raise Refused("REFUSED: a result is already recorded in --out")
-        rows = [json.loads(l) for l in open(paths["rows"]) if l.strip()]
-        acc = json.load(open(paths["accounting"]))
-        dq = json.load(open(paths["dataQuality"]))["dataQuality"]
+        rows = [json.loads(l) for l in raw["rows"].decode().splitlines() if l.strip()]
+        acc = json.loads(raw["accounting"])
+        dq = json.loads(raw["dataQuality"])["dataQuality"]
         if acc.get("dataQuality") != dq:
             raise Refused("REFUSED: the accounting and the data-quality record disagree")
         res = score(rows, fit, {k: v for k, v in acc.items() if k != "dataQuality"}, dq)
