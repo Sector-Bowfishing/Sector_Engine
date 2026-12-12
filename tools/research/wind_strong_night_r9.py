@@ -21,6 +21,7 @@ bootstrap, dimension 1 gate and WI4 credit are their code.
     verify                              protocol sha256 == the pinned registration
     anchor                              write the 'Run anchor:' text to post on #51 (before any step)
     plan    --window cal9|pw            (init, lead) pairs, rows and the byte estimate; no network
+    cal9-check --out O                  no ledger: the CAL9 completeness check (run it before fit; a gap after fit begins cannot be fixed)
     select  --window pw --out O         key select:pw (result step): IEM listings + GHCNh inventory (metadata only)
             --r6-pw-stations F --r7-pw2-stations F --r8-pw3-stations F --w-now-3-stations CSV
     fetch   --window W --month M|smoke  key fetch:<W>:<M>; resumable inside a key; pw needs --fit-sha
@@ -228,10 +229,22 @@ def select_pw4(listings: dict, presence: dict, inv: dict, w_now_3: list[dict], e
         for st in sel["stations"]:
             if st["rankKey"] != sha256_bytes((PW_SALT + st["id"]).encode()) or st["id"] in R8.R6_PW_IDS + R8.R7_PW2_IDS + R8_PW3_IDS:
                 raise Refused(f"REFUSED: station {st['id']} was not ranked with the R9 salt or was read before; selection not made")
-        sel.update({"status": "SELECTED", "stationCount": len(sel["stations"])})
+        sel.update({"status": "SELECTED", "stationCount": len(sel["stations"]), "countUsed": count})
         return sel
     return {"status": "NOT_EVALUABLE", "why": f"fewer than {MIN_PW_STATIONS} stations pass ({last})", "stations": [],
-            "stationCount": 0, "perState": {}, "counts": {}, "dropped": [], "eligibleRanking": [], "presenceFailed": []}
+            "stationCount": 0, "countUsed": None, "perState": {}, "counts": {}, "dropped": [], "eligibleRanking": [],
+            "presenceFailed": presence_failures(listings, presence, inv)}
+
+
+def presence_failures(listings: dict, presence: dict, inv: dict) -> list[dict]:
+    """The presence-rule failures among the candidate networks, exactly as R8.select_pw3 lists them (kept on NOT_EVALUABLE)."""
+    failed = []
+    for net in WSW.PW_NETWORKS:
+        for sid in (listings.get(net) or {}):
+            ok, why = R8.presence_ok(presence.get(net, {}).get(sid), inv)
+            if not ok:
+                failed.append({"id": sid, "network": net, "why": why})
+    return sorted(failed, key=lambda x: (x["network"], x["id"]))
 
 
 def pw4_config(doc: dict) -> dict:
@@ -352,6 +365,18 @@ def fit_model(rows: list[dict], names: tuple) -> dict:
     return rec
 
 
+CAL9_GAP_TAIL = "; run cal9-check before fit; after a gap, R9 cannot complete (a COMPLETED fetch month never re-runs, and nothing is fitted on a gappy CAL9)"
+
+
+def cal9_check(out: str) -> tuple[str | None, dict]:
+    """CAL9 completeness (R8.completeness_gap) on the CAL9 store, read only, no ledger: (gap or None, accounting summary). CAL9 is training
+    data, so reading it is allowed. fit runs the same check before it begins."""
+    rows, acc = build_rows("cal9", os.path.join(out, "cal9", "store"))
+    summ = {k: v for k, v in acc.items() if not k.endswith("Keys") and k != "obsMissingByStation"}
+    summ["missingPairKeys"] = acc["missingPairKeys"][:50]
+    return R8.completeness_gap(acc), summ
+
+
 def guard_fit_rows(rows: list[dict]) -> None:
     for r in rows:
         t = dt.datetime.strptime(r["init"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
@@ -365,7 +390,7 @@ def fit_from_rows(rows: list[dict], acc: dict) -> dict:
     """fit:cal9. Refuses on CAL9 gaps (R8's completeness rule; the operator re-fetches); otherwise always returns a record."""
     gap = R8.completeness_gap(acc)
     if gap:
-        raise Refused(f"REFUSED: CAL9 gap: {gap}; nothing is fitted on a gappy CAL9 (re-run the fetch for transient errors)")
+        raise Refused(f"REFUSED: CAL9 gap: {gap}" + CAL9_GAP_TAIL)
     guard_fit_rows(rows)
     out = {m: fit_model(rows, FEATURES[m]) for m in ("H-S", "H-W")}
     out["status"] = out["H-S"]["status"]
@@ -580,6 +605,31 @@ def guard_fit_sha(led, out: str, given: str | None) -> tuple[dict, str]:
     return fit, fsha
 
 
+def guard_confirmed(led, step: str, key: str, window: str) -> None:
+    """runBinding.resultStepSequence: the 'Run result:' of select:pw and fit:cal9 must be posted AND confirmed (RESULT_CONFIRMED)
+    before any PW4 fetch, rows or score."""
+    if not any(e["step"] == step and e["key"] == key and e["status"] == PRL.RESULT_CONFIRMED for e in led.entries()):
+        raise Refused(f"REFUSED: the 'Run result:' for {key} is not confirmed on #51; post it once, then run "
+                      f"`confirm-result --step {step} --window {window}` before any PW4 step")
+
+
+def guard_results_confirmed(led) -> None:
+    guard_confirmed(led, "select", "select:pw", "pw")
+    guard_confirmed(led, "fit", "fit:cal9", "cal9")
+
+
+def guard_pw_fetched(led) -> None:
+    """runBinding.order for rows:pw: every fetch:pw key (smoke included) COMPLETED and no fetch:pw attempt still open."""
+    es = led.entries()
+    for m in FETCH_MONTHS["pw"]:
+        k = f"fetch:pw:{m}"
+        mine = [e for e in es if e["step"] == "fetch" and e["key"] == k]
+        if PRL.Ledger._open_attempt(mine) is not None:
+            raise Refused(f"REFUSED: {k} has an open attempt (STARTED without an end); rows:pw does not begin")
+        if not any(e["status"] == PRL.COMPLETED for e in mine):
+            raise Refused(f"REFUSED: {k} has not COMPLETED; fetch every PW4 key (smoke, 2025-10..2026-02) before rows")
+
+
 def guard_fitted(fit: dict) -> None:
     if fit.get("H-S", {}).get("status") != "FITTED":
         raise Refused(f"REFUSED: H-S is NOT_FITTED ({fit.get('H-S', {}).get('reason')}); the outcome is NOT_FITTED and no PW4 data is fetched")
@@ -594,6 +644,8 @@ def guard_smoke(led, out: str) -> dict:
         raise Refused(f"REFUSED: {SMOKE_FILE} in --out differs from the completed smoke step")
     sm = json.load(open(path))
     proj = sm.get("projectedWindowBytes")
+    if sm.get("pairsFailed") or sm.get("storedPairs") != sm.get("pairs"):
+        raise Refused("REFUSED: the smoke record has failed or unstored pairs; no PW4 month starts")
     if proj is None or proj > PROJECTED_STOP_BYTES:
         raise Refused(f"REFUSED: the smoke projection {proj} bytes is missing or above {PROJECTED_STOP_BYTES}; stop and report")
     return sm
@@ -735,36 +787,41 @@ def ingest_hrrr_pair(st, stations: dict, init: dt.datetime, lead: int, workers: 
         names = [n for _, _, n in HRRR_FIELDS]
         with ThreadPoolExecutor(max_workers=min(workers, HRRR_WORKERS)) as ex:
             blobs = list(ex.map(lambda n: grib.fetch(url, (ent[n].start, ent[n].end)), names))
-        fl = {n: grib.decode(b) for n, b in zip(names, blobs)}
-        del blobs
-        keys = {f.grid_key for f in fl.values()}
-        if len(keys) != 1:
-            raise grib.DecodeError(f"fields on different grids {sorted(keys)}")
-        gkey = keys.pop()
-        nxny = gkey.split(":")[1]
-        if nxny != f"{HRRR_SHAPE[0]}x{HRRR_SHAPE[1]}":
-            raise grib.DecodeError(f"grid {nxny} is not the HRRR CONUS {HRRR_SHAPE[0]}x{HRRR_SHAPE[1]}")
-        idx, gsha, nkey = station_index(st, gkey, stations)
-        s10 = np.hypot(fl["u10"].values, fl["v10"].values)
-        first = next(iter(sorted(stations.values(), key=lambda s: (s["lat"], s["lon"]))))
-        box = (first["lon"] - 0.25, first["lat"] - 0.25, first["lon"] + 0.25, first["lat"] + 0.25)
-        ratio = grib.row_scramble_ratio(s10, grib.cells_in_bbox(gkey, box), HRRR_SHAPE[0])
-        if not (ratio < 3.0):
-            raise grib.DecodeError(f"decoder self-check failed (row/col ratio {ratio:.2f})")
-        point = {}
-        for sid, nx in sorted(idx.items()):
-            i = nx["index"]
-            v = {n: (None if bool(fl[n].missing[i]) or not math.isfinite(float(fl[n].values[i])) else float(fl[n].values[i])) for n in names}
-            for n in ("u10", "v10", "u80", "v80"):
-                if v[n] is not None and abs(v[n]) > SPEED_MAX_MS:
-                    raise grib.DecodeError(f"{n} {v[n]} at {sid} is not a plausible wind component")
-            for n in ("t2m", "tsfc"):
-                if v[n] is not None and not (TEMP_RANGE_K[0] <= v[n] <= TEMP_RANGE_K[1]):
-                    raise grib.DecodeError(f"{n} {v[n]} K at {sid} is not a plausible temperature")
-            sp = {h: (round(math.hypot(v[f"u{h}"], v[f"v{h}"]), 3) if v[f"u{h}"] is not None and v[f"v{h}"] is not None else None)
-                  for h in ("10", "80")}
-            point[sid] = {"s10": sp["10"], "s80": sp["80"], "t2m": None if v["t2m"] is None else round(v["t2m"], 3),
-                          "tsfc": None if v["tsfc"] is None else round(v["tsfc"], 3)}
+        try:   # protocol forecastRows.cycleStatus: ANY decode/grid/point error makes the pair missing (FETCH_RETRIES rule)
+            fl = {n: grib.decode(b) for n, b in zip(names, blobs)}
+            del blobs
+            keys = {f.grid_key for f in fl.values()}
+            if len(keys) != 1:
+                raise grib.DecodeError(f"fields on different grids {sorted(keys)}")
+            gkey = keys.pop()
+            nxny = gkey.split(":")[1]
+            if nxny != f"{HRRR_SHAPE[0]}x{HRRR_SHAPE[1]}":
+                raise grib.DecodeError(f"grid {nxny} is not the HRRR CONUS {HRRR_SHAPE[0]}x{HRRR_SHAPE[1]}")
+            idx, gsha, nkey = station_index(st, gkey, stations)
+            s10 = np.hypot(fl["u10"].values, fl["v10"].values)
+            first = next(iter(sorted(stations.values(), key=lambda s: (s["lat"], s["lon"]))))
+            box = (first["lon"] - 0.25, first["lat"] - 0.25, first["lon"] + 0.25, first["lat"] + 0.25)
+            ratio = grib.row_scramble_ratio(s10, grib.cells_in_bbox(gkey, box), HRRR_SHAPE[0])
+            if not (ratio < 3.0):
+                raise grib.DecodeError(f"decoder self-check failed (row/col ratio {ratio:.2f})")
+            point = {}
+            for sid, nx in sorted(idx.items()):
+                i = nx["index"]
+                v = {n: (None if bool(fl[n].missing[i]) or not math.isfinite(float(fl[n].values[i])) else float(fl[n].values[i])) for n in names}
+                for n in ("u10", "v10", "u80", "v80"):
+                    if v[n] is not None and abs(v[n]) > SPEED_MAX_MS:
+                        raise grib.DecodeError(f"{n} {v[n]} at {sid} is not a plausible wind component")
+                for n in ("t2m", "tsfc"):
+                    if v[n] is not None and not (TEMP_RANGE_K[0] <= v[n] <= TEMP_RANGE_K[1]):
+                        raise grib.DecodeError(f"{n} {v[n]} K at {sid} is not a plausible temperature")
+                sp = {h: (round(math.hypot(v[f"u{h}"], v[f"v{h}"]), 3) if v[f"u{h}"] is not None and v[f"v{h}"] is not None else None)
+                      for h in ("10", "80")}
+                point[sid] = {"s10": sp["10"], "s80": sp["80"], "t2m": None if v["t2m"] is None else round(v["t2m"], 3),
+                              "tsfc": None if v["tsfc"] is None else round(v["tsfc"], 3)}
+        except (grib.FetchError, grib.DecodeError):
+            raise
+        except Exception as e:   # gribapi errors, ValueError, KeyError, IndexError, ...; never KeyboardInterrupt/SystemExit
+            raise grib.DecodeError(f"decode failed ({type(e).__name__}: {e})") from e
     except (grib.FetchError, grib.DecodeError) as e:
         st.append_ledger({"product": "HRRR", "cycle": f"{init:%Y-%m-%dT%H:%M:%SZ}", "lead": lead, "status": "failed", "error": str(e)[:200]})
         return str(e)[:200]
@@ -837,6 +894,7 @@ def do_fetch(window: str, out: str, pairs, budget, min_free_gb: float = WSW.DEFA
                 metar_bytes += budget.bytes - b0
                 days += 1
                 budget.save()
+        stored = sum(1 for t, lead in pairs if st.exists(hrrr_key(t, lead)) and (window != "pw" or _nbm_complete(st, cfg, t, lead)))
         st.flush_ledger()
     finally:
         grib.fetch, ingest.fetch = real
@@ -844,18 +902,24 @@ def do_fetch(window: str, out: str, pairs, budget, min_free_gb: float = WSW.DEFA
         for s, h in old.items():
             signal.signal(s, h)
         budget.save()
-    return {"window": window, "pairsFetched": done, "pairsFailed": failed, "errors": errors[:50], "metarDaysFetched": days,
+    return {"window": window, "pairsFetched": done, "pairsFailed": failed, "storedPairs": stored, "errors": errors[:50], "metarDaysFetched": days,
             "hrrrBytes": hrrr_bytes, "nbmBytes": nbm_bytes, "metarBytes": metar_bytes,
             "budget": {"bytes": budget.bytes, "attempts": budget.attempts, "hours": round(budget.seconds() / 3600, 2)}}
 
 
 def smoke_document(pairs, res: dict, psha: str) -> dict:
+    """budget.projection for PW4, from the pairs that STORED successfully only: the window's cumulative bytes so far (every smoke
+    attempt, failed requests included, minus this run's METAR) per stored smoke pair x all planned pairs, plus METAR per day x days.
+    Refuses when any smoke pair failed or is not stored (the operator re-runs smoke under the retry rule)."""
+    if res["pairsFailed"] or res.get("storedPairs") != len(pairs):
+        raise Refused(f"REFUSED: smoke has {res['pairsFailed']} failed pairs and {res.get('storedPairs')} of {len(pairs)} stored; "
+                      f"no projection is made from a partial smoke")
     n_all, d_all = len(night_pairs("pw")), len(obs_days("pw"))
-    fbytes = res["hrrrBytes"] + res["nbmBytes"]
-    proj = round(fbytes / max(res["pairsFetched"], 1) * n_all + res["metarBytes"] / max(res["metarDaysFetched"], 1) * d_all) \
-        if fbytes else None
+    fbytes = res["budget"]["bytes"] - res["metarBytes"]
+    proj = round(fbytes / res["storedPairs"] * n_all + res["metarBytes"] / max(res["metarDaysFetched"], 1) * d_all) if fbytes > 0 else None
     return {"schema": "sector-wind-wsw-r9-smoke-v1", "protocolId": PROTOCOL_ID, "protocolSha256": psha, "labels": LABELS,
-            "validDate": f"{SMOKE_DATE}", "pairs": len(pairs), "pairsFailed": res["pairsFailed"], "hrrrBytes": res["hrrrBytes"],
+            "validDate": f"{SMOKE_DATE}", "pairs": len(pairs), "pairsFailed": res["pairsFailed"], "storedPairs": res["storedPairs"],
+            "windowBytesSoFar": res["budget"]["bytes"], "hrrrBytes": res["hrrrBytes"],
             "nbmBytes": res["nbmBytes"], "metarBytes": res["metarBytes"], "projectedWindowBytes": proj,
             "stopIfProjectedAbove": PROJECTED_STOP_BYTES}
 
@@ -970,9 +1034,9 @@ def _cmd_select(a, psha, led) -> int:
         presence = {net: R8.parse_presence(raw[net], net) for net in WSW.PW_NETWORKS}
         sel = select_pw4(listings, presence, inv, w_now_3, extra)
         doc = {"schema": STATIONS_SCHEMA, "protocolId": PROTOCOL_ID, "protocolSha256": psha, "labels": LABELS, "runNumber": run,
-               "status": sel["status"], "selectedAt": f"{_utcnow():%Y-%m-%dT%H:%M:%SZ}",
+               "status": sel["status"], "stationCount": sel["stationCount"], "selectedAt": f"{_utcnow():%Y-%m-%dT%H:%M:%SZ}",
                "rule": {"candidates": list(WSW.PW_NETWORKS), "archiveBeginOnOrBefore": WSW.PW_ARCHIVE_BEGIN_MAX, "bufferKm": WSW.PW_BUFFER_KM,
-                        "salt": PW_SALT, "count": WSW.PW_COUNT, "minimum": MIN_PW_STATIONS, "maxPerState": WSW.PW_MAX_PER_STATE,
+                        "salt": PW_SALT, "count": sel["countUsed"], "maximum": WSW.PW_COUNT, "minimum": MIN_PW_STATIONS, "maxPerState": WSW.PW_MAX_PER_STATE,
                         "carrierBoxDeg": WSW.PW_BOX_DEG,
                         "presence": ["online", "archive_end null", "METAR_RESET_MINUTE", "GHCNH_ID",
                                      "GHCNh count >= 24 x days in each of " + ", ".join(f"{y}-{m:02d}" for y, m in R8.PRESENCE_MONTHS)],
@@ -995,7 +1059,7 @@ def _cmd_select(a, psha, led) -> int:
         else:
             doc["why"] = sel["why"]
         WSW._write_once(stations_path, doc)
-        return {"stations": Path(stations_path)}, {"status": sel["status"], "stations": [s["id"] for s in sel["stations"]],
+        return {"stations": Path(stations_path)}, {"status": sel["status"], "stationCount": sel["stationCount"], "stations": [s["id"] for s in sel["stations"]],
                                                   "perState": sel["perState"], "counts": doc["counts"], "runNumber": run}
     entry, run = result_step(led, "select", key, {"window": "pw", "r6": r6_path, "r7": r7_path, "r8": r8_path, "wNow3": csv_path},
                              files, compute)
@@ -1014,6 +1078,7 @@ def _cmd_fetch(a, psha, led) -> int:
     projection = None
     if a.window == "pw":
         guard_fitted(guard_fit_sha(led, a.out, a.fit_sha)[0])
+        guard_results_confirmed(led)
         if smoke and os.path.exists(os.path.join(a.out, "pw", SMOKE_FILE)):
             raise Refused(f"REFUSED: {SMOKE_FILE} already exists; the smoke result is never overwritten")
         if not smoke:
@@ -1031,13 +1096,24 @@ def _cmd_fetch(a, psha, led) -> int:
     try:
         res = do_fetch(a.window, a.out, pairs, _budget(led, a.window), a.min_free_gb, cfg=cfg)
         outputs = None
-        if smoke:
+        if smoke and not res.get("pairsFailed"):
             p = os.path.join(a.out, "pw", SMOKE_FILE)
             WSW._write_once(p, smoke_document(pairs, res, psha))
             outputs = {"smoke": Path(p)}
     except BaseException as e:
         led.abort_before_result("fetch", key, f"{type(e).__name__}: {e}"[:300])
         raise
+    if res.get("pairsFailed") and smoke:
+        # budget.projection: the projection is made only from a smoke whose pairs all stored. A failed smoke is aborted and re-run
+        # (stored pairs kept); it never completes with failures.
+        prior = sum(1 for e in led.entries() if e["step"] == "fetch" and e["key"] == key and e["status"] == PRL.ABORTED
+                    and "pairs failed" in str(e.get("reason") or ""))
+        led.abort_before_result("fetch", key, f"{res['pairsFailed']} pairs failed; re-run the smoke")
+        print(json.dumps(res, indent=1))
+        tail = f"retry {prior + 1} of {FETCH_RETRIES}" if prior < FETCH_RETRIES else \
+            f"{FETCH_RETRIES} retries used: stop and report before re-running"
+        raise Refused(f"REFUSED: {res['pairsFailed']} pairs failed in {key}; the smoke projection is made only when every smoke pair "
+                      f"stored; re-run the same fetch command (stored pairs are kept; {tail})")
     if res.get("pairsFailed") and not smoke:
         # R8's rule (review of #286): failed pairs get FETCH_RETRIES re-runs (stored pairs are kept and skipped); then the month
         # completes with its failures in a write-once file, and the completeness rule (<= 1% of pairs missing) decides.
@@ -1068,6 +1144,9 @@ def _cmd_fit(a, psha, led) -> int:
         raise Refused(f"REFUSED: CAL9 months not completed: {', '.join(todo)}; fetch them before fit")
     fit_path = os.path.join(a.out, FIT_FILE)
     src = os.path.join(a.out, "cal9", "store")
+    gap, _ = cal9_check(a.out)                      # before bind/begin: a gap refuses WITHOUT beginning fit:cal9
+    if gap:
+        raise Refused(f"REFUSED: CAL9 gap: {gap}" + CAL9_GAP_TAIL)
     files = {"hrrr": Path(src, "hrrr"), "metar": Path(src, "metar")}
     led.bind_inputs("fit", "fit:cal9", files)
 
@@ -1095,7 +1174,9 @@ def _cmd_rows(a, psha, led) -> int:
     cfg = guard_pw_stations(led, a.out)[1]
     fit, fsha = guard_fit_sha(led, a.out, a.fit_sha)
     guard_fitted(fit)
+    guard_results_confirmed(led)
     guard_smoke(led, a.out)
+    guard_pw_fetched(led)
     key = key_for("rows", "pw")
     store_root = os.path.join(a.out, "pw", "store")
     rows_path, acc_path = os.path.join(a.out, "pw", "rows.jsonl"), os.path.join(a.out, "pw", "accounting.json")
@@ -1120,6 +1201,7 @@ def _cmd_rows(a, psha, led) -> int:
 def _cmd_score(a, psha, led) -> int:
     guard_pw_stations(led, a.out)
     fit, fsha = guard_fit_sha(led, a.out, a.fit_sha)
+    guard_results_confirmed(led)
     rkey, key = key_for("rows", "pw"), key_for("score", "pw")
     try:
         rows_entry = led.require("rows", rkey)
@@ -1162,7 +1244,8 @@ def plan(window: str) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
-    ap.add_argument("cmd", choices=("verify", "anchor", "plan", "select", "fit", "fetch", "rows", "score", "confirm-result", "audit"))
+    ap.add_argument("cmd", choices=("verify", "anchor", "plan", "cal9-check", "select", "fit", "fetch", "rows", "score", "confirm-result",
+                                    "audit"))
     ap.add_argument("--window", choices=WINDOWS)
     ap.add_argument("--step", choices=("select", "fit", "rows", "score"))
     ap.add_argument("--out", help=f"output folder <research root>/{OUT_NAME}")
@@ -1184,6 +1267,13 @@ def main(argv=None) -> int:
         if a.cmd == "plan":
             print(json.dumps(plan(a.window or "pw"), indent=1))
             return 0
+        if a.cmd == "cal9-check":                   # diagnostic, no ledger: CAL9 completeness before fit
+            if not a.out:
+                raise Refused("REFUSED: cal9-check needs --out")
+            gap, summ = cal9_check(guard_r9_out(os.path.realpath(a.out)))
+            print(json.dumps(summ, indent=1))
+            print(f"CAL9 GAP: {gap}" + CAL9_GAP_TAIL if gap else "OK: CAL9 has no gap (R8 completeness rule)")
+            return 3 if gap else 0
         WSW.check_lakes()
         if a.cmd in ("anchor", "audit", "confirm-result"):
             led = _open_ledger()

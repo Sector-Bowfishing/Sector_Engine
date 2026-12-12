@@ -244,13 +244,14 @@ def test_pw4_selection_excludes_r6_r7_r8_buffer_and_presence_failures(tmp_path, 
 def test_pw4_selection_keeps_seven_and_six_and_is_not_evaluable_below_six(tmp_path, monkeypatch):
     ga_ms = [f"G0{k}" for k in range(1, 7)] + [f"M0{k}" for k in range(2, 7)]
     sel = R.select_pw4(*_selection_inputs(tmp_path, monkeypatch, drop=ga_ms))   # AL 3 + TN 3 + MS 1 reachable
-    assert sel["status"] == "SELECTED" and sel["stationCount"] == 7 and WSW.PW_COUNT == 8
+    assert sel["status"] == "SELECTED" and sel["stationCount"] == 7 and sel["countUsed"] == 7 and WSW.PW_COUNT == 8
     cfg = R.pw4_config({"stations": sel["stations"]})
     assert len(cfg["stations"]) == 7 and set(cfg["lakes"]) == {f"pw-{s['id']}" for s in sel["stations"]} and WSW.PW_COUNT == 8
     sel6 = R.select_pw4(*_selection_inputs(tmp_path, monkeypatch, drop=ga_ms + ["M01"]))
     assert sel6["status"] == "SELECTED" and sel6["stationCount"] == 6
     few = R.select_pw4(*_selection_inputs(tmp_path, monkeypatch, drop=ga_ms + ["M01", "T01", "T02", "T03", "T04", "T05"]))
     assert few["status"] == "NOT_EVALUABLE" and few["stations"] == [] and "fewer than 6" in few["why"] and WSW.PW_COUNT == 8
+    assert {f["id"] for f in few["presenceFailed"]} >= {"OFF", "END", "NOGH", "LOW"} and few["countUsed"] is None   # details kept
     with pytest.raises(R.Refused):
         R.pw4_config({"stations": sel6["stations"][:5]})
 
@@ -268,6 +269,7 @@ def test_select_is_a_one_shot_result_step_and_stores_its_metadata(home, tmp_path
     assert e["outputs"]["stations"] == R.sha256_file(str(path)) and e["result"]["status"] == "SELECTED"
     doc = json.loads(path.read_text())
     assert doc["schema"] == R.STATIONS_SCHEMA and len(doc["stations"]) == 8 and doc["labels"] == R.LABELS
+    assert doc["stationCount"] == doc["rule"]["count"] == 8 and doc["rule"]["maximum"] == 8 and e["result"]["stationCount"] == 8
     assert doc["exclusionSources"]["r8Pw3Stations"]["sha256"] == R.R8_PW3_STATIONS_SHA256 and "R8 PW3" in doc["rule"]["excluded"]
     assert doc["metadata"]["ghcnh-inventory.txt"]["sha256"] == R.sha256_bytes(raw["ghcnh-inventory.txt"])
     assert set(doc["config"]["lakes"]) == {f"pw-{s['id']}" for s in doc["stations"]}
@@ -282,6 +284,7 @@ def test_not_evaluable_selection_stops_every_fetch_and_the_fit(home, tmp_path, m
     assert R.main(args) == 0
     doc = json.loads((home / "pw" / R.STATIONS_FILE).read_text())
     assert doc["status"] == "NOT_EVALUABLE" and doc["stations"] == [] and "config" not in doc
+    assert doc["stationCount"] == 0 and doc["rule"]["count"] is None and {f["id"] for f in doc["presenceFailed"]} >= {"OFF", "LOW"}
     capsys.readouterr()
     assert R.main(["fetch", "--window", "cal9", "--month", "2024-10", "--out", str(home), "--min-free-gb", "0"]) == 3
     assert "NOT_EVALUABLE" in capsys.readouterr().err
@@ -730,13 +733,14 @@ def _nbm_grid(st, lake, s):
                                            "lon": [s["lon"] - 0.02 + 0.02 * c for _ in range(3) for c in range(3)]})
 
 
-def _built_store(tmp_path, monkeypatch, window="pw", n_days=5, hrrr_missing=0, nbm_missing=0, obs_missing_share=0.0):
+def _built_store(tmp_path, monkeypatch, window="pw", n_days=5, hrrr_missing=0, nbm_missing=0, obs_missing_share=0.0, root=None):
     np, grib, ingest, store, _ = _runtime()
+    root = str(root or tmp_path / "store")
     start = dt.date(2025, 11, 1) if window == "pw" else dt.date(2024, 11, 1)
     pairs = _small_pairs(n_days, start)
     monkeypatch.setattr(R, "night_pairs", lambda w: list(pairs))
     monkeypatch.setattr(R8, "night_pairs", lambda w: list(pairs))
-    st = store.LocalStore(str(tmp_path / "store"))
+    st = store.LocalStore(root)
     for sid, s in STN.items():
         _nbm_grid(st, s["lake"], s)
     for i, (t, l) in enumerate(pairs):
@@ -753,7 +757,7 @@ def _built_store(tmp_path, monkeypatch, window="pw", n_days=5, hrrr_missing=0, n
     obs = {v: 7.5 for v in valids[n_drop:]}
     for d in sorted({v.date() for v in valids}):
         _put_obs(st, d, obs)
-    return str(tmp_path / "store"), pairs
+    return root, pairs
 
 
 def test_build_rows_cal9_values_and_accounting(tmp_path, monkeypatch):
@@ -851,3 +855,129 @@ def test_cal9_projection_guard_uses_measured_bytes(home, tmp_path, monkeypatch, 
     monkeypatch.setattr(R, "do_fetch", lambda *a, **k: (_ for _ in ()).throw(AssertionError("fetched")))
     assert R.main(["fetch", "--window", "cal9", "--month", "2024-10", "--out", out, "--min-free-gb", "0"]) == 3
     assert "projected at" in capsys.readouterr().err
+
+
+# ------------------------------------------------------------------------------------------------------- review fixes (#288)
+class _Led:
+    def __init__(self, entries):
+        self._e = entries
+
+    def entries(self):
+        return list(self._e)
+
+
+def test_pw_steps_need_confirmed_select_and_fit_results():
+    done = [{"step": "select", "key": "select:pw", "status": PRL.COMPLETED}, {"step": "fit", "key": "fit:cal9", "status": PRL.COMPLETED}]
+    with pytest.raises(R.Refused) as e:
+        R.guard_results_confirmed(_Led(done))
+    assert "confirm-result --step select --window pw" in str(e.value)
+    conf_sel = done + [{"step": "select", "key": "select:pw", "status": PRL.RESULT_CONFIRMED}]
+    with pytest.raises(R.Refused) as e:
+        R.guard_results_confirmed(_Led(conf_sel))
+    assert "confirm-result --step fit --window cal9" in str(e.value)
+    R.guard_results_confirmed(_Led(conf_sel + [{"step": "fit", "key": "fit:cal9", "status": PRL.RESULT_CONFIRMED}]))
+
+
+def test_select_result_is_confirmed_in_the_ledger_and_rows_refuses_without_confirmed_fit(home, tmp_path, monkeypatch, capsys):
+    args, _ = _select_args(home, tmp_path, monkeypatch)
+    assert R.main(args) == 0
+    led = R._open_ledger()
+    R.guard_confirmed(led, "select", "select:pw", "pw")                             # the real RESULT_CONFIRMED entry
+    monkeypatch.setattr(R, "guard_fit_sha", lambda led, out, given: ({"H-S": {"status": "FITTED"}}, "f" * 64))
+    capsys.readouterr()
+    for cmd in (["fetch", "--window", "pw", "--month", "smoke"], ["rows", "--window", "pw"], ["score", "--window", "pw"]):
+        assert R.main(cmd + ["--out", str(home), "--fit-sha", "f" * 64, "--min-free-gb", "0"]) == 3
+        assert "confirm-result --step fit --window cal9" in capsys.readouterr().err
+    assert not any(e["step"] in ("rows", "score") or (e["key"] or "").startswith("fetch:pw") for e in R._open_ledger().entries())
+
+
+def _bypass_pw_guards(monkeypatch):
+    for name in ("guard_select", "guard_results_confirmed", "guard_smoke"):
+        monkeypatch.setattr(R, name, lambda *a, **k: {})
+    monkeypatch.setattr(R, "guard_pw_stations", lambda led, out: ({}, _cfg()))
+    monkeypatch.setattr(R, "guard_fit_sha", lambda led, out, given: ({"H-S": {"status": "FITTED"}}, "f" * 64))
+
+
+def test_rows_refuses_until_every_pw_fetch_completed_and_none_is_open(home, monkeypatch, capsys):
+    _bypass_pw_guards(monkeypatch)
+    rows = ["rows", "--window", "pw", "--out", str(home), "--fit-sha", "f" * 64]
+    assert R.main(rows) == 3
+    assert "fetch:pw:smoke has not COMPLETED" in capsys.readouterr().err
+    led = R._open_ledger()
+    for m in R.FETCH_MONTHS["pw"][:-1]:
+        led.begin("fetch", f"fetch:pw:{m}", {})
+        led.complete("fetch", f"fetch:pw:{m}")
+    assert R.main(rows) == 3
+    assert "fetch:pw:2026-02 has not COMPLETED" in capsys.readouterr().err
+    led.begin("fetch", "fetch:pw:2026-02", {})                                     # STARTED, never ended
+    assert R.main(rows) == 3
+    assert "fetch:pw:2026-02 has an open attempt" in capsys.readouterr().err
+    assert not any(e["step"] == "rows" for e in R._open_ledger().entries())       # refused before bind_inputs / begin
+    led.abort_before_result("fetch", "fetch:pw:2026-02", "test")
+    led.begin("fetch", "fetch:pw:2026-02", {})
+    led.complete("fetch", "fetch:pw:2026-02")
+    R.guard_pw_fetched(R._open_ledger())                                           # all completed, none open: passes
+
+
+def test_a_failed_smoke_is_aborted_and_never_projected(home, monkeypatch, capsys):
+    _bypass_pw_guards(monkeypatch)
+    res = {"window": "pw", "pairsFetched": 40, "pairsFailed": 1, "storedPairs": 39, "errors": [], "metarDaysFetched": 1,
+           "hrrrBytes": 390, "nbmBytes": 156, "metarBytes": 3, "budget": {"bytes": 600}}
+    monkeypatch.setattr(R, "do_fetch", lambda *a, **k: dict(res))
+    smoke = ["fetch", "--window", "pw", "--month", "smoke", "--out", str(home), "--fit-sha", "f" * 64, "--min-free-gb", "0"]
+    assert R.main(smoke) == 3
+    assert "only when every smoke pair stored" in capsys.readouterr().err
+    last = R._open_ledger().entries()[-1]
+    assert last["key"] == "fetch:pw:smoke" and last["status"] == PRL.ABORTED and not (home / "pw" / R.SMOKE_FILE).exists()
+    with pytest.raises(R.Refused):
+        R.smoke_document([None] * 40, res, "x" * 64)
+    with pytest.raises(R.Refused):
+        R.smoke_document([None] * 40, dict(res, pairsFailed=0), "x" * 64)            # 39 of 40 stored
+    ok = dict(res, pairsFailed=0, storedPairs=40, budget={"bytes": 803})
+    doc = R.smoke_document([None] * 40, ok, "x" * 64)                                # (803 - 3) / 40 stored x 5800 + 3 x 145
+    assert doc["projectedWindowBytes"] == 20 * 5800 + 3 * 145 and doc["storedPairs"] == 40
+    res.update(pairsFailed=0, storedPairs=40)
+    assert R.main(smoke) == 0 and json.loads((home / "pw" / R.SMOKE_FILE).read_text())["storedPairs"] == 40
+
+
+def test_any_decode_error_is_a_failed_pair(tmp_path, monkeypatch):
+    np, grib, _, store, _ = _runtime()
+    st = store.LocalStore(str(tmp_path / "store"))
+    init = dt.datetime(2024, 11, 1, 1, tzinfo=UTC)
+    for exc in (ValueError("bad packing"), KeyError("Nx"), RuntimeError("gribapi: wrong message")):
+        _fake_grib(monkeypatch, grib, np)
+        monkeypatch.setattr(grib, "decode", lambda blob, exc=exc: (_ for _ in ()).throw(exc))
+        err = R.ingest_hrrr_pair(st, STN, init, 6)
+        assert err.startswith("decode failed (") and type(exc).__name__ in err and not st.exists(R.hrrr_key(init, 6))
+    _fake_grib(monkeypatch, grib, np, grid_of={n: "nocolons" for n in ("UGRD:10 m above ground", "VGRD:10 m above ground",
+                                                                         "UGRD:80 m above ground", "VGRD:80 m above ground",
+                                                                         "TMP:2 m above ground", "TMP:surface")})
+    assert "decode failed (IndexError" in R.ingest_hrrr_pair(st, STN, init, 6)       # grid-key parsing
+    _fake_grib(monkeypatch, grib, np)
+    monkeypatch.setattr(grib, "decode", lambda blob: (_ for _ in ()).throw(KeyboardInterrupt()))
+    with pytest.raises(KeyboardInterrupt):
+        R.ingest_hrrr_pair(st, STN, init, 6)                                          # never swallowed
+
+
+def test_cal9_check_and_fit_refuse_a_gap_before_beginning(home, tmp_path, monkeypatch, capsys):
+    real_build = R.build_rows
+    monkeypatch.setattr(R, "build_rows", lambda w, root, cfg=None: real_build(w, root, _cfg()))
+    _built_store(tmp_path, monkeypatch, window="cal9", n_days=10, root=home / "cal9" / "store")
+    assert R.main(["cal9-check", "--out", str(home)]) == 0
+    assert "OK: CAL9 has no gap" in capsys.readouterr().out
+    gap_store = home / "cal9" / "store"
+    import shutil
+    shutil.rmtree(gap_store)
+    _built_store(tmp_path, monkeypatch, window="cal9", n_days=10, obs_missing_share=0.0625, root=gap_store)
+    assert R.main(["cal9-check", "--out", str(home)]) == 3
+    out = capsys.readouterr().out
+    assert "CAL9 GAP" in out and "run cal9-check before fit; after a gap, R9 cannot complete" in out
+    args, _ = _select_args(home, tmp_path, monkeypatch)
+    assert R.main(args) == 0
+    monkeypatch.setattr(R, "do_fetch", lambda *a, **k: {"window": "cal9", "pairsFetched": 1, "pairsFailed": 0, "errors": []})
+    for m in R.FETCH_MONTHS["cal9"]:
+        assert R.main(["fetch", "--window", "cal9", "--month", m, "--out", str(home), "--min-free-gb", "0"]) == 0
+    capsys.readouterr()
+    assert R.main(["fit", "--out", str(home)]) == 3
+    assert "run cal9-check before fit; after a gap, R9 cannot complete" in capsys.readouterr().err
+    assert not any(e["step"] == "fit" for e in R._open_ledger().entries())        # fit:cal9 never began or bound inputs

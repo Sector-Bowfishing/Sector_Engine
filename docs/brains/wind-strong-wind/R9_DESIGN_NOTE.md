@@ -155,3 +155,14 @@ These guards are kept from R8 and adapted:
    2.1 km of the station, while B0 keeps R8's bilinear NBM blend.
 4. **B0 is NBM, the classifier is HRRR.** The comparison is paired on the same rows, but it is a comparison of sources as
    well as of methods. H-W shows how much comes from HRRR's 10 m speed alone.
+5. **Lakeside TMP:surface (transfer caveat).** HRRR's TMP:surface is the skin temperature of the grid cell's surface type.
+   At a cell that HRRR treats as water, it is the water surface temperature, not a land skin temperature.
+   - The frozen 8 CAL9 stations sit beside lakes. Their nearest HRRR point can be a water cell, or a cell whose skin
+     temperature is shaped by the lake.
+   - At such a point, x3 = TMP 2 m - TMP surface measures the air-water contrast rather than a land surface inversion. In
+     the cool season, water is often warmer than the night air, so x3 can be negative even under a land inversion.
+   - The PW4 stations are inland ASOS sites, where x3 is the land inversion proxy the method intends.
+   - So the x3 coefficient learned at the frozen 8 may not transfer to PW4. A NOT_SUPPORTED can be this artifact, and
+     H-S - H-W helps to tell it apart.
+   - The protocol is registered and is not changed for this. The nearest-point cache records each station's grid point,
+     so the land or water type of those points can be checked after the run without reading any PW4 value.
