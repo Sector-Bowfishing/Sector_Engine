@@ -58,20 +58,38 @@ def _r7_world(root, monkeypatch, **bad):
     doc = {"schema": W7.STATIONS_SCHEMA, "protocolSha256": B.R7_SHA256, "stations": [{"id": i, "lat": 30.0, "lon": -85.0, "network": "AL_ASOS"} for i in B.PW2_IDS]}
     (r7 / "pw" / W7.STATIONS_FILE).write_text(json.dumps(doc))
     pw2_sha = B.sha256_file(str(r7 / "pw" / W7.STATIONS_FILE))
-    ents = [{"seq": 1, "protocol_id": B.R7_PROTOCOL_ID, "protocol_sha256": B.R7_SHA256, "step": None, "key": None, "status": PRL.LEDGER_OPENED}]
-    for s in range(2, 5):
-        ents.append({"seq": s, "protocol_id": B.R7_PROTOCOL_ID, "protocol_sha256": B.R7_SHA256, "step": "select", "key": "select:pw", "status": "X"})
-    sel = {"seq": 5, "protocol_id": B.R7_PROTOCOL_ID, "protocol_sha256": B.R7_SHA256, "step": "select", "key": "select:pw",
-           "status": PRL.COMPLETED, "counted": True, "outputs": {"stations": pw2_sha}}
-    ents.append(sel)
-    months = [m for m in B.R7_CAL_MONTHS if m != bad.get("drop_month")]
-    for i, k in enumerate(months):
-        ents.append({"seq": 6 + i, "step": "fetch", "key": k, "status": PRL.COMPLETED, "protocol_sha256": B.R7_SHA256})
-    ents.append({"seq": 20, "step": "fit", "key": "fit:cal_h1", "status": PRL.COMPLETED if bad.get("fit_done") else PRL.ABORTED})
+    plan = [dict(step=None, key=None, status=PRL.LEDGER_OPENED, result={"root": "synthetic"})]
+    plan += [dict(step="select", key="select:pw", status=s) for s in (PRL.INPUTS_BOUND, PRL.STARTED, PRL.START_CONFIRMED)]
+    plan.append(dict(step="select", key="select:pw", status=PRL.COMPLETED, counted=True, outputs={"stations": pw2_sha}))
+    plan += [dict(step="fetch", key=k, status=PRL.COMPLETED) for k in B.R7_CAL_MONTHS if k != bad.get("drop_month")]
     if bad.get("pw_fetch"):
-        ents.append({"seq": 21, "step": "fetch", "key": "fetch:pw:smoke", "status": PRL.STARTED})
-    (root / PRL.LEDGER_DIR).mkdir(exist_ok=True)
-    (root / PRL.LEDGER_DIR / f"{B.R7_PROTOCOL_ID}.jsonl").write_text("".join(json.dumps(e) + "\n" for e in ents))
+        plan.append(dict(step="fetch", key="fetch:pw:smoke", status=PRL.STARTED))
+    while len(plan) < B.R7_LAST_SEQ - 1:
+        plan.append(dict(step="fetch", key="fetch:cal_h1:2026-06", status=PRL.STARTED))
+    plan.append(dict(step="fit", key="fit:cal_h1", status=PRL.COMPLETED if bad.get("fit_done") else PRL.ABORTED))
+    lines, prev, ents = [], PRL.GENESIS, []
+    for i, p in enumerate(plan, start=1):
+        e = {f: None for f in PRL.FIELDS}
+        e.update(p, seq=i, protocol_id=B.R7_PROTOCOL_ID, protocol_sha256=B.R7_SHA256, prev_entry_sha256=prev)
+        lines.append(PRL._canon(e))
+        ents.append(e)
+        prev = PRL.sha256_bytes(lines[-1].encode())
+    pinned_last = PRL.Ledger._entry_sha(ents[-1])
+    if bad.get("grew"):
+        e = {f: None for f in PRL.FIELDS}
+        e.update(step="fit", key="fit:cal_h1", status=PRL.STARTED, seq=len(lines) + 1, protocol_id=B.R7_PROTOCOL_ID,
+                 protocol_sha256=B.R7_SHA256, prev_entry_sha256=prev)
+        lines.append(PRL._canon(e))
+        prev = PRL.sha256_bytes(lines[-1].encode())
+    if bad.get("edit"):
+        lines[7] = lines[7].replace('"run":null', '"run":9')
+    d = root / PRL.LEDGER_DIR
+    d.mkdir(exist_ok=True)
+    (d / f"{B.R7_PROTOCOL_ID}.jsonl").write_text("".join(l + "\n" for l in lines))
+    head = {"protocol_id": B.R7_PROTOCOL_ID, "seq": len(lines), "entry_sha256": "f" * 64 if bad.get("bad_head") else prev}
+    (d / f"{B.R7_PROTOCOL_ID}.head.json").write_text(PRL._canon(head) + "\n")
+    sel = ents[4]
+    monkeypatch.setattr(B, "R7_LAST_ENTRY_SHA256", pinned_last)
     monkeypatch.setattr(B, "PW2_SHA256", pw2_sha)
     monkeypatch.setattr(B, "R7_SELECT_ENTRY_SHA256", "0" * 64 if bad.get("tamper") else PRL.Ledger._entry_sha(sel))
     monkeypatch.setattr(B, "CAL_NBM_TREE", PRL.sha256_tree(store / "nbm"))
@@ -88,7 +106,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(B, "_open_ledger", lambda forbid_under=(): PRL.Ledger(root, B.PROTOCOL_ID, B.REGISTERED_SHA256, forbid_under,
                                                                           result_steps=B.RESULT_STEPS, gh=issue))
     monkeypatch.setattr(B, "publish", lambda led, key, kind, text: issue.post(text) or "posted")
-    assert B.main(["anchor"]) == 0
+    assert B.main(["anchor", "--human-review-comment-id", "7700000001"]) == 0
     CURRENT.update(issue=issue, root=root)
     return out
 
@@ -138,7 +156,8 @@ def test_r7_record_checks(tmp_path, monkeypatch):
     _r7_world(root, monkeypatch)
     led = str(root / PRL.LEDGER_DIR / f"{B.R7_PROTOCOL_ID}.jsonl")
     assert B.check_r7_record(led)["r7CalMonthsCompleted"] == list(B.R7_CAL_MONTHS)
-    for bad in ({"tamper": True}, {"drop_month": "fetch:cal_h1:2026-09"}, {"fit_done": True}, {"pw_fetch": True}):
+    for bad in ({"tamper": True}, {"drop_month": "fetch:cal_h1:2026-09"}, {"fit_done": True}, {"pw_fetch": True}, {"grew": True},
+                {"edit": True}, {"bad_head": True}):
         r = tmp_path / f"r{len(str(bad))}{list(bad)[0]}"
         r.mkdir()
         _r7_world(r, monkeypatch, **bad)
@@ -152,7 +171,7 @@ def test_adopt_copies_once_and_pins_the_sources(home, monkeypatch, capsys):
     out = str(home)
     assert B.main(["fit", "--out", out]) == 3 and "no counted adopt:r7" in capsys.readouterr().err
     src_nbm = PRL.sha256_tree(r7 / "cal_h1" / "store" / "nbm")
-    assert B.main(["adopt", "--out", out]) == 0
+    assert B.main(["adopt", "--out", out, "--human-review-comment-id", "7700000001"]) == 0
     led = B._open_ledger()
     e = led.require("adopt", "adopt:r7")
     dst = home / "cal_h1" / "store"
@@ -164,14 +183,14 @@ def test_adopt_copies_once_and_pins_the_sources(home, monkeypatch, capsys):
     assert PRL.sha256_tree(r7 / "cal_h1" / "store" / "nbm") == src_nbm   # R7's store is untouched
     assert json.loads((home / B.ADOPT_FILE).read_text())["calH1Store"]["method"].startswith("copy")
     assert any(c["body"].startswith(f"Run result: {B.PROTOCOL_ID} adopt adopt:r7") for c in CURRENT["issue"].comments)
-    assert B.main(["adopt", "--out", out]) == 3                          # one shot
+    assert B.main(["adopt", "--out", out, "--human-review-comment-id", "7700000001"]) == 3                          # one shot
 
 
 def test_adopt_refuses_a_changed_source_before_writing_the_ledger(home, monkeypatch):
     r7 = _r7_world(CURRENT["root"], monkeypatch)
     (r7 / "cal_h1" / "store" / "metar" / "20260930.json.gz").write_bytes(b"x")
     n = len(B._open_ledger().entries())
-    assert B.main(["adopt", "--out", str(home)]) == 3
+    assert B.main(["adopt", "--out", str(home), "--human-review-comment-id", "7700000001"]) == 3
     assert len(B._open_ledger().entries()) == n and not (home / "cal_h1").exists()
 
 
@@ -179,7 +198,7 @@ def test_adopt_refuses_a_changed_source_before_writing_the_ledger(home, monkeypa
 def test_repair_retry_rule_and_fit_precondition(home, monkeypatch, capsys):
     _r7_world(CURRENT["root"], monkeypatch)
     out = str(home)
-    assert B.main(["adopt", "--out", out]) == 0
+    assert B.main(["adopt", "--out", out, "--human-review-comment-id", "7700000001"]) == 0
     calls = []
     monkeypatch.setattr(B, "do_fetch", lambda *a, **k: calls.append(a[2]) or {"cyclesFetched": 1, "budget": {"bytes": 0}})
     monkeypatch.setattr(B, "not_complete_keys", lambda root, pairs, cfg: ["nbm/wheeler/2026092912.json.gz"])
@@ -196,15 +215,15 @@ def test_repair_retry_rule_and_fit_precondition(home, monkeypatch, capsys):
     assert e["outputs"]["failures"] == B.sha256_file(str(fail)) and json.loads(fail.read_text())["keys"] == ["nbm/wheeler/2026092912.json.gz"]
     assert len(calls) == 3 and all(len(p) == len(W7.all_pairs("cal_h1")) for p in calls)
     assert B.main(args) == 3                                              # completed: never again
-    # fit now passes the precondition, and R7's zero-gap rule still refuses the gappy store
+    # fit now passes the ledger precondition; the store pre-check refuses the gappy store before the fit key is bound or begun
     monkeypatch.setattr(W7, "build_rows", lambda w, src, cfg=None: ([], {"missingCycles": 0, "incompleteCycles": 4}))
     assert B.main(["fit", "--out", out]) == 3 and "4 planned CAL+H1 cycles missing or incomplete" in capsys.readouterr().err
-    assert any(e["step"] == "fit" and e["status"] == PRL.ABORTED for e in led.entries())
+    assert not [e for e in led.entries() if e["step"] == "fit"]
 
 
 def test_a_clean_repair_completes_at_once(home, monkeypatch):
     _r7_world(CURRENT["root"], monkeypatch)
-    assert B.main(["adopt", "--out", str(home)]) == 0
+    assert B.main(["adopt", "--out", str(home), "--human-review-comment-id", "7700000001"]) == 0
     monkeypatch.setattr(B, "do_fetch", lambda *a, **k: {"budget": {"bytes": 0}})
     monkeypatch.setattr(B, "not_complete_keys", lambda root, pairs, cfg: [])
     assert B.main(["fetch", "--window", "cal_h1", "--month", "repair", "--out", str(home), "--min-free-gb", "0"]) == 0
@@ -215,7 +234,7 @@ def test_a_clean_repair_completes_at_once(home, monkeypatch):
 
 def test_pw_fetch_needs_the_counted_fit(home, monkeypatch, capsys):
     _r7_world(CURRENT["root"], monkeypatch)
-    assert B.main(["adopt", "--out", str(home)]) == 0
+    assert B.main(["adopt", "--out", str(home), "--human-review-comment-id", "7700000001"]) == 0
     assert B.main(["fetch", "--window", "pw", "--month", "smoke", "--out", str(home), "--min-free-gb", "0"]) == 3
     assert "no counted fit" in capsys.readouterr().err
 
@@ -240,3 +259,58 @@ def test_repair_fetches_only_missing_or_incomplete_cycles(tmp_path, monkeypatch)
     monkeypatch.setattr(W7, "ingest_cycle", lambda s, c, t, leads, q: seen.append(t) or {"_qmd": {}})
     W7.do_fetch("cal_h1", str(tmp_path), pairs, W7.WSW.Budget(str(tmp_path / "b.json")), False, 0)
     assert seen == [d0 + dt.timedelta(hours=12)]                          # only the incomplete cycle is re-downloaded
+
+
+# ------------------------------------------------------------------------------------------------------- review findings
+def test_anchor_and_adopt_need_the_human_review_id(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "wind-brain"
+    out = root / B.OUT_NAME
+    out.mkdir(parents=True)
+    issue = Issue()
+    monkeypatch.setattr(B, "_open_ledger", lambda forbid_under=(): PRL.Ledger(root, B.PROTOCOL_ID, B.REGISTERED_SHA256, forbid_under,
+                                                                          result_steps=B.RESULT_STEPS, gh=issue))
+    monkeypatch.setattr(B, "publish", lambda led, key, kind, text: issue.post(text) or "posted")
+    for bad in ([], ["--human-review-comment-id", "abc"], ["--human-review-comment-id", ""]):
+        assert B.main(["anchor"] + bad) == 3 and "--human-review-comment-id" in capsys.readouterr().err
+    assert not issue.comments
+    assert B.main(["anchor", "--human-review-comment-id", "7700000001"]) == 0
+    _r7_world(root, monkeypatch)
+    assert B.main(["adopt", "--out", str(out)]) == 3 and "--human-review-comment-id" in capsys.readouterr().err
+    assert not [e for e in B._open_ledger().entries() if e["step"] == "adopt"]
+    assert B.main(["adopt", "--out", str(out), "--human-review-comment-id", "7700000002"]) == 0
+    assert json.loads((out / B.ADOPT_FILE).read_text())["humanReviewCommentId"] == "7700000002"
+    e = [e for e in B._open_ledger().entries() if e["step"] == "adopt" and e["status"] == PRL.STARTED][0]
+    assert e["args"]["humanReviewCommentId"] == "7700000002"
+
+
+def test_real_style_r7_tail_pin_and_growth(tmp_path, monkeypatch):
+    root = tmp_path / "r"
+    root.mkdir()
+    _r7_world(root, monkeypatch)
+    led = str(root / PRL.LEDGER_DIR / f"{B.R7_PROTOCOL_ID}.jsonl")
+    assert len(B.read_r7_chain(led)) == B.R7_LAST_SEQ
+    monkeypatch.setattr(B, "R7_LAST_ENTRY_SHA256", "1" * 64)
+    with pytest.raises(B.Refused, match="grew or changed"):
+        B.check_r7_record(led)
+
+
+def test_first_repair_needs_the_store_as_adopted(home, monkeypatch, capsys):
+    _r7_world(CURRENT["root"], monkeypatch)
+    assert B.main(["adopt", "--out", str(home), "--human-review-comment-id", "7700000001"]) == 0
+    (home / "cal_h1" / "store" / "nbm" / "wheeler" / "2026092906.json.gz").write_bytes(b"changed after adopt")
+    monkeypatch.setattr(B, "do_fetch", lambda *a, **k: pytest.fail("fetched from a changed store"))
+    args = ["fetch", "--window", "cal_h1", "--month", "repair", "--out", str(home), "--min-free-gb", "0"]
+    assert B.main(args) == 3 and "differs from what adopt:r7 recorded" in capsys.readouterr().err
+    assert not [e for e in B._open_ledger().entries() if e["step"] == "fetch"]
+
+
+def test_fit_truth_gap_is_refused_before_the_key_is_spent(home, monkeypatch, capsys):
+    _r7_world(CURRENT["root"], monkeypatch)
+    assert B.main(["adopt", "--out", str(home), "--human-review-comment-id", "7700000001"]) == 0
+    monkeypatch.setattr(B, "do_fetch", lambda *a, **k: {"budget": {"bytes": 0}})
+    monkeypatch.setattr(B, "not_complete_keys", lambda root, pairs, cfg: [])
+    assert B.main(["fetch", "--window", "cal_h1", "--month", "repair", "--out", str(home), "--min-free-gb", "0"]) == 0
+    monkeypatch.setattr(W7, "build_rows", lambda w, src, cfg=None: ([], {"missingCycles": 0, "incompleteCycles": 0,
+                                                                         "missingObsDays": ["2026-09-29"], "plannedRows": 10}))
+    assert B.main(["fit", "--out", str(home)]) == 3 and "truth gap" in capsys.readouterr().err
+    assert not [e for e in B._open_ledger().entries() if e["step"] == "fit"]

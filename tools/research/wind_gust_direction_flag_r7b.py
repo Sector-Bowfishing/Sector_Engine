@@ -23,6 +23,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -61,6 +62,18 @@ PW2_IDS = ("RNC", "BHC", "0A9", "PVE", "48A", "DBN", "AUB", "NJW")
 CAL_NBM_TREE = "46b4e0eeefefb11e71b54409789e9f7cd34432b646d7d6ba64437ee50bd97237"
 CAL_METAR_TREE = "93d0ae181308c6060c378d11df12d0a377fd6aed185a92d9727521a09178ce91"
 R7_CAL_MONTHS = tuple(f"fetch:cal_h1:{m}" for m in W7.FETCH_MONTHS["cal_h1"])
+R7_LAST_SEQ = 26                         # recovery.event.ledger: R7's ledger ends at seq 26 (fit ABORTED_BEFORE_RESULT) and must not grow
+R7_LAST_ENTRY_SHA256 = "21526b277305c8fb7cd313d7f223a7f18fd9153f6520127c73c883c5b9847363"
+HUMAN_REVIEW_ID = re.compile(r"^[0-9]{1,20}$")
+
+
+def check_human_review(comment_id) -> str:
+    """protocol oneShot rule: the #51 human review recording R7b as R7's revised protocol (a string check; the #51 comment is the control)."""
+    cid = str(comment_id or "").strip()
+    if not HUMAN_REVIEW_ID.match(cid):
+        raise Refused("REFUSED: needs --human-review-comment-id: the id (digits) of the Sector_Ops #51 human review comment that records "
+                      f"{PROTOCOL_ID} (sha256 {REGISTERED_SHA256}) as the revised protocol of {R7_PROTOCOL_ID}")
+    return cid
 
 
 def _utcnow() -> dt.datetime:
@@ -194,10 +207,14 @@ def result_step(led, step: str, key: str, args: dict, inputs: dict, compute):
 # ------------------------------------------------------------------------------------------------------------------- adopt
 def check_r7_record(r7_ledger: str) -> dict:
     """recovery.adopt: R7's ledger (read only) must hold the pinned counted select:pw entry, the six CAL months COMPLETED, no fit / rows /
-    score result and no pw fetch. Returns a summary for adopt.json."""
-    ents = [json.loads(l) for l in open(r7_ledger) if l.strip()]
+    score result and no pw fetch; its whole hash chain and head file verify and it ends at the pinned last entry (it has not grown).
+    Read only: R7's ledger and lock are never opened for writing. Returns a summary for adopt.json."""
+    ents = read_r7_chain(r7_ledger)
     if not ents or ents[0].get("protocol_sha256") != R7_SHA256 or ents[0].get("protocol_id") != R7_PROTOCOL_ID:
         raise Refused("REFUSED: the R7 ledger is not WSW-2026-12-11-R7 at its registered sha256")
+    if len(ents) != R7_LAST_SEQ or PRL.Ledger._entry_sha(ents[-1]) != R7_LAST_ENTRY_SHA256:
+        raise Refused(f"REFUSED: R7's ledger has {len(ents)} entries ending at {PRL.Ledger._entry_sha(ents[-1])}, not the pinned seq "
+                      f"{R7_LAST_SEQ} entry {R7_LAST_ENTRY_SHA256} (it grew or changed)")
     sel = next((e for e in ents if e.get("seq") == R7_SELECT_SEQ), None)
     if (sel is None or sel["step"] != "select" or sel["key"] != "select:pw" or sel["status"] != PRL.COMPLETED or sel.get("counted") is not True
             or (sel.get("outputs") or {}).get("stations") != PW2_SHA256 or PRL.Ledger._entry_sha(sel) != R7_SELECT_ENTRY_SHA256):
@@ -212,6 +229,32 @@ def check_r7_record(r7_ledger: str) -> dict:
         raise Refused("REFUSED: R7's ledger has a pw fetch entry; R7b's recovery premise (no PW2 value fetched) does not hold")
     return {"r7Entries": len(ents), "r7SelectEntrySha256": R7_SELECT_ENTRY_SHA256, "r7CalMonthsCompleted": list(R7_CAL_MONTHS),
             "r7LastEntrySha256": PRL.Ledger._entry_sha(ents[-1])}
+
+
+def read_r7_chain(r7_ledger: str) -> list:
+    """Read-only verification of R7's whole ledger: canonical lines, seq 1..n, prev_entry_sha256 chain, one protocol, head file match."""
+    raw = open(r7_ledger, "rb").read()
+    if not raw or not raw.endswith(b"\n"):
+        raise Refused("REFUSED: R7's ledger is empty or its last line is incomplete")
+    ents, prev = [], PRL.GENESIS
+    for i, line in enumerate(raw.split(b"\n")[:-1], start=1):
+        try:
+            e = json.loads(line)
+        except ValueError:
+            raise Refused(f"REFUSED: R7's ledger line {i} is not JSON") from None
+        if (not isinstance(e, dict) or tuple(sorted(e)) != tuple(sorted(PRL.FIELDS)) or PRL._canon(e).encode("ascii") != line
+                or e["seq"] != i or e["prev_entry_sha256"] != prev or e["protocol_id"] != R7_PROTOCOL_ID or e["protocol_sha256"] != R7_SHA256):
+            raise Refused(f"REFUSED: R7's ledger chain does not verify at line {i}")
+        ents.append(e)
+        prev = sha256_bytes(line)
+    head_path = os.path.join(os.path.dirname(r7_ledger), f"{R7_PROTOCOL_ID}.head.json")
+    try:
+        head = json.load(open(head_path))
+    except (OSError, ValueError):
+        raise Refused(f"REFUSED: R7's head file {head_path} is missing or unreadable") from None
+    if (head.get("seq"), head.get("entry_sha256"), head.get("protocol_id")) != (len(ents), prev, R7_PROTOCOL_ID):
+        raise Refused("REFUSED: R7's ledger tail does not match its head file")
+    return ents
 
 
 def check_pw2_file(path: str) -> dict:
@@ -287,6 +330,29 @@ def guard_fit_precondition(led) -> None:
         raise Refused("REFUSED: fetch:cal_h1:repair has not COMPLETED; run the repair before fit")
 
 
+def guard_store_as_adopted(led, out: str) -> None:
+    """Before the FIRST repair run: the copied CAL+H1 store must still equal adopt's recorded nbm/, metar/ and grids/ trees."""
+    if any(e["step"] == "fetch" and e["key"] == "fetch:cal_h1:repair" for e in led.entries()):
+        return
+    rec = guard_adopt(led)["outputs"]
+    st = os.path.join(out, "cal_h1", "store")
+    for sub in ("nbm", "metar", "grids"):
+        if not os.path.isdir(os.path.join(st, sub)) or PRL.sha256_tree(os.path.join(st, sub)) != rec[sub]:
+            raise Refused(f"REFUSED: the copied CAL+H1 store's {sub}/ differs from what adopt:r7 recorded; it changed before the repair")
+
+
+def guard_store_fittable(src: str) -> None:
+    """Before fit binds or begins: R7's accounting of the store (build_rows) must show no missing/incomplete cycle and no truth gap,
+    so the one-shot fit key is never spent on a store R7's zero-gap rule would refuse."""
+    _, acc = W7.build_rows("cal_h1", src)
+    gaps = acc["missingCycles"] + acc["incompleteCycles"]
+    if gaps:
+        raise Refused(f"REFUSED: {gaps} planned CAL+H1 cycles missing or incomplete in the store; fit not begun (the fit key is not spent)")
+    why = WSW.truth_gap(acc)
+    if why:
+        raise Refused(f"REFUSED: CAL+H1 truth gap: {why}; fit not begun (the fit key is not spent)")
+
+
 def not_complete_keys(store_root: str, pairs, cfg: dict) -> list[str]:
     """Store keys of planned cycles that are missing or not 'complete' with every planned lead (store metadata only)."""
     st = W7._runtime()[4].LocalStore(store_root)
@@ -310,6 +376,7 @@ def _budget(led, window: str):
 
 def _cmd_adopt(a, psha, led) -> int:
     key = key_for("adopt", "r7")
+    review = check_human_review(a.human_review_comment_id)
     root = str(led.root)
     r7_ledger = os.path.join(root, PRL.LEDGER_DIR, f"{R7_PROTOCOL_ID}.jsonl")
     r7_out = os.path.join(root, W7.OUT_NAME)
@@ -334,13 +401,13 @@ def _cmd_adopt(a, psha, led) -> int:
         if sha256_file(dst_pw2) != PW2_SHA256:
             raise Refused("REFUSED: the copied pw2-stations.json differs")
         doc = {"schema": "sector-wind-wsw-r7b-adopt-v1", "protocolId": PROTOCOL_ID, "protocolSha256": psha, "labels": LABELS, "runNumber": run,
-               "adoptedAt": f"{_utcnow():%Y-%m-%dT%H:%M:%SZ}", "r7": dict(rec, protocolSha256=R7_SHA256, ledger=r7_ledger),
+               "adoptedAt": f"{_utcnow():%Y-%m-%dT%H:%M:%SZ}", "humanReviewCommentId": review, "r7": dict(rec, protocolSha256=R7_SHA256, ledger=r7_ledger),
                "pw2Stations": {"source": src_pw2, "sha256": PW2_SHA256, "ids": list(PW2_IDS)},
                "calH1Store": {"source": src_store, "copy": dst_store, "method": "copy (shutil.copytree, copy2), never a hard link", "trees": trees}}
         WSW._write_once(adopt_path, doc)
         return ({"stations": Path(dst_pw2), "nbm": Path(dst_store, "nbm"), "metar": Path(dst_store, "metar"), "grids": Path(dst_store, "grids"),
                  "adopt": Path(adopt_path)}, {"stations": list(PW2_IDS), "trees": trees, "runNumber": run})
-    entry, run = result_step(led, "adopt", key, {"r7Ledger": r7_ledger, "r7Out": r7_out}, files, compute)
+    entry, run = result_step(led, "adopt", key, {"r7Ledger": r7_ledger, "r7Out": r7_out, "humanReviewCommentId": review}, files, compute)
     print(json.dumps({"key": key, "run": run, "counted": entry["counted"], "result": entry["result"]}, indent=1))
     return 0
 
@@ -351,6 +418,8 @@ def _cmd_fetch(a, psha, led) -> int:
     key = key_for("fetch", a.window, a.month)
     guard_busy_minute()
     guard_adopt(led)
+    if a.window == "cal_h1":
+        guard_store_as_adopted(led, a.out)
     cfg = guard_pw_stations(led, a.out)[1] if a.window == "pw" else W7._runtime()[1].load_config(WSW.LAKES_JSON)
     smoke, with_pw15 = a.month == "smoke", False
     if a.window == "pw":
@@ -410,6 +479,7 @@ def _cmd_fit(a, psha, led) -> int:
     fit_path = os.path.join(a.out, FIT_FILE)
     src = os.path.join(a.out, "cal_h1", "store")
     files = {"nbm": Path(src, "nbm"), "metar": Path(src, "metar")}
+    guard_store_fittable(src)                         # before bind_inputs and begin
     led.bind_inputs("fit", "fit:cal_h1", files)
 
     def compute(run):
@@ -495,6 +565,7 @@ def main(argv=None) -> int:
     ap.add_argument("--step", choices=("adopt", "fit", "rows", "score"), help="confirm-result: the result step")
     ap.add_argument("--out", help=f"output folder: the research folder's {OUT_NAME}")
     ap.add_argument("--fit-sha", help="pw: the counted fit's sha256 (ledger), also posted on Sector_Ops #51")
+    ap.add_argument("--human-review-comment-id", help="anchor/adopt: id (digits) of the #51 human review recording R7b as R7's revision")
     ap.add_argument("--month", help="fetch: 'repair' (cal_h1), 'smoke' or YYYY-MM (pw)")
     ap.add_argument("--min-free-gb", type=float, default=WSW.DEFAULT_MIN_FREE_GB, help="fetch: refuse below this free space")
     a = ap.parse_args(argv)
@@ -515,6 +586,7 @@ def main(argv=None) -> int:
         if a.cmd in ("anchor", "audit", "confirm-result"):
             led = _open_ledger()
             if a.cmd == "anchor":
+                check_human_review(a.human_review_comment_id)
                 publish(led, "anchor", "anchor", led.post_anchor_text())
                 return 0
             if a.cmd == "audit":
