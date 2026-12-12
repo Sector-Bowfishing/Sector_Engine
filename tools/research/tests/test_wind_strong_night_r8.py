@@ -691,3 +691,42 @@ def test_build_rows_cal_h1_never_loads_observations_from_2026_10_07(tmp_path, mo
     assert max(dt.datetime.strptime(r["valid"], "%Y-%m-%dT%H:%M:%SZ") for r in rows) < R.H2_START.replace(tzinfo=None)
     assert all(r["obsSpeed"] == 9.0 for r in rows)
     R.guard_fit_rows(rows)                                                                   # all inside CAL+H1 night rows
+
+
+def test_failed_pairs_leave_the_month_resumable_and_fit_waits_for_every_month(home, tmp_path, monkeypatch, capsys):
+    out = str(home)
+    nets = _networks()
+    r6, r7, csv = _pinned_files(tmp_path, monkeypatch)
+    raw = _raw(nets)
+    raw["ghcnh-inventory.txt"] = _inventory(nets).encode()
+    monkeypatch.setattr(R, "fetch_metadata", lambda budget, opener=None: dict(raw))
+    assert R.main(["select", "--window", "pw", "--out", out, "--r6-pw-stations", str(r6), "--r7-pw2-stations", str(r7),
+                   "--w-now-3-stations", str(csv)]) == 0
+    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2026, 12, 13, 10, 5, tzinfo=UTC))
+    failed = {"n": 2}
+    monkeypatch.setattr(R, "do_fetch", lambda *a, **k: {"window": "cal_h1", "pairsFetched": 10, "pairsFailed": failed["n"], "errors": []})
+    args = ["fetch", "--window", "cal_h1", "--month", "2026-05", "--out", out, "--min-free-gb", "0"]
+    assert R.main(args) == 3
+    assert "2 pairs failed" in capsys.readouterr().err
+    led = R._open_ledger()
+    assert led.entries()[-1]["status"] == PRL.ABORTED and led.entries()[-1]["key"] == "fetch:cal_h1:2026-05"
+    assert R.main(["fit", "--out", out]) == 3                                      # months not completed: no fit begins
+    assert "not completed" in capsys.readouterr().err
+    assert not any(e["step"] == "fit" for e in R._open_ledger().entries())
+    failed["n"] = 0
+    assert R.main(args) == 0                                                       # the re-run completes the month
+    assert R._open_ledger().entries()[-1]["status"] == PRL.COMPLETED
+
+
+def test_out_guard_refuses_folders_nested_in_other_runs(tmp_path):
+    with pytest.raises(R.Refused):
+        R.guard_r8_out(str(tmp_path / "wsw-2026-11-25-r6" / R.OUT_NAME))
+    with pytest.raises(R.Refused):
+        R.guard_r8_out(str(tmp_path / "wsw-2026-11-25-r6"))
+
+
+def test_presence_accepts_a_reset_minute_of_zero():
+    nets = _networks()
+    inv = R.parse_ghcnh_inventory(_inventory(nets))
+    al = {n: R.parse_presence(b, n) for n, b in _raw(nets).items()}["AL_ASOS"]
+    assert R.presence_ok(dict(al["A01"], metarResetMinute=0), inv) == (True, "pass")

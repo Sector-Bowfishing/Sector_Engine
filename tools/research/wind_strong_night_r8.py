@@ -40,6 +40,7 @@ import os
 import random
 import signal
 import sys
+from pathlib import Path
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -241,7 +242,7 @@ def presence_ok(meta: dict | None, inv: dict) -> tuple[bool, str]:
         return False, "IEM online false"
     if meta["archiveEnd"] is not None:
         return False, f"IEM archive_end {meta['archiveEnd']}"
-    if not meta["metarResetMinute"]:
+    if meta["metarResetMinute"] is None or meta["metarResetMinute"] == "":
         return False, "no METAR_RESET_MINUTE"
     g = meta["ghcnhId"]
     if not g:
@@ -610,7 +611,9 @@ def guard_busy_minute() -> None:
 
 
 def guard_r8_out(out: str) -> str:
-    if os.path.basename(os.path.realpath(out)) != OUT_NAME:
+    real = os.path.realpath(out)
+    parts = set(Path(real).parts[:-1])
+    if os.path.basename(real) != OUT_NAME or parts & {"wsw-2026-11-25-r6", "wsw-2026-12-11-r7"}:
         raise Refused(f"REFUSED: --out must be the research folder's {OUT_NAME} (got {out})")
     return out
 
@@ -1037,6 +1040,12 @@ def _cmd_fetch(a, psha, led) -> int:
     except BaseException as e:
         led.abort_before_result("fetch", key, f"{type(e).__name__}: {e}"[:300])
         raise
+    if res.get("pairsFailed") and not smoke:
+        # review of #286: a month with failed pairs is not a result; it stays resumable so the operator can re-run it for
+        # transient errors (protocol accounting.incomplete). Stored pairs are kept and skipped on the re-run.
+        led.abort_before_result("fetch", key, f"{res['pairsFailed']} pairs failed; re-run this month")
+        print(json.dumps(res, indent=1))
+        raise Refused(f"REFUSED: {res['pairsFailed']} pairs failed in {key}; re-run the same fetch command (stored pairs are kept)")
     led.complete("fetch", key, outputs)
     res.update({"freeGbBefore": round(free, 1), "key": key})
     print(json.dumps(res, indent=1))
@@ -1046,6 +1055,10 @@ def _cmd_fetch(a, psha, led) -> int:
 def _cmd_fit(a, psha, led) -> int:
     from pathlib import Path
     guard_select(led)
+    done = {e["key"] for e in led.entries() if e["step"] == "fetch" and e["status"] == PRL.COMPLETED}
+    todo = [m for m in FETCH_MONTHS["cal_h1"] if f"fetch:cal_h1:{m}" not in done]
+    if todo:
+        raise Refused(f"REFUSED: CAL+H1 months not completed: {', '.join(todo)}; fetch them before fit")
     fit_path = os.path.join(a.out, FIT_FILE)
     src = os.path.join(a.out, "cal_h1", "store")
     files = {"nbm": Path(src, "nbm"), "metar": Path(src, "metar")}
