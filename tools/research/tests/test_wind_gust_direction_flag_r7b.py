@@ -40,7 +40,7 @@ def no_network(monkeypatch):
     monkeypatch.delenv(PRL.ENV_ROOT, raising=False)
     monkeypatch.setattr(PRL, "_gh_api", lambda path: (_ for _ in ()).throw(AssertionError(f"real gh reached: {path}")))
     monkeypatch.setattr(B, "_sleep", lambda s: None)
-    monkeypatch.setattr(B, "_utcnow", lambda: dt.datetime(2026, 12, 13, 10, 5, tzinfo=UTC))
+    monkeypatch.setattr(B, "_utcnow", lambda: dt.datetime(2099, 1, 5, 10, 5, tzinfo=UTC))
 
 
 def _r7_world(root, monkeypatch, **bad):

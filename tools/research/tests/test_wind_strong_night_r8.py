@@ -44,7 +44,7 @@ def no_network(monkeypatch):
     monkeypatch.delenv(PRL.ENV_ROOT, raising=False)
     monkeypatch.setattr(PRL, "_gh_api", lambda path: (_ for _ in ()).throw(AssertionError(f"real gh reached: {path}")))
     monkeypatch.setattr(R, "_sleep", lambda s: None)
-    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2026, 12, 13, 10, 5, tzinfo=UTC))
+    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2099, 1, 5, 10, 5, tzinfo=UTC))
     monkeypatch.setattr(R, "fetch_metadata", lambda budget, opener=None: (_ for _ in ()).throw(AssertionError("network reached")))
 
 
@@ -339,7 +339,7 @@ def test_select_refuses_a_lagging_inventory(home, tmp_path, monkeypatch, capsys)
 
 
 def test_fetch_guards(home, monkeypatch, capsys):
-    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2026, 12, 13, 10, 41, tzinfo=UTC))
+    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2099, 1, 5, 10, 41, tzinfo=UTC))
     assert R.main(["fetch", "--window", "cal_h1", "--month", "2026-05", "--out", str(home), "--min-free-gb", "0"]) == 3
     assert "busy minutes" in capsys.readouterr().err
 
@@ -702,7 +702,7 @@ def test_failed_pairs_leave_the_month_resumable_and_fit_waits_for_every_month(ho
     monkeypatch.setattr(R, "fetch_metadata", lambda budget, opener=None: dict(raw))
     assert R.main(["select", "--window", "pw", "--out", out, "--r6-pw-stations", str(r6), "--r7-pw2-stations", str(r7),
                    "--w-now-3-stations", str(csv)]) == 0
-    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2026, 12, 13, 10, 5, tzinfo=UTC))
+    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2099, 1, 5, 10, 5, tzinfo=UTC))
     failed = {"n": 2}
     monkeypatch.setattr(R, "do_fetch", lambda *a, **k: {"window": "cal_h1", "pairsFetched": 10, "pairsFailed": failed["n"], "errors": []})
     args = ["fetch", "--window", "cal_h1", "--month", "2026-05", "--out", out, "--min-free-gb", "0"]

@@ -48,7 +48,7 @@ def no_network(monkeypatch):
     monkeypatch.delenv(PRL.ENV_ROOT, raising=False)
     monkeypatch.setattr(PRL, "_gh_api", lambda path: (_ for _ in ()).throw(AssertionError(f"real gh reached: {path}")))
     monkeypatch.setattr(R, "_sleep", lambda s: None)
-    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2026, 12, 12, 10, 5, tzinfo=UTC))
+    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2099, 1, 5, 10, 5, tzinfo=UTC))
 
 
 @pytest.fixture
@@ -270,7 +270,7 @@ def test_select_is_a_one_shot_result_step_before_fit_and_fetch(home, tmp_path, m
 
 
 def test_fetch_start_is_refused_in_busy_minutes(home, monkeypatch, capsys):
-    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2026, 12, 12, 10, 41, tzinfo=UTC))
+    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2099, 1, 5, 10, 41, tzinfo=UTC))
     assert R.main(["fetch", "--window", "cal_h1", "--month", "2026-05", "--out", str(home), "--min-free-gb", "0"]) == 3
     assert "busy minutes" in capsys.readouterr().err
 
