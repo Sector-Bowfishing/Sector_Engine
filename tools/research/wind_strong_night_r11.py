@@ -60,7 +60,7 @@ _patched = R9._patched
 
 REPO = WSW.REPO
 PROTOCOL = os.path.join(REPO, "docs", "brains", "wind-strong-wind", "WSW-2026-12-12-R11.protocol.json")
-REGISTERED_SHA256 = "73edc929d701878c1130ba66c26329cf57f879697c6fcceb8e4b8e798b4e1be7"
+REGISTERED_SHA256 = "a73d49f3d5e07ea5c457e2367feb9bde504f4eb5504f1169fa2851d21e21c544"
 PROTOCOL_ID = "WSW-2026-12-12-R11"
 RESULT_STEPS = frozenset({"fit", "rows", "score"})  # no select step: both station sets are reused
 WINDOWS = ("cal", "pw")                             # no H2 step in R11
