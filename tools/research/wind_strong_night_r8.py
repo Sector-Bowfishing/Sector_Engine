@@ -87,6 +87,7 @@ FIT_FILE = "wsw-r8-fit.json"
 STATIONS_FILE = "pw3-stations.json"
 STATIONS_SCHEMA = "sector-wind-wsw-r8-pw3-stations-v1"
 SMOKE_FILE = "smoke.json"
+FETCH_RETRIES = 2   # re-runs allowed for a month with failed pairs before it completes with its failures recorded
 OUT_NAME = "wsw-2026-12-12-r8"
 PW3_SALT = "WSW-2026-12-12-R8|"
 WAIT_SECONDS, WAIT_LIMIT_SECONDS = WSW.WAIT_SECONDS, WSW.WAIT_LIMIT_SECONDS
@@ -1041,11 +1042,19 @@ def _cmd_fetch(a, psha, led) -> int:
         led.abort_before_result("fetch", key, f"{type(e).__name__}: {e}"[:300])
         raise
     if res.get("pairsFailed") and not smoke:
-        # review of #286: a month with failed pairs is not a result; it stays resumable so the operator can re-run it for
-        # transient errors (protocol accounting.incomplete). Stored pairs are kept and skipped on the re-run.
-        led.abort_before_result("fetch", key, f"{res['pairsFailed']} pairs failed; re-run this month")
-        print(json.dumps(res, indent=1))
-        raise Refused(f"REFUSED: {res['pairsFailed']} pairs failed in {key}; re-run the same fetch command (stored pairs are kept)")
+        # review of #286: failed pairs get FETCH_RETRIES re-runs (stored pairs are kept and skipped). After that the month completes
+        # with its failures recorded in a write-once file, and the protocol's completeness rule (<= 1% of pairs missing) decides.
+        prior = sum(1 for e in led.entries() if e["step"] == "fetch" and e["key"] == key and e["status"] == PRL.ABORTED
+                    and "pairs failed" in str(e.get("reason") or ""))
+        if prior < FETCH_RETRIES:
+            led.abort_before_result("fetch", key, f"{res['pairsFailed']} pairs failed; re-run this month")
+            print(json.dumps(res, indent=1))
+            raise Refused(f"REFUSED: {res['pairsFailed']} pairs failed in {key}; re-run the same fetch command "
+                          f"(stored pairs are kept; retry {prior + 1} of {FETCH_RETRIES})")
+        p = os.path.join(a.out, a.window, f"fetch-failures-{a.month}.json")
+        WSW._write_once(p, {"key": key, "pairsFailed": res["pairsFailed"], "errors": res.get("errors", []),
+                            "afterRetries": FETCH_RETRIES, "rule": "the completeness rule (<= 1% of pairs missing) decides at fit/rows"})
+        outputs = dict(outputs or {}, failures=Path(p))
     led.complete("fetch", key, outputs)
     res.update({"freeGbBefore": round(free, 1), "key": key})
     print(json.dumps(res, indent=1))

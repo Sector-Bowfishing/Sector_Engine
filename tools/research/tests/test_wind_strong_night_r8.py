@@ -716,6 +716,16 @@ def test_failed_pairs_leave_the_month_resumable_and_fit_waits_for_every_month(ho
     failed["n"] = 0
     assert R.main(args) == 0                                                       # the re-run completes the month
     assert R._open_ledger().entries()[-1]["status"] == PRL.COMPLETED
+    failed["n"] = 1                                                                # a pair that fails every time
+    june = ["fetch", "--window", "cal_h1", "--month", "2026-06", "--out", out, "--min-free-gb", "0"]
+    for _ in range(R.FETCH_RETRIES):
+        assert R.main(june) == 3
+    assert not (home / "cal_h1" / "fetch-failures-2026-06.json").exists()
+    assert R.main(june) == 0                                                       # after the retries it completes, failures recorded
+    last = R._open_ledger().entries()[-1]
+    assert last["status"] == PRL.COMPLETED and last["key"] == "fetch:cal_h1:2026-06"
+    rec = json.loads((home / "cal_h1" / "fetch-failures-2026-06.json").read_text())
+    assert rec["pairsFailed"] == 1 and rec["afterRetries"] == R.FETCH_RETRIES
 
 
 def test_out_guard_refuses_folders_nested_in_other_runs(tmp_path):
