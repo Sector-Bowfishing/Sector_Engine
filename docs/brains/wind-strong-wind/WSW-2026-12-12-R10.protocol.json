@@ -1,0 +1,433 @@
+{
+ "schema": "sector-wind-strong-night-classifier-protocol-v1",
+ "protocolId": "WSW-2026-12-12-R10",
+ "supersedes": [],
+ "relatedProtocols": [
+  {
+   "protocolId": "WSW-2026-12-12-R9",
+   "sha256": "9dc370d4aa74667b02f6cbe73032a7ae0c77fbb097333b446e8f95a7a1e34a41",
+   "relation": "R9 stalled before its fit (Sector_Ops #51 comment 7651475040). R9 was anchored, select:pw was counted (PW4 = AGS, JAN, ALX, CKM, RVJ, 2J5, MGM, PRN) and all six CAL9 fetch months COMPLETED; cal9-check then found 21.3% of the CAL9 rows with no observation (8A1 7040 of 7040, IEM archive_begin 2025-08-13; 15M 3380, December 2024 to February 2025; 9A4 1135, October 2024; the other five 15-185 each), so fit:cal9 was never begun and R9 has no outcome. Root cause: R9's training stations (the frozen 8) were never put through the presence rule. R9's PW4 stations stay unread and unused: no PW4 value was fetched or read, and R10 excludes them (with the 25 km buffer) from its own scored stations. R10 is a NEW protocol, NOT a recovery of R9: new training stations chosen by a counted presence-checked step, new scored stations, a new bootstrap seed. R10 reuses R9's runner by import (and through it R8's and R6's) and never modifies tools/research/wind_strong_night_r9.py. R10 reads no R9 output except the ids and coordinates in R9's counted pw/pw4-stations.json (sha256 47ed8845dccca27abcfe0778c369fd575823b268182cc0a89be025389b5a382a)."
+  },
+  {
+   "protocolId": "WSW-2026-12-12-R8",
+   "sha256": "9e5ba9c5a4ec4c8ae839a7d44b8652b868addd6a7948dbda1817e253c42e5a11",
+   "relation": "R8's counted fit:cal_h1 came back NOT_FITTED (Sector_Ops #51 comment 7647270834); that outcome is final for R8. R8's runner is reused by import through R9 (presence rule, selection walk, B0 NBM fetch and rows, threshold rule, completeness rule, bootstrap) and never modified. R10 reads no R8 output except the ids and coordinates in R8's counted pw/pw3-stations.json."
+  },
+  {
+   "protocolId": "WSW-2026-11-25-R6",
+   "sha256": "cd309fb947076ff87ad924d1e52e107dae2179a4138205ea5c9f782754fd8262",
+   "relation": "R6's runner (tools/research/wind_strong_wind.py) is reused by import through R8/R9 and never modified. R6's 8 PW stations (HDL, IIY, HSA, M08, CWV, 4A7, SEM, SXS; counted pw/pw-stations.json, sha256 e313964e97962623c4daaa04dfd274fa8359e867e60b58b4e90952986fdb509f) are CAL candidates in R10: R6 already read their 2025-01..05 observations, and R10 uses them only for TRAINING on 2024-10..2025-03; they are never scored."
+  },
+  {
+   "protocolId": "WSW-2026-12-11-R7",
+   "sha256": "55ba9f07d5888040ec2cf94314d833a0881f002d50a1e769658ff9fdbee6ff8e",
+   "relation": "R7's PW2 stations (RNC, BHC, 0A9, PVE, 48A, DBN, AUB, NJW) are NEVER R10 candidates for training or scoring: R7b may still score them for 2025-01..05. R10 excludes them from the PW5 selection with the 25 km buffer (as R8/R9) and refuses any CAL candidate list that contains one."
+  }
+ ],
+ "brainId": "wind",
+ "gaps": [
+  "WIND-CNF-001 (strong-wind nights are not forecast)"
+ ],
+ "rubricItemsInformed": [
+  "frozen rubric v1 dimension 1 Speed (night), condition '>= 15 mph POD >= 0.5 and FAR <= 0.5 at every lead' (scoreboard.py dims_1_to_4; night = valid hour 01..08 UTC, sector_wind.validate._night; leads 1/3/6/12/18)",
+  "wind-specialist-capability-v2 WI4 (strong-wind event detection), reported as R6 computes it"
+ ],
+ "status": "PRE-REGISTERED",
+ "preRegisteredAt": "2026-12-12T12:35:28Z (the real UTC time the protocol was finalized and its sha256 computed; binding from the commit on main that adds this file and its sidecar; nothing runs before that commit and the run anchor on Sector_Ops #51)",
+ "draftedAt": "2026-12-12",
+ "preRegisteredBy": "Claude (Mac mini session, implementing subagent of the coordinating session) under Owner direction 2026-12-11",
+ "ownerDirection": "Michael, 2026-12-11, in chat with the Mac mini session: make Wind genuinely stronger; each method pre-registered and scored once on a never-read window; never read the sealed H2 holdout; strong-night detection needs POD >= 0.5 and FAR <= 0.5.",
+ "labels": [
+  "INTERNAL_EXPERIMENTAL",
+  "NOT_FOR_CUSTOMERS"
+ ],
+ "dataExaminedBeforeRegistration": {
+  "a_r9Cal9Completeness": {
+   "what": "R9's CAL9 completeness accounting (training data): observation PRESENCE per planned row (station x (init, lead)), counted per station and valid month from R9's CAL9 store (<research root>/wsw-2026-12-12-r9/cal9/store/metar, read only, with sector_wind.validate.load_obs: a report within 10 minutes of the top of the hour). This matches R9's cal9-check reported on #51 7651475040. No speed value was printed, examined or used to choose anything; no HRRR value was read.",
+   "plannedRows": 56320,
+   "plannedRowsPerStation": 7040,
+   "obsMissing": 12000,
+   "obsMissingShare": 0.2131,
+   "missingMetarDays": [],
+   "obsMissingByStationAndValidMonth": {
+    "15M": {
+     "total": 3380,
+     "byMonth": {
+      "2024-10": 10,
+      "2024-11": 55,
+      "2024-12": 1040,
+      "2025-01": 1240,
+      "2025-02": 1000,
+      "2025-03": 35
+     }
+    },
+    "4A6": {
+     "total": 100,
+     "byMonth": {
+      "2025-01": 30,
+      "2025-03": 70
+     }
+    },
+    "8A1": {
+     "total": 7040,
+     "byMonth": {
+      "2024-10": 1000,
+      "2024-11": 1200,
+      "2024-12": 1240,
+      "2025-01": 1240,
+      "2025-02": 1120,
+      "2025-03": 1240
+     }
+    },
+    "9A4": {
+     "total": 1135,
+     "byMonth": {
+      "2024-10": 1000,
+      "2024-11": 30,
+      "2025-03": 105
+     }
+    },
+    "DCU": {
+     "total": 185,
+     "byMonth": {
+      "2024-10": 35,
+      "2024-11": 120,
+      "2024-12": 15,
+      "2025-03": 15
+     }
+    },
+    "HSV": {
+     "total": 15,
+     "byMonth": {
+      "2025-03": 15
+     }
+    },
+    "MSL": {
+     "total": 60,
+     "byMonth": {
+      "2025-02": 10,
+      "2025-03": 50
+     }
+    },
+    "SNH": {
+     "total": 85,
+     "byMonth": {
+      "2024-11": 5,
+      "2024-12": 40,
+      "2025-01": 35,
+      "2025-03": 5
+     }
+    }
+   }
+  },
+  "b_8a1ArchiveBegin": "IEM AL_ASOS lists 8A1 with archive_begin 2025-08-13 (after the CAL window), no METAR_RESET_MINUTE and no GHCNH_ID; this explains its 7040 of 7040 missing CAL9 rows.",
+  "c_metadataRead": {
+   "source": "R9's stored select:pw metadata (read only, no network): <research root>/wsw-2026-12-12-r9/pw/metadata/, fetched by R9's counted select:pw at 2026-12-12T08:26Z. Files and sha256: AL_ASOS 274037190ff42b6e3f34bcfc672b6a6010bd1d4fcdf26041401472daaaad29ed; AR_ASOS 37ce91035d8928182f4929c8500e6bc02fdbc22560ee4ccd4bfe7df6b182e5a4; GA_ASOS 6e5f820cd56a3cc919fe5dc88d56a264fb187abdf439bbe9ab3dd81fe94b1d01; MO_ASOS e4a6b3a52906d9580084226e881a2833de367d455dba0269a32298dcb31f59bc; MS_ASOS ea6ff32097a0608656afa108191fa5c8e4c5ff8f7ba3a93772af2dea98982cd3; OK_ASOS 90f6369f140c6d6048c4b5a85b14856d78da6e52122f85d11974b3158fc881fd; TN_ASOS 0bb5226696c7b380a1e8f04916f39ad7c47778cb6f3671d5dacaebf5d00b0c46; ghcnh-inventory.txt 11197a4835d0fafc991bd2aa9a14d4c3410f7a647f9c3cec06e4d46ca99a7b3b.",
+   "calPresenceCheck": "R10's CAL presence rule (archive_begin on or before 2024-10-07, online, archive_end null, METAR_RESET_MINUTE, GHCNH_ID, GHCNh count >= 24 x days in each of 2024-10..2025-03) was applied to the 16 CAL candidates on that metadata to confirm the rule can reach its minimum of 5 (it reaches 8). These results are metadata only; the counted select:cal re-fetches the metadata and decides.",
+   "calPresenceByCandidate": {
+    "4A6": "pass (AL_ASOS, archive_begin 2010-11-30; GHCNh USW00000284 counts 2005-2225 per month)",
+    "DCU": "pass (AL_ASOS, archive_begin 1996-11-01; GHCNh USW00053852 counts 802-997)",
+    "HSV": "pass (AL_ASOS, archive_begin 1958-09-01; GHCNh USW00003856 counts 1026-1250)",
+    "MSL": "pass (AL_ASOS, archive_begin 1948-12-01; GHCNh USW00013896 counts 841-1004)",
+    "SNH": "pass (TN_ASOS, archive_begin 2000-06-14; GHCNh USI0000KSNH counts 1959-2210)",
+    "IIY": "pass (GA_ASOS, archive_begin 2002-01-17; GHCNh USW00053898 counts 2003-2216)",
+    "SEM": "pass (AL_ASOS, archive_begin 1941-07-01; GHCNh USI0000KSEM counts 772-2181; 2024-10 = 772 against 744 needed)",
+    "SXS": "pass (AL_ASOS, archive_begin 2014-05-20; GHCNh USI0000KSXS counts 1064-1730)",
+    "15M": "fail: no GHCNH_ID (MS_ASOS, archive_begin 2022-05-25)",
+    "8A1": "fail: no METAR_RESET_MINUTE and no GHCNH_ID; IEM archive_begin 2025-08-13 (after 2024-10-07)",
+    "9A4": "fail: no GHCNH_ID (AL_ASOS, archive_begin 2010-10-18)",
+    "HDL": "fail: IEM online false, archive_end 2025-04-07",
+    "HSA": "fail: GHCNh USW00063852 2024-10 count 453 < 744",
+    "M08": "fail: GHCNh USI0000KM08 2024-10 count 0 < 744 (0 in 2024-10..2025-02)",
+    "CWV": "fail: GHCNh USW00000366 2024-10 count 579 < 744",
+    "4A7": "fail: IEM online false, archive_end 2016-10-10"
+   },
+   "pwCountCheck": "R10's select:pw rule was run once on the same metadata with those 8 CAL stations, R9's PW4 and every R9 exclusion: it reaches 8 stations (108 eligible after the exclusions). Only the count was printed; the chosen ids were not looked at. The counted select:pw re-fetches the metadata and decides."
+  },
+  "d_stationFiles": "The ids and coordinates of R6's counted pw/pw-stations.json (sha256 e313964e97962623c4daaa04dfd274fa8359e867e60b58b4e90952986fdb509f) and R9's counted pw/pw4-stations.json (sha256 47ed8845dccca27abcfe0778c369fd575823b268182cc0a89be025389b5a382a); metadata only.",
+  "e_inheritedFromR9": "R9's fieldAvailability (.idx files only) and its one decoder-test HRRR file (2024-08-15 03Z f06, outside both windows) apply unchanged; R10 fetched no HRRR, NBM or observation data.",
+  "notRead": "No HRRR value in CAL or PW has been read (R9's CAL9 HRRR store holds point values at the frozen 8 only and is not used by R10). No observation at any PW5 candidate station has been read (PW5 stations do not exist yet: they are chosen by the counted select:pw step from metadata). No NBM value at a PW5 candidate has been read. No R9 PW4 value exists (R9 stopped before any PW4 fetch). Nothing belonging to the sealed H2 holdout was opened.",
+  "thisSession": "Read in the repository: the R9 protocol, runner, tests and design note; R8's and R6's runners; sector_wind ingest.py and validate.py; protocol_run_ledger.py. Read on the research SSD (read only): items a, c and d above. Network: none."
+ },
+ "neverReadAudit": {
+  "rule": "A PW5 row is admissible only if neither its HRRR or NBM value at the station nor its observation was read by any earlier study. PW5 stations are outside every station set already read, by id and by a 25 km buffer.",
+  "setsAlreadyRead": [
+   {
+    "set": "the 8 frozen stations (lakes.json: 15M, 4A6, 8A1, 9A4, DCU, HSV, MSL, SNH)",
+    "inPW5": "excluded by id and 25 km buffer"
+   },
+   {
+    "set": "iem-wind stations HSV, DCU, MSL, BNA, MEM, TUL, STL, FSM (2015-2024)",
+    "inPW5": "excluded by id and 25 km buffer"
+   },
+   {
+    "set": "the 134 W-NOW-3 stations (out/stations.csv sha256 a5474abe8e33cdc89b84e58c28b1cd26563e565a44e8aafb7a63236a92de21d3)",
+    "inPW5": "excluded by id and 25 km buffer"
+   },
+   {
+    "set": "W1/W1b point stations (points.json sha256 e24da5030c4fdeb47cad4c9eed319d28df0a80e67074acf46082a44a1483bf65)",
+    "inPW5": "excluded by id and 25 km buffer"
+   },
+   {
+    "set": "R6 PW stations HDL, IIY, HSA, M08, CWV, 4A7, SEM, SXS (pw-stations.json sha256 e313964e97962623c4daaa04dfd274fa8359e867e60b58b4e90952986fdb509f)",
+    "inPW5": "excluded by id and 25 km buffer"
+   },
+   {
+    "set": "R7 PW2 stations RNC, BHC, 0A9, PVE, 48A, DBN, AUB, NJW (pw2-stations.json sha256 3c5361cd348ed2e89fce5a9cba67715a2dd93c8b9943df16570729976e24c3bf)",
+    "inPW5": "excluded by id and 25 km buffer"
+   },
+   {
+    "set": "R8 PW3 stations RMG, GZH, HEZ, WDR, AYS, LMS, MRC, MMI (pw3-stations.json sha256 707712da9f29d70abc89858fbdfd975da4e3607bee23905ed613f85a15ba311d)",
+    "inPW5": "excluded by id and 25 km buffer"
+   },
+   {
+    "set": "R9 PW4 stations AGS, JAN, ALX, CKM, RVJ, 2J5, MGM, PRN (pw4-stations.json sha256 47ed8845dccca27abcfe0778c369fd575823b268182cc0a89be025389b5a382a); R9 fetched no PW4 value (it stalled before fit), but R10 excludes them so that they stay unused",
+    "inPW5": "excluded by id and 25 km buffer (new in R10)"
+   },
+   {
+    "set": "the R10 CAL stations (counted cal/cal-stations.json; a subset of the frozen 8 and R6's PW stations)",
+    "inPW5": "excluded by id and 25 km buffer (new in R10; already inside the sets above)"
+   }
+  ],
+  "conclusion": "By construction PW5 stations are outside every station set above, so PW5 HRRR and NBM values and observations on the valid dates 2025-10-07..2026-02-28 have not been read by any study known to this repository. The operator re-confirms from the wind-brain manifest before select:pw; any other study found reading AL/TN/MS/GA ASOS/AWOS values in that period stops the run."
+ },
+ "purpose": "Wind dimension 1 (strong-wind nights, WIND-CNF-001): test whether R9's classifier on three HRRR near-surface fields (10 m speed, 80 m / 10 m shear and the TMP 2 m - TMP surface inversion), fitted on the 2024-25 cool season at presence-checked training stations, detects observed >= 15 mph night winds (valid hours 01..08 UTC; METAR >= 6.7056 m/s) better (CSI) than the deterministic NBM at every lead 1/3/6/12/18, on a never-read window (2025-26 cool season) at fresh stations. The dimension 1 gate (POD >= 0.5 and FAR <= 0.5 at every lead) is reported for every method. Nothing is admitted to any score.",
+ "methodChoice": {
+  "primary": "H-S: R9's ridge logistic classifier on standardized HRRR x1 = S10, x2 = ln((S80 + 0.5)/(S10 + 0.5)), x3 = TMP 2 m - TMP surface, fitted with R9's damped Newton solver and threshold rule on CAL.",
+  "secondary": "H-W: the same model on x1 only (descriptive, no decision).",
+  "reference": "B0: R8's B0 exactly (NBM v4.3 deterministic WIND 10 m >= 6.7056 m/s, R8's NBM fetch, bilinear interpolation and carrier rule), as R9 imports it. B0 is built only in the scored window.",
+  "changesFromR9": [
+   "1. CAL training stations are chosen by a counted, metadata-only result step select:cal (calStations) instead of being the frozen 8 unchecked.",
+   "2. PW scored stations (PW5) are chosen by select:pw after select:cal, excluding everything R9 excluded plus R9's PW4 stations plus the R10 CAL stations.",
+   "Bootstrap seed 20261214 (R9: 20261213). Everything else is R9's, imported from R9's runner."
+  ],
+  "why": [
+   "R9's method was never tested: R9 stalled before fit because 21.3% of its CAL9 rows had no observation (dataExaminedBeforeRegistration.a_r9Cal9Completeness), mostly at three stations that the presence rule would have removed (8A1, 15M, 9A4). R8's presence rule was applied only to scored stations. R10 applies it to the training stations too, in every CAL month, before any CAL fetch.",
+   "Widening the candidates to R6's 8 PW stations (whose 2025-01..05 observations R6 already read; never scored again) keeps enough training stations when frozen-8 stations fail the rule. R7's PW2 stations are not used because R7b may still score them.",
+   "No method setting changes: the features, solver, penalty, threshold rule, decision and windows are R9's, so R10 tests R9's method as registered."
+  ]
+ },
+ "windows": {
+  "PW": {
+   "role": "the one scored window (never read at PW5 stations)",
+   "nightValidDates": [
+    "2025-10-07",
+    "2026-02-28"
+   ],
+   "pairs": "R9's PW4 pairs: every (init, lead) with lead in 1, 3, 6, 12, 18 and valid time at hour 01..08 UTC on a valid date in 2025-10-07..2026-02-28: HOURLY inits, first 2025-10-06T07Z, last 2026-02-28T07Z. 145 dates x 8 valid hours x 5 leads = 5800 pairs (identical to R8's and R9's pw pairs), up to 46400 planned rows (8 stations).",
+   "sources": "HRRR (H-S, H-W) and NBM v4.3 (B0) for the same (init, lead)",
+   "stations": "PW5 (pw5Stations)",
+   "observationDays": "the valid dates 2025-10-07..2026-02-28",
+   "fetchMonths": "smoke (the 40 pairs of 2025-10-07), then grouped by VALID date: 2025-10, 2025-11, 2025-12, 2026-01, 2026-02",
+   "store": "<out>/pw/store"
+  },
+  "CAL": {
+   "role": "fitting only (H-S, H-W and their thresholds); never scored.",
+   "nightValidDates": [
+    "2024-10-07",
+    "2025-03-31"
+   ],
+   "pairs": "R9's CAL9 pairs: every HOURLY HRRR init whose valid time is at hour 01..08 UTC on a valid date in 2024-10-07..2025-03-31, leads 1, 3, 6, 12, 18: first init 2024-10-06T07Z, 176 dates x 8 x 5 = 7040 pairs; planned rows = 7040 x the number of CAL stations.",
+   "stations": "the counted CAL stations (calStations)",
+   "source": "HRRR only (no NBM); METAR under R8's observation rule. R9's CAL9 store is NOT reused (it holds point values at the frozen 8 only, under another protocol): R10 fetches CAL itself.",
+   "observationDays": "valid dates 2024-10-07..2025-03-31",
+   "fetchMonths": "grouped by VALID date: 2024-10, 2024-11, 2024-12, 2025-01, 2025-02, 2025-03",
+   "store": "<out>/cal9/store (the folder R9's do_fetch, reused unchanged, names after R9's window id for the same pairs); every other CAL file is under <out>/cal/",
+   "truthCap": "The runner refuses any fit row whose valid date is outside 2024-10-07..2025-03-31, whose valid hour is not 01..08 UTC, whose valid time is on or after 2026-10-07, or whose init is not valid - lead (R9's guard_fit_rows)."
+  },
+  "H2": {
+   "role": "NONE. R10 has no H2 step and no H2 key; no init or valid time on or after 2026-10-07 is requested in any window. Nothing belonging to the sealed H2 holdout (research/h2-*, validation/candidate-archive/FROZEN_*, validation/provider-bakeoff/FROZEN_*/raw/noaa, history-live-mirror) is read."
+  }
+ },
+ "fieldAvailability": {
+  "inherited": "R9's fieldAvailability unchanged (WSW-2026-12-12-R9 sha256 9dc370d4aa74667b02f6cbe73032a7ae0c77fbb097333b446e8f95a7a1e34a41): six instantaneous HRRR wrfsfc messages per (init, lead) by .idx byte range, exactly one each, never max/ave messages.",
+  "hrrrSource": "https://noaa-hrrr-bdp-pds.s3.amazonaws.com/hrrr.YYYYMMDD/conus/hrrr.tHHz.wrfsfcfFF.grib2 (+ .idx), NOAA Open Data Dissemination, public",
+  "hrrrFields": [
+   "UGRD:10 m above ground",
+   "VGRD:10 m above ground",
+   "UGRD:80 m above ground",
+   "VGRD:80 m above ground",
+   "TMP:2 m above ground",
+   "TMP:surface"
+  ],
+  "nbmForB0": "R8's fieldAvailability (WIND 10 m, WDIR 10 m, WIND 80 m deterministic in NBM v4.3 core)"
+ },
+ "transferCaveat": {
+  "statement": "H-S is fitted on HRRR at the CAL stations (presence-checked frozen-8 and R6 PW stations, north and south Alabama, Tennessee and Georgia) in the 2024-25 cool season and applied to HRRR at PW5 stations in the 2025-26 cool season. HRRR v4 was operational throughout both seasons. A PW5 result measures the method's transfer across season and site; it is NOT a measurement of today's forecast at the home lakes.",
+  "howTheResultIsUsed": "Evidence for a later decision only, labelled 'HRRR (fit 2024-25 cool season, presence-checked CAL stations) vs NBM v4.3, 2025-26 cool-season nights at PW5 stations (season and site-transfer caveats)'. It changes no score."
+ },
+ "calStations": {
+  "rule": "Fixed before any CAL value is read; chosen from metadata only by the counted result step select:cal, run after the anchor and before select:pw and any fetch.",
+  "candidates": "the 8 frozen stations (15M, 4A6, 8A1, 9A4, DCU, HSV, MSL, SNH; lakes.json sha256 1ded19e9b838b08d659cb9a7572f4569bacab0ff81bccebccbcc546270dede51, lakes.json coordinates) and R6's 8 PW stations (HDL, IIY, HSA, M08, CWV, 4A7, SEM, SXS; counted pw-stations.json sha256 e313964e97962623c4daaa04dfd274fa8359e867e60b58b4e90952986fdb509f, its coordinates). Never R7's PW2 stations (RNC, BHC, 0A9, PVE, 48A, DBN, AUB, NJW; R7b may still score them for 2025-01..05) and never R9's PW4 stations: a candidate list holding one of them is refused.",
+  "metadataSources": "as R8/R9: IEM GeoJSON listings AL_ASOS, TN_ASOS, MS_ASOS, GA_ASOS (and OK_ASOS, MO_ASOS, AR_ASOS, fetched with them and stored) and the NCEI GHCNh ghcnh-inventory.txt (monthly record COUNTS, years 2024 and 2025 used). Fetched by select:cal, stored under cal/metadata/ with their sha256.",
+  "presenceRule": "R8's presence rule applied to EVERY CAL month: the candidate's id appears in exactly one of the AL/TN/MS/GA_ASOS listings; IEM properties.archive_begin on or before 2024-10-07; online true; archive_end null; attributes METAR_RESET_MINUTE and GHCNH_ID present; GHCNh count >= 24 x days in month in EACH of 2024-10, 2024-11, 2024-12, 2025-01, 2025-02, 2025-03 (a missing inventory row fails).",
+  "selection": "keep EVERY candidate that passes (no ranking, no cap). At least 5 stations are required; fewer than 5 is NOT_EVALUABLE: it is recorded (counted, posted), no station is chosen and nothing is fetched in any window. Every presence failure is recorded with its reason.",
+  "implementation": "the runner calls R8.presence_ok with R8's PRESENCE_MONTHS temporarily set to the six CAL months (restored), after its own archive_begin and listing checks.",
+  "stationValue": "HRRR: R9's nearest grid point (pointValue).",
+  "configuration": "stations = the CAL stations with IEM network, lat, lon (lakes.json for the frozen 8, R6's file for R6's stations) and sensorHeightM 10.0; no carrier box (CAL has no NBM). METAR truth for those ids only.",
+  "output": "cal/cal-stations.json (schema sector-wind-wsw-r10-cal-stations-v1, status SELECTED or NOT_EVALUABLE), written once, labelled INTERNAL_EXPERIMENTAL / NOT_FOR_CUSTOMERS; its sha256 is the counted select:cal output. The CAL stations are also excluded (with the 25 km buffer) from the PW5 selection."
+ },
+ "pw5Stations": {
+  "rule": "Fixed before any PW value is read; chosen from metadata only by the counted result step select:pw, which refuses unless select:cal is counted SELECTED and its 'Run result:' is confirmed.",
+  "metadataSources": "as R9 pw4Stations.metadataSources, fetched again by select:pw and stored under pw/metadata/ with their sha256.",
+  "candidates": "IEM AL_ASOS, TN_ASOS, MS_ASOS and GA_ASOS stations with properties.archive_begin on or before 2024-01-01 (R6 rule).",
+  "excluded": [
+   "everything R9's select:pw excluded: the 8 frozen stations, the 134 W-NOW-3 stations, every station in points.json, the iem-wind stations HSV, DCU, MSL, BNA, MEM, TUL, STL, FSM, R6's PW stations, R7's PW2 stations and R8's PW3 stations (each counted file sha256-pinned as in R9)",
+   "R9's PW4 stations AGS, JAN, ALX, CKM, RVJ, 2J5, MGM, PRN (counted pw4-stations.json, sha256 47ed8845dccca27abcfe0778c369fd575823b268182cc0a89be025389b5a382a, passed with --r9-pw4-stations)",
+   "the R10 CAL stations (from the counted cal/cal-stations.json)",
+   "any candidate within 25 km (inclusive, haversine, Earth radius 6371.0088 km) of ANY excluded station"
+  ],
+  "presenceRule": "R8's presenceRule unchanged (IEM online true, archive_end null, METAR_RESET_MINUTE present, GHCNH_ID present and in the inventory, GHCNh count >= 24 x days in EACH of 2025-10, 2025-11, 2025-12, 2026-01, 2026-02; select refuses if the inventory lags: fewer than 90% of US stations with a non-zero 2026-01 count have a non-zero 2026-02 count).",
+  "selection": "rank the passing candidates by sha256('WSW-2026-12-12-R10|' + id) ascending (lowercase hex compared as strings); walk the ranking; skip a station whose state (network prefix) already has 3; stop at 8. If the walk reaches fewer than 8, it keeps the 7 or 6 it reaches. If fewer than 6 stations pass, the select result is NOT_EVALUABLE: it is recorded (counted, posted), no station is chosen and nothing is fetched in any window (no CAL fetch, no fit).",
+  "implementation": "the runner calls R9.select_pw4 (R8.select_pw3 with R6's PW_COUNT 8, then 7, then 6) with R9's salt temporarily set to R10's (restored), with R6 PW, R7 PW2, R8 PW3, R9 PW4 and the CAL stations as extra exclusions, and re-checks every chosen station's rank key against the R10 salt and against every excluded id.",
+  "stationValue": "HRRR: the nearest grid point (R9 pointValue). NBM (B0 only): R8's bilinear blend from a station-centred carrier box of +/-0.15 degrees (R8 carrier rule).",
+  "configuration": "lakes = one carrier box per PW5 station (key pw-<id>, for NBM B0); stations = the PW5 stations with IEM network, lat, lon and sensorHeightM 10.0.",
+  "output": "pw/pw5-stations.json (schema sector-wind-wsw-r10-pw5-stations-v1, status SELECTED or NOT_EVALUABLE), written once; its sha256 is the counted select:pw output."
+ },
+ "truth": {
+  "source": "Iowa Environmental Mesonet ASOS/AWOS archive (asos.py), report types 3 and 4, through sector_wind.ingest.ingest_metar_day (as R6-R9). Independent of every forecast.",
+  "pairing": "for each station and valid hour, the report within 10 minutes of the top of the hour, nearest wins (sector_wind.validate.load_obs). Missing sknt = no observation for that hour.",
+  "event": "observed sknt x 0.514444 (rounded to 0.01 m/s) >= 6.7056 m/s (15 mph) at a night valid hour."
+ },
+ "forecastRows": {
+  "rule": "R9's forecastRows unchanged (R9.ingest_hrrr_pair, R9.do_fetch and R9.build_rows, imported): the HRRR .idx, the six messages as concurrent byte ranges (at most 8 workers, R6's budgeted fetch made thread-safe), decoded with sector_wind.grib; one grid key, the HRRR CONUS 1799 x 1059 grid, the row/column self-check and the plausibility checks; point values only; any decode, grid or point error makes the pair missing (FETCH_RETRIES rule); OSError from local writes stops the run. In PW the same (init, lead) also gets R8's NBM pair. Resumable inside a key. Objects carry producer WSW-2026-12-12-R10.",
+  "cycleStatus": "as R9: an (init, lead) is complete when its HRRR object is stored (and, in PW, R8's NBM pair is complete). PW missing pairs = the union of HRRR-missing and NBM-missing pairs."
+ },
+ "methods": {
+  "B0": {
+   "name": "deterministic NBM v4.3 (reference)",
+   "rule": "event forecast iff the NBM S10 (R8's blend_wind of WIND/WDIR 10 m) >= 6.7056 m/s",
+   "parameters": "none"
+  },
+  "H-S": {
+   "name": "HRRR decoupling classifier (primary), R9's H-S unchanged",
+   "features": {
+    "x1": "S10 (m/s)",
+    "x2": "ln((S80 + 0.5) / (S10 + 0.5)) (shear)",
+    "x3": "TMP 2 m - TMP surface (K); positive means a surface inversion"
+   },
+   "model": "p = 1 / (1 + exp(-(b0 + b1 z1 + b2 z2 + b3 z3))), z_j = (x_j - mean_j) / sd_j with the CAL fit rows' mean and population sd",
+   "fit": {
+    "data": "CAL only: every planned CAL row (the CAL stations, five leads pooled) with an observation and all three features.",
+    "estimator": "maximum penalized likelihood, penalty (lambda/2) (b1^2 + b2^2 + b3^2) with lambda = 1.0 on the standardized slopes (intercept not penalized). DAMPED Newton with backtracking (R9.fit_logistic): start b = (logit(event share), 0, 0, 0); each iteration solves (X'WX + lambda I_slopes) step = gradient; converged when max|step| < 1e-8 (checked before the line search) within 100 iterations; otherwise the step is tried at t = 1, 1/2, 1/4, ... (up to 30 halvings) and the first t at which the penalized log-likelihood improves (gain > 0, summed row by row with math.fsum) is accepted. No improving t within 30 halvings, a singular system, or no convergence in 100 iterations: NOT_FITTED. Standard library only.",
+    "minimumRows": 5000,
+    "minimumEventRows": 30,
+    "notFitted": "fewer fit rows than 5000 or fewer event rows than 30, a zero sd, no convergence, or no feasible threshold: status NOT_FITTED with the reason (recorded and posted with the fit; outcome NOT_FITTED; no PW fetch, rows or score; final for R10)."
+   },
+   "threshold": {
+    "rule": "identical to R8/R9 (R8.choose_threshold): p* in 0.01, 0.02, ..., 0.99; on the CAL fit rows plus the CAL rows with an observation but a missing feature (scored as 'no event forecast'): the largest pooled CSI with FAR <= 0.5 at every lead that has a forecast event and pooled CSI > 0, ties to the larger p*; else the largest pooled CSI with pooled FAR <= 0.5 ('pooled'); else NOT_FITTED (NO_FEASIBLE_THRESHOLD).",
+    "forecast": "event forecast iff p >= p*"
+   }
+  },
+  "H-W": {
+   "name": "HRRR 10 m speed only (secondary, descriptive)",
+   "model": "the same estimator, penalty, solver, rows and threshold rule with z1 only; its implied 10 m speed cut is recorded. At scoring it needs only S10.",
+   "role": "descriptive: reported with H-S - H-W bootstrap intervals and its dimension 1 gate; no decision."
+  },
+  "missing": "a row with any of S10, S80, TMP 2 m, TMP surface missing is 'no event forecast' for H-S (kept in the scoring, never dropped); a missing S10 is 'no event' for H-W; a missing NBM S10 is 'no event' for B0."
+ },
+ "scoring": {
+  "rowSet": "scored rows = every planned PW row with an observation (built or not). All methods are scored on the same rows; a missing forecast is 'no event forecast' (counts against).",
+  "perLead": "hits, misses, false alarms, POD, FAR, CSI, observed and forecast events for B0, H-S and H-W at each lead; pooled the same.",
+  "rubricDim1Gate": "per method (B0, H-S, H-W): over the leads that have rows, POD >= 0.5 and (FAR <= 0.5 or no forecast events) at every lead (scoreboard.py dimension 1; a lead with no observed events fails). Reported with R6's WI4 credit.",
+  "uncertainty": "R8's block bootstrap (through R9): blocks = station x UTC valid date, exactly 2000 resamples, seed 20261214 (random.Random), percentiles type 7; one set of resamples for every statistic.",
+  "multipleComparisons": "one method (H-S) x 5 leads = 5 comparisons, Bonferroni: the lower bound is the 0.5th percentile of the bootstrap CSI(H-S) - CSI(B0) at each lead. H-S - H-W is descriptive (2.5th and 97.5th percentiles)."
+ },
+ "decision": {
+  "outcomes": "NOT_EVALUABLE (select:cal or select:pw only) | NOT_FITTED | INCOMPLETE | INSUFFICIENT_EVENTS | NOT_SUPPORTED | SUPPORTED, for H-S. Only SUPPORTED is a pass, and it is always reported with the dimension 1 gate of B0, H-S and H-W.",
+  "precedence": "identical to R8/R9: NOT_FITTED, then INCOMPLETE (R6's truth gap: a missing observation day, more than 5% of planned rows without an observation or more than 15% at a station; or more than 1% of planned (init, lead) pairs missing), then INSUFFICIENT_EVENTS (fewer than 8 observed events at any lead), then SUPPORTED iff the Bonferroni lower bound of CSI(H-S) - CSI(B0) > 0 at EVERY lead, else NOT_SUPPORTED. A NOT_EVALUABLE select:cal or select:pw stops everything before any fetch.",
+  "gateStatement": "SUPPORTED means H-S adds skill over B0; it does not mean dimension 1 passes. The dimension 1 gate is a separate fact, reported for B0, H-S and H-W.",
+  "label": "every outcome is labelled 'HRRR (fit 2024-25 cool season, presence-checked CAL stations) vs NBM v4.3, 2025-26 cool-season nights at PW5 stations (season and site-transfer caveats)'",
+  "noChangesAfterResults": "No feature, penalty, solver setting, threshold or rule is changed after any CAL or PW value is read. A changed method needs a new protocol id and data not used to choose it."
+ },
+ "accounting": {
+  "principle": "Unknowns count against (Michael's rule). Every planned station-row is accounted for (R9's accounting, imported).",
+  "incomplete": "INCOMPLETE (earns nothing) when any planned observation day has no stored METAR file, more than 5% of planned rows have no observation, more than 15% at any station, or more than 1% of planned (init, lead) pairs are missing after the fetch. The fit refuses on the same gaps in CAL: cal-check (no ledger) reports them before fit, and fit runs the same check before it begins."
+ },
+ "outputsAndAdmission": {
+  "labels": [
+   "INTERNAL_EXPERIMENTAL",
+   "NOT_FOR_CUSTOMERS"
+  ],
+  "writes": "local files under <research root>/wsw-2026-12-12-r10 (the folder Cortex research-path returns for wind, on the research SSD). Never the boot disk and never Michael's MacBook Pro. No Firebase, no bucket, no score file, no evidence file in the repository, no schedule, no cloud job.",
+  "admission": "Nothing here changes frozen-scores.json, the wind-measurements-evidence file, GAPS.json or any published score. A future change goes through refresh_wind_score.py (HELD) and Michael's decision."
+ },
+ "budget": {
+  "downloadBytesPerWindow": 100000000000,
+  "projectedStopBytes": 95000000000,
+  "wallClockHoursPerWindow": 48,
+  "selectBytes": "200000000 per select step (select:cal and select:pw each have their own budget file)",
+  "hosts": [
+   "noaa-hrrr-bdp-pds.s3.amazonaws.com (added to R6's host list only inside the fetch, as R9)",
+   "noaa-nbm-grib2-pds.s3.amazonaws.com (PW B0 only)",
+   "mesonet.agron.iastate.edu (IEM, public)",
+   "www.ncei.noaa.gov (select steps only: the GHCNh inventory)"
+  ],
+  "enforcedInCode": "R6's Budget and budgeted_fetch through R9 (thread-safe wrapper): cumulative bytes and wall clock per window across runs, every attempt counted, redirects refused, every host checked, free space (>= 80 GB) checked before each pair and observation day. Python urllib only (no curl).",
+  "estimate": "As R9: CAL 7040 pairs x about 9.86 MB = about 69 GB; PW 5800 pairs x (9.86 MB HRRR + 4.0 MB NBM) = about 80 GB; METAR under 1 GB; each select about 0.1 GB.",
+  "projection": "as R9: PW: fetch:pw:smoke fetches the 40 pairs of 2025-10-07 and projects from the stored smoke pairs only (floor: at least 30 of 40 stored, else refused); no other PW month starts if the projection exceeds 95 GB. CAL: before each CAL month the runner projects from the measured bytes per stored pair (once >= 40 pairs are stored; before that the plan estimate) and refuses to start above 95 GB.",
+  "busyMinutes": "a fetch month may not START between :36 and :59 UTC (Pulse busy minutes :40-:59).",
+  "monthAtATime": "fetch takes one --month key at a time (or smoke)."
+ },
+ "runBinding": {
+  "module": "protocol_run_ledger.Ledger.for_brain('wind', 'WSW-2026-12-12-R10', <this sha256>, result_steps=RESULT_STEPS), --out folders forbidden as roots; ledger <root>/_ledgers/WSW-2026-12-12-R10.jsonl.",
+  "resultSteps": [
+   "select",
+   "fit",
+   "rows",
+   "score"
+  ],
+  "keys": {
+   "select": [
+    "select:cal",
+    "select:pw"
+   ],
+   "fit": [
+    "fit:cal"
+   ],
+   "fetch": [
+    "fetch:cal:2024-10",
+    "fetch:cal:2024-11",
+    "fetch:cal:2024-12",
+    "fetch:cal:2025-01",
+    "fetch:cal:2025-02",
+    "fetch:cal:2025-03",
+    "fetch:pw:smoke",
+    "fetch:pw:2025-10",
+    "fetch:pw:2025-11",
+    "fetch:pw:2025-12",
+    "fetch:pw:2026-01",
+    "fetch:pw:2026-02"
+   ],
+   "rows": [
+    "rows:pw"
+   ],
+   "score": [
+    "score:pw"
+   ]
+  },
+  "keyRule": "Keys are exactly the list above; none is derived from the time, the folder, the host or the run. There is no h2 key.",
+  "order": "anchor -> select:cal -> select:pw (needs select:cal SELECTED and its result confirmed) -> fetch:cal:2024-10..2025-03 -> cal-check (no ledger) -> fit:cal (fit sha posted on #51; if NOT_FITTED, stop) -> fetch:pw:smoke -> fetch:pw:2025-10..2026-02 -> rows:pw -> score:pw. Every fetch, fit, rows and score need select:cal and select:pw counted SELECTED; every pw fetch, rows and score need --fit-sha equal to the counted fit and the confirmed results of select:cal, select:pw and fit:cal; rows needs every fetch:pw key COMPLETED and none open; score needs rows:pw confirmed; fit refuses unless all six CAL fetch months are COMPLETED and CAL has no gap (checked before fit begins); no fetch of a window once its rows (pw) or the fit (cal) has begun.",
+  "fetchRetries": "R8/R9's rule, smoke included: a key with failed pairs exits Refused and is re-run (stored pairs kept) up to FETCH_RETRIES = 2 times; the next run completes the key with a write-once fetch-failures-<month>.json (smoke also needs at least 30 of its 40 pairs stored), and the completeness rule decides at fit/rows.",
+  "guards": "--out must be the research folder's wsw-2026-12-12-r10 inside the Cortex research path, with no r6/r7/r7b/r8/r9 run folder (wsw-2026-11-25-r6, wsw-2026-12-11-r7, wsw-2026-12-12-r7b, wsw-2026-12-12-r8, wsw-2026-12-12-r9) among its path components; the system clock may not be earlier than the newest ledger entry; the projected-bytes guards; write-once outputs.",
+  "anchor": "Before ANY step, the 'Run anchor: WSW-2026-12-12-R10 ...' text from post_anchor_text() is posted once on Sector_Ops #51.",
+  "resultStepSequence": "as R6-R9: begin -> start text posted once on #51 -> confirm_started -> compute -> complete -> result text posted once -> confirm_result. Research records (standing approval item 7), never 'Owner approval' comments. confirm-result retries the confirmation; audit re-checks the ledger against #51.",
+  "oneShot": "as R6-R9: every (step, key) runs once; an error before any output is aborted and may be retried; a STARTED attempt with no end is terminal; recovery is a new protocol id.",
+  "inputs": "select:cal binds R6's pw-stations.json, lakes.json and the four runners (R10, R9, R8, R6) and the ledger module; select:pw binds cal-stations.json, R6's, R7's, R8's and R9's station files, the W-NOW-3 csv, points.json, lakes.json, the runners and the ledger module; both record the fetched listings and inventory sha256 in their output. fit binds the CAL store's hrrr/ and metar/ trees and cal-stations.json. rows binds the pw store's hrrr/, nbm/, metar/, grids/, pw5-stations.json, lakes.json, the runners, the ledger module and the Wind runtime; score re-checks them.",
+  "limits": "As the module's threat model: it stops careless and non-disclosing re-runs, not a deliberate actor with the same credentials; the public #51 trail plus human review is the assurance."
+ },
+ "openDetailsDecided": [
+  "R10 is a new protocol, not a recovery of R9 (supersedes is empty). R9 stalled before fit and has no outcome; R8's NOT_FITTED stands.",
+  "CAL candidates = frozen 8 + R6's 8 PW stations; keep every one that passes the presence rule in all six CAL months; minimum 5.",
+  "The CAL presence rule adds archive_begin on or before 2024-10-07 (the first CAL valid date) to R8's conditions; a candidate missing from the AL/TN/MS/GA listings fails; a candidate listed in two of them refuses the step.",
+  "The CAL inventory years are 2024 and 2025; no inventory-lag check is needed for CAL (its months are long past; a missing row fails the station).",
+  "select:pw fetches its own metadata (as R9) after select:cal is confirmed; the CAL stations are added to its exclusions even though they are already inside the frozen-8 and R6 PW exclusions.",
+  "PW salt 'WSW-2026-12-12-R10|'; station file pw/pw5-stations.json; CAL file cal/cal-stations.json; fit file wsw-r10-fit.json; result pw/wsw-r10-result.json.",
+  "The CAL store is <out>/cal9/store because R9's do_fetch, reused unchanged, names the store after R9's window id for the same pairs.",
+  "Bootstrap seed 20261214, 2000 resamples, blocks station x UTC valid date, Bonferroni 1 method x 5 leads (0.5th percentile).",
+  "Budget 100 GB per window and a 95 GB projected-bytes stop (R9's); 200 MB per select step."
+ ],
+ "runnerChangesNeeded": [
+  "new runner tools/research/wind_strong_night_r10.py pinning this sha256; R9's, R8's and R6's runners are reused by import and not modified"
+ ]
+}
