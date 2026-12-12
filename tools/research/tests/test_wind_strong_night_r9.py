@@ -29,7 +29,7 @@ def no_network(monkeypatch):
     monkeypatch.delenv(PRL.ENV_ROOT, raising=False)
     monkeypatch.setattr(PRL, "_gh_api", lambda path: (_ for _ in ()).throw(AssertionError(f"real gh reached: {path}")))
     monkeypatch.setattr(R, "_sleep", lambda s: None)
-    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2026, 12, 13, 10, 5, tzinfo=UTC))
+    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2099, 1, 5, 10, 5, tzinfo=UTC))
     monkeypatch.setattr(R, "fetch_metadata", lambda budget, opener=None: (_ for _ in ()).throw(AssertionError("network reached")))
     monkeypatch.setattr(R8, "fetch_metadata", lambda budget, opener=None: (_ for _ in ()).throw(AssertionError("network reached")))
     R._GRID_SHA.clear()
@@ -293,7 +293,7 @@ def test_not_evaluable_selection_stops_every_fetch_and_the_fit(home, tmp_path, m
 
 
 def test_fetch_and_out_guards(home, tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2026, 12, 13, 10, 41, tzinfo=UTC))
+    monkeypatch.setattr(R, "_utcnow", lambda: dt.datetime(2099, 1, 5, 10, 41, tzinfo=UTC))
     assert R.main(["fetch", "--window", "cal9", "--month", "2024-10", "--out", str(home), "--min-free-gb", "0"]) == 3
     assert "busy minutes" in capsys.readouterr().err
     for bad in ("wsw-2026-12-12-r8", "wsw-2026-12-11-r7", "wsw-2026-11-25-r6"):
