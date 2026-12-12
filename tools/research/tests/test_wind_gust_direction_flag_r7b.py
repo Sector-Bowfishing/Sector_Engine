@@ -196,6 +196,7 @@ def test_adopt_refuses_a_changed_source_before_writing_the_ledger(home, monkeypa
 
 # --------------------------------------------------------------------------------------------------- repair, retry, fit
 def test_repair_retry_rule_and_fit_precondition(home, monkeypatch, capsys):
+    pytest.importorskip("eccodes")   # the fit pre-check builds rows through the Wind runtime (CI architecture job has none)
     _r7_world(CURRENT["root"], monkeypatch)
     out = str(home)
     assert B.main(["adopt", "--out", out, "--human-review-comment-id", "7700000001"]) == 0
@@ -222,6 +223,7 @@ def test_repair_retry_rule_and_fit_precondition(home, monkeypatch, capsys):
 
 
 def test_a_clean_repair_completes_at_once(home, monkeypatch):
+    pytest.importorskip("eccodes")   # the fit pre-check builds rows through the Wind runtime (CI architecture job has none)
     _r7_world(CURRENT["root"], monkeypatch)
     assert B.main(["adopt", "--out", str(home), "--human-review-comment-id", "7700000001"]) == 0
     monkeypatch.setattr(B, "do_fetch", lambda *a, **k: {"budget": {"bytes": 0}})
@@ -305,6 +307,7 @@ def test_first_repair_needs_the_store_as_adopted(home, monkeypatch, capsys):
 
 
 def test_fit_truth_gap_is_refused_before_the_key_is_spent(home, monkeypatch, capsys):
+    pytest.importorskip("eccodes")   # the fit pre-check builds rows through the Wind runtime (CI architecture job has none)
     _r7_world(CURRENT["root"], monkeypatch)
     assert B.main(["adopt", "--out", str(home), "--human-review-comment-id", "7700000001"]) == 0
     monkeypatch.setattr(B, "do_fetch", lambda *a, **k: {"budget": {"bytes": 0}})
