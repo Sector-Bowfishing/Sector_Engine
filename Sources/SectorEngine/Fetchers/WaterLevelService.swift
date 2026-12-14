@@ -261,9 +261,15 @@ package final class WaterLevelService {
         // Bounded by HTTP.get's cap — one slow gage must not tentpole the whole
         // parallel snapshot. A dropped reading just degrades the score slightly;
         // a long hang would block the response.
+        // A water-temperature hop shares its caller's withDeadline budget (FetchDeadline): the lake sensor read and the
+        // LK box read together never pass the 9 s waterTemp deadline. Too little left: fail now, without a request.
+        let cap = Self.legacyHopTimeout(parameterCodes: parameterCodes)
+        guard let timeout = parameterCodes == "00010" ? FetchDeadline.hopTimeout(cap: cap) : cap else {
+            throw WaterLevelError.requestFailed
+        }
         let result: HTTPResult
         do {
-            result = try await HTTP.get(url, timeout: Self.legacyHopTimeout(parameterCodes: parameterCodes))
+            result = try await HTTP.get(url, timeout: timeout)
         } catch {
             throw WaterLevelError.requestFailed
         }
