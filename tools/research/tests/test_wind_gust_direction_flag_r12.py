@@ -691,3 +691,88 @@ def test_h2_is_never_planned_or_read():
     assert "h2" not in R.WINDOWS and "h2" not in json.dumps(R.ledger_keys())
     with pytest.raises(R.Refused):
         R._guard_not_h2("/x/validation/FROZEN_2026/store")
+
+
+# ------------------------------------------------------------------------------------------ review of #299: before-begin checks
+def _started(step):
+    return [e for e in R._open_ledger().entries() if e["step"] == step and e["status"] == PRL.STARTED]
+
+
+def test_fetch_refuses_a_symlinked_pw_folder_or_store_before_begin(home, monkeypatch, capsys, tmp_path):
+    fsha = _fitted(home, monkeypatch)
+    monkeypatch.setattr(R, "do_fetch", lambda *a, **k: pytest.fail("fetched through a symlink"))
+    elsewhere = tmp_path / "elsewhere"
+    (elsewhere / "store").mkdir(parents=True)
+    os.symlink(elsewhere, home / "pw")                                    # <out>/pw itself
+    assert R.main(_fetch("smoke", home, "--fit-sha", fsha)) == 3 and "symlink" in capsys.readouterr().err
+    os.remove(home / "pw")
+    (home / "pw").mkdir()
+    os.symlink(elsewhere / "store", home / "pw" / "store")                # the store under it
+    assert R.main(_fetch("smoke", home, "--fit-sha", fsha)) == 3 and "symlink" in capsys.readouterr().err
+    os.remove(home / "pw" / "store")
+    (home / "pw" / "store" / "nbm").mkdir(parents=True)
+    os.symlink(elsewhere, home / "pw" / "store" / "nbm" / "x")            # anywhere below
+    assert R.main(_fetch("smoke", home, "--fit-sha", fsha)) == 3 and "symlink" in capsys.readouterr().err
+    assert not [e for e in R._open_ledger().entries() if e["step"] == "fetch"]
+
+
+def test_pw_store_must_resolve_under_out(tmp_path, monkeypatch):
+    out = tmp_path / R.OUT_NAME
+    out.mkdir()
+    assert R.guard_pw_store(str(out)) == os.path.join(str(out), "pw", "store")
+    monkeypatch.setattr(R, "store_root", lambda o, w: str(tmp_path / "other" / "store"))
+    with pytest.raises(R.Refused, match="outside --out"):
+        R.guard_pw_store(str(out))
+
+
+@pytest.mark.parametrize("breaker", ["fit_row_in_h2", "fit_qm", "circular_mean_bias", "existing_fit_file"])
+def test_every_deterministic_fit_refusal_comes_before_begin(home, monkeypatch, capsys, breaker):
+    _world(CURRENT["root"], monkeypatch)
+    rows = _cal_rows(1000, 4000)
+    if breaker == "fit_row_in_h2":
+        rows[0]["valid"] = "2026-10-07T01:00:00Z"
+    elif breaker == "fit_qm":
+        monkeypatch.setattr(WSW, "fit_qm", lambda pairs: (_ for _ in ()).throw(R.Refused("REFUSED: synthetic fit_qm refusal")))
+    elif breaker == "circular_mean_bias":
+        monkeypatch.setattr(W7, "circular_mean_bias", lambda pairs: 1 / 0)
+    else:
+        (home / R.FIT_FILE).write_text("{}")
+    monkeypatch.setattr(R, "build_rows", lambda w, src, cfg=None: ([dict(r) for r in rows], _cal_acc(rows)))
+    assert R.main(["fit", "--out", str(home)]) == 3 and "fit not begun" in capsys.readouterr().err
+    assert not [e for e in R._open_ledger().entries() if e["step"] == "fit"]    # nothing bound, nothing STARTED
+
+
+def test_fit_file_records_the_code_identity(home, monkeypatch):
+    _fitted(home, monkeypatch)
+    code = json.loads((home / R.FIT_FILE).read_text())["code"]
+    assert code["windRuntime"] == PRL.sha256_tree(os.path.join(W7.WIND_RUNTIME, "sector_wind")) and "gitCommit" in code
+    assert code["runnerSha256"] == R.sha256_file(R.__file__) and code["r7RunnerSha256"] == R.sha256_file(W7.__file__)
+
+
+def test_rows_refuses_leftovers_or_a_missing_store_before_begin(home, monkeypatch, capsys):
+    fsha = _fitted(home, monkeypatch)
+    _all_fetched(home, monkeypatch, fsha)
+    monkeypatch.setattr(R, "build_rows", lambda *a, **k: pytest.fail("rows read before the checks"))
+    (home / "pw" / "accounting.json").write_text("{}")
+    assert R.main(["rows", "--window", "pw", "--out", str(home), "--fit-sha", fsha]) == 3 and "rows not begun" in capsys.readouterr().err
+    os.remove(home / "pw" / "accounting.json")
+    import shutil
+    shutil.rmtree(home / "pw" / "store")
+    assert R.main(["rows", "--window", "pw", "--out", str(home), "--fit-sha", fsha]) == 3 and "missing" in capsys.readouterr().err
+    assert not _started("rows") and not [e for e in R._open_ledger().entries() if e["step"] == "rows"]
+
+
+def test_score_refuses_a_leftover_result_or_a_bad_fit_before_begin(home, monkeypatch, capsys):
+    fsha = _fitted(home, monkeypatch)
+    _all_fetched(home, monkeypatch, fsha)
+    rows = T7._g_rows(n_days=3)
+    monkeypatch.setattr(R, "build_rows", lambda w, src, cfg=None: ([dict(r) for r in rows], T7._acc(rows)))
+    assert R.main(["rows", "--window", "pw", "--out", str(home), "--fit-sha", fsha]) == 0
+    monkeypatch.setattr(R, "score", lambda *a, **k: pytest.fail("scored before the checks"))
+    (home / "pw" / R.RESULT_FILE).write_text("{}")
+    assert R.main(["score", "--window", "pw", "--out", str(home), "--fit-sha", fsha]) == 3 and "score not begun" in capsys.readouterr().err
+    os.remove(home / "pw" / R.RESULT_FILE)
+    real = R.guard_fit_sha
+    monkeypatch.setattr(R, "guard_fit_sha", lambda led, out, given: (dict(real(led, out, given)[0], dbc={"biasDeg": 1.0}), fsha))
+    assert R.main(["score", "--window", "pw", "--out", str(home), "--fit-sha", fsha]) == 3 and "no dbc status" in capsys.readouterr().err
+    assert not [e for e in R._open_ledger().entries() if e["step"] == "score"]

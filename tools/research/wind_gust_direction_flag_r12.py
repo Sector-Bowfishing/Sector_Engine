@@ -552,6 +552,18 @@ def _budget(led, window: str):
     return WSW.Budget(os.path.join(str(led.dir), f"{PROTOCOL_ID}.budget-{window}.json"))
 
 
+def guard_pw_store(out: str) -> str:
+    """The PW store path, checked: no symlink at or anywhere under <out>/pw (if it exists), and its real path stays under --out."""
+    pw = os.path.join(out, "pw")
+    if os.path.lexists(pw):
+        refuse_symlinks(pw, "the PW folder")
+    sroot = store_root(out, "pw")
+    rout, rs = os.path.realpath(out), os.path.realpath(sroot)
+    if os.path.commonpath([rout, rs]) != rout:
+        raise Refused(f"REFUSED: the PW store {sroot} resolves outside --out ({rs})")
+    return sroot
+
+
 def _cmd_fetch(a, psha, led) -> int:
     if a.window != "pw":
         raise Refused("REFUSED: R12 has no CAL+H1 fetch: CAL+H1 is R7b's repaired store, reused read only and bound by hash")
@@ -574,9 +586,9 @@ def _cmd_fetch(a, psha, led) -> int:
     if began(led, "rows", "rows:pw"):
         raise Refused("REFUSED: the inputs of this window are fixed (rows has begun); no further fetch")
     pairs = month_pairs("pw", a.month)
+    sroot = guard_pw_store(a.out)                   # before begin: no symlink at or under <out>/pw, the store stays under --out
     free = WSW.guard_free_space(a.out, a.min_free_gb)
     led.begin("fetch", key, {"window": "pw", "month": a.month, "pairs": len(pairs), "withPw15": with_pw15})
-    sroot = store_root(a.out, "pw")
     try:
         res = do_fetch("pw", a.out, pairs, _budget(led, "pw"), with_pw15, a.min_free_gb, cfg=cfg)
         outputs = None
@@ -614,10 +626,20 @@ def _cmd_fit(a, psha, led) -> int:
     read_pw2(root)
     r7b = check_r7b_record(root)
     src = bound_paths(root)["calH1Store"]
-    _, acc = build_rows("cal_h1", src)              # R7's zero-gap rule checked before the one-shot key is spent
-    why = store_gap(acc)
-    if why:
-        raise Refused(f"REFUSED: {why}; fit not begun (the fit key is not spent)")
+    if os.path.lexists(os.path.join(a.out, FIT_FILE)):
+        raise Refused(f"REFUSED: {FIT_FILE} already exists in --out; fit not begun (the fit key is not spent)")
+    # Every deterministic check of compute runs here first: a refusal after the public Run start would make R12 terminal (as R7b).
+    # The result is discarded; nothing is written or reported before the Run start.
+    rows, acc = build_rows("cal_h1", src)
+    try:
+        fit_methods(rows, acc)                      # R7's zero-gap rule, guard_fit_rows, fit_qm, circular_mean_bias
+    except Refused as e:
+        raise Refused(f"{e.msg}; fit not begun (the fit key is not spent)") from None
+    except (ArithmeticError, ValueError, KeyError, TypeError, IndexError) as e:
+        raise Refused(f"REFUSED: the fit cannot be computed on the bound store ({type(e).__name__}: {e}); fit not begun "
+                      "(the fit key is not spent)") from None
+    del rows
+    code_identity()                                 # recorded in the fit file; any error here also comes before begin
     files = fit_input_files(root)
     led.bind_inputs("fit", "fit:cal_h1", files)
     entry, run = result_step(led, "fit", "fit:cal_h1", {"source": "R7b's repaired CAL+H1 store (read only)", "bindings": hashes, "r7b": r7b},
@@ -628,7 +650,9 @@ def _cmd_fit(a, psha, led) -> int:
 
 def compute_fit(root: str, out: str, hashes: dict, psha: str, run: int) -> tuple[dict, dict]:
     """fit:cal_h1's compute: rows from the bound store, re-verify the binding, fit each method independently, and only then write
-    the fit file. The file is deterministic (no run number, no time), so an identical leftover of a failed attempt is accepted."""
+    the fit file. The file is deterministic (no run number, no time), so an identical leftover of a failed attempt is accepted. It
+    records the code identity (runners, ledger module, sector_wind runtime tree hash, git commit), so a runtime change between fit
+    and rows is visible (rows binds the runtime tree too)."""
     fit_path = os.path.join(out, FIT_FILE)
     src = bound_paths(root)["calH1Store"]
     rows, acc = build_rows("cal_h1", src)
@@ -642,7 +666,7 @@ def compute_fit(root: str, out: str, hashes: dict, psha: str, run: int) -> tuple
     fit.update({"schema": "sector-wind-wsw-r12-fit-v1", "protocolId": PROTOCOL_ID, "protocolSha256": psha, "labels": LABELS,
                 "window": "CAL+H1 synoptic inits 2026-05-06T00Z..2026-10-06T18Z, all leads 1/3/6/12/18 valid before 2026-10-07, 8 frozen "
                           "stations (R7b's adopted and repaired store, read only)",
-                "bindings": hashes, "accounting": acc,
+                "bindings": hashes, "accounting": acc, "code": code_identity(),
                 "minimumRows": {"G-QM": GQM_MIN_ROWS, "D-BC": DBC_MIN_ROWS},
                 "independence": "each method is fitted or NOT_FITTED on its own count; NOT_FITTED never blocks the other method or Part F"})
     body = _json_body(fit)
@@ -659,8 +683,13 @@ def _cmd_rows(a, psha, led) -> int:
     guard_smoke(led, a.out)
     guard_pw_fetched(led)
     key = key_for("rows", "pw")
-    sroot = store_root(a.out, "pw")
+    sroot = guard_pw_store(a.out)
     refuse_symlinks(sroot, "the PW store")
+    if not os.path.isdir(sroot):
+        raise Refused(f"REFUSED: the PW store {sroot} is missing; rows not begun")
+    for name in ("rows.jsonl", "accounting.json"):  # compute writes them; a leftover could only refuse after the Run start
+        if os.path.lexists(os.path.join(a.out, "pw", name)):
+            raise Refused(f"REFUSED: pw/{name} already exists in --out; rows not begun (the rows key is not spent)")
     files = input_files(root, a.out)
     led.bind_inputs("rows", key, files)
     entry, run = result_step(led, "rows", key, {"fitSha256": fsha, "window": "pw"}, files,
@@ -706,16 +735,29 @@ def _cmd_score(a, psha, led) -> int:
         except Refused:
             raise Refused(f"REFUSED: {os.path.basename(path)} differs from the counted rows entry") from None
     res_path = os.path.join(a.out, "pw", RESULT_FILE)
+    # Deterministic checks of compute, before begin (the score itself is computed only after the public Run start).
+    if os.path.lexists(res_path):
+        raise Refused("REFUSED: a result is already recorded in --out; score not begun (the score key is not spent)")
+    try:
+        rows = [json.loads(l) for l in raw["rows"].decode().splitlines() if l.strip()]
+        acc = json.loads(raw["accounting"])
+    except ValueError as e:
+        raise Refused(f"REFUSED: the counted rows or accounting do not parse ({e}); score not begun") from None
+    if not isinstance(acc, dict) or any(not isinstance(r, dict) for r in rows):
+        raise Refused("REFUSED: the counted rows or accounting are not the rows step's documents; score not begun")
+    for m in ("gqm", "dbc"):
+        if not isinstance(fit.get(m), dict) or fit[m].get("status") not in (FITTED, NOT_FITTED):
+            raise Refused(f"REFUSED: the counted fit has no {m} status; score not begun")
+    code, anchor = code_identity(), led.anchor()
     inputs = {"fit": fsha, "rows": rows_entry["outputs"]["rows"], "accounting": rows_entry["outputs"]["accounting"], "qmdSmoke": ihash["qmdSmoke"]}
 
     def compute(run):
         if os.path.exists(res_path):
             raise Refused("REFUSED: a result is already recorded in --out")
-        rows = [json.loads(l) for l in raw["rows"].decode().splitlines() if l.strip()]
-        res = score(rows, fit, json.loads(raw["accounting"]), smoke)
+        res = score(rows, fit, acc, smoke)
         res.update({"schema": "sector-wind-wsw-r12-result-v1", "protocolId": PROTOCOL_ID, "protocolSha256": psha, "fitSha256": fsha,
-                    "rowsSha256": inputs["rows"], "accountingSha256": inputs["accounting"], "inputHashes": ihash, "ledgerAnchor": led.anchor(),
-                    "code": code_identity(), "runNumber": run, "window": "pw", "scoredAt": f"{_utcnow():%Y-%m-%dT%H:%M:%SZ}",
+                    "rowsSha256": inputs["rows"], "accountingSha256": inputs["accounting"], "inputHashes": ihash, "ledgerAnchor": anchor,
+                    "code": code, "runNumber": run, "window": "pw", "scoredAt": f"{_utcnow():%Y-%m-%dT%H:%M:%SZ}",
                     "countedBy": "the ledger's COMPLETED entry for this key (see the 'Run result:' comment on #51)",
                     "h2": "R12 has no H2 step; H2 stays sealed until 2027-01-01",
                     "admission": "none: evidence only; any score or evidence change goes through refresh_wind_score.py (HELD) and Michael"})

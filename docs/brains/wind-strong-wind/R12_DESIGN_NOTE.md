@@ -168,7 +168,19 @@ python $P confirm-result --step <fit|rows|score> --window <cal_h1|pw>
 python $P audit
 ```
 
+**Operator note:** any failure after a step's Run start is public is terminal for that key (a retry is a REPEAT), and a
+SIGKILL or reboot during a fetch leaves a STARTED entry with no end, which is also terminal for that key; so run steps only
+when nothing is expected to interrupt them.
+
 ## 4. Implementation choices (reversible, stated here)
+- **Every deterministic refusal comes before `begin`** (review of #299). fit runs R7's zero-gap rule, the fit-row guard,
+  G-QM's quantile fit and D-BC's circular mean once before binding and discards the result (nothing is written or reported
+  before the Run start), and refuses a leftover fit file. rows refuses a missing PW store or leftover rows/accounting files.
+  score refuses a leftover result, rows or accounting that do not parse, or a fit without method statuses; the score itself
+  is computed only after the Run start. fetch refuses a symlink at or under `<out>/pw` and a store that resolves outside
+  `--out` before `begin`.
+- **The fit file records the code identity** (runner, R7, R7b and R6 runners, ledger module, sector_wind runtime tree hash,
+  git commit and dirty flag), so a runtime change between fit and rows (which binds the runtime tree) is visible.
 
 - **A new protocol, not a recovery.** R12 changes a rule, so it needs no human review that records it as a revision of R7b.
   `anchor` takes no review id.
