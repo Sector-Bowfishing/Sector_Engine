@@ -56,7 +56,7 @@ sha256_bytes, sha256_file = W7.sha256_bytes, W7.sha256_file
 
 REPO = W7.REPO
 PROTOCOL = os.path.join(REPO, "docs", "brains", "wind-strong-wind", "WSW-2026-12-14-R12.protocol.json")
-REGISTERED_SHA256 = "0000000000000000000000000000000000000000000000000000000000000000"
+REGISTERED_SHA256 = "d60215c7db59d4bdef169ae980ef2c41e0c47a171710d10b7ccb106c2e1c0e1e"
 PROTOCOL_ID = "WSW-2026-12-14-R12"
 RESULT_STEPS = frozenset({"fit", "rows", "score"})  # no select and no adopt step: the PW2 list and CAL+H1 store are reused
 WINDOWS = W7.WINDOWS                                # cal_h1 (fit only), pw; no H2 step
