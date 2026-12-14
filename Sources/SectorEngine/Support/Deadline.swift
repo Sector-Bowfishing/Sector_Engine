@@ -110,26 +110,26 @@ private actor DeadlineGate<T: Sendable> {
 /// even when a last-good reading was cached. With one shared budget, each hop gets at most what is left (less a margin),
 /// and a hop that would start with less than `minHop` left is not started, so the read fails fast and the cached
 /// last-good answer can still come back inside the deadline. The total of the hops never passes the deadline.
-package enum FetchDeadline {
-    @TaskLocal package static var current: Date?
+enum FetchDeadline {
+    @TaskLocal static var current: Date?
 
     /// Time kept back at the end of the budget for decoding and returning.
-    package static let margin: TimeInterval = 0.5
+    static let margin: TimeInterval = 0.5
     /// A hop with less than this left is not started.
-    package static let minHop: TimeInterval = 0.5
+    static let minHop: TimeInterval = 0.5
 
     static func earlier(_ a: Date?, _ b: Date) -> Date { a.map { Swift.min($0, b) } ?? b }
 
     /// The timeout for the next hop: `cap`, cut to the time left before `deadline` minus `margin`. nil = too little
     /// left, do not start the hop. No deadline = `cap` unchanged.
-    package static func hopTimeout(cap: TimeInterval, deadline: Date?, now: Date = Date()) -> TimeInterval? {
+    static func hopTimeout(cap: TimeInterval, deadline: Date?, now: Date = Date()) -> TimeInterval? {
         guard let deadline else { return cap }
         let left = deadline.timeIntervalSince(now) - margin
         return left < minHop ? nil : Swift.min(cap, left)
     }
 
     /// `hopTimeout` under the current task's deadline.
-    package static func hopTimeout(cap: TimeInterval, now: Date = Date()) -> TimeInterval? {
+    static func hopTimeout(cap: TimeInterval, now: Date = Date()) -> TimeInterval? {
         hopTimeout(cap: cap, deadline: current, now: now)
     }
 }
