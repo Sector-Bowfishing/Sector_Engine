@@ -1,0 +1,517 @@
+{
+ "schema": "sector-wind-gust-direction-flag-protocol-v1",
+ "protocolId": "WSW-2026-12-14-R12b",
+ "supersedes": [
+  {
+   "protocolId": "WSW-2026-12-14-R12",
+   "sha256": "d60215c7db59d4bdef169ae980ef2c41e0c47a171710d10b7ccb106c2e1c0e1e",
+   "status": "SUPERSEDED: terminal before fitting (see recovery). No result exists; no fit was computed and no PW2 value was fetched or read under it.",
+   "why": "fit:cal_h1 attempt 1 aborted on a transient GitHub HTTP 503 while reading #51; an external posting helper then posted that aborted attempt's stale Run start text, so every further fit attempt is a REPEAT. A new protocol id is the only recovery the run ledger allows."
+  }
+ ],
+ "relatedProtocols": [
+  {
+   "protocolId": "WSW-2026-12-14-R12",
+   "sha256": "d60215c7db59d4bdef169ae980ef2c41e0c47a171710d10b7ccb106c2e1c0e1e",
+   "relation": "R12's rules are R12b's rules, word for word: every section of this document is R12's text except the identity substitutions and the added sections listed in changesFromR12. R12 is terminal before fitting (recovery.event). R12's runner (tools/research/wind_gust_direction_flag_r12.py) is not modified; R12b's runner is a copy of it with the changes in changesFromR12. R12's ledger is read only (recovery.r12Ledger); R12's folder wsw-2026-12-14-r12 does not exist and is refused as a write target."
+  },
+  {
+   "protocolId": "WSW-2026-12-12-R7b",
+   "sha256": "7f1476b87edcd61681d1fe8bead5f3377ceaf6f90b0931d137e6baf932ced67a",
+   "relation": "R7b is terminal and has no outcome. It adopted R7's PW2 list and CAL+H1 store (adopt:r7 counted), its fetch:cal_h1:repair COMPLETED with 0 cycles still incomplete, and its counted fit:cal_h1 then refused after its Run start was public: 'REFUSED: 2338 CAL+H1 direction pairs < 5000; D-BC not fitted' (Sector_Ops #51 comment 7712245855; R7b ledger seq 14 ABORTED_BEFORE_RESULT). Under the ledger's one-shot rule a retry is a REPEAT, so R7b can never fit and never fetch PW2. R12 is a NEW protocol, NOT a recovery of R7b: it reuses R7b's repaired CAL+H1 store and R7b's pw/pw2-stations.json READ ONLY, bound by hash (calH1Binding), and R7b's runner by import (never modified). No PW2 value was fetched or read under R7b (its ledger has no fetch:pw, rows or score entry)."
+  },
+  {
+   "protocolId": "WSW-2026-12-11-R7",
+   "sha256": "55ba9f07d5888040ec2cf94314d833a0881f002d50a1e769658ff9fdbee6ff8e",
+   "relation": "R7's rules are R12's rules, verbatim except the changes in changesFromR7. R7 is superseded by R7b and has no result. R7's counted select:pw chose the PW2 stations (RNC, BHC, 0A9, PVE, 48A, DBN, AUB, NJW) from IEM metadata only; they were never fetched under R7 or R7b. R7's runner (tools/research/wind_gust_direction_flag.py) is reused by import and never modified; R7's folders and ledger are never read or written by R12."
+  },
+  {
+   "protocolId": "WSW-2026-11-25-R6",
+   "sha256": "cd309fb947076ff87ad924d1e52e107dae2179a4138205ea5c9f782754fd8262",
+   "relation": "R6 is running (anchored, select:pw counted). R7 is a separate study with its own protocol id, run ledger, keys, stations and outputs. It does not change, re-run or read any R6 output except the station ids and metadata of R6's counted pw/pw-stations.json and the IEM network listings stored with it (metadata, no values). R7 reuses R6's runner code by import and never modifies tools/research/wind_strong_wind.py (its sha256 is bound in R6's ledger)."
+  }
+ ],
+ "brainId": "wind",
+ "gaps": [
+  "WIND-CNF-003 (direction accuracy, Part D)",
+  "WIND-CNF-001 (strong-wind nights; Part F lowers confidence only)",
+  "frozen rubric v1 dimension 3 Gust (0 of 5 points; no gap id registered; Part G)"
+ ],
+ "rubricItemsInformed": [
+  "frozen rubric v1 dimension 2 Direction (scoreboard.py dims_1_to_4: all hours, both speeds >= 2.6 m/s; within 22.5 deg 0.65 -> 0.85 linear; circular MAE <= 20 deg pass/fail)",
+  "frozen rubric v1 dimension 3 Gust (scoreboard.py dims_1_to_4: all hours; |conditional bias| 3 -> 1 m/s linear; >= 20 kt POD >= 0.6 and FAR <= 0.6 at every lead, pass/fail)",
+  "WIND-CNF-001 confidence-lowering rule (pW15 shadow, sector_wind/pw15.py; never a wind value, so not rubric dimension 1)"
+ ],
+ "status": "PRE-REGISTERED",
+ "preRegisteredAt": "2026-12-14T21:15:31Z (the real UTC time the protocol was finalized and its sha256 computed; binding from the commit on main that adds this file and its sidecar; nothing runs before that commit, the #51 human review naming this sha256 and the run anchor on Sector_Ops #51)",
+ "preRegisteredBy": "Claude (implementing subagent of the coordinating session) under Owner direction 2026-12-11, on the coordinator's R12b recovery request 2026-12-14",
+ "ownerDirection": "Michael, 2026-12-11, in chat with the Mac mini session: work the Wind methods, each pre-registered and scored once on a never-read window: gust detection (>= 20 kt, POD >= 0.6, FAR <= 0.6), direction (>= 85% within 22.5 degrees), and the 'confidence-lowering only' rule (high pW15 while NBM < 15 mph lowers wind confidence) as its own pre-registration. Never read the sealed H2 holdout. The design below (window, stations, fit window, methods, metrics, decisions, run binding) was fixed by the coordinating session on that direction; details it left open were written conservatively by the registering session and are listed in openDetailsDecided.",
+ "coordinatorDirection": "2026-12-14, coordinating session: build R12 as R7's rules word for word except (1) D-BC's fit minimum 1000 direction pairs (G-QM keeps 5000), each method fitted independently; (2) CAL+H1 = R7b's repaired store, reused read only and bound by hash, no CAL fetch and no adopt step; (3) PW = R7's PW2 stations with R12's own smoke and month fetches (R7b's retry rule), rows and score; (4) retry-safe outputs as R11; (5) every guard kept, seed 20261216.",
+ "labels": [
+  "INTERNAL_EXPERIMENTAL",
+  "NOT_FOR_CUSTOMERS"
+ ],
+ "dataExaminedBeforeRegistration": {
+  "PW2": "None. PW2 stations were selected by R7's counted select:pw from IEM station metadata only. No NBM value and no observation at a PW2 station was fetched or read under R7 (it stopped at fit), under R7b (it stopped at fit; its ledger has no fetch:pw entry) or by any earlier study (neverReadAudit, unchanged from R7).",
+  "CAL_H1": "As R7: CAL+H1 at the 8 frozen stations was read by earlier studies; R12 uses it only for fitting (G-QM, D-BC) and never scores it. R7b's fit:cal_h1 computed its pair counts before refusing; the D-BC count (2338 direction pairs, below R7's 5000) was published on Sector_Ops #51 (comment 7712245855) together with the fact that the gust pairs met the 5000 minimum. No fitted parameter (no G-QM knot, no D-BC bias) exists from R7 or R7b.",
+  "knownBeforeRegistration": "The D-BC direction-pair count 2338 was KNOWN before R12 was registered (public on #51). Lowering D-BC's minimum to 1000 is therefore made knowing that D-BC will be fitted. It is a data-quantity rule (how many pairs a one-parameter circular mean needs), fixed without reference to any wind value, direction error, bias estimate, PW2 value or outcome; see changesFromR7 item 1 for the justification. G-QM's minimum (5000) is unchanged.",
+  "thisSession": "R12 registration session 2026-12-14: no network request for values; no NBM grib2, .idx listing, IEM listing or observation was fetched. Read on the research SSD, READ ONLY: the folder listing of <root>/wsw-2026-12-12-r7b (adopt.json, cal_h1/store/{grids,ledger,metar,nbm}, pw/pw2-stations.json; no symlink); the sha256-tree-v1 of R7b's cal_h1/store and of its nbm/, metar/, grids/, ledger/ subfolders and the sha256 of pw/pw2-stations.json (calH1Binding); R7b's run ledger (steps, keys, statuses, input and output hashes, abort reasons; no values). A structural check of the CAL+H1 store through R7's build_rows accounting, reporting counts only: 3074 planned pairs, 24592 planned and built rows, 2464 planned cycles, 0 missing and 0 incomplete cycles, 0 missing observation days, 0 non-bilinear weights, no truth gap, the 8 frozen station ids; direction pairs 2338 (equal to the published count) and gust pairs at or above 5000 (as published). No wind speed, gust, direction, error, bias, quantile or event count was printed, recorded or reported. Nothing belonging to the sealed H2 holdout was opened. R7's registration session: as recorded in R7 (55ba9f07d5888040ec2cf94314d833a0881f002d50a1e769658ff9fdbee6ff8e).",
+  "r12bSession": "R12b registration session 2026-12-14: no network request; nothing was fetched; no #51 comment was read or posted by this session (the #51 facts in recovery.event are the coordinator's record, #51 comment 7713779471). Read on the research SSD, READ ONLY: R12's run ledger (6 entries: steps, keys, statuses, abort reasons and entry hashes; no values), its head file, and the first line of R12's pending fit start text (the Run start line with its hash). R12 computed no fit and read no CAL+H1 value through fit; no PW2 value exists. Nothing belonging to the sealed H2 holdout was opened."
+ },
+ "neverReadAudit": {
+  "rule": "A PW2 row is admissible only if neither its NBM value at the station nor its observation was read by any earlier study. PW2 is selected so that every station is outside every station set already read, by id and by a 25 km buffer.",
+  "setsAlreadyRead": [
+   {
+    "set": "the 8 frozen stations (lakes.json: 15M, 4A6, 8A1, 9A4, DCU, HSV, MSL, SNH)",
+    "periods": "every period since 2024-07-01 (W-NOW-1/2, W1/W1b, CAL+H1, H2 sealed) and 2015-2024 at HSV, DCU, MSL (R6 neverReadAudit2026_11_25)",
+    "inPW2": "excluded by id and 25 km buffer"
+   },
+   {
+    "set": "iem-wind stations HSV, DCU, MSL, BNA, MEM, TUL, STL, FSM",
+    "periods": "2015-01-01..2024-12-31",
+    "inPW2": "excluded by id and 25 km buffer"
+   },
+   {
+    "set": "the 134 W-NOW-3 stations (out/stations.csv sha256 a5474abe8e33cdc89b84e58c28b1cd26563e565a44e8aafb7a63236a92de21d3)",
+    "periods": "NBM v4.x 00Z/12Z inits 2024-07-01..2026-05-03 and their METAR",
+    "inPW2": "excluded by id and 25 km buffer"
+   },
+   {
+    "set": "W1/W1b point stations (brains/wind/runtime/points.json sha256 e24da5030c4fdeb47cad4c9eed319d28df0a80e67074acf46082a44a1483bf65)",
+    "periods": "2025-11-01..2026-09-30",
+    "inPW2": "excluded by id and 25 km buffer"
+   },
+   {
+    "set": "R6 PW stations HDL, IIY, HSA, M08, CWV, 4A7, SEM, SXS (R6 counted pw/pw-stations.json sha256 e313964e97962623c4daaa04dfd274fa8359e867e60b58b4e90952986fdb509f)",
+    "periods": "R6 reads NBM v4.2 inits 2025-01-02..2025-05-26 and IEM ASOS/AWOS for them (R6 running)",
+    "inPW2": "excluded by id and 25 km buffer (new in R7)"
+   },
+   {
+    "set": "Wave-memory VAL Great Lakes NDBC buoys 2024-2025",
+    "periods": "2024-2025",
+    "inPW2": "not ASOS/AWOS and not in AL/TN/MS/GA; cannot be selected"
+   },
+   {
+    "set": "Open-Meteo archive daily reanalysis forcing at lake points (Water Temp inputs, years including 2025)",
+    "periods": "including 2025",
+    "inPW2": "a daily-mean model wind at lake points, not NBM at a station and not a station observation; disclosed as R6 did"
+   },
+   {
+    "set": "the golden decoder fixture (NBM inits 2026-03-08 02-03Z at the frozen stations)",
+    "periods": "2026-03-08",
+    "inPW2": "outside the PW window and at the frozen stations"
+   }
+  ],
+  "conclusion": "By construction PW2 stations are outside every station set above (id and 25 km buffer), so PW2 NBM values and observations in 2025-01-02..2025-05-28 have not been read by any study known to this repository and the R6 audit. The operator re-confirms from the wind-brain manifest before select (request step 2); any other study found reading AL/TN/MS/GA ASOS/AWOS values in that period stops the run.",
+  "r12Addendum": "Unchanged since R7's audit: R7 and R7b both stopped at fit:cal_h1 and neither ledger has any fetch:pw, rows or score entry (R12's fit re-checks R7b's ledger read only). R8-R11 excluded R7's PW2 stations (id and 25 km buffer) from their own station sets. So PW2 NBM values and observations in 2025-01-02..2025-05-28 remain never read.",
+  "r12bAddendum": "Unchanged since R12: R12 stopped before fitting (both fit attempts ABORTED_BEFORE_RESULT, no output), and its ledger has no fetch:pw, rows or score entry (R12b's fit re-checks it read only, with R7b's). So PW2 NBM values and observations in 2025-01-02..2025-05-28 remain never read."
+ },
+ "purpose": "Three Wind methods, each pre-registered and scored once on the never-read PW2 window: Part G gust detection (>= 20 kt), Part D direction (within 22.5 deg), Part F the frozen confidence-lowering pW15 flag. Nothing is admitted to any score.",
+ "windows": {
+  "PW": {
+   "role": "the one scored window (independent, never read at PW2 stations)",
+   "inits": [
+    "2025-01-02T00:00Z",
+    "2025-05-26T18:00Z"
+   ],
+   "cycles": "synoptic cycles 00, 06, 12, 18Z only (the cycles R6 plans; qmd probabilities exist only for them)",
+   "leads": [
+    1,
+    3,
+    6,
+    12,
+    18
+   ],
+   "pairs": "every (synoptic init, lead) pair in the window: 4 cycles x 5 leads per day, all valid hours (2900 pairs, 23200 planned rows) (Parts G and D are all-hours rubric dimensions; Part F restricts its own rows)",
+   "nbmVersion": "NBM pre-v4.3 (v4.2; the runtime labels inits before 2025-05-27 12Z 'NBM pre-v4.3')",
+   "stations": "PW2 (pw2Stations), not the frozen 8 and not R6's PW stations",
+   "observationDays": "the day before the first init through two days after the last (sector_wind obs_days rule of R6): 2025-01-01..2025-05-28"
+  },
+  "CAL_H1": {
+   "role": "fitting only (G-QM and D-BC). Already read by earlier Wind research; never scored here.",
+   "inits": [
+    "2026-05-06T00:00Z",
+    "2026-10-06T23:00Z"
+   ],
+   "cycles": "synoptic 00, 06, 12, 18Z (last init 2026-10-06T18Z), the same init range and truth cap as R6's CAL_H1 plan",
+   "leads": [
+    1,
+    3,
+    6,
+    12,
+    18
+   ],
+   "pairs": "every (synoptic init, lead) pair whose valid time is before 2026-10-07T00:00Z (all hours). Not planned: 2026-10-06 06Z lead 18, 12Z leads 12, 18 and 18Z leads 6, 12, 18 (3074 pairs, 24592 planned rows).",
+   "nbmVersion": "NBM v5.0",
+   "stations": "the 8 frozen stations of lakes.json (sha256 1ded19e9b838b08d659cb9a7572f4569bacab0ff81bccebccbcc546270dede51), lake cut-outs as in the corpus",
+   "source": "R7b's CAL+H1 store (R7's fetched store, adopted by copy under R7b and repaired by R7b's fetch:cal_h1:repair, 0 cycles still incomplete), reused READ ONLY at <root>/wsw-2026-12-12-r7b/cal_h1/store and bound by its sha256-tree-v1 hash (calH1Binding). R12 has NO CAL+H1 fetch: no CAL fetch key, no fetch command for CAL+H1 and no adopt step. No corpus store is used.",
+   "truthCap": "No CAL+H1 observation day or valid time on or after 2026-10-07T00:00Z is fetched or loaded; observation days end on 2026-10-06. The runner refuses any fit row with init outside 2026-05-06T00Z..2026-10-06T23Z or valid time on or after 2026-10-07T00Z."
+  },
+  "H2": {
+   "role": "NONE. R12, like R7, has no H2 step and no H2 key. The runner offers no h2 window; H2 (inits 2026-10-07..2026-12-31) stays sealed until 2027-01-01 (brains/wind/BRAIN_OPERATING_CONTRACT.md section 9) and the runner additionally refuses every step while the system clock is before 2027-01-01 if an H2 window were ever requested. Nothing belonging to the sealed H2 holdout (research/h2-backfill-2026-11-01, research/h2-prep-2026-11-01, validation/candidate-archive/FROZEN_*, validation/provider-bakeoff/FROZEN_*/raw/noaa, history-live-mirror) is read."
+  }
+ },
+ "versionTransferCaveat": {
+  "statement": "PW is NBM v4.2 winter-spring at PW2 stations; CAL+H1 (the fit) is NBM v5.0 warm season at the 8 frozen stations. v5.0 (2026-05-05) re-calibrated wind speed AND gust (SCN 26-24). A PW result measures the methods on an older model, another season and other (inland) stations; it is NOT a measurement of today's forecast at the home lakes.",
+  "consequences": [
+   "G-QM is fitted on v5.0 GUST and applied to v4.2 GUST: because v5.0 re-calibrated gust, a G-QM failure on PW can be a version artifact, and a pass does not prove v5.0 skill.",
+   "D-BC removes a v5.0 warm-season fleet bias at the frozen 8 from v4.2 winter-spring directions at PW2 stations; a station- or season-specific bias does not transfer.",
+   "Part F has no fitted parameter; it transfers only through the qmd probability levels, which may differ between v4.2 and v5.0 (see partF.qmdCheck).",
+   "G0 and D0 on PW are v4.2 measurements. They never replace the v5.0 CAL+H1 dimension 2 and 3 facts."
+  ],
+  "howTheResultIsUsed": "Evidence for a later decision only, labelled 'NBM v4.2 winter-spring at PW2 stations (version, season and site-transfer caveats)'. It changes no score."
+ },
+ "pw2Stations": {
+  "rule": "Fixed before any value is read; chosen from IEM station METADATA only, never from an observation or forecast value. R6's pwStations rule (candidates, archive begin, exclusion sets, 25 km buffer, state cap, ranking procedure), applied with R7's salt and two additional exclusions.",
+  "metadataSource": "The IEM network listings stored with R6's counted selection (R6 out folder pw/metadata/<NETWORK>.geojson for AL_ASOS, TN_ASOS, MS_ASOS, GA_ASOS, OK_ASOS, MO_ASOS, AR_ASOS). The runner refuses each file unless its sha256 equals the sha256 R6 recorded for it (listingSha256 below, also in R6's pw-stations.json). No network request is made by select. The same fields as R6: feature id, properties.archive_begin, Point geometry.",
+  "listingSha256": {
+   "AL_ASOS": "dc12df52fe077368453bf518aa4c3300d5efeb6827529012def5ce565ec30ea8",
+   "AR_ASOS": "106f3cbe87fbae29a385912e711f5adb9de8a7ad269f9cea0d3d74c120b1cd9f",
+   "GA_ASOS": "61256f07a81014120281daa67a65f5827bc64d01d11d0b88c62a97b2c9a4e277",
+   "MO_ASOS": "a27072a3cb1c546ae7c6f7f398289943220e16373489179483f66a2713a6b54c",
+   "MS_ASOS": "2a1550d06d09fa428f0cc0d6de3f580ac47ddd6b73635fbb74cf3f8da6fd79f6",
+   "OK_ASOS": "41d1dcb4cc0abb0725b829835eb1f44fe882f26ebd1bb27888434b3ca6f8a6f2",
+   "TN_ASOS": "02d00a5f5455f36be5271e0ebd0723fa63f3d842e5702dedce804c2a4d42f7de"
+  },
+  "r6PwStations": {
+   "path": "/Volumes/DevSSD/Research/SectorResearch/wind-brain/wsw-2026-11-25-r6/pw/pw-stations.json",
+   "sha256": "e313964e97962623c4daaa04dfd274fa8359e867e60b58b4e90952986fdb509f",
+   "ids": [
+    "HDL",
+    "IIY",
+    "HSA",
+    "M08",
+    "CWV",
+    "4A7",
+    "SEM",
+    "SXS"
+   ],
+   "use": "ids and coordinates (stations[].id, lat, lon) only; the runner refuses any other sha256"
+  },
+  "candidates": "ASOS and AWOS stations in the IEM networks AL_ASOS, TN_ASOS, MS_ASOS and GA_ASOS with properties.archive_begin on or before 2024-01-01 (null is not a candidate).",
+  "excluded": [
+   "the 8 frozen stations (lakes.json)",
+   "the 134 W-NOW-3 stations (out/stations.csv, sha256 a5474abe8e33cdc89b84e58c28b1cd26563e565a44e8aafb7a63236a92de21d3)",
+   "every station named in brains/wind/runtime/points.json (sha256 e24da5030c4fdeb47cad4c9eed319d28df0a80e67074acf46082a44a1483bf65)",
+   "the iem-wind stations HSV, DCU, MSL, BNA, MEM, TUL, STL, FSM",
+   "R6's 8 PW stations HDL, IIY, HSA, M08, CWV, 4A7, SEM, SXS (new in R7)",
+   "any candidate within 25 km (inclusive, haversine, Earth radius 6371.0088 km) of ANY excluded station above, R6's PW stations included (new in R7 for those)"
+  ],
+  "excludedCoordinates": "as R6 (lakes.json, the W-NOW-3 csv lat/lon, points.json lat/lon, the stored listings for BNA, MEM, TUL, STL, FSM), plus R6's PW stations at the lat/lon recorded in R6's pw-stations.json. An excluded station without coordinates refuses the step.",
+  "selection": "rank the remaining candidates by sha256('WSW-2026-12-11-R7|' + id) ascending (lowercase hex compared as strings); walk the ranking; skip a station whose state (the two-letter network prefix) already has 3; stop at 8; fewer than 8 refuses the step.",
+  "implementation": "the runner calls R6's own selection code (wind_strong_wind.exclusions and select_pw_stations) with R7's salt and the extra exclusions, and re-checks every chosen station's rank key against the R7 salt.",
+  "stationValue": "the bilinear blend of the NBM grid at the station point, from a station-centred carrier box of +/-0.15 degrees (R6 carrier rule); rows whose weights are not bilinear count all their forecast values as missing (weightsNotBilinear) and are never dropped.",
+  "configuration": "lakes = one carrier box per PW2 station (key pw-<id>); stations = the 8 PW2 stations with IEM network, lat, lon and sensorHeightM 10.0. METAR truth for those 8 ids only.",
+  "transferCaveat": "PW2 stations are not the home-lake stations: a PW result measures the methods' transfer to inland AL/TN/MS/GA stations on NBM v4.2.",
+  "output": "R12 makes no selection. It reads R7b's <root>/wsw-2026-12-12-r7b/pw/pw2-stations.json, READ ONLY: a byte-identical copy of R7's counted pw/pw2-stations.json (sha256 3c5361cd348ed2e89fce5a9cba67715a2dd93c8b9943df16570729976e24c3bf, the output of R7's counted select:pw and of R7b's counted adopt:r7). It names protocol R7 (55ba9f07d5888040ec2cf94314d833a0881f002d50a1e769658ff9fdbee6ff8e), schema sector-wind-wsw-r7-pw2-stations-v1 and the 8 ids in order RNC, BHC, 0A9, PVE, 48A, DBN, AUB, NJW; the runner refuses any other bytes, schema, protocol or ids, refuses a symlink, and parses the same bytes it hashed.",
+  "reuse": "The selection rule above is kept verbatim as the record of how R7 chose PW2. R12 neither re-runs nor changes it. The station configuration (carrier box per station, METAR truth for the 8 ids) is R7's pw2_config of that document."
+ },
+ "truth": {
+  "source": "Iowa Environmental Mesonet ASOS/AWOS archive (https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py), report types 3 and 4, fields sknt, drct, gust (sector_wind.ingest.ingest_metar_day). Independent of every forecast.",
+  "pairing": "for each station and valid hour, the report within 10 minutes of the top of the hour, nearest wins (sector_wind.validate.load_obs, as R6 and the scoreboard). Missing sknt = no observation for that hour.",
+  "units": "knots x 0.514444 = m/s, rounded to 0.01 (ingest_metar_day).",
+  "gust": "The report's 'gust' field. Event: the report has a gust group and gust >= 20 kt (10.2889 m/s), the scoreboard rule ((gust or 0) >= 20 kt). A report with no gust group is no gust event; its gust truth value is sknt (used by the G-QM fit and nowhere else). Reports with sustained sknt >= 20 kt and no gust group are counted (sustainedGe20ktNoGustGroup) and are not events.",
+  "direction": "drct (degrees FROM). Used only when the observed speed and the forecast speed are both >= 2.6 m/s (scoreboard rule). Calm (sknt 0) and variable or missing drct have no direction and are excluded.",
+  "speed": "sknt (2-min sustained) for Part F's event obs >= 15 mph (6.7056 m/s)."
+ },
+ "forecastRows": {
+  "fetch": "NBM core WIND, WDIR and GUST at 10 m above ground (deterministic, empty idx tail) for every planned (init, lead), using sector_wind.ingest._field, grib.read_idx, the boustrophedonic row fix and the row/column self-check (ratio < 3.0) exactly as the corpus. On PW only, and only if the smoke check found them (partF.qmdCheck): the qmd WIND exceedance probabilities at 10 m ('prob >' tails) at EVERY threshold the cycle carries (sorted ascending, parsed as sector_wind.pw15._qmd_fields parses them) and the WIND 50, 75 and 90% levels. The thresholds need NOT equal pw15.EXPECT_THR (the v5.0 values); they are accepted when there are at least 4 and at least one is <= 6.7056 m/s and one >= 6.7056 m/s (they bracket 15 mph). Otherwise no probability field is downloaded for that lead, its thresholds are recorded (qmdThresholdsMS) and its pW15 is missing. The qmd grid must equal the core grid. CAL+H1 fetches no qmd field (no part fits on it). Only lake cut-outs (CAL+H1) or station carrier boxes (PW) are written to disk.",
+  "stationValue": "bilinear blend at the station (sector_wind.interp.CutoutIndex.weights): speed = blend_wind speed; direction = blend_wind direction (from blended u/v, never averaged degrees); gust = blend(gustMS); pW15 = blend of the per-cell pW15 (pw15.exceed on that cell's curve, built exactly as ingest_pw15_shadow: [(thr, 1 - prob/100) for every accepted carried threshold] + [(level_l, l/100) for l in 50, 75, 90], T = 15 mph; a cycle whose thresholds are fewer than 4 or do not bracket 15 mph has pW15 missing). PW rows with non-bilinear weights: every forecast value missing.",
+  "cycleStatus": "a cycle is 'complete' when every planned lead has core WIND, WDIR and GUST and passes the self-check; a qmd failure is recorded per lead (qmdMissing) and does not change the cycle status (it only makes pW15 missing on those rows)."
+ },
+ "methods": {
+  "partG": {
+   "G0": {
+    "name": "deterministic NBM gust (reference)",
+    "rule": "gust event forecast iff blended NBM GUST >= 10.2889 m/s (20 kt)",
+    "parameters": "none"
+   },
+   "G-QM": {
+    "name": "empirical quantile mapping of NBM GUST to observed gust",
+    "rule": "gust event forecast iff QM(blended NBM GUST) >= 10.2889 m/s",
+    "fit": {
+     "data": "CAL+H1 only, all planned pairs (all hours, all five leads), 8 frozen stations, pooled: pairs (blended NBM GUST, observed gust truth value) where both exist (observed gust truth = gust if the report has a gust group, else sknt).",
+     "levels": [
+      0.5,
+      0.9,
+      0.95,
+      0.97,
+      0.98,
+      0.99,
+      0.995,
+      0.998,
+      0.999
+     ],
+     "quantile": "type 7 (linear between order statistics)",
+     "map": "R6 M-B map, reused by import (wind_strong_wind.fit_qm / apply_qm): F_k forecast quantile, O_k observed quantile, D_k = O_k - F_k, QM(f) = f + D(f) with D linear between knots and constant beyond the end knots; tied F_k merged with mean D.",
+     "minimumRows": 5000,
+     "notFitted": "A method with fewer CAL+H1 pairs than its minimumRows is NOT_FITTED: the fit:cal_h1 step still completes and is counted, the fit file records the method's status, pair count and minimum, and the method's part is NOT_FITTED on PW. A NOT_FITTED method never blocks the other method or Part F (independence, changesFromR7 item 1)."
+    }
+   }
+  },
+  "partD": {
+   "D0": {
+    "name": "NBM WDIR (reference)",
+    "rule": "forecast direction = blended NBM direction",
+    "parameters": "none"
+   },
+   "D-BC": {
+    "name": "fleet-wide circular bias correction",
+    "rule": "forecast direction = (D0 - b) mod 360",
+    "fit": {
+     "data": "CAL+H1 only, all planned pairs (all hours, all leads), 8 frozen stations pooled: rows with forecast and observed direction and both speeds >= 2.6 m/s.",
+     "b": "circular mean of the signed differences wrap(D0 - obs) into [-180, 180): b = atan2(mean sin, mean cos), in degrees. The mean resultant length is recorded.",
+     "minimumRows": 1000,
+     "notFitted": "A method with fewer CAL+H1 pairs than its minimumRows is NOT_FITTED: the fit:cal_h1 step still completes and is counted, the fit file records the method's status, pair count and minimum, and the method's part is NOT_FITTED on PW. A NOT_FITTED method never blocks the other method or Part F (independence, changesFromR7 item 1)."
+    }
+   }
+  },
+  "partF": {
+   "F": {
+    "name": "pW15 confidence-lowering flag (frozen rule of W-NOW-2/W-NOW-3, sector_wind/pw15.py; p* = 0.15 not re-tuned)",
+    "rule": "flag = pW15 >= 0.15, evaluated only on rows where deterministic NBM WIND < 15 mph",
+    "parameters": "none fitted; nothing is tuned on any data in R7",
+    "effect": "The flag can only LOWER wind confidence. It never changes the wind speed value, so it cannot raise rubric dimension 1 (>= 15 mph POD/FAR of the deterministic speed) by construction; it is evaluated as its own pre-registration, not as a speed forecast."
+   }
+  }
+ },
+ "scoring": {
+  "rowSet": "scored rows = every built PW row that has an observation. All methods of a part are scored on the same rows. A missing forecast value is never dropped: Part G scores it as 'no event forecast'; Part D as a 180 degree error (outside 22.5) when the observation is eligible and the forecast speed is missing or the forecast direction is missing at a forecast speed >= 2.6 m/s; Part F as 'not flagged' (pW15 missing).",
+  "partG": {
+   "perLead": "hits, misses, false alarms, POD, FAR, CSI, observed and forecast events, conditional gust bias (mean forecast - observed gust over rows whose report has a gust group and whose forecast gust exists, m/s; scoreboard rule) for G0 and G-QM",
+   "rubricGate": "dimension 3 condition per method: POD >= 0.6 and (FAR <= 0.6 or no forecast events) at every lead (scoreboard rule: a lead with no observed events fails POD)",
+   "rubricCredit": "per method: min(linear |pooled conditional bias| 3 -> 1 m/s, rubric gate pass/fail), reported only",
+   "decision": "G-QM SUPPORTED iff at every lead: >= 25 observed gust events, and the Bonferroni lower bound of CSI(G-QM) - CSI(G0) > 0. Bonferroni over methods x leads = 1 x 5 = 5 comparisons: the lower bound is the 0.5th percentile of the bootstrap distribution. Any lead with < 25 observed events: INSUFFICIENT_EVENTS."
+  },
+  "partD": {
+   "metrics": "per lead and pooled, for D0 and D-BC: eligible rows, share within 22.5 deg, circular MAE (mean absolute wrapped error, deg)",
+   "rubricCredit": "dimension 2 per method on the pooled rows: min(linear within-22.5 0.65 -> 0.85, circular MAE <= 20 deg pass/fail), reported only",
+   "decision": "D-BC SUPPORTED iff the bootstrap lower bound (2.5th percentile; one comparison) of within22.5(D-BC) - within22.5(D0), pooled over leads, > 0. Fewer than 1000 eligible pooled rows: INSUFFICIENT_DATA."
+  },
+  "partF": {
+   "rows": "scored PW rows whose valid time is local-standard night 19:00-02:59 (sector_wind.pw15.local_night(valid, station lon)) and whose blended deterministic NBM WIND exists and is < 6.7056 m/s (15 mph). Rows with no deterministic speed are counted (fB0Missing) and cannot be F rows.",
+   "event": "observed sknt speed >= 6.7056 m/s (a 'missed event' of the deterministic forecast, since every F row has NBM < 15 mph)",
+   "metrics": "pooled and per lead: rows, base rate P(obs >= 15 mph | NBM < 15), flag rate P(flag), capture P(flag | event), precision P(event | flag), missed events, pW15 coverage",
+   "decision": "F SUPPORTED iff missed events >= 15 AND capture >= 0.30 AND the bootstrap lower bound (2.5th percentile) of precision >= 2 x the point base rate. Fewer than 15 missed events: INSUFFICIENT_EVENTS. A resample with no flag has precision 0 (counts against).",
+   "qmdCheck": "fetch:pw:smoke fetches one cycle (2025-01-02 00Z, leads 1, 3, 6, 12, 18) and records in pw/qmd-smoke.json the qmd WIND exceedance thresholds found per lead (thresholdsFoundMS) and whether exceedance probabilities at >= 4 thresholds bracketing 15 mph, and the 50/75/90% levels, were served for every lead (qmdProbServed). If not, Part F is NOT_EVALUABLE on PW (recorded; another window is never substituted) and the monthly pw fetches skip the qmd requests. Part F is also NOT_EVALUABLE when fewer than 80% of the F rows have a pW15 value (rows of cycles whose thresholds do not qualify count as missing)."
+  },
+  "uncertainty": "block bootstrap, blocks = station x UTC valid date, exactly 2000 resamples, seed 20261217 (random.Random), one set of resamples shared by the three parts; percentiles type 7. Fixed in code.",
+  "notFitted": "G0, D0 and Part F are always scored. A NOT_FITTED G-QM (or D-BC) has no metric, no rubric gate or credit and no bootstrap comparison; its part's outcome is NOT_FITTED. The shared resamples are drawn from the blocks and the seed only, so the other parts' numbers do not depend on whether a method was fitted."
+ },
+ "decision": {
+  "outcomes": "per part: SUPPORTED | NOT_SUPPORTED | INSUFFICIENT_EVENTS (G, F) | INSUFFICIENT_DATA (D) | NOT_EVALUABLE (F) | INCOMPLETE | NOT_FITTED (G, D: the method was not fitted on CAL+H1). None but SUPPORTED is a pass; SUPPORTED is always reported with the rubric gate and credit (G, D) or the four F metrics.",
+  "precedence": "NOT_FITTED (G-QM or D-BC, decided at fit:cal_h1, before any PW value exists) first, then INCOMPLETE (cycle or truth gap), then NOT_EVALUABLE (F), then INSUFFICIENT_*, then the rule.",
+  "label": "every outcome is labelled 'NBM v4.2 winter-spring at PW2 stations (version, season and site-transfer caveats)'",
+  "noChangesAfterResults": "No method is chosen, re-fitted or re-thresholded after a result. A changed method needs a new protocol id and data not used to choose it."
+ },
+ "accounting": {
+  "principle": "Unknowns count against (Michael's rule). Every planned station-row is accounted for.",
+  "counts": [
+   "plannedPairs, plannedRows (= pairs x 8)",
+   "missingCycles, incompleteCycles",
+   "rowsBuilt",
+   "obsMissing (and per station)",
+   "speedMissing, dirMissing, gustMissing, pw15Missing (forecast side)",
+   "weightsNotBilinear",
+   "sustainedGe20ktNoGustGroup",
+   "fB0Missing"
+  ],
+  "incomplete": "Same thresholds as R6: any missing or incomplete planned cycle, any planned observation day without a stored METAR file, more than 5% of planned rows without an observation overall, or more than 15% at any station, makes every part INCOMPLETE (it earns nothing). The fit refuses on the same gaps in CAL+H1."
+ },
+ "outputsAndAdmission": {
+  "labels": [
+   "INTERNAL_EXPERIMENTAL",
+   "NOT_FOR_CUSTOMERS"
+  ],
+  "writes": "local files under the Wind research folder that Cortex research-path returns (the research SSD): <root>/wsw-2026-12-14-r12b (the runner refuses any other --out, and any folder inside the R6, R7, R7b, R8, R9, R10, R11 or R12 run folders; R12's wsw-2026-12-14-r12 was never created). R7b's store and pw2-stations.json are read at fixed paths, never written. Never the boot disk and never Michael's MacBook Pro. No Firebase, no bucket, no score file, no evidence file in the repository, no schedule, no cloud job.",
+  "admission": "Nothing here changes frozen-scores.json, the wind-measurements-evidence file, GAPS.json or any published score. A future change goes through refresh_wind_score.py (HELD) and Michael's decision."
+ },
+ "budget": {
+  "downloadBytesPerWindow": 60000000000,
+  "wallClockHoursPerWindow": 48,
+  "hosts": [
+   "noaa-nbm-grib2-pds.s3.amazonaws.com (NOAA Open Data Dissemination, public, no credentials)",
+   "mesonet.agron.iastate.edu (IEM, public)"
+  ],
+  "enforcedInCode": "R6's Budget and budgeted_fetch, reused by import: cumulative byte counter and wall clock per window across runs, every attempt counted, redirects refused, every host checked against the list before a request is sent, free space (>= 80 GB, --min-free-gb) checked before each cycle and each observation day, saved after each cycle and day and on SIGTERM/SIGINT.",
+  "estimate": "NOT_VERIFIED (no request was made at registration): CAL+H1 0 bytes (nothing is fetched); PW 2900 pairs x (3 core + 7 qmd) messages if qmd is served, at 1-2 MB per message about 29-58 GB. The smoke step records the bytes of its 5 pairs and the projection for the window; the runner refuses the monthly PW fetches if the projection is missing or exceeds 55 GB (R7's guard_projection).",
+  "busyMinutes": "Pulse's busy minutes :40-:59 UTC: the runner refuses to START a fetch month between :36 and :59 UTC (R7 adds this start check in code); a month still running at :40 is stopped with Ctrl-C by the operator as in R6.",
+  "monthAtATime": "fetch takes one --month key at a time (smoke or a PW month); there is no CAL+H1 fetch."
+ },
+ "runBinding": {
+  "module": "protocol_run_ledger.Ledger.for_brain('wind', 'WSW-2026-12-14-R12b', <this sha256>, result_steps=RESULT_STEPS), --out folders forbidden as roots; ledger <root>/_ledgers/WSW-2026-12-14-R12b.jsonl with its head file; pending texts in <root>/_ledgers/WSW-2026-12-14-R12b.pending/.",
+  "resultSteps": [
+   "fit",
+   "rows",
+   "score"
+  ],
+  "keys": {
+   "fit": [
+    "fit:cal_h1"
+   ],
+   "fetch": [
+    "fetch:pw:smoke",
+    "fetch:pw:2025-01",
+    "fetch:pw:2025-02",
+    "fetch:pw:2025-03",
+    "fetch:pw:2025-04",
+    "fetch:pw:2025-05"
+   ],
+   "rows": [
+    "rows:pw"
+   ],
+   "score": [
+    "score:pw"
+   ]
+  },
+  "keyRule": "Keys are exactly the list above; none is derived from the time, the folder, the host or the run. There is no select key, no adopt key, no CAL fetch key and no h2 key.",
+  "order": "anchor -> fit:cal_h1 (verify the bound store and PW2 file, check R7b's ledger, R7's zero-gap rule before the key is spent, then G-QM and D-BC independently; fit sha posted on #51) -> fetch:pw:smoke -> fetch:pw:2025-01..05 -> rows:pw -> score:pw. Every pw fetch, rows and score needs --fit-sha equal to the counted fit and the confirmed Run result of fit:cal_h1 (whatever the methods' statuses: Part F, G0 and D0 need no fit); the monthly pw fetches need a completed fetch:pw:smoke whose qmd-smoke.json is unchanged and whose projection is at most 55 GB; rows needs every fetch:pw key COMPLETED; score needs rows:pw confirmed; no PW fetch once rows has begun.",
+  "anchor": "Before ANY step, the 'Run anchor: WSW-2026-12-14-R12b <anchor> fit,rows,score <this sha256>' text from post_anchor_text() is posted once on Sector_Ops #51.",
+  "resultStepSequence": "as R6-R11: begin -> the runner writes start_text() to a pending file and the Mac mini session posts it on #51 exactly once -> confirm_started() (wait and retry; never repost) -> compute -> complete -> result_text() written to a pending file and posted once -> confirm_result() (confirm-result retries later). These are research records (standing approval item 7), never 'Owner approval' comments; nobody edits or deletes them.",
+  "oneShot": "as R6: every (step, key) runs once; an error before any output is aborted and may be retried; a STARTED attempt with no end is terminal; recovery is a new protocol id plus a revised protocol document recorded in a #51 human review. R12 itself is a new protocol (not a recovery of R7b): it changes a rule (changesFromR7 item 1), so it is registered and anchored on its own.",
+  "inputs": "fit binds R7b's CAL+H1 store (sha256-tree-v1 of the whole store), R7b's pw2-stations.json, lakes.json, the runner, R7's runner, R7b's runner, R6's runner and the ledger module. rows binds the pw store's nbm/, metar/, grids/, R7b's pw2-stations.json, qmd-smoke.json, lakes.json, the four runners, the ledger module and the Wind runtime (sector_wind/); score re-checks them and refuses on any difference.",
+  "clock": "The runner refuses any step when the system clock is earlier than the newest ledger entry.",
+  "results": "Every result records its run number, counted flag, the ledger anchor, the code identity (runner, R7 runner, R7b runner, R6 runner and ledger-module sha256, Wind runtime tree hash, git commit and dirty flag) and the input hashes.",
+  "limits": "As the module's threat model: it stops careless and non-disclosing re-runs, not a deliberate actor with the same credentials; the public #51 trail plus human review is the assurance.",
+  "retryRule": "R7b's rule (from R8) for fetch:pw:2025-01..05 (not smoke): a run that ends with planned cycles still missing or not 'complete' is closed ABORTED_BEFORE_RESULT with the reason '<n> cycles failed; re-run' and may be re-run; stored complete cycles are kept and skipped. Only aborts with exactly that reason count as retries; an exception exit (a network error, Ctrl-C, a refused guard) is aborted with its own reason and never counts. After 2 counted re-runs the third run with failed cycles COMPLETES with a write-once pw/fetch-failures-<month>.json listing the store keys still not complete. Completion never waives R7's rules: rows and score charge PW gaps as INCOMPLETE.",
+  "retrySafeOutputs": "As R11: fit:cal_h1 and rows:pw build every output first and write the files back to back at the end. The fit file, rows.jsonl and accounting.json carry no run number and no time (those are in the ledger and the Run result), so an identical leftover of a failed attempt is accepted and a different one refuses. The one-shot rule still decides whether a retry may run at all. The score result keeps its run number and time and is written once.",
+  "guards": "--out must be the research folder's wsw-2026-12-14-r12b inside the Cortex research path, with no R6/R7/R7b/R8/R9/R10/R11/R12 run folder (wsw-2026-11-25-r6, wsw-2026-12-11-r7, wsw-2026-12-12-r7b, wsw-2026-12-12-r8, wsw-2026-12-12-r9, wsw-2026-12-12-r10, wsw-2026-12-12-r11, wsw-2026-12-14-r12) among its path components; the bound inputs are read only at fixed paths inside wsw-2026-12-12-r7b; no symlink at or under a bound input or the PW store; no path component beginning with h2-, FROZEN_ or history-live-mirror (H2 seal; R7's pairs also never reach a valid time on or after 2026-10-07 and R7's fit-row guard refuses one); a fetch may not start at minutes :36-:59 UTC; the system clock may not be earlier than the newest ledger entry; the smoke step's 55 GB projection stop (a missing projection also refuses); the confirmed Run result of fit before any PW step and of rows before score; write-once outputs.",
+  "humanReview": "As R7b: a Sector_Ops #51 human review comment by Michael that names this protocol's sha256 (the sidecar's) as the recovery of WSW-2026-12-14-R12 must exist BEFORE the Run anchor is posted. anchor and fit refuse without --human-review-comment-id <digits>; fit records the id in its ledger args (STARTED entry) and in the fit file and its Run result summary. The runner records the id but does not read or check the comment's content: the #51 comment and the human review are the control.",
+  "r12Ledger": "fit, before bind_inputs and begin, verifies R12's ledger <root>/_ledgers/WSW-2026-12-14-R12.jsonl READ ONLY (canonical lines, seq 1..n, hash chain, protocol id WSW-2026-12-14-R12 and sha256 d60215c7db59d4bdef169ae980ef2c41e0c47a171710d10b7ccb106c2e1c0e1e, head file) and refuses if it is missing or holds any fit result (COMPLETED, OUTPUTS_RECORDED or RESULT_CONFIRMED) or any PW entry (a fetch:pw key or a fetch, rows or score step). R7b's ledger check is kept as in R12. Both summaries (entry count, last entry sha256) are recorded in fit's ledger args.",
+  "stalePendingStart": "Before begin of a result step the runner reads #51 (the ledger's listing and Run start matching). (1) If #51 lists any 'Run start: WSW-2026-12-14-R12b <step> <key>' comment, it refuses before begin: a new attempt would be a REPEAT, so the step is terminal. (2) If a pending start text for the key exists, it is replaced only if its Run start line names this protocol, step and key and the start hash of an attempt of this ledger that is ABORTED_BEFORE_RESULT and has no START_CONFIRMED, REPEAT_DETECTED, OUTPUTS_RECORDED or COMPLETED entry (with (1), that hash is not on #51). The replacement is recorded in the new attempt's STARTED entry (args.stalePendingStart: aborted run, start hash, sha256 of the old text, the check made); the old text is moved, never deleted, to <pending>/set-aside/<name>.run<N>. Any other pending text refuses before begin. (3) When an attempt is aborted, the runner moves that attempt's own pending start text to set-aside, so a closed attempt's start can no longer be posted. The posting rule is unchanged: the operator posts a pending text once, only while the runner that wrote it waits for it.",
+  "transientGitHubErrors": "The runner never posts on #51; it writes pending texts and reads #51 through gh api (GET). (1) Every #51 read is retried on a transient error (gh's failure text shows HTTP 5xx or a network error: timeout, connection reset or refused, DNS failure, unexpected EOF, TLS handshake), 3 tries with waits of 20 s and 40 s (about 60 s); any other gh failure (4xx, auth, gh missing, output that is not JSON) is not retried. This is safe under the one-shot rule: a read has no side effect, and begin, confirm_started, complete, confirm_result and audit each read #51 before they append, so a failed read appends nothing. (2) Waiting for a posted start or result comment (confirm_started, confirm_result) also keeps waiting through transient errors, within the existing 6-hour wait limit, so an attempt is no longer aborted for a transient error while its start text may be posted. (3) After compute, complete() is retried on transient errors within the same limit: an attempt may not be aborted once it has computed, and an attempt left open is terminal. Retries never repeat a post and never begin a new attempt."
+ },
+ "calH1Binding": {
+  "store": {
+   "path": "<root>/wsw-2026-12-12-r7b/cal_h1/store (on the Mac mini: /Volumes/DevSSD/Research/SectorResearch/wind-brain/wsw-2026-12-12-r7b/cal_h1/store)",
+   "treeSha256": "76a18fce131b4f21706c6d507a1bf3d5ce625d37f73420f45184778bc7e70e62",
+   "hash": "sha256-tree-v1 (protocol_run_ledger.sha256_tree) of the whole store (nbm/, metar/, grids/, ledger/)",
+   "subtrees": {
+    "nbm": "2ceba616c54eb83efd25d0d9d4280360b232048da3b5eefc6abef2302689f20f",
+    "metar": "93d0ae181308c6060c378d11df12d0a377fd6aed185a92d9727521a09178ce91",
+    "grids": "6fc1dfb8bd10f1fb43cee1eaeebe7857fd60259d56d17449eb1d54c353a9bd7b"
+   },
+   "crossCheck": "At registration nbm/ and metar/ equal the inputs R7b's fit:cal_h1 bound (R7b ledger seq 11: nbm 2ceba616c54eb83efd25d0d9d4280360b232048da3b5eefc6abef2302689f20f, metar 93d0ae181308c6060c378d11df12d0a377fd6aed185a92d9727521a09178ce91) and grids/ equals R7b's counted adopt:r7 output (6fc1dfb8bd10f1fb43cee1eaeebe7857fd60259d56d17449eb1d54c353a9bd7b); metar/ also equals R7's fit-bound tree. nbm/ differs from R7's fit-bound tree (46b4e0eeefefb11e71b54409789e9f7cd34432b646d7d6ba64437ee50bd97237) after R7b's repair.",
+   "producer": "WSW-2026-12-11-R7 (fetched), adopted by copy and repaired under WSW-2026-12-12-R7b",
+   "stations": "the 8 frozen stations (lakes.json sha256 1ded19e9b838b08d659cb9a7572f4569bacab0ff81bccebccbcc546270dede51)"
+  },
+  "pw2Stations": {
+   "path": "<root>/wsw-2026-12-12-r7b/pw/pw2-stations.json (on the Mac mini: /Volumes/DevSSD/Research/SectorResearch/wind-brain/wsw-2026-12-12-r7b/pw/pw2-stations.json)",
+   "sha256": "3c5361cd348ed2e89fce5a9cba67715a2dd93c8b9943df16570729976e24c3bf",
+   "ids": [
+    "RNC",
+    "BHC",
+    "0A9",
+    "PVE",
+    "48A",
+    "DBN",
+    "AUB",
+    "NJW"
+   ]
+  },
+  "verification": "fit:cal_h1 recomputes both hashes BEFORE reading anything (and before binding or beginning; a mismatch refuses and fit is not begun), binds them in the ledger, and recomputes them AFTER reading the rows (a change while reading refuses before the fit is written). Every PW step re-reads pw2-stations.json through the same sha256 pin. A symlink at or anywhere under a bound input is refused (a tree hash does not follow a symlinked folder, but a read would). The PW2 file is read once: the same bytes are hashed and parsed.",
+  "readOnly": "The store is read with R7's build_rows only (sector_wind LocalStore reads); nothing is written to R7b's folder or ledger. The paths are fixed relative to the research root and must lie inside wsw-2026-12-12-r7b.",
+  "r7bLedgerCheck": "Before binding, fit:cal_h1 reads R7b's ledger READ ONLY (whole hash chain and head file) and refuses if it holds a COMPLETED fit or any fetch:pw, rows or score entry (R12's premise: R7b never fitted and never fetched PW2).",
+  "zeroGapPreCheck": "Before binding, fit:cal_h1 builds R7's accounting of the bound store and refuses, without spending the fit key, on any missing or incomplete planned cycle or a truth gap (R7's zero-gap rule; at registration the store has none)."
+ },
+ "openDetailsDecided": [
+  "Pairs: 'same cycles R6 plans' read as R6's synoptic cycles (00/06/12/18Z) over R6's init ranges with all five leads at every cycle (all hours), because Parts G and D are all-hours rubric dimensions and G-QM/D-BC are fitted on all hours; R6's night-only pair subset would make 'all hours' void. The CAL+H1 truth cap of R6 is kept.",
+  "Gust event = a report with a gust group and gust >= 20 kt (scoreboard rule); a sustained >= 20 kt report without a gust group is not an event and is counted; the gust-or-sknt truth value is used only for the G-QM fit.",
+  "G-QM reuses R6's M-B quantile-mapping code and levels (0.5..0.999, type 7, min 5000 rows) instead of new code.",
+  "Bonferroni for G: 5 comparisons (1 method x 5 leads), lower bound = 0.5th percentile. D and F: one comparison each, 2.5th percentile. Parts are separate pre-registrations; no correction across parts.",
+  "Bootstrap blocks = station x UTC valid date for all parts; one shared set of 2000 resamples, seed 20261217.",
+  "Part D minimum evidence: 1000 eligible pooled rows (INSUFFICIENT_DATA otherwise); a missing forecast direction on an eligible row counts as a 180 degree error.",
+  "Part F base rate in the decision is the point estimate; pW15 at a station is the bilinear blend of per-cell pW15; F is NOT_EVALUABLE below 80% pW15 coverage (R6 qmdAbsent threshold).",
+  "PW2 metadata: R6's stored listings (sha256-verified), so select makes no network request and uses exactly R6's network metadata.",
+  "R7 fetches its own CAL+H1 store; no corpus store option.",
+  "Busy minutes: a start check in code (:36-:59 UTC refused) in addition to R6's operator rule.",
+  "Part F qmd thresholds (coordinator change before registration, 2026-12-11): the runner does not require NBM v4.2 qmd WIND exceedance thresholds to equal pw15.EXPECT_THR, because NBM v4.2 may publish different thresholds than v5.0. It accepts every threshold the cycle carries (sorted, as pw15._qmd_fields reads them) when there are at least 4 and they bracket 15 mph (one <= 6.7056 m/s, one >= 6.7056 m/s); otherwise that cycle's pW15 is missing and counts against the 80% coverage rule. The frozen rule (p* = 0.15, NBM < 15 mph) and the interpolation (pw15.exceed over the CDF points [(thr, 1 - prob/100)] + [(level, l/100)]) are unchanged. All carried thresholds are used, not only the four lowest. The smoke step records the thresholds found.",
+  "R12: a NOT_FITTED method's part is NOT_FITTED, placed first in the decision precedence (it is decided at fit, before any PW value exists). If both G-QM and D-BC were NOT_FITTED the PW steps would still run for Part F, G0 and D0.",
+  "R12: R7's zero-gap rule refuses the whole fit (it concerns the data, not one method); R12 also checks it before binding so the one-shot fit key is not spent on a store the rule would refuse (R7b's pre-check).",
+  "R12: the fit file, rows.jsonl and accounting.json are deterministic (no run number or time) so retries accept identical leftovers (R11's pattern); the run number and time are in the ledger, the Run result and the score result.",
+  "R12: rows needs every fetch:pw key COMPLETED and every PW step needs the confirmed fit Run result; score needs the confirmed rows Run result (R11's confirmation guards).",
+  "R12: the PW2 document is read from R7b's copy (byte-identical to R7's counted output), so R7's folder is never read by R12."
+ ],
+ "runnerChangesNeeded": [
+  "new runner tools/research/wind_gust_direction_flag_r12b.py pinning this sha256: a copy of R12's runner with the changes in changesFromR12; R12's, R7's, R7b's and R6's runners are not modified (R7's, R7b's and R6's are reused by import, as in R12)"
+ ],
+ "changesFromR7": [
+  {
+   "item": 1,
+   "what": "D-BC fit minimum 1000 CAL+H1 direction pairs (R7: 5000); G-QM keeps 5000; each method fitted independently.",
+   "where": "methods.partD.D-BC.fit.minimumRows, methods.*.fit.notFitted, scoring.notFitted, decision.outcomes/precedence",
+   "justification": "R7 took 5000 from R6's quantile-mapping rule (M-B), where it serves the extreme knots: at 5000 pairs the 0.999 quantile is the 5th-largest value. That reason does not apply to D-BC, which estimates ONE parameter, a circular mean. Its standard error is about sqrt((1 - R2) / (2 n R^2)) radians (R = mean resultant length of the errors, R2 that of the doubled angles), and at most 1 / (R sqrt(2n)). With n = 1000 that bound is 2.6 deg at R = 0.5 and 6.4 deg at R = 0.2; with n = 2338 it is 1.7 deg at R = 0.5 and 4.2 deg at R = 0.2. All are small against the 22.5 deg tolerance the method is scored on. (R is not known: no direction error or bias was read; the numbers are the formula at assumed R.) A noisier b only makes D-BC less likely to beat D0 on PW, so the lower minimum cannot make a SUPPORTED easier to reach by chance; the PW bootstrap decides.",
+   "disclosure": "The count 2338 was KNOWN before registration: R7b's fit published it on Sector_Ops #51 (comment 7712245855). This change is a data-quantity rule about how many pairs a one-parameter estimate needs, not an outcome-based choice: no direction error, bias, D-BC value or PW2 value was seen or used, and the PW decision rule is unchanged.",
+   "independence": "R7 refused the whole fit when either method was below its minimum. R12 fits each method on its own count: below its minimum a method is NOT_FITTED (counted), the other method is fitted if it meets its own minimum, and Part F (no fitted parameter), G0 and D0 are always scored. Fewer than 1000 direction pairs: D-BC NOT_FITTED and G-QM still proceeds; fewer than 5000 gust pairs: G-QM NOT_FITTED and D-BC still proceeds."
+  },
+  {
+   "item": 2,
+   "what": "CAL+H1 = R7b's repaired store, reused read only and bound by hash (calH1Binding); no CAL fetch, no adopt, no select.",
+   "where": "windows.CAL_H1.source, calH1Binding, runBinding.keys/order/inputs, budget.estimate/monthAtATime"
+  },
+  {
+   "item": 3,
+   "what": "PW = R7's PW2 stations from R7b's byte-identical pw2-stations.json (sha256 pinned); R12's own smoke and month fetches with R7b's retry rule (only 'cycles failed' aborts count), rows and score in wsw-2026-12-14-r12.",
+   "where": "pw2Stations.output/reuse, runBinding.retryRule, outputsAndAdmission.writes"
+  },
+  {
+   "item": 4,
+   "what": "Retry-safe outputs (R11's pattern).",
+   "where": "runBinding.retrySafeOutputs"
+  },
+  {
+   "item": 5,
+   "what": "Every guard kept (busy minute, clock, out folder refusing the R6-R11 folders, H2 seal, smoke projection stop, confirmed Run results); bootstrap seed 20261216 (R7: 20261211).",
+   "where": "runBinding.guards, scoring.uncertainty, openDetailsDecided[4]"
+  },
+  {
+   "item": "registration",
+   "what": "protocolId, supersedes (none), relatedProtocols (R7b, R7, R6), status, preRegisteredAt/By, coordinatorDirection, dataExaminedBeforeRegistration, neverReadAudit.r12Addendum, windows.H2.role wording, runBinding.module/anchor/resultSteps/keyRule/oneShot/results, openDetailsDecided (R12 entries appended), runnerChangesNeeded."
+  },
+  {
+   "item": "unchanged",
+   "what": "Verbatim from R7: brainId, gaps, rubricItemsInformed, ownerDirection, labels, purpose, windows.PW, windows.CAL_H1 (except source), versionTransferCaveat, the pw2Stations rule, truth, forecastRows (incl. the qmd threshold rule), methods (G0/G-QM with 5000, D0/D-BC except its minimum, F with p* = 0.15), scoring (metrics, Bonferroni, 2000 resamples, gates and credits; seed changed), decision (outcomes and precedence extended by NOT_FITTED only), accounting (zero-gap fit, 5%/15% truth gaps), the smoke step and its 55 GB stop, budget limits and hosts."
+  }
+ ],
+ "knownInAdvance": {
+  "dbcFitted": "With 2338 direction pairs >= 1000, D-BC is expected to be FITTED at fit:cal_h1. G-QM is expected to be FITTED (gust pairs met 5000 under R7b, as published). The rule decides, not this expectation: if the counts fit:cal_h1 computes differ, the computed counts decide and the difference is reported.",
+  "dbcValue": "No D-BC bias, mean resultant length or direction error is known; none was computed or read in building R12."
+ },
+ "coordinatorDirectionR12b": "2026-12-14, coordinating session: build R12b as the recovery of R12: R12's rules word for word (methods, the 1000/5000 minimums, the frozen CAL+H1 and PW2 hashes, every guard and every pre-begin check); new protocol id WSW-2026-12-14-R12b and seed 20261217; out folder wsw-2026-12-14-r12b with R12's folder refused; keep R7b's ledger check and add a check of R12's ledger (no fit result, no PW entry); a #51 human review as R7b did it; a runner fix for a stale pending start text of an aborted attempt; bounded retries of transient GitHub errors where they are safe under the one-shot rule.",
+ "readingRule": "Every section and value of R12's document is kept here word for word and still binds R12b, except: protocolId, supersedes, relatedProtocols (R12's entry prepended), status, preRegisteredAt, preRegisteredBy, runnerChangesNeeded, and these substitutions R12 -> R12b: the protocol id in runBinding.module and runBinding.anchor, the out folder in runBinding.guards and outputsAndAdmission.writes (which also add R12's folder to the refused ones), and the seed 20261216 -> 20261217 in scoring.uncertainty and openDetailsDecided[4]. Added: coordinatorDirectionR12b, readingRule, dataExaminedBeforeRegistration.r12bSession, neverReadAudit.r12bAddendum, runBinding.humanReview, runBinding.r12Ledger, runBinding.stalePendingStart, runBinding.transientGitHubErrors, recovery and changesFromR12. In the kept text (for example coordinatorDirection, changesFromR7, knownInAdvance, windows.H2.role, runBinding.oneShot) 'R12' names the rules R12b inherits.",
+ "recovery": {
+  "event": {
+   "protocol": "WSW-2026-12-14-R12 (sha256 d60215c7db59d4bdef169ae980ef2c41e0c47a171710d10b7ccb106c2e1c0e1e)",
+   "ledger": "<root>/_ledgers/WSW-2026-12-14-R12.jsonl: 6 entries, head seq 6 entry sha256 052c9cf54507135f960ac9ddeea91aefe3faed58113685bd2fde60f39e437012. seq 1 LEDGER_OPENED (anchor 243b117c4338d64a87b135c44caa77befde55c15eff9da433fd7ddbb151a882b); seq 2 fit:cal_h1 INPUTS_BOUND; seq 3 STARTED run 1 (entry sha256 0faff054aa0ee990dfbf5a905a346eef4572d863dc46199c7693c412de89eccf, its Run start hash); seq 4 ABORTED_BEFORE_RESULT run 1: the #51 read failed with a GitHub 'No server is currently available' error (HTTP 503) while confirm_started read #51; seq 5 STARTED run 2 (entry sha256 d42a5f9066f87ef2d59c46f5a22413048f3bae70333e4206aa2e5e8b00d9b543); seq 6 ABORTED_BEFORE_RESULT run 2: 'a different pending start text for fit:cal_h1 already exists'.",
+   "pendingText": "<root>/_ledgers/WSW-2026-12-14-R12.pending/fit_cal_h1.start.md still holds run 1's text: 'Run start: WSW-2026-12-14-R12 fit fit:cal_h1 0faff054aa0ee990dfbf5a905a346eef4572d863dc46199c7693c412de89eccf'.",
+   "publicRecord": "Coordinator's record, Sector_Ops #51 comment 7713779471: on the retry, the coordinator's external posting helper published run 1's stale start text as #51 comment 7713751056, after run 1 had been aborted; the runner then refused run 2 on the different pending text. #51 therefore holds a Run start hash of an aborted attempt, and every further fit attempt is a REPEAT (its hash differs) that does not count.",
+   "cause": "The posting helper, which is outside this repository, posted a pending text whose attempt had already been aborted. The runner did not post it. Two runner gaps let the failure become terminal: R12 aborted the attempt on the first transient #51 read error instead of waiting, and it left the aborted attempt's start text in the pending folder, where it could still be posted.",
+   "noResult": "No fit output, no fit sha256, no rows and no score exist under R12. No PW2 value was fetched or read. R12's out folder was never created."
+  },
+  "whyNewId": "R12 can never fit: #51 lists a Run start for fit:cal_h1 whose hash is that of aborted run 1, so any new attempt has a different hash and is a REPEAT (confirm_started refuses it, complete records it as not counted). The run ledger's only recovery is a new protocol id with a revised protocol document recorded in a #51 human review.",
+  "rulesUnchanged": "Every rule of R12 holds word for word: R7's rules with R12's changes (D-BC minimum 1000 direction pairs, G-QM 5000, each method fitted independently), R7b's repaired CAL+H1 store and R7b's pw2-stations.json bound by the same hashes (calH1Binding), no CAL fetch, R7b's retry rule for the PW months, retry-safe outputs, every guard and every pre-begin check. Nothing about any wind value, direction, bias, PW2 value or outcome was learned between R12 and R12b: R12 stopped before fitting.",
+  "humanReview": "see runBinding.humanReview: the #51 review by Michael naming this sha256 must exist before the anchor."
+ },
+ "changesFromR12": [
+  {
+   "item": 1,
+   "what": "Identity: protocol id WSW-2026-12-14-R12b; bootstrap seed 20261217 (R12: 20261216); --out <root>/wsw-2026-12-14-r12b, with R12's wsw-2026-12-14-r12 added to the refused run folders; output schemas and file names say r12b."
+  },
+  {
+   "item": 2,
+   "what": "fit also verifies R12's ledger read only (runBinding.r12Ledger); R7b's ledger check is kept."
+  },
+  {
+   "item": 3,
+   "what": "Human review as R7b: anchor and fit need --human-review-comment-id; fit records it (runBinding.humanReview)."
+  },
+  {
+   "item": 4,
+   "what": "Runner fix for a stale pending start text of an aborted attempt, and set-aside of an aborted attempt's own text (runBinding.stalePendingStart)."
+  },
+  {
+   "item": 5,
+   "what": "Bounded retries of transient GitHub errors on #51 reads, while waiting for a posted comment, and for complete() after compute (runBinding.transientGitHubErrors)."
+  }
+ ]
+}
