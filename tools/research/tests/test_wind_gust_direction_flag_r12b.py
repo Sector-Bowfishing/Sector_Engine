@@ -77,7 +77,7 @@ def root(tmp_path):
 def home(root, monkeypatch):
     issue = Issue()
     monkeypatch.setattr(R, "_open_ledger", lambda forbid_under=(): PRL.Ledger(root, R.PROTOCOL_ID, R.REGISTERED_SHA256, forbid_under,
-                                                                          result_steps=R.RESULT_STEPS, gh=R.retrying_gh(issue)))
+                                                                          result_steps=R.RESULT_STEPS, gh=issue))
     monkeypatch.setattr(R, "publish", lambda led, key, kind, text: issue.post(text) or "posted")
     assert R.main(["anchor", "--human-review-comment-id", REVIEW]) == 0
     CURRENT.update(issue=issue, root=root)
@@ -1114,13 +1114,75 @@ def test_complete_after_compute_retries_only_transient_errors(monkeypatch):
     led = Led([PRL.LedgerRefusal(HTTP_503)] * 10)
     with pytest.raises(PRL.LedgerRefusal):
         R.complete_after_compute(led, "fit", "fit:cal_h1", {}, {}, limit=60)
-    assert led.calls == 3
+    assert led.calls == 9                                                 # 3 waits of the outer loop x 3 tries each
 
 
-def test_open_ledger_uses_the_retrying_reader(monkeypatch, tmp_path):
+def test_retries_wait_outside_the_ledger_lock(monkeypatch, tmp_path):
+    """The ledger gets the plain gh reader; the runner retries whole ledger calls, so no wait happens while the lock is held."""
     seen = {}
     monkeypatch.setattr(PRL.Ledger, "for_brain", classmethod(lambda cls, *a, **k: seen.update(k) or "led"))
-    assert R._open_ledger() == "led" and seen["gh"].__qualname__.startswith("retrying_gh")
-    calls = []
-    monkeypatch.setattr(PRL, "_gh_api", lambda path: calls.append(path) or "[]")
-    assert seen["gh"](ISSUE_PATH) == "[]" and calls == [ISSUE_PATH]
+    assert R._open_ledger() == "led" and "gh" not in seen
+    held = {"n": 0}
+    real_locked = PRL.Ledger._locked
+
+    def counting(self):
+        import contextlib
+
+        @contextlib.contextmanager
+        def cm():
+            held["n"] += 1
+            try:
+                with real_locked(self):
+                    yield
+            finally:
+                held["n"] -= 1
+        return cm()
+    monkeypatch.setattr(PRL.Ledger, "_locked", counting)
+    slept = []
+    monkeypatch.setattr(R, "_sleep", lambda s: slept.append((s, held["n"])))
+    issue = Issue()
+    issue.fail = 3
+    root = tmp_path / "r"
+    root.mkdir()
+    led = PRL.Ledger(root, R.PROTOCOL_ID, R.REGISTERED_SHA256, result_steps=R.RESULT_STEPS, gh=issue)
+    with pytest.raises(PRL.LedgerRefusal, match="HTTP 503"):            # begin reads #51 inside the lock; the waits are outside it
+        R.with_transient_retry(lambda: led.begin("fetch", "fetch:pw:smoke"), "begin")
+    assert slept == [(20, 0), (40, 0)] and issue.reads == 3 and held["n"] == 0
+
+
+# ---------------------------------------------------------------------------------------- review of #300: MED-1, LOW-2
+def test_a_start_slot_refusal_leaves_no_inputs_bound_entry(home, monkeypatch, capsys):
+    issue = CURRENT["issue"]
+    _world(CURRENT["root"], monkeypatch)
+    rows = _cal_rows(1200, 5000)
+    monkeypatch.setattr(R, "build_rows", lambda w, src, cfg=None: ([dict(r) for r in rows], _cal_acc(rows)))
+    issue.fail = 10 ** 6                                                  # #51 unreadable: refused before bind_inputs
+    assert R.main(_fit_args(home)) == 3 and "HTTP 503" in capsys.readouterr().err
+    issue.fail = 0
+    issue.post(f"Run start: {R.PROTOCOL_ID} fit fit:cal_h1 {'d' * 64}\n")  # a listed start: refused before bind_inputs
+    assert R.main(_fit_args(home)) == 3 and "REPEAT" in capsys.readouterr().err
+    assert not [e for e in R._open_ledger().entries() if e["step"] == "fit"]
+
+
+def test_rows_start_slot_refusal_leaves_no_inputs_bound_entry(home, monkeypatch, capsys):
+    fsha = _fitted(home, monkeypatch)
+    _all_fetched(home, monkeypatch, fsha)
+    monkeypatch.setattr(R, "build_rows", lambda *a, **k: pytest.fail("rows read before the start-slot check"))
+    CURRENT["issue"].post(f"> Run start: {R.PROTOCOL_ID} rows rows:pw {'d' * 64}\n")
+    assert R.main(["rows", "--window", "pw", "--out", str(home), "--fit-sha", fsha]) == 3 and "Nothing was begun" in capsys.readouterr().err
+    assert not [e for e in R._open_ledger().entries() if e["step"] == "rows"]
+
+
+@pytest.mark.parametrize("fmt", ["`{line}`", "> {line}", "Note: the helper posted\n```\n{line}\n```", "{line} (posted by the helper)", "hash only: {h}"])
+def test_a_reformatted_or_quoted_start_on_51_counts_as_public(home, monkeypatch, capsys, fmt):
+    issue, p, old = _r12_style_abort(home, monkeypatch)
+    first = old.split("\n")[0]
+    h = first.split()[-1]
+    issue.post(fmt.format(line=first, h=h.upper()))
+    led = R._open_ledger()
+    assert not led._starts(led._comments(led.entries()), "fit", "fit:cal_h1")   # the exact first-line matcher misses it
+    with pytest.raises(R.Refused, match="Treated as public"):
+        R.check_start_slot(led, "fit", "fit:cal_h1")
+    monkeypatch.setattr(R, "publish", _real_publish_then(issue))
+    assert R.main(_fit_args(home)) == 3 and "Treated as public" in capsys.readouterr().err
+    assert [e["status"] for e in R._open_ledger().entries() if e["step"] == "fit"] == [PRL.INPUTS_BOUND, PRL.STARTED, PRL.ABORTED]

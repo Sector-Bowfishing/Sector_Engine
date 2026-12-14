@@ -98,11 +98,14 @@ A Sector_Ops #51 human review by Michael must exist before the anchor. It must n
 
 ### 3.4 Stale pending start text
 
-`check_start_slot` runs before `begin` of every result step. Nothing is spent if it refuses.
+`check_start_slot` runs before `begin` of every result step. In fit and rows it also runs once as a read-only pre-check before
+`bind_inputs`, so a refusal or a #51 failure leaves no INPUTS_BOUND entry (score binds nothing). Nothing is spent if it refuses.
 
 1. **It reads #51.** It uses the ledger's own listing, with its edit screening. If #51 lists any
    `Run start: WSW-2026-12-14-R12b <step> <key>`, it refuses: the step is terminal. The message says so, and says that nothing
-   was begun. Without this check, R12's situation would have produced a pointless STARTED entry and then a REPEAT.
+   was begun. Without this check, R12's situation would have produced a pointless STARTED entry and then a REPEAT. It also
+   refuses when any comment quotes that Run start line anywhere in its body (in backticks, a quote or a code block, with other
+   text around it), or carries the start hash of any attempt of this step, so a reformatted post is treated as public too.
 2. **It replaces a stale pending start text only when every condition holds:**
    - its first line names this protocol, step and key;
    - its hash is the STARTED entry of an attempt in this ledger;
@@ -135,7 +138,7 @@ and to the calls that wrap them.
 
 | Where | What | Why it is safe under the one-shot rule |
 |---|---|---|
-| Every #51 read (`retrying_gh`, the ledger's `gh` in `_open_ledger`) | 3 tries, waiting 20 s and then 40 s (about 60 s), on HTTP 5xx or a network error (timeout, connection reset or refused, DNS, unexpected EOF, TLS). 4xx, auth errors, a missing gh and output that is not JSON are not retried. | A read has no side effect. `begin`, `confirm_started`, `complete`, `confirm_result` and `audit` all read #51 before they append, so a failed read appends nothing. |
+| Every ledger call that reads #51 (`begin`, `confirm_*`, `complete`, `audit`) and the start-slot read (`with_transient_retry`) | 3 tries, waiting 20 s and then 40 s (about 60 s), on HTTP 5xx or a network error (timeout, connection reset or refused, DNS, unexpected EOF, TLS). 4xx, auth errors, a missing gh and output that is not JSON are not retried. | A read has no side effect. `begin`, `confirm_started`, `complete`, `confirm_result` and `audit` all read #51 before they append, so a failed read appends nothing. The whole call is retried, so the waits happen outside the ledger lock. |
 | `await_listed` (`confirm_started`, `confirm_result`) | Transient errors are treated like "not listed yet": keep waiting, within the existing 6-hour limit. | The attempt stays open, so it is not aborted while its start text may be posted. This is the exact path that killed R12. |
 | `complete_after_compute` | `complete()` is retried on transient errors, within the same limit. | Once compute has run, the attempt may not be aborted, and an attempt left open is terminal. `complete` reads before it appends. |
 

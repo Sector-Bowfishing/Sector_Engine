@@ -20,8 +20,9 @@ pre-begin check). What changes:
      for that step and key, the text is set aside (kept on disk) and the replacement is recorded in the new attempt's STARTED entry
      with the old text's sha256. If #51 lists a Run start for that step and key, the step refuses before begin (it is terminal).
      After an abort the runner sets its own pending start text aside, so it can no longer be posted.
-  5. Transient GitHub errors: every #51 read (gh api GET) is retried on HTTP 5xx or a network error, 3 tries over about 60 s, and
-     complete() is retried on such errors after compute. The runner never posts; posting stays the operator's, exactly once.
+  5. Transient GitHub errors: every ledger call that reads #51 (begin, confirm_*, complete, audit) and the start-slot read is retried
+     on HTTP 5xx or a network error, 3 tries over about 60 s, with the waits outside the ledger lock; confirmation keeps waiting and
+     complete() keeps retrying after compute. The runner never posts; posting stays the operator's, exactly once.
 Every output is labelled INTERNAL_EXPERIMENTAL / NOT_FOR_CUSTOMERS. Nothing is admitted to any score. R12b has no H2 step.
 
     verify                              protocol sha256 == the pinned registration (and lakes.json, points.json)
@@ -427,7 +428,9 @@ def is_transient(e: BaseException) -> bool:
 
 def with_transient_retry(call, what: str):
     """call(), and again after each delay in TRANSIENT_DELAYS while it fails with a transient GitHub error (3 tries over about 60 s).
-    Any other error, and the last transient one, is raised unchanged."""
+    Any other error, and the last transient one, is raised unchanged. It wraps whole ledger calls (begin, confirm_started, complete,
+    confirm_result, audit) and the start-slot read, so the waits happen OUTSIDE the ledger lock. Safe under the one-shot rule: each of
+    those calls reads #51 before it appends, so a failed read appends nothing and the retry is the same call again."""
     for delay in TRANSIENT_DELAYS + (None,):
         try:
             return call()
@@ -438,18 +441,8 @@ def with_transient_retry(call, what: str):
             _sleep(delay)
 
 
-def retrying_gh(gh=None):
-    """The ledger's #51 reader (``gh api --paginate`` GET), retried on transient errors. Safe under the one-shot rule: a read has no
-    side effect, and every ledger method (begin, confirm_started, complete, confirm_result, audit) reads #51 before it appends, so a
-    failed read appends nothing and a retried read is the same request again."""
-    def read(path: str) -> str:
-        return with_transient_retry(lambda: (gh or PRL._gh_api)(path), f"read {PRL.ANCHOR_REPO}#{PRL.ANCHOR_ISSUE}")
-    return read
-
-
 def _open_ledger(forbid_under=()) -> "PRL.Ledger":
-    return PRL.Ledger.for_brain("wind", PROTOCOL_ID, REGISTERED_SHA256, repo=REPO, forbid_under=forbid_under, result_steps=RESULT_STEPS,
-                                gh=retrying_gh())
+    return PRL.Ledger.for_brain("wind", PROTOCOL_ID, REGISTERED_SHA256, repo=REPO, forbid_under=forbid_under, result_steps=RESULT_STEPS)
 
 
 def guard_clock(led) -> None:
@@ -551,7 +544,7 @@ def await_listed(confirm, limit: float = WAIT_LIMIT_SECONDS) -> dict:
     waited = 0.0
     while True:
         try:
-            return confirm()
+            return with_transient_retry(confirm, "confirm on #51")
         except PRL.RepeatDetected:
             raise
         except PRL.LedgerRefusal as e:
@@ -567,7 +560,7 @@ def complete_after_compute(led, step: str, key: str, outputs: dict, result: dict
     waited = 0.0
     while True:
         try:
-            return led.complete(step, key, outputs, result)
+            return with_transient_retry(lambda: led.complete(step, key, outputs, result), f"complete {key}")
         except PRL.LedgerRefusal as e:
             if not is_transient(e) or waited >= limit:
                 print(f"{key}: complete() failed ({e}); the attempt is still open. Do not start another process: an attempt left open "
@@ -590,13 +583,26 @@ def check_start_slot(led, step: str, key: str) -> dict | None:
        text is set aside after begin, never deleted. Any other pending text refuses.
     The #51 read is the ledger's (protocol_run_ledger's comment listing and Run start matching, with its edit screening)."""
     ents = led.entries()
-    starts = led._starts(led._comments(ents), step, key)
+    comments = with_transient_retry(lambda: led._comments(ents), f"read {PRL.ANCHOR_REPO}#{PRL.ANCHOR_ISSUE}")
+    starts = led._starts(comments, step, key)
     if starts:
         hashes = sorted({t[2] for t in starts})
         raise Refused(f"REFUSED: {PRL.ANCHOR_REPO}#{PRL.ANCHOR_ISSUE} already lists {len(starts)} `{PRL.START_PREFIX} {PROTOCOL_ID} {step} "
                       f"{key}` comment(s) (hash(es) {', '.join(hashes)}; comment(s) {', '.join(str(t[1]) for t in starts)}). A new attempt "
                       f"would be a REPEAT that does not count: {step}/{key} is terminal under the one-shot rule, and recovery needs a new "
                       f"protocol id and a revised protocol recorded in a #51 human review. Nothing was begun")
+    # Not only the exact first-line format: any comment that quotes this step's Run start line anywhere (in backticks, a quote, a
+    # code block, other whitespace) or carries the start hash of any attempt of this step is treated as public.
+    line = " ".join([PRL.START_PREFIX, PROTOCOL_ID, step, key])
+    started = {PRL.Ledger._entry_sha(e) for e in ents if e["step"] == step and e["key"] == key and e["status"] == PRL.STARTED}
+    for c in comments:
+        body = c.get("body") or ""
+        flat = " ".join(body.replace("`", " ").replace(">", " ").split())
+        hit = line if line in flat else next((h for h in sorted(started) if h in body.lower()), None)
+        if hit:
+            raise Refused(f"REFUSED: {PRL.ANCHOR_REPO}#{PRL.ANCHOR_ISSUE} comment {c.get('id')} carries {hit!r} (a Run start of "
+                          f"{PROTOCOL_ID} {step} {key}, reformatted or quoted). Treated as public: a new attempt would be a REPEAT, "
+                          f"so {step}/{key} is terminal unless a human review decides otherwise. Nothing was begun")
     p = pending_path(led, key, "start")
     if not os.path.lexists(p):
         return None
@@ -625,7 +631,7 @@ def result_step(led, step: str, key: str, args: dict, inputs: dict, compute):
     stale = check_start_slot(led, step, key)
     if stale is not None:
         args = dict(args, stalePendingStart=stale)
-    run = led.begin(step, key, args, inputs)
+    run = with_transient_retry(lambda: led.begin(step, key, args, inputs), f"begin {key}")
     text = None
     try:
         if stale is not None:
@@ -758,7 +764,8 @@ def _cmd_fetch(a, psha, led) -> int:
     pairs = month_pairs("pw", a.month)
     sroot = guard_pw_store(a.out)                   # before begin: no symlink at or under <out>/pw, the store stays under --out
     free = WSW.guard_free_space(a.out, a.min_free_gb)
-    led.begin("fetch", key, {"window": "pw", "month": a.month, "pairs": len(pairs), "withPw15": with_pw15})
+    fargs = {"window": "pw", "month": a.month, "pairs": len(pairs), "withPw15": with_pw15}
+    with_transient_retry(lambda: led.begin("fetch", key, fargs), f"begin {key}")
     try:
         res = do_fetch("pw", a.out, pairs, _budget(led, "pw"), with_pw15, a.min_free_gb, cfg=cfg)
         outputs = None
@@ -813,6 +820,7 @@ def _cmd_fit(a, psha, led) -> int:
     del rows
     code_identity()                                 # recorded in the fit file; any error here also comes before begin
     files = fit_input_files(root)
+    check_start_slot(led, "fit", "fit:cal_h1")       # read-only: a refusal or #51 failure here leaves no INPUTS_BOUND entry
     led.bind_inputs("fit", "fit:cal_h1", files)
     entry, run = result_step(led, "fit", "fit:cal_h1", {"source": "R7b's repaired CAL+H1 store (read only)", "bindings": hashes, "r7b": r7b,
                                                         "r12": r12, "humanReviewCommentId": review},
@@ -865,6 +873,7 @@ def _cmd_rows(a, psha, led) -> int:
         if os.path.lexists(os.path.join(a.out, "pw", name)):
             raise Refused(f"REFUSED: pw/{name} already exists in --out; rows not begun (the rows key is not spent)")
     files = input_files(root, a.out)
+    check_start_slot(led, "rows", key)               # read-only: a refusal or #51 failure here leaves no INPUTS_BOUND entry
     led.bind_inputs("rows", key, files)
     entry, run = result_step(led, "rows", key, {"fitSha256": fsha, "window": "pw"}, files,
                              lambda run: compute_rows(sroot, a.out, cfg, run))
@@ -980,7 +989,7 @@ def main(argv=None) -> int:
                 publish(led, "anchor", "anchor", led.post_anchor_text())
                 return 0
             if a.cmd == "audit":
-                print(json.dumps(led.audit(check_external=True), indent=1, default=str))
+                print(json.dumps(with_transient_retry(lambda: led.audit(check_external=True), "audit"), indent=1, default=str))
                 return 0
             if not (a.step and a.window):
                 raise Refused("REFUSED: confirm-result needs --step and --window")
