@@ -1,6 +1,7 @@
 """WT-SAT-1 eligibility tools, pure logic only (offline; synthetic ids and timestamps, no sensor value). numpy is optional."""
 import datetime as dt
 import hashlib
+import json
 import os
 import sys
 
@@ -205,5 +206,119 @@ def test_step2_refuses_without_step1(tmp_path):
 def test_draft_states_the_frozen_rule_and_minimum():
     text = open(E.DRAFT, encoding="utf-8").read()
     for needle in ("at least 10 lakes", "7711238344", "7712213680", "rule ABCD", "50% of nights",
-                   "within 1 km", "at least 1 pure-water", "CWMS", "wt_sat_1_alternatives.py"):
+                   "within 1 km", "at least 1 pure-water", "CWMS", "wt_sat_1_alternatives.py",
+                   "--min-pixels 1", "7714624468", "Scoring starts 2026-12-24", "2026-12-23 23:59Z", "CWMS_NON_SURFACE",
+                   "63.3°N", "reported as missed"):
         assert needle in text, needle
+
+
+# ---------------------------------------------------------------- place(): the lake assignment that decides the list
+def _place(lakes: dict, registry: dict | None = None, directory=None, protected=(), lon=0.0, lat=40.0, cells=None):
+    """lakes: id -> {"in": bool, "d": metres to the outline}; registry: id -> same, or None for no registry outline.
+    Every lake's box covers the point unless it says "box": False."""
+    import wt_sat_1_alternatives as A
+    registry = {k: dict(v) for k, v in lakes.items()} if registry is None else registry
+    boxes = {k: ((-1.0, 39.0, 1.0, 41.0) if v.get("box", True) else (50.0, 50.0, 51.0, 51.0)) for k, v in lakes.items()}
+    return A.place(lon, lat, boxes=boxes, outlines=lakes, directory=set(lakes) if directory is None else directory,
+                   reg_geom=lambda lid: registry.get(lid), inside=lambda g, x, y: g["in"], dist=lambda g, x, y: g["d"],
+                   cells=lambda lid: (cells or {}).get(lid, 5), protected=protected)
+
+
+def test_place_inside_one_outline():
+    r = _place({"A|XX": {"in": True, "d": 0.0}, "B|XX": {"in": False, "d": 300.0}})
+    assert r["strict"] == "A|XX" and r["near"] == "A|XX" and r["distM"] == 0.0 and r["nearCells"] == 5
+
+
+def test_place_inside_two_outlines_is_ambiguous():
+    r = _place({"A|XX": {"in": True, "d": 0.0}, "B|XX": {"in": True, "d": 0.0}})
+    assert r["strict"] is None and r["near"] is None
+    assert r["strictWhy"] == r["nearWhy"] == "SENSOR_IN_SEVERAL_LAKES"
+
+
+def test_place_999_m_counts_1001_m_does_not():
+    r = _place({"A|XX": {"in": False, "d": 999.0}})
+    assert r["strict"] is None and r["strictWhy"] == "NOT_IN_ANY_OUTLINE" and r["near"] == "A|XX" and r["distM"] == 999.0
+    r = _place({"A|XX": {"in": False, "d": 1000.0}})
+    assert r["near"] == "A|XX"                                        # the limit itself counts (<= 1 km)
+    r = _place({"A|XX": {"in": False, "d": 1001.0}})
+    assert r["near"] is None and r["nearWhy"] == "NOT_WITHIN_1KM"
+
+
+def test_place_near_two_lakes_is_ambiguous():
+    r = _place({"A|XX": {"in": False, "d": 400.0}, "B|XX": {"in": False, "d": 900.0}})
+    assert r["near"] is None and r["nearWhy"] == "NEAR_SEVERAL_LAKES"
+    r = _place({"A|XX": {"in": False, "d": 400.0}, "B|XX": {"in": False, "d": 1500.0}})
+    assert r["near"] == "A|XX"
+
+
+def test_place_registry_tolerance():
+    lake = {"A|XX": {"in": True, "d": 0.0}}
+    r = _place(lake, registry={"A|XX": {"in": False, "d": 800.0}})    # inside skin outline, 800 m outside registry outline
+    assert r["strict"] is None and r["strictWhy"] == "OUTSIDE_REGISTRY_OUTLINE"
+    assert r["near"] == "A|XX"
+    r = _place(lake, registry={"A|XX": {"in": False, "d": 1200.0}})
+    assert r["near"] is None and r["nearWhy"] == "NOT_WITHIN_1KM_REGISTRY"
+    r = _place(lake, registry={})
+    assert r["strict"] is None and r["near"] is None and r["nearWhy"] == "NO_REGISTRY_OUTLINE"
+
+
+def test_place_rejects_protected_and_non_directory_lakes():
+    r = _place({"A|XX": {"in": True, "d": 0.0}}, protected=("A|XX",))
+    assert r["strict"] is None and r["near"] is None and r["strictWhy"] == r["nearWhy"] == "PROTECTED_LAKE"
+    r = _place({"A|XX": {"in": True, "d": 0.0}}, directory=set())
+    assert r["strict"] is None and r["near"] is None and r["nearWhy"] == "OUTLINE_NOT_A_DIRECTORY_LAKE"
+
+
+def test_place_bbox_prefilter_skips_far_lakes():
+    r = _place({"A|XX": {"in": True, "d": 0.0, "box": False}})
+    assert r["strict"] is None and r["near"] is None and r["nearWhy"] == "NOT_WITHIN_1KM"
+
+
+def test_presence_key_includes_zone():
+    import wt_sat_1_alternatives as A
+    assert A.presence_key("usgs:X", "America/Chicago") != A.presence_key("usgs:X", "America/Denver")
+
+
+def test_step1_refuses_non_empty_out(tmp_path):
+    (tmp_path / "old.json").write_text("{}")
+    with pytest.raises(SystemExit, match="new or empty"):
+        E.run(str(tmp_path))
+
+
+def test_cached_refuses_unverified_existing_file(tmp_path):
+    raw = tmp_path / "raw" / "registry"
+    raw.mkdir(parents=True)
+    (raw / "lakes.v1.json").write_bytes(b"stale")
+    with pytest.raises(SystemExit, match="REFUSED"):
+        E.cached(str(tmp_path), "registry/lakes.v1.json", lambda: b"new", [], "u")
+    good = hashlib.sha256(b"stale").hexdigest()
+    prov = []
+    assert E.cached(str(tmp_path), "registry/lakes.v1.json", lambda: b"new", prov, "u", {"raw/registry/lakes.v1.json": good}) == b"stale"
+    assert E.cached(str(tmp_path), "registry/other.json", lambda: b"fresh", prov, "u2") == b"fresh"     # written this run
+    assert E.cached(str(tmp_path), "registry/other.json", lambda: b"x", prov, "u2") == b"fresh"         # reuse own write
+
+
+def test_step2_refuses_unverified_step1_files(tmp_path):
+    import wt_sat_1_alternatives as A
+    with pytest.raises(SystemExit, match="step 1 first"):
+        A.step1_trusted(str(tmp_path))
+    (tmp_path / "wt-sat-1-eligibility.json").write_text("{}")
+    f = tmp_path / "raw" / "usgs" / "m.json"
+    f.parent.mkdir(parents=True)
+    f.write_bytes(b"abc")
+    (tmp_path / "provenance.json").write_text(json.dumps([{"path": "raw/usgs/m.json", "sha256": hashlib.sha256(b"abc").hexdigest()}]))
+    assert A.step1_trusted(str(tmp_path)) == {"raw/usgs/m.json": hashlib.sha256(b"abc").hexdigest()}
+    f.write_bytes(b"abd")
+    with pytest.raises(SystemExit, match="does not match"):
+        A.step1_trusted(str(tmp_path))
+
+
+def test_manifest_covers_every_file_but_itself(tmp_path):
+    import wt_sat_1_alternatives as A
+    (tmp_path / "raw").mkdir()
+    (tmp_path / "raw" / "a.json").write_text("1")
+    (tmp_path / "lakes.canonical.tsv").write_text("x\n")
+    sha = A.write_manifest(str(tmp_path))
+    text = (tmp_path / "MANIFEST.sha256").read_text()
+    assert sha == hashlib.sha256(text.encode()).hexdigest()
+    assert sorted(l.split("  ")[1] for l in text.splitlines()) == ["lakes.canonical.tsv", "raw/a.json"]

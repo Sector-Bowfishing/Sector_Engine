@@ -36,6 +36,7 @@ from zoneinfo import ZoneInfo
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import wt_sat_1_eligibility as E  # noqa: E402
+import protocol_run_ledger as LEDGER  # noqa: E402  (sha256-tree-v1)
 
 sys.path.insert(0, E.SKIN_DIR)   # skin_temp (and numpy) are imported inside the functions that need them: CI has no numpy
 
@@ -165,6 +166,93 @@ def select(series: list[dict], sc: dict, n_win: int) -> tuple[dict, list]:
     return lakes, conflicts
 
 
+BBOX_PAD_DEG = 0.02   # prefilter only; >= 1 km in latitude everywhere and in longitude south of 63.3 N (cos(lat) * 2226 m)
+
+
+def place(lon: float, lat: float, *, boxes: dict, outlines: dict, directory: dict, reg_geom, inside, cells,
+          dist=None, protected=E.PROTECTED) -> dict:
+    """Lake assignment of one sensor point, strict (inside exactly one outline) and near (else within 1 km of exactly one),
+    each then checked: directory lake, not protected, registry outline (inside; near: or within 1 km). Geometry is passed
+    in (boxes: id -> (w, s, e, n); inside(polys, lon, lat); dist(polys, lon, lat) in metres; reg_geom(id) -> polys | None;
+    cells(id) -> pure-water cells) so the rule is testable without numpy."""
+    dist = dist or seg_distance_m
+    pad = BBOX_PAD_DEG
+    near = [lid for lid, (w, s, e, n) in boxes.items() if w - pad <= lon <= e + pad and s - pad <= lat <= n + pad]
+    ins = [lid for lid in near if inside(outlines[lid], lon, lat)]
+    r = {"strict": None, "strictWhy": None, "near": None, "nearWhy": None, "distM": None}
+    if len(ins) == 1:
+        r["strict"] = ins[0]
+    r["strictWhy"] = "NOT_IN_ANY_OUTLINE" if not ins else ("SENSOR_IN_SEVERAL_LAKES" if len(ins) > 1 else None)
+    if len(ins) == 1:
+        r["near"], r["distM"] = ins[0], 0.0
+    elif len(ins) > 1:
+        r["nearWhy"] = "SENSOR_IN_SEVERAL_LAKES"
+    else:
+        d = {lid: dist(outlines[lid], lon, lat) for lid in near}
+        close = [lid for lid, x in d.items() if x <= NEAR_M]
+        if len(close) == 1:
+            r["near"], r["distM"] = close[0], round(d[close[0]], 1)
+        r["nearWhy"] = "NOT_WITHIN_1KM" if not close else ("NEAR_SEVERAL_LAKES" if len(close) > 1 else None)
+    for mode, tol in (("strict", 0.0), ("near", NEAR_M)):
+        lid = r[mode]
+        if lid is None:
+            continue
+        why = None
+        if lid not in directory:
+            why = "OUTLINE_NOT_A_DIRECTORY_LAKE"
+        elif lid in protected:
+            why = "PROTECTED_LAKE"
+        else:
+            g = reg_geom(lid)
+            if g is None:
+                why = "NO_REGISTRY_OUTLINE"
+            elif not (inside(g, lon, lat) or (tol > 0 and dist(g, lon, lat) <= tol)):
+                why = "OUTSIDE_REGISTRY_OUTLINE" if tol == 0 else "NOT_WITHIN_1KM_REGISTRY"
+        if why:
+            r[mode], r[mode + "Why"] = None, why
+    for mode in ("strict", "near"):
+        if r[mode]:
+            r[mode + "Cells"] = cells(r[mode])
+    return r
+
+
+def presence_key(source_key: str, tz: str) -> str:
+    """Presence cache key: the series and the zone its nights were counted in."""
+    return f"{source_key}|tz={tz}"
+
+
+def step1_trusted(out: str) -> dict:
+    """'raw/<path>' -> sha256 for every raw file step 1 recorded, after checking each file on disk still has that hash."""
+    pf = os.path.join(out, "provenance.json")
+    if not os.path.exists(pf) or not os.path.exists(os.path.join(out, "wt-sat-1-eligibility.json")):
+        raise SystemExit(f"step 1 first: run wt_sat_1_eligibility.py run --out {out}")
+    trusted = {}
+    for e in json.load(open(pf, encoding="utf-8")):
+        trusted[e["path"]] = e["sha256"]
+    for rel, sha in trusted.items():
+        fp = os.path.join(out, rel)
+        if not os.path.exists(fp) or E.sha256_path(fp) != sha:
+            raise SystemExit(f"REFUSED: {fp} does not match step 1's provenance")
+    return trusted
+
+
+def write_manifest(out: str) -> str:
+    """{out}/MANIFEST.sha256: '<sha256>  <relpath>' for every file in --out (shasum -c format, sorted), written last; returns
+    the SHA-256 of the manifest, which pins the whole freeze folder."""
+    lines = []
+    for dirpath, dirnames, filenames in os.walk(out):
+        dirnames[:] = [d for d in dirnames if d not in LEDGER.TREE_SKIP_DIRS]
+        for f in filenames:
+            fp = os.path.join(dirpath, f)
+            rel = os.path.relpath(fp, out).replace(os.sep, "/")
+            if rel != "MANIFEST.sha256" and f not in LEDGER.TREE_SKIP_FILES:
+                lines.append(f"{E.sha256_path(fp)}  {rel}\n")
+    text = "".join(sorted(lines))
+    with open(os.path.join(out, "MANIFEST.sha256"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def run(out: str) -> dict:
     import numpy as np
     import skin_temp as ST
@@ -172,12 +260,19 @@ def run(out: str) -> dict:
     for need in ("time-series-metadata.00010.instantaneous.json", "monitoring-locations.LK.json"):
         if not os.path.exists(os.path.join(out, "raw", "usgs", need)):
             raise SystemExit(f"step 1 first: {out}/raw/usgs/{need} is missing (run wt_sat_1_eligibility.py run --out {out})")
+    for done in ("raw/presence", "raw/cwms", "alternatives.json", "lakes.canonical.tsv", "wt-sat-1-lakes.json", "MANIFEST.sha256"):
+        if os.path.exists(os.path.join(out, done)):
+            raise SystemExit(f"REFUSED: {out}/{done} exists; step 2 runs once, on a fresh step-1 folder")
+    trusted = step1_trusted(out)
+    for need in ("time-series-metadata.00010.instantaneous.json", "monitoring-locations.LK.json"):
+        if f"raw/usgs/{need}" not in trusted:
+            raise SystemExit(f"REFUSED: raw/usgs/{need} is not in step 1's provenance")
     prov: list[dict] = []
     directory = E.parse_directory(open(E.DIRECTORY, encoding="utf-8").read())
     skin = ST.load_polygons(E.POLYGONS)
     boxes = {lid: ST.bbox(p) for lid, p in skin.items()}
     ridx_url = E.REGISTRY + "registry/lakes.v1.json"
-    ridx = json.loads(E.cached(out, "registry/lakes.v1.json", lambda: E.get_bytes(ridx_url), prov, ridx_url))
+    ridx = json.loads(E.cached(out, "registry/lakes.v1.json", lambda: E.get_bytes(ridx_url), prov, ridx_url, trusted))
     reg_entries = {e["lakeId"]: e for e in ridx.get("lakes", [])}
     reg_cache: dict = {}
 
@@ -186,7 +281,7 @@ def run(out: str) -> dict:
             e, g = reg_entries.get(lid), None
             if e and e.get("geometry"):
                 u = E.REGISTRY + f"lakes/{e['lakeKey']}/geometry.v1.analysis.geojson.gz"
-                gj = json.loads(E.cached(out, f"registry/{e['lakeKey']}.analysis.geojson", lambda: E.get_bytes(u), prov, u))
+                gj = json.loads(E.cached(out, f"registry/{e['lakeKey']}.analysis.geojson", lambda: E.get_bytes(u), prov, u, trusted))
                 if gj.get("type") == "Feature":
                     gj = gj["geometry"]
                 elif gj.get("type") == "FeatureCollection":
@@ -206,51 +301,14 @@ def run(out: str) -> dict:
             cells_cache[lid] = int(sum(int(w["water"].sum()) for w in ST.lake_windows(skin[lid])))
         return cells_cache[lid]
 
-    def place(lon, lat) -> dict:
-        """Lake assignment, strict and within 1 km, with registry checks."""
-        pad = 0.02
-        near = [lid for lid, (w, s, e, n) in boxes.items() if w - pad <= lon <= e + pad and s - pad <= lat <= n + pad]
-        ins = [lid for lid in near if inside(skin[lid], lon, lat)]
-        r = {"strict": None, "strictWhy": None, "near": None, "nearWhy": None, "distM": None}
-        if len(ins) == 1:
-            r["strict"] = ins[0]
-        r["strictWhy"] = "NOT_IN_ANY_OUTLINE" if not ins else ("SENSOR_IN_SEVERAL_LAKES" if len(ins) > 1 else None)
-        if len(ins) == 1:
-            r["near"], r["distM"] = ins[0], 0.0
-        elif len(ins) > 1:
-            r["nearWhy"] = "SENSOR_IN_SEVERAL_LAKES"
-        else:
-            d = {lid: seg_distance_m(skin[lid], lon, lat) for lid in near}
-            close = [lid for lid, x in d.items() if x <= NEAR_M]
-            if len(close) == 1:
-                r["near"], r["distM"] = close[0], round(d[close[0]], 1)
-            r["nearWhy"] = "NOT_WITHIN_1KM" if not close else ("NEAR_SEVERAL_LAKES" if len(close) > 1 else None)
-        for mode, tol in (("strict", 0.0), ("near", NEAR_M)):
-            lid = r[mode]
-            if lid is None:
-                continue
-            why = None
-            if lid not in directory:
-                why = "OUTLINE_NOT_A_DIRECTORY_LAKE"
-            elif lid in E.PROTECTED:
-                why = "PROTECTED_LAKE"
-            else:
-                g = reg_geom(lid)
-                if g is None:
-                    why = "NO_REGISTRY_OUTLINE"
-                elif not (inside(g, lon, lat) or (tol > 0 and seg_distance_m(g, lon, lat) <= tol)):
-                    why = "OUTSIDE_REGISTRY_OUTLINE" if tol == 0 else "NOT_WITHIN_1KM_REGISTRY"
-            if why:
-                r[mode], r[mode + "Why"] = None, why
-        for mode in ("strict", "near"):
-            if r[mode]:
-                r[mode + "Cells"] = cells(r[mode])
-        return r
+    def place_here(lon, lat) -> dict:
+        return place(lon, lat, boxes=boxes, outlines=skin, directory=directory, reg_geom=reg_geom, inside=inside, cells=cells)
 
     pres_dir = os.path.join(out, "raw", "presence")
     os.makedirs(pres_dir, exist_ok=True)
 
     def nights_for(key: str, fetch, tz: str) -> int:
+        key = presence_key(key, tz)
         p = os.path.join(pres_dir, hashlib.sha256(key.encode()).hexdigest()[:24] + ".json")
         if os.path.exists(p):
             return len(json.load(open(p))["nights"])
@@ -275,7 +333,7 @@ def run(out: str) -> dict:
              "tz": E.tz_for_site(loc["properties"].get("time_zone_abbreviation"), loc["properties"].get("uses_daylight_savings")),
              "overlap": not ((p.get("begin_utc") and E.parse_utc(p["begin_utc"]) > win_hi) or
                              (p.get("end_utc") and E.parse_utc(p["end_utc"]) < win_lo))}
-        s.update(place(lon, lat))
+        s.update(place_here(lon, lat))
         series.append(s)
 
     # ---- CWMS
@@ -323,7 +381,7 @@ def run(out: str) -> dict:
         s = {"source": "cwms", "sensor": f"cwms:{office}:{name}", "seriesId": f"{office}:{name}", "office": office, "name": name,
              "lat": float(L["latitude"]), "lon": float(L["longitude"]), "coordsFrom": coords_from, "surface": surface, "tz": tz,
              "overlap": True}
-        s.update(place(s["lon"], s["lat"]))
+        s.update(place_here(s["lon"], s["lat"]))
         series.append(s)
 
     # ---- presence for every series that could pass the loosest scenario
@@ -374,9 +432,16 @@ def run(out: str) -> dict:
            "seriesNearOrInsideLakes": [{k: v for k, v in s.items()} for s in series if s.get("near") or s.get("strict")
                                        or s.get("nearWhy") not in (None, "NOT_WITHIN_1KM")],
            "requests": dict(E.STATS), "runSeconds": round(time.time() - t0, 1)}
-    base_file = os.path.join(out, "wt-sat-1-eligibility.json")
-    base_sha_step1 = json.load(open(base_file, encoding="utf-8")).get("sha256") if os.path.exists(base_file) else None
+    base_sha_step1 = json.load(open(os.path.join(out, "wt-sat-1-eligibility.json"), encoding="utf-8")).get("sha256")
     doc["baseReproducesStep1"] = base_sha_step1 == results["base"]["sha256"]
+    with open(os.path.join(out, "alternatives.json"), "w", encoding="utf-8") as fh:
+        json.dump(doc, fh, indent=1, ensure_ascii=False)
+        fh.write("\n")
+    with open(os.path.join(out, "alternatives.provenance.json"), "w", encoding="utf-8") as fh:
+        json.dump(prov, fh, indent=1)
+    if not doc["baseReproducesStep1"]:
+        raise SystemExit(f"REFUSED: base rule here ({results['base']['sha256']}) does not reproduce step 1 ({base_sha_step1}); "
+                         "the sources changed between the steps. No frozen list written; start again in a new folder.")
     frozen = results[FROZEN_RULE]
     canon = E.canonical_text(frozen["lakes"])
     assert hashlib.sha256(canon.encode("utf-8")).hexdigest() == frozen["sha256"]
@@ -395,15 +460,15 @@ def run(out: str) -> dict:
                                                                            "lakes.canonical.tsv for the frozen rule"),
         "sha256": frozen["sha256"],
         "counts": {k: frozen[k] for k in ("eligibleLakes", "training", "scored", "scoredSouthOf37N", "scoredNorthOf37N")},
-        "tzConflicts": frozen["tzConflicts"], "split": frozen["lakes"], "baseReproducesStep1": doc["baseReproducesStep1"]}
+        "tzConflicts": frozen["tzConflicts"], "split": frozen["lakes"], "baseReproducesStep1": True,
+        "rawProvenance": {"step1": E.sha256_path(os.path.join(out, "provenance.json")),
+                          "step2": E.sha256_path(os.path.join(out, "alternatives.provenance.json"))},
+        "rawTree": {"recipe": LEDGER.TREE_HASH, "sha256": LEDGER.sha256_tree(os.path.join(out, "raw")),
+                    "files": sum(len(f) for _, _, f in os.walk(os.path.join(out, "raw")))}}
     with open(os.path.join(out, "wt-sat-1-lakes.json"), "w", encoding="utf-8") as fh:
         json.dump(lakes_doc, fh, indent=1, ensure_ascii=False)
         fh.write("\n")
-    with open(os.path.join(out, "alternatives.json"), "w", encoding="utf-8") as fh:
-        json.dump(doc, fh, indent=1, ensure_ascii=False)
-        fh.write("\n")
-    with open(os.path.join(out, "alternatives.provenance.json"), "w", encoding="utf-8") as fh:
-        json.dump(prov, fh, indent=1)
+    doc["manifestSha256"] = write_manifest(out)
     return doc
 
 
@@ -415,7 +480,7 @@ def main(argv=None) -> int:
     print(json.dumps({k: {x: v[x] for x in ("eligibleLakes", "training", "scored", "scoredSouthOf37N", "sha256", "addedVsBase")}
                       for k, v in doc["scenarios"].items()}, indent=1))
     print("frozen rule", FROZEN_RULE, "sha256", doc["scenarios"][FROZEN_RULE]["sha256"],
-          "baseReproducesStep1", doc["baseReproducesStep1"])
+          "baseReproducesStep1", doc["baseReproducesStep1"], "manifest sha256", doc["manifestSha256"])
     print("runSeconds", doc["runSeconds"], "requests", doc["requests"])
     return 0
 

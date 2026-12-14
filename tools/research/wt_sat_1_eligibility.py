@@ -271,15 +271,24 @@ def get_bytes(url: str, params: dict | None = None, tries: int = 8, headers: dic
     raise AssertionError("unreachable")
 
 
-def cached(out: str, name: str, fetch, prov: list, url: str) -> bytes:
+_WRITTEN: set[str] = set()   # raw files this process wrote
+
+
+def cached(out: str, name: str, fetch, prov: list, url: str, trusted: dict | None = None) -> bytes:
+    """Fetch once into {out}/raw/{name}. A file that already exists is used only if this process wrote it, or if its sha256
+    equals the one step 1 recorded for it (trusted: 'raw/<name>' -> sha256); anything else is refused (no stale cache)."""
     path = os.path.join(out, "raw", name)
     if os.path.exists(path):
         body = open(path, "rb").read()
+        rel = f"raw/{name}"
+        if os.path.abspath(path) not in _WRITTEN and (trusted or {}).get(rel) != hashlib.sha256(body).hexdigest():
+            raise SystemExit(f"REFUSED: {path} exists but was not written by this run or verified against step 1's provenance")
     else:
         body = fetch()
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as fh:
             fh.write(body)
+        _WRITTEN.add(os.path.abspath(path))
     prov.append({"url": url, "path": f"raw/{name}", "sha256": hashlib.sha256(body).hexdigest(), "bytes": len(body)})
     return body
 
@@ -311,8 +320,15 @@ def series_presence_times(series_id: str) -> list[dt.datetime]:
 
 
 # ------------------------------------------------------------------------------------------------------------ run
+def require_fresh_out(out: str) -> None:
+    """A freeze run starts from an empty --out, so no cached file from an earlier run can enter the list."""
+    if os.path.exists(out) and (not os.path.isdir(out) or os.listdir(out)):
+        raise SystemExit(f"REFUSED: --out {out} must be a new or empty directory")
+
+
 def run(out: str) -> dict:
     t0 = time.time()
+    require_fresh_out(out)
     os.makedirs(out, exist_ok=True)
     sys.path.insert(0, SKIN_DIR)
     import numpy as np
