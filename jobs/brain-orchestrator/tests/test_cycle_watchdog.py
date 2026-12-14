@@ -59,7 +59,7 @@ def kinds(store=None, executions=EXECS, control=CTL, policy=POLICY):
 
 def test_the_live_system_today_is_clean_and_history_before_since_is_ignored():
     k, res = kinds()
-    assert k == [] and not res.tripped and len(res.checked) == 7
+    assert k == [] and not res.tripped and len(res.checked) == 8
 
 
 def test_a_cloud_water_clarity_start_trips():

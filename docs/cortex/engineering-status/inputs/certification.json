@@ -2,7 +2,7 @@
   "schemaVersion": "1.0.0",
   "kit": "BRAIN_CERT_KIT_V1",
   "collectedWith": "pytest -rA per Brain directory (tools/cortex_status/collect_certification.py)",
-  "sourceDigest": "sha256:44d1c0359f51260441de8cd9c1209716097fb90d710f0c08e43e3bff8a9d2e8d",
+  "sourceDigest": "sha256:e670dff953c5cc3e5fb1307239b9d837d4f55f0d5d471b38e3778349fc3a5992",
   "brains": {
     "depth": {
       "directory": "brains/depth",
