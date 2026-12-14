@@ -147,7 +147,7 @@ def test_alt_distance_and_zone_equivalence():
     ring = np.array([[0.0, 0.0], [0.01, 0.0], [0.01, 0.01], [0.0, 0.01], [0.0, 0.0]])
     d = A.seg_distance_m([[ring]], 0.005, -0.005)            # 0.005 deg south of the bottom edge
     assert abs(d - 0.005 * 110540.0) < 1.0
-    assert A.same_zone("America/Chicago", "US/Central")
+    assert A.same_zone("America/Chicago", "America/Indiana/Knox")
     assert not A.same_zone("America/Denver", "America/Phoenix")  # differ after the March DST change
     assert A.CWMS_NON_SURFACE.search("Foo-TW.Temp-Water.Inst.1Hour.0.Raw")
     assert not A.CWMS_NON_SURFACE.search("Okatibbee.Temp-Water.Inst.15Minutes.0.Raw-LRIT")
@@ -188,7 +188,7 @@ def test_abcd_selection_thresholds():
 def test_abcd_zone_conflict_excludes_lake():
     import wt_sat_1_alternatives as A
     n = len(E.window_nights())
-    same = [_series("A|XX", tz="America/Chicago", sensor="1"), _series("A|XX", tz="US/Central", sensor="2")]
+    same = [_series("A|XX", tz="America/Chicago", sensor="1"), _series("A|XX", tz="America/Indiana/Knox", sensor="2")]
     diff = [_series("B|XX", tz="America/Denver", sensor="3"), _series("B|XX", tz="America/Phoenix", sensor="4")]
     lakes, conflicts = A.select(same + diff, A.SCENARIOS["ABCD"], n)
     assert list(lakes) == ["A|XX"] and len(lakes["A|XX"]) == 2
