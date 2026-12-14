@@ -46,7 +46,7 @@ from sector_brain_platform import gcp                                           
 from sector_brain_platform import orchestration as O, control_state as CS, consumption as CN, publication_trigger as PT                          # noqa: E402
 from sector_brain_platform import brain_operations as BOPS                                                            # noqa: E402
 from sector_brain_platform import execution_control as EC                                                            # noqa: E402
-from sector_brain_platform import cycle_watchdog as WD                                                                # noqa: E402
+from sector_brain_platform import cycle_watchdog as WD, cycle_profile as PROF                                    # noqa: E402
 from sector_brain_platform import engineering_status_publication as ESP                                                # noqa: E402
 from sector_brain_platform import shadow_lane as SL                                                                   # noqa: E402
 from sector_brain_platform import data_ownership as DO, publication_stage as PS, health_mirror as HM                                       # noqa: E402
@@ -683,6 +683,7 @@ def main(argv=None) -> int:
         gcp.disable_cloud_calls("orchestrator local runner mode (--runner-mode local): no Cloud Run or Cloud Scheduler call")
     t0 = time.time()
     now = dt.datetime.now(dt.timezone.utc)
+    prof = PROF.CycleProfile()                                   # Sector_Ops #51: per-phase seconds + peak RSS in the cycle log; measures only
     if a.control_only:
         a.no_execute = True
     write = not a.dry_run
@@ -701,12 +702,14 @@ def main(argv=None) -> int:
     print(f"execution control: {ctl['state']} ({ctl['reason']}); automatic work {'permitted' if auto_ok else 'NOT permitted'}"
           + (f"; ADMIN run of {a.run_now} by {a.requested_by}: {a.admin_reason}" if admin else ""), flush=True)
 
+    prof.mark("executionControl")
     # 1. /jobs
     if a.local_mode:                                             # nothing is read from or written about Cloud Run: /jobs keeps what the cloud last recorded
         records, executions, n_changed = {}, {}, 0
     else:
         records, executions, n_changed = sync_jobs(db, tokens, now, write and not a.control_only)
     print(f"jobs: {len(records)} records, {n_changed} changed", flush=True)
+    prof.mark("jobsSync")
     if a.sync_jobs_only:
         return 0
     # no overlapping orchestrator cycles (PL-17): another running execution of this job owns the cycle; this one starts nothing
@@ -731,6 +734,7 @@ def main(argv=None) -> int:
     if wd["hold"]:
         a.no_execute = True
         auto_ok, auto_why = False, wd["why"]
+    prof.mark("overlapAndWatchdog")
 
     # 2. plan: the decision model (engine mode, active/parked, dependencies, material change) says what MAY run; the legacy TIME/plan logic only
     #    describes what is stale. Parked Brains are not even asked for a plan (a plan can cost provider/Engine calls).
@@ -738,8 +742,9 @@ def main(argv=None) -> int:
     health = live.get("health/brains") or {}
     state = live.get("control/orchestrator") or {}
     world = CP.load_world(live, now)
+    prof.mark("loadWorld")
     activity = O.effective_activity(world["manifest"], world["overrides"])
-    brain_plans = {b: brain_plan(b) for b, ex in EXECUTORS.items()
+    brain_plans = {b: prof.timed(f"plan:{b}", brain_plan, b) for b, ex in EXECUTORS.items()
                    if (ex["kind"] == "in-process" or ex.get("planInProcess")) and b in brains and (a.legacy_execution or activity.get(b) == "ACTIVE") and not a.health_only and not a.local_mode
                    and (auto_ok and EC.brain_enabled(ctl, b) or (admin and a.run_now == b))}
     locks_now = state.get("locks") or {}
@@ -755,6 +760,7 @@ def main(argv=None) -> int:
     for w in plan["waiting"]:
         print(f"WAIT {w['brainId']:20s} {'; '.join(w['reasons'])}")
 
+    prof.mark("plan")
     # 3. execute — only what the decision model allowed (RUN), in dependency waves; legacy TIME/plan logic only with --legacy-execution
     executed, deferred, locks, exec_records = [], [], {}, []
     started_async = set()
@@ -851,7 +857,7 @@ def main(argv=None) -> int:
                     eid = (res.get("execution") or eid).rsplit("/", 1)[-1]
                     locks[b] = {"execution": res.get("execution"), "startedAt": res["startedAt"], "lockedUntil": iso(now + dt.timedelta(minutes=LOCK_MINUTES))}
                 else:
-                    res = run_in_process(b, timeout=in_process_timeout(manifest, b))
+                    res = prof.timed(f"run:{b}", run_in_process, b, timeout=in_process_timeout(manifest, b))
             except Exception as e:                                   # one brain's failure never stops the cycle
                 res = {"brainId": b, "ok": False, "error": repr(e)[:300]}
             ended = None if res.get("how") == "cloud-run-job" and res.get("ok") else dt.datetime.now(dt.timezone.utc)
@@ -874,6 +880,7 @@ def main(argv=None) -> int:
             executed.append(res)
             print(f"{'✓' if res.get('ok') else '✗'} {b} [{trigger}] {res.get('execution') or res.get('tail', res.get('error', ''))[-200:]}", flush=True)
 
+    prof.mark("execute")
     # 4b. publication coordination (Cortex PL-19): what each Brain produced and what happened to it. Reads sealed artifacts and Cloud Run results; the Publisher is asked only after an
     #     approved cutover with a live Publisher supplied (none is, today), so nothing here writes a canonical Brain path. A failure here never breaks the cycle or the scores.
     publication = None
@@ -922,6 +929,7 @@ def main(argv=None) -> int:
             publication = {"state": "FAILED", "reason": repr(e)[:300]}
             print(f"publication: FAILED {e!r}", file=sys.stderr)
 
+    prof.mark("publication")
     # 4. scores / control — only after a state change
     seen = {b: PT.seen_token(brains.get(b)) for b in brains}      # S1: a COMPLETE Publisher publication (new artifactId) also counts as a Brain state change
     changed_brains = sorted(b for b in seen if seen[b] != (state.get("lastSeen") or {}).get(b))
@@ -931,11 +939,12 @@ def main(argv=None) -> int:
              (f"{n_changed} job record(s) changed" if n_changed else ("forced" if a.force_scores else None))
     scores = {"published": False, "why": reason or "nothing changed since the last cycle"}
     if reason and write and not a.control_only:
-        scores.update(run_scorer(score_cmd()))
+        scores.update(prof.timed("scorer", run_scorer, score_cmd()))
         print(f"scores: {'published' if scores['published'] else 'FAILED'} ({reason})", flush=True)
     else:
         print(f"scores: skipped ({scores['why']})")
 
+    prof.mark("scores")
     # 5. control plane: the compact read-only state Sector Ops renders (content-aware: unchanged sections are not rewritten)
     state_cp = None
     try:
@@ -981,6 +990,7 @@ def main(argv=None) -> int:
     except Exception as e:                                       # the control plane must never break the cycle or the score publication
         print(f"control plane: FAILED {e!r}", file=sys.stderr)
 
+    prof.mark("controlPlane")
     # 5c. internal SHADOW lane (Brains without an APPROVED knowledge release): experimental, isolated, never authoritative or customer
     shadow = []
     if a.run_shadow_lane and a.local_mode:
@@ -995,6 +1005,7 @@ def main(argv=None) -> int:
         for r in shadow:
             print(f"shadow lane: {r['brainId']} {r['shadow']} " + json.dumps({k: v for k, v in r.items() if k not in ('brainId', 'shadow')}, default=str))
 
+    prof.mark("shadowLane")
     # 5d. engineering status for Sector Ops (engineering-status-ops-v1 at control/engineeringStatusV1). The document comes ONLY from the projection
     #     staged into this image at deploy time (the exact deployed commit); ESP.gate() publishes it or an explicit UNAVAILABLE with the reason.
     #     Computed only when asked for; written only with --publish-engineering-status (decision O-1). It never changes what runs.
@@ -1025,6 +1036,7 @@ def main(argv=None) -> int:
         except Exception as e:                                   # never breaks the cycle
             print(f"engineering status: FAILED {e!r}", file=sys.stderr)
 
+    prof.mark("engineeringStatus")
     # 5e. conditions sources for Sector Ops (sector-conditions-sources-v1 at control/conditionsSourcesV1, Sector_Ops #53 spec §7). Only with env
     #     CONDITIONS_SOURCES_PROJECTION=1 (default OFF: nothing is probed, read or written); at most every 15 min; never with --health-only or
     #     --control-only (their write sets stay what they are). Probes the Engine's GET /conditions read-only; a failed probe never breaks the cycle.
@@ -1036,6 +1048,7 @@ def main(argv=None) -> int:
         except Exception as e:                                   # never breaks the cycle
             print(f"conditions sources: FAILED {e!r}", file=sys.stderr)
 
+    prof.mark("conditionsSources")
     # 6. record
     record = {"version": "orchestrator-v1", "lastRunAt": iso(now), "durationMs": int((time.time() - t0) * 1000),
               "mode": "dry-run" if a.dry_run else ("no-execute" if a.no_execute else "cycle"),
@@ -1049,6 +1062,8 @@ def main(argv=None) -> int:
         live.update({"control/orchestrator": record})
     print(json.dumps({k: record[k] for k in ("mode", "durationMs", "jobsChanged", "scores")}, indent=None))
     print(f"executed {len(executed)}, deferred {len(deferred)}, waiting {len(plan['waiting'])}, skipped {len(plan['skipped'])}")
+    prof.mark("record")
+    prof.summary()
     return 0 if all(e.get("ok") for e in executed) else 1
 
 
