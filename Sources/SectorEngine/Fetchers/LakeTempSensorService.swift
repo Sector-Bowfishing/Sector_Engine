@@ -50,8 +50,9 @@ package enum LakeTempSensorService {
         c?.queryItems = [URLQueryItem(name: "name", value: tsid), URLQueryItem(name: "office", value: office),
                          URLQueryItem(name: "begin", value: begin), URLQueryItem(name: "unit", value: "EN"),
                          URLQueryItem(name: "page-size", value: "500")]
-        guard let url = c?.url,
-              let result = try? await HTTP.get(url, headers: ["Accept": "application/json;version=2"]),
+        // Shares the waterTemp withDeadline budget with the USGS reads (FetchDeadline); too little left = no request.
+        guard let url = c?.url, let timeout = FetchDeadline.hopTimeout(cap: HTTP.maxTimeout),
+              let result = try? await HTTP.get(url, headers: ["Accept": "application/json;version=2"], timeout: timeout),
               result.isSuccess else { return nil }
         let body = String(decoding: result.body, as: UTF8.self)
         guard let decoded = try? JSONDecoder().decode(CWMSValues.self, from: Data(body.utf8)),

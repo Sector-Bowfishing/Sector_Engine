@@ -47,9 +47,14 @@ package func withDeadline<T: Sendable>(
     let start = Date()
     let gate = DeadlineGate<T>()
 
+    // The work sees its own deadline (FetchDeadline.current), so hops inside it can share the budget instead of each
+    // assuming a full cap. A nested withDeadline never extends an outer one.
+    let ends = FetchDeadline.earlier(FetchDeadline.current, start.addingTimeInterval(seconds))
     let work = Task {
-        let v = await operation()
-        await gate.offer(v)
+        await FetchDeadline.$current.withValue(ends) {
+            let v = await operation()
+            await gate.offer(v)
+        }
     }
     let timer = Task {
         try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
@@ -94,5 +99,37 @@ private actor DeadlineGate<T: Sendable> {
     func result() async -> T? {
         if delivered { return stored }
         return await withCheckedContinuation { waiter = $0 }
+    }
+}
+
+/// The deadline of the `withDeadline` budget the current task runs under (nil outside one).
+///
+/// Sector_Ops #51 (#281 review MEDIUM, 2026-12-14): the waterTemp input reads up to two sources one after the other (the
+/// lake's own sensor, then a USGS LK box), and the legacy 00010 hop alone may take 7 s. Two such hops could run 14 s
+/// against the 9 s waterTemp deadline: the second was then cut off by the deadline mid-request and the input dropped,
+/// even when a last-good reading was cached. With one shared budget, each hop gets at most what is left (less a margin),
+/// and a hop that would start with less than `minHop` left is not started, so the read fails fast and the cached
+/// last-good answer can still come back inside the deadline. The total of the hops never passes the deadline.
+enum FetchDeadline {
+    @TaskLocal static var current: Date?
+
+    /// Time kept back at the end of the budget for decoding and returning.
+    static let margin: TimeInterval = 0.5
+    /// A hop with less than this left is not started.
+    static let minHop: TimeInterval = 0.5
+
+    static func earlier(_ a: Date?, _ b: Date) -> Date { a.map { Swift.min($0, b) } ?? b }
+
+    /// The timeout for the next hop: `cap`, cut to the time left before `deadline` minus `margin`. nil = too little
+    /// left, do not start the hop. No deadline = `cap` unchanged.
+    static func hopTimeout(cap: TimeInterval, deadline: Date?, now: Date = Date()) -> TimeInterval? {
+        guard let deadline else { return cap }
+        let left = deadline.timeIntervalSince(now) - margin
+        return left < minHop ? nil : Swift.min(cap, left)
+    }
+
+    /// `hopTimeout` under the current task's deadline.
+    static func hopTimeout(cap: TimeInterval, now: Date = Date()) -> TimeInterval? {
+        hopTimeout(cap: cap, deadline: current, now: now)
     }
 }
