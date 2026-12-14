@@ -38,7 +38,8 @@ the sensor (sensor lakes are scored only on what S would show without the sensor
 
 ## Pass (S against M, all must hold)
 
-1. Nightly mean absolute error improves by at least 0.3 °C fleet-wide, over at least 15 lakes.
+1. Nightly mean absolute error improves by at least 0.3 °C fleet-wide, over at least 10 lakes (lowered from 15:
+   Owner approval, Michael, 2026-12-14, Sector_Ops #51 comment 7711238344, item 3).
 2. S's mean bias is within ±1.0 °C in each of: Dec-Feb, Mar-Apr.
 3. S is worse than M by more than 0.5 °C mean absolute error on at most 20% of lakes.
 4. Reported, not gating: the same numbers for lakes north of 37°N alone, and for ice nights (`possibleIce`).
