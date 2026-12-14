@@ -14,9 +14,20 @@ daytime readings was applied to other years (coverage 0.737, winter/spring bias 
 
 ## Lakes (frozen before scoring)
 
-- **Eligible:** every USGS continuous lake surface water-temperature sensor (parameter 00010, lake/reservoir sites) that
-  reported on at least 60% of nights in the **past** window 2025-12-01 to 2026-04-30 and lies in a directory lake with at least
-  3 pure-water 1 km cells. Eligibility uses only that past window, never the scored months.
+- **Eligible (rule ABCD):** every continuous surface water-temperature sensor, either a USGS parameter 00010 instantaneous
+  series at a site of type LK (lake/reservoir) or a USACE CWMS `Temp-Water` instantaneous series, that reported on at least
+  50% of nights (local 00:00-04:00; at least 76 of 151) in the **past** window 2025-12-01 to 2026-04-30 and belongs to exactly
+  one directory lake with at least 1 pure-water 1 km cell. A sensor belongs to a lake if it is inside exactly one lake outline
+  (the one `jobs/lake-skin-temp` reads), or else within 1 km of exactly one directory lake's outline; either way it must also be
+  inside, or within 1 km of, that lake's Lake Registry outline. Eligibility uses only that past window, never the scored months.
+- **Where the rule comes from.** As first drafted the rule was USGS sensors only, inside the outline, at least 3 pure-water
+  cells and at least 60% of nights. On 2026-12-11 that gave 6 eligible lakes (4 scored), fewer than the 10 that pass rule 1
+  needs. Michael chose all four relaxations together (chat, 2026-12-14, recorded on Sector_Ops #51 comment 7712213680); the
+  minimum of 10 is the Owner approval of 2026-12-14 (#51 comment 7711238344, item 3).
+- **Implementation (part of the rule):** `tools/research/wt_sat_1_eligibility.py run --out <dir>` then
+  `tools/research/wt_sat_1_alternatives.py --out <dir>` (rule ABCD; the written choices C1-C15 of the first and the scenario
+  choices of the second apply). They read only metadata and the timestamps at which a sensor reported in the past window; no
+  temperature and no satellite value. The list is `<dir>/lakes.canonical.tsv`, and its SHA-256 is the list hash.
 - **Excluded:** the 4 lakes protected by earlier tests (as listed in the WT-NOW records).
 - **One split rule (training vs scored):** sort the eligible lakes by SHA-256 of their lake id; every third lake (positions
   0, 3, 6, ...) is **training**, all others are **scored**. Training lakes fit the offset and `tau` and are never scored.
@@ -71,8 +82,15 @@ A failed bar is a failed test: no re-tuning against the scored months. A fix is 
   that is reported, and the bar still applies.
 - The training backfill must not read any night on or after the scoring start.
 
-## Owner decisions needed
+## Owner decisions
 
-- Sign-off on the bars above.
-- Who scores it (a Claude session on the Mac mini) and when: scoring starts 2026-12-17 (slip rule above); first read-out
-  2027-02-05 on December-January, final 2027-05-07 on December-April.
+Made (2026-12-14):
+- Pass rule 1 needs at least 10 lakes, not 15; freeze by 2026-12-16 23:59Z, scoring starts 2026-12-17 (Owner approval,
+  Sector_Ops #51 comment 7711238344, item 3).
+- Eligibility uses rule ABCD (Michael in chat, recorded on #51 comment 7712213680).
+
+Still needed:
+- Sign-off on the bars above as a whole (only rule 1's minimum has been decided).
+- Sign-off on the frozen lake list hash, offset and `tau` on Sector_Ops #51 (see Status at the top).
+- Who scores it (a Claude session on the Mac mini). First read-out 2027-02-05 on December-January, final 2027-05-07 on
+  December-April.

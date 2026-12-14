@@ -1,0 +1,209 @@
+"""WT-SAT-1 eligibility tools, pure logic only (offline; synthetic ids and timestamps, no sensor value). numpy is optional."""
+import datetime as dt
+import hashlib
+import os
+import sys
+
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+import wt_sat_1_eligibility as E  # noqa: E402
+
+UTC = dt.timezone.utc
+
+
+def u(*a):
+    return dt.datetime(*a, tzinfo=UTC)
+
+
+# ---------------------------------------------------------------- nights
+def test_window_has_151_nights_and_threshold_is_91():
+    n = len(E.window_nights())
+    assert n == 151
+    assert not E.passes_fraction(90, n)
+    assert E.passes_fraction(91, n)
+
+
+def test_night_assignment_central_standard_time():
+    tz = "America/Chicago"   # CST = UTC-6 in January
+    assert E.night_of(u(2026, 1, 10, 6, 0), tz) == dt.date(2026, 1, 10)      # 00:00 local
+    assert E.night_of(u(2026, 1, 10, 9, 59), tz) == dt.date(2026, 1, 10)     # 03:59 local
+    assert E.night_of(u(2026, 1, 10, 10, 0), tz) is None                     # 04:00 local excluded
+    assert E.night_of(u(2026, 1, 10, 5, 59), tz) is None                     # 23:59 the evening before
+
+
+def test_night_assignment_across_spring_forward():
+    tz = "America/New_York"  # 2026-03-08 02:00 EST -> 03:00 EDT
+    assert E.night_of(u(2026, 3, 8, 5, 0), tz) == dt.date(2026, 3, 8)        # 00:00 EST
+    assert E.night_of(u(2026, 3, 8, 6, 59), tz) == dt.date(2026, 3, 8)       # 01:59 EST
+    assert E.night_of(u(2026, 3, 8, 7, 0), tz) == dt.date(2026, 3, 8)        # 03:00 EDT
+    assert E.night_of(u(2026, 3, 8, 7, 59), tz) == dt.date(2026, 3, 8)       # 03:59 EDT
+    assert E.night_of(u(2026, 3, 8, 8, 0), tz) is None                       # 04:00 EDT
+    # the next night is in EDT (UTC-4)
+    assert E.night_of(u(2026, 3, 9, 4, 0), tz) == dt.date(2026, 3, 9)
+    assert E.night_of(u(2026, 3, 9, 3, 59), tz) is None                      # 23:59 EDT on 03-08
+
+
+def test_arizona_has_no_dst():
+    tz = E.tz_for_site("MST", "N")
+    assert tz == "America/Phoenix"
+    assert E.night_of(u(2026, 4, 1, 7, 0), tz) == dt.date(2026, 4, 1)        # 00:00 MST all year
+    assert E.night_of(u(2026, 4, 1, 11, 0), tz) is None
+
+
+def test_tz_mapping_and_unknown():
+    assert E.tz_for_site("CST", "Y") == "America/Chicago"
+    assert E.tz_for_site("est", "y") == "America/New_York"
+    assert E.tz_for_site("XYZ", "Y") is None
+    assert E.tz_for_site(None, None) is None
+
+
+def test_nights_reported_counts_distinct_nights_inside_window_only():
+    tz = "America/Chicago"
+    times = [u(2026, 1, 10, 6, 0), u(2026, 1, 10, 6, 15), u(2026, 1, 10, 12, 0),   # night 01-10 twice, a midday value
+             u(2025, 11, 30, 6, 0),                                                # before the window
+             u(2025, 12, 1, 6, 0), u(2026, 4, 30, 8, 45), u(2026, 4, 30, 9, 0)]     # first and last night (CDT); 04:00 CDT excluded
+    got = E.nights_reported(times, tz)
+    assert got == {dt.date(2026, 1, 10), dt.date(2025, 12, 1), dt.date(2026, 4, 30)}
+
+
+def test_parse_utc_requires_zone():
+    assert E.parse_utc("2026-01-01T06:00:00+00:00") == u(2026, 1, 1, 6)
+    assert E.parse_utc("2026-01-01T00:00:00-06:00") == u(2026, 1, 1, 6)
+    with pytest.raises(ValueError):
+        E.parse_utc("2026-01-01T06:00:00")
+
+
+# ---------------------------------------------------------------- surface rule (WaterLevelService.isSurfaceSeries)
+@pytest.mark.parametrize("text,ok", [
+    (None, True), ("", True), ("Bottom", False), ("hypolimnion sonde", False),
+    ("at 1.0 ft", True), ("0.5 m below surface", True), ("20 m depth", False), ("10 ft below surface", False),
+    ("[at 93.0 ft above NGVD of 1929]", True), ("Sonde, surface", True), ("1.5 m", True), ("1.6 m", False),
+    ("4 feet", True), ("4.0 foot", True), ("5 feet", False), ("6 ft", False),
+])
+def test_is_surface_series(text, ok):
+    assert E.is_surface_series(text) is ok
+
+
+# ---------------------------------------------------------------- split and canonical sha
+def test_split_orders_by_sha256_of_utf8_id_and_takes_every_third():
+    ids = ["Lake A|XX", "Lake B|XX", "Lake C|XX", "Lake D|XX", "Lake É|XX", "Lake F|XX", "Lake G|XX"]
+    rows = E.split(ids)
+    hashes = [hashlib.sha256(i.encode("utf-8")).hexdigest() for i in ids]
+    assert [r["lakeId"] for r in rows] == [i for _, i in sorted(zip(hashes, ids))]
+    assert [r["split"] for r in rows] == ["training", "scored", "scored", "training", "scored", "scored", "training"]
+    assert [r["position"] for r in rows] == list(range(7))
+    assert E.split(reversed(ids)) == rows                               # input order does not matter
+    assert E.split(ids + ids) == rows                                   # duplicates collapse
+
+
+def test_canonical_text_and_sha():
+    rows = E.split(["Lake A|XX", "Lake B|XX"])
+    rows[0]["sensors"], rows[1]["sensors"] = ["USGS-2", "USGS-1"], ["USGS-3"]
+    text = E.canonical_text(rows)
+    lines = text.split("\n")
+    assert lines[-1] == "" and len(lines) == 3
+    assert lines[0] == f"0\t{rows[0]['lakeId']}\ttraining\tUSGS-1,USGS-2"
+    assert lines[1] == f"1\t{rows[1]['lakeId']}\tscored\tUSGS-3"
+    assert E.canonical_sha256(rows) == hashlib.sha256(text.encode("utf-8")).hexdigest()
+    rows[1]["sensors"] = ["USGS-4"]
+    assert E.canonical_sha256(rows) != hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def test_empty_list_hash_is_sha_of_empty_string():
+    assert E.canonical_sha256([]) == hashlib.sha256(b"").hexdigest()
+
+
+# ---------------------------------------------------------------- guards
+def test_continuous_request_outside_window_is_refused():
+    ok = (E.USGS.format(c="continuous") + "?time_series_id=x&datetime=" + E.READ_FROM_UTC + "/" + E.READ_TO_UTC)
+    E.check_url(ok)
+    with pytest.raises(SystemExit):
+        E.check_url(E.USGS.format(c="continuous") + "?time_series_id=x&datetime=2026-12-01T00:00:00Z/2026-12-31T00:00:00Z")
+    with pytest.raises(SystemExit):
+        E.check_url(E.USGS.format(c="continuous") + "?time_series_id=x")
+    with pytest.raises(SystemExit):
+        E.check_url("https://example.com/ogcapi/v0/collections/continuous/items")
+    E.check_url("https://storage.googleapis.com/sector-lake-registry/registry/lakes.v1.json")
+
+
+def test_directory_parse():
+    swift = ('let x = """\n{"name":"Guntersville","state":"AL","states":["AL"],"lat":34.42,"lon":-86.26},\n'
+             '{"name":"Pickwick Lake","state":"TN","states":["AL","MS","TN"],"lat":35.0,"lon":-88.2}\n"""')
+    d = E.parse_directory(swift)
+    assert set(d) == {"Guntersville|AL", "Pickwick Lake|TN"}
+
+
+def test_protected_ids_are_directory_ids():
+    d = E.parse_directory(open(E.DIRECTORY, encoding="utf-8").read())
+    assert all(p in d for p in E.PROTECTED)
+
+
+# ---------------------------------------------------------------- alternatives helpers
+def test_alt_distance_and_zone_equivalence():
+    np = pytest.importorskip("numpy")
+    import wt_sat_1_alternatives as A
+    ring = np.array([[0.0, 0.0], [0.01, 0.0], [0.01, 0.01], [0.0, 0.01], [0.0, 0.0]])
+    d = A.seg_distance_m([[ring]], 0.005, -0.005)            # 0.005 deg south of the bottom edge
+    assert abs(d - 0.005 * 110540.0) < 1.0
+    assert A.same_zone("America/Chicago", "US/Central")
+    assert not A.same_zone("America/Denver", "America/Phoenix")  # differ after the March DST change
+    assert A.CWMS_NON_SURFACE.search("Foo-TW.Temp-Water.Inst.1Hour.0.Raw")
+    assert not A.CWMS_NON_SURFACE.search("Okatibbee.Temp-Water.Inst.15Minutes.0.Raw-LRIT")
+    assert E.is_surface_series("DWR_S1-D0,5m".replace(",", "."))
+    assert not E.is_surface_series("DWR_S1-D10,0m".replace(",", "."))
+
+
+# ---------------------------------------------------------------- frozen rule ABCD (no numpy needed)
+def _series(lake, source="usgs", nights=76, cells=1, near=True, strict=None, tz="America/Chicago", surface=True, sensor="S"):
+    return {"source": source, "sensor": sensor, "near": lake if near else None, "strict": strict,
+            "nearCells": cells, "strictCells": cells, "nights": nights, "tz": tz, "surface": surface}
+
+
+def test_alternatives_imports_without_numpy_and_freezes_abcd():
+    import wt_sat_1_alternatives as A
+    assert A.FROZEN_RULE == "ABCD"
+    assert A.SCENARIOS["ABCD"] == dict(cells=1, near=True, cwms=True, frac=(1, 2))
+    assert A.SCENARIOS["base"] == dict(cells=3, near=False, cwms=False, frac=(3, 5))
+    assert "7712213680" in A.FROZEN_DECISION and "7711238344" in A.FROZEN_DECISION
+
+
+def test_abcd_selection_thresholds():
+    import wt_sat_1_alternatives as A
+    sc = A.SCENARIOS["ABCD"]
+    n = len(E.window_nights())                                       # 151 nights: 50% = 76
+    ok = [_series("A|XX", nights=76, sensor="a"), _series("B|XX", source="cwms", sensor="b")]
+    bad = [_series("C|XX", nights=75), _series("D|XX", cells=0), _series("E|XX", surface=False), _series("F|XX", tz=None),
+           _series("G|XX", nights=None), {**_series(None), "near": None}]
+    lakes, conflicts = A.select(ok + bad, sc, n)
+    assert sorted(lakes) == ["A|XX", "B|XX"] and conflicts == []
+    base_lakes, _ = A.select(ok + bad, A.SCENARIOS["base"], n)      # base: strict only, 3 cells, 60%, no CWMS
+    assert base_lakes == {}
+    strict = _series("H|XX", nights=91, cells=3, near=True, strict="H|XX")
+    assert list(A.select([strict], A.SCENARIOS["base"], n)[0]) == ["H|XX"]
+    assert A.select([{**strict, "nights": 90}], A.SCENARIOS["base"], n)[0] == {}
+
+
+def test_abcd_zone_conflict_excludes_lake():
+    import wt_sat_1_alternatives as A
+    n = len(E.window_nights())
+    same = [_series("A|XX", tz="America/Chicago", sensor="1"), _series("A|XX", tz="US/Central", sensor="2")]
+    diff = [_series("B|XX", tz="America/Denver", sensor="3"), _series("B|XX", tz="America/Phoenix", sensor="4")]
+    lakes, conflicts = A.select(same + diff, A.SCENARIOS["ABCD"], n)
+    assert list(lakes) == ["A|XX"] and len(lakes["A|XX"]) == 2
+    assert conflicts == [{"lakeId": "B|XX", "zones": ["America/Denver", "America/Phoenix"]}]
+
+
+def test_step2_refuses_without_step1(tmp_path):
+    pytest.importorskip("numpy")
+    import wt_sat_1_alternatives as A
+    with pytest.raises(SystemExit, match="step 1 first"):
+        A.run(str(tmp_path))
+
+
+def test_draft_states_the_frozen_rule_and_minimum():
+    text = open(E.DRAFT, encoding="utf-8").read()
+    for needle in ("at least 10 lakes", "7711238344", "7712213680", "rule ABCD", "50% of nights",
+                   "within 1 km", "at least 1 pure-water", "CWMS", "wt_sat_1_alternatives.py"):
+        assert needle in text, needle
