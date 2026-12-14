@@ -34,8 +34,11 @@ def full_evidence():
                 "old": {"brainId": "sector-intelligence", "startedAt": ago(30), "status": "FAILED"}}},
             "orchestrator": {"publication": {"summary": {"brains": {"water-clarity": {"runs": 1, "published": 1}}}}},
             "conditionsSourcesV1": {"tiles": {
-                "waterClarity": {"brainId": "water-clarity", "path": "brain", "status": "AVAILABLE", "contractOk": True},
-                "intelligence": {"brainId": "sector-intelligence", "path": "engine", "status": "ESTIMATE", "contractOk": True}}},
+                # the shape conditions_sources.build() writes: sourcePath "<path>:<source>" and coverage counts, no tile-level status/path
+                "waterClarity": {"brainId": "water-clarity", "class": 1, "sourcePath": "brain:sentinel2", "contractOk": True,
+                                 "coverage": {"ok": 3, "fallback": 0, "unknown": 0, "total": 3}, "lakes": {}},
+                "intelligence": {"brainId": "sector-intelligence", "class": 2, "sourcePath": "engine:intel", "contractOk": True,
+                                 "coverage": {"ok": 2, "fallback": 1, "unknown": 0, "total": 3}, "lakes": {}}}},
         },
     }
 
@@ -98,3 +101,22 @@ def test_cli_writes_only_its_output_file(tmp_path, capsys):
 
 def test_the_live_reader_has_no_write_method():
     assert not any(hasattr(BR.ReadOnlyRtdb, m) for m in ("update", "put", "patch", "set", "delete", "post"))
+
+
+def test_production_status_passes_the_validation_gate():
+    ev = full_evidence()
+    ev["validation"]["water-clarity"]["status"] = "PRODUCTION"
+    assert rows(ev)["water-clarity"]["gateDetail"]["validatedAgainstBar"]["mark"] == "✓"
+
+
+def test_a_brain_tile_with_nothing_covered_does_not_reach_the_app():
+    ev = full_evidence()
+    ev["control"]["conditionsSourcesV1"]["tiles"]["waterClarity"]["coverage"] = {"ok": 0, "fallback": 0, "unknown": 3, "total": 3}
+    g = rows(ev)["water-clarity"]["gateDetail"]
+    assert g["reachesApp"]["mark"] == "✗" and g["realValuesOnly"]["mark"] == "?"
+
+
+def test_the_fixture_tile_keys_match_what_conditions_sources_writes():
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "jobs", "brain-orchestrator", "conditions_sources.py")).read()
+    for key in ('"sourcePath"', '"coverage"', '"contractOk"', '"brainId"'):
+        assert key in src

@@ -139,13 +139,19 @@ def _tiles_for(bid, ev):
     return {t: v for t, v in doc["tiles"].items() if isinstance(v, dict) and v.get("brainId") == bid}
 
 
+def _covered(tile, kinds):
+    """conditions_sources.build() tiles carry sourcePath "<path>:<source>" and coverage counts, not a status: ok = AVAILABLE/ESTIMATE points."""
+    cov = tile.get("coverage")
+    return isinstance(cov, dict) and sum(cov.get(k) or 0 for k in kinds) > 0
+
+
 def gate_real_values(bid, brain, ev):
     tiles = _tiles_for(bid, ev)
     if tiles is None:
         return _gate(0.0, "no /control/conditionsSourcesV1 probe", unverified=True)
     if not tiles:
         return _gate(0.0, "no /conditions tile names this Brain", unverified=True)
-    good = [t for t, v in tiles.items() if v.get("status") in ("AVAILABLE", "ESTIMATE") and v.get("contractOk") is True]
+    good = [t for t, v in tiles.items() if _covered(v, ("ok",)) and v.get("contractOk") is True]
     if any(v.get("contractOk") is False for v in tiles.values()):
         return _gate(0.0, f"contract check failed on {sorted(t for t, v in tiles.items() if v.get('contractOk') is False)}")
     if not good:
@@ -171,7 +177,7 @@ def gate_reaches_app(bid, brain, ev):
         return _gate(0.0, "no /control/conditionsSourcesV1 probe", unverified=True)
     if not tiles:
         return _gate(0.0, "no /conditions tile names this Brain", unverified=True)
-    from_brain = [t for t, v in tiles.items() if v.get("path") == "brain" and v.get("status") in ("AVAILABLE", "ESTIMATE", "FALLBACK")]
+    from_brain = [t for t, v in tiles.items() if str(v.get("sourcePath", "")).split(":", 1)[0] == "brain" and _covered(v, ("ok", "fallback"))]
     return _gate(1.0 if len(from_brain) == len(tiles) else (0.5 if from_brain else 0.0),
                  f"{len(from_brain)}/{len(tiles)} tiles served from the Brain copy")
 
@@ -183,7 +189,7 @@ def gate_validated(bid, brain, ev):
         status = ((ev["scores"] or {}).get(bid) or {}).get("validationStatus")
     if not status:
         return _gate(0.0, "no validation record", unverified=True)
-    return _gate(1.0 if str(status).upper() == "VALIDATED" else 0.0, f"validation {status}")
+    return _gate(1.0 if str(status).upper() in ("VALIDATED", "PRODUCTION") else 0.0, f"validation {status}")   # PRODUCTION is above VALIDATED on the ladder
 
 
 def strength(bid, ev, frozen):
