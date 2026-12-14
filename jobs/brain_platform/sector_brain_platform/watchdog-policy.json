@@ -2629,5 +2629,7 @@
     }
   },
   "lockHeldMaxMinutes": 30,
+  "maxConsecutiveFailedCycles": 4,
+  "maxConsecutiveFailedCyclesRef": "Sector_Ops #51 2026-12-14 owner batch item 3: Dec 11 had 13 failed cycles and no trip. 4 sits above the 3-cycle run of Dec 10-11 that recovered by itself.",
   "pauseSchedulerJob": "brain-orchestrator"
 }
