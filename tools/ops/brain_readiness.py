@@ -42,7 +42,7 @@ GATES = (
     ("realValuesOnly", "Real values only: the Engine serves the Brain's tile with status AVAILABLE/ESTIMATE and its contract check passed"),
     ("customerCopyPublishing", "Customer copy publishing: published this cycle, or lastSuccessfulRun within staleAfterHours"),
     ("reachesApp", "Reaches the app: /conditions serves this Brain's tile from the Brain copy (path brain); Engine/app path ✗"),
-    ("validatedAgainstBar", "Validated against its bar: validation status VALIDATED ✓; any other recorded status ✗"),
+    ("validatedAgainstBar", "Validated against its bar: validation status VALIDATED or PRODUCTION ✓; any other recorded status ✗"),
 )
 DISPLAY = {"water-clarity": "Water Clarity", "lake-brain": "Lake level", "water-temp": "Water Temperature", "wind": "Wind", "weather": "Weather",
            "moon": "Moon", "generation": "Generation", "sector-intelligence": "Sector Intelligence", "depth": "Depth",
