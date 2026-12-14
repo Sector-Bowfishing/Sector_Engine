@@ -332,3 +332,96 @@ def test_a_failed_scheduler_pause_still_latches(world, monkeypatch, capsys):
     assert OR.main(ARGV) == 0
     latch = WD.read_latch(store)
     assert WD.is_halted(latch) and latch["schedulerPause"].startswith("FAILED") and calls["start"] == []
+
+
+# ------------------------------------------------------------------------- failed cycles (Sector_Ops #51, Dec 11 2026: 13 failed cycles, no trip)
+def orch_exec(at: str, outcome: str) -> dict:
+    """A brain-orchestrator execution as Cloud Run lists it. 'killed' is what the platform records for a container killed on signal 9: the
+    task failed and the execution completed, and the cycle itself wrote nothing anywhere (no record, no store object)."""
+    st = {"startTime": at}
+    if outcome == "running":
+        pass
+    elif outcome == "ok":
+        st.update(completionTime=at, succeededCount=1, conditions=[{"type": "Completed", "status": "True"}])
+    else:
+        st.update(completionTime=at, failedCount=1,
+                  conditions=[{"type": "Completed", "status": "False", "message": "Task brain-orchestrator-x-task0 failed: the container was "
+                                                                                    "terminated on signal 9."}])
+    return {"metadata": {"name": f"brain-orchestrator-{at[11:13]}", "creationTimestamp": at}, "status": st}
+
+
+DEC11 = dt.datetime(2026, 12, 11, 19, 0, tzinfo=dt.timezone.utc)
+CYCLE_POLICY = {**POLICY, "maxConsecutiveFailedCycles": 4}
+
+
+def dec11_executions(failed_hours=range(3, 19), ok_hours=range(0, 3), running=None):
+    rows = [orch_exec(f"2026-12-11T{h:02d}:50:01Z", "ok") for h in ok_hours]
+    rows += [orch_exec(f"2026-12-11T{h:02d}:50:01Z", "killed") for h in failed_hours]
+    if running is not None:
+        rows.append(orch_exec(f"2026-12-11T{running:02d}:50:01Z", "running"))
+    return {**EXECS, "brain-orchestrator": list(reversed(rows))[:20]}
+
+
+def test_replay_dec_11_cycles_killed_before_they_could_report_trip_the_watchdog():
+    # 03:50Z-18:50Z: every cycle killed on signal 9. None wrote a record or a store object (healthy() holds only the older, clean history).
+    res = WD.evaluate(CYCLE_POLICY, store=healthy(), executions=dec11_executions(running=19), control=CTL, now=DEC11)
+    trips = [t for t in res.trips if t.kind == "CYCLES_FAILING"]
+    assert res.tripped and len(trips) == 1, res.trips
+    assert "the last 16 finished cycles failed (since 2026-12-11T03:50:01Z)" in trips[0].detail
+
+
+def test_the_fourth_failed_cycle_trips_and_the_third_does_not():
+    three = WD.evaluate(CYCLE_POLICY, store=healthy(), executions=dec11_executions(failed_hours=range(3, 6), ok_hours=range(0, 3)),
+                        control=CTL, now=DEC11)
+    four = WD.evaluate(CYCLE_POLICY, store=healthy(), executions=dec11_executions(failed_hours=range(3, 7), ok_hours=range(0, 3)),
+                       control=CTL, now=DEC11)
+    assert "CYCLES_FAILING" not in {t.kind for t in three.trips}
+    assert "CYCLES_FAILING" in {t.kind for t in four.trips}
+
+
+def test_a_success_ends_the_streak_and_the_running_cycle_is_not_counted():
+    rows = [orch_exec("2026-12-11T10:50:01Z", "running"), orch_exec("2026-12-11T09:50:01Z", "ok")]
+    rows += [orch_exec(f"2026-12-11T{h:02d}:50:01Z", "killed") for h in range(3, 9)]
+    assert WD.failed_cycle_streak(rows, "2026-11-06T15:44:00") == (0, "")
+    assert WD.failed_cycle_streak(rows[:1] + rows[2:], "2026-11-06T15:44:00")[0] == 6
+
+
+def test_failures_before_the_boundary_or_an_owner_clear_are_history():
+    ex = dec11_executions()
+    cleared = {"state": "CLEARED", "at": "2026-12-11T17:00:00Z"}
+    res = WD.evaluate(CYCLE_POLICY, store=healthy(), executions=ex, control=CTL, now=DEC11, latch=cleared)
+    assert "CYCLES_FAILING" not in {t.kind for t in res.trips}              # only 17:50Z and 18:50Z are after the clear: 2 < 4
+
+
+def test_without_a_threshold_the_check_is_off_and_unlisted_executions_never_pass_silently():
+    assert "CYCLES_FAILING" not in {t.kind for t in WD.evaluate(POLICY, store=healthy(), executions=dec11_executions(), control=CTL,
+                                                                  now=DEC11).trips}
+    no_list = {k: v for k, v in EXECS.items() if k != "brain-orchestrator"}
+    res = WD.evaluate(CYCLE_POLICY, store=healthy(), executions=no_list, control=CTL, now=DEC11)
+    assert res.unreadable and not res.tripped and any("cycles" in t.detail for t in res.trips)
+
+
+def test_the_committed_policy_counts_failed_cycles():
+    assert WD.load_policy()["maxConsecutiveFailedCycles"] == 4
+
+
+def test_replay_through_the_real_cycle_latches_and_pauses_after_killed_cycles(world, monkeypatch, capsys):
+    store = MemoryObjectStore()
+    setup, calls = world
+    paused = []
+    monkeypatch.setattr(OR, "build_publication_store", lambda d, b=None: store if (d or b) else None)
+    monkeypatch.setattr(RL, "load_policy", lambda path=None: PULSE)
+    monkeypatch.setattr(WD, "load_policy", lambda path=None: {**wind_policy(), "maxConsecutiveFailedCycles": 4})
+    monkeypatch.setattr(OR.gcp, "pause_scheduler_job", lambda tokens, job: paused.append(job) or {})
+    ctl = enabled_control()
+    ctl["brains"]["water-temp"]["enabled"] = False
+    t = stale_world(ctl)
+    t["brains"]["water-clarity"]["lastSuccessfulRun"] = ago(1)
+    t["brains"]["lake-brain"]["lastSuccessfulRun"] = ago(0.5)
+    setup(t, executions={"brain-orchestrator": dec11_executions(running=19)["brain-orchestrator"]})
+    assert OR.main(ARGV) == 0
+    out = capsys.readouterr().out
+    assert "[watchdog] HALT CYCLES_FAILING" in out and paused == ["brain-orchestrator"] and calls["start"] == []
+    latch = WD.read_latch(store)
+    assert WD.is_halted(latch) and latch["trips"][0]["kind"] == "CYCLES_FAILING"
+    assert RL.read(RL.orchestrator_view(store), "wind")[0] is None

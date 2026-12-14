@@ -19,6 +19,10 @@ The checks (each a Trip(kind, detail)); everything created before the policy's `
   LOCK_STUCK                 the Publisher's apply lock HELD longer than `lockHeldMaxMinutes`
   CONTROL_OUTSIDE_POLICY     the execution control enables a Brain the policy doesn't name
   RUNNER_FAULT               a runner (Pulse) reported a fault (exports/runners/{holder}/faults/)
+  CYCLES_FAILING             the last `maxConsecutiveFailedCycles` finished executions of the orchestrator job itself all failed. Counted
+                             from Cloud Run's own execution records, which the platform writes even for a cycle killed before it could
+                             report anything (signal 9 at the memory limit, a timeout): Sector_Ops #51, Dec 11 2026, 13 failed cycles and
+                             no trip, because no check counted failed cycles at all. Off when the policy has no threshold.
   CHECK_FAILED               the store could not be read: never a silent pass (the cycle holds; the latch is NOT written for this alone)
 """
 from __future__ import annotations
@@ -237,6 +241,18 @@ def evaluate(policy: dict, *, store, executions: dict, control: dict | None, now
             if outside:
                 res.trips.append(Trip("CONTROL_OUTSIDE_POLICY", f"execution control enables {outside}"))
 
+    def cycles_check():
+        limit = policy.get("maxConsecutiveFailedCycles")
+        if not limit:
+            return
+        job = policy.get("cycleJob") or policy.get("pauseSchedulerJob") or "brain-orchestrator"
+        if job not in (executions or {}):
+            raise LookupError(f"executions of {job} not listed")             # never a silent pass: CHECK_FAILED (the cycle holds, no latch)
+        streak, first = failed_cycle_streak(executions[job], since)
+        if streak >= int(limit):
+            res.trips.append(Trip("CYCLES_FAILING", f"{job}: the last {streak} finished cycles failed (since {first}Z), "
+                                                    f"limit {limit}; a cycle killed by the platform counts"))
+
     def faults_check():
         for k in _keys(store, "exports/runners/", since):
             parts = k.split("/")
@@ -246,9 +262,40 @@ def evaluate(policy: dict, *, store, executions: dict, control: dict | None, now
                     res.trips.append(Trip("RUNNER_FAULT", f"{parts[2]} reported {doc.get('kind')} for {doc.get('brainId')}: {str(doc.get('detail'))[:160]}"))
 
     for name, fn in (("executions", executions_check), ("leases", leases_check), ("grants", grants_check), ("artifacts", artifacts_check),
-                     ("publishes", publishes_check), ("control", control_check), ("faults", faults_check)):
+                     ("publishes", publishes_check), ("control", control_check), ("faults", faults_check), ("cycles", cycles_check)):
         check(name, fn)
     return res
+
+
+def execution_failed(e: dict) -> bool | None:
+    """A finished Cloud Run execution's outcome from its own status: True failed (a failed or cancelled task, or Completed=False), False
+    succeeded, None still running. The platform sets these even when the container was killed (signal 9) and never ran its own code again."""
+    st = e.get("status") or {}
+    if not st.get("completionTime"):
+        return None
+    if st.get("failedCount") or st.get("cancelledCount"):
+        return True
+    done = next((c for c in st.get("conditions") or [] if c.get("type") == "Completed"), None)
+    if done is not None:
+        return done.get("status") != "True"
+    return not st.get("succeededCount")
+
+
+def failed_cycle_streak(items: list, since: str) -> tuple[int, str]:
+    """How many of the newest finished executions created at or after `since` failed in a row, and when the oldest of them was created.
+    Running executions are skipped (the current cycle is one); the first success ends the streak."""
+    rows = sorted(((_ts((e.get("metadata") or {}).get("creationTimestamp")), e) for e in items or []), key=lambda r: r[0], reverse=True)
+    streak, first = 0, ""
+    for created, e in rows:
+        if created < since:
+            break
+        failed = execution_failed(e)
+        if failed is None:
+            continue
+        if not failed:
+            break
+        streak, first = streak + 1, created
+    return streak, first
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ the latch
