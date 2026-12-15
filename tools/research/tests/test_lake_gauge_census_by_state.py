@@ -202,7 +202,7 @@ def test_an_outage_never_marks_a_state_done_stops_the_invocation_and_the_next_on
     assert doc["states"]["AA"]["status"] == "INCOMPLETE" and doc["states"]["BB"]["status"] == "NOT_STARTED" and not doc["complete"]
     assert "outage" in doc["stopped"]
     rec = json.loads((tmp_path / "out" / "states" / "AA" / "attempt-1" / "attempt.json").read_text())
-    assert rec["responsesOk"] == 0 and any("PROVIDER_FAILED" in g for g in rec["gaps"])
+    assert S.outage(rec) and rec["dataAnswers"] == 0 and any("PROVIDER_FAILED" in g for g in rec["gaps"])
     assert not (tmp_path / "out" / "states" / "AA" / S.DONE).exists()
     w = T.World()
     again = go(tmp_path, w)                                      # the outage is over: the states are run again and finish
@@ -247,7 +247,7 @@ def test_structural_gaps_do_not_block_done_but_retryable_ones_do():
 def _attempt(out, st, n, **rec):
     d = out / "states" / st / f"attempt-{n}"
     d.mkdir(parents=True)
-    (d / "attempt.json").write_text(json.dumps(dict({"state": st, "attempt": n, "responsesOk": 5}, **rec)))
+    (d / "attempt.json").write_text(json.dumps(dict({"state": st, "attempt": n, "failedRequests": 0, "dataAnswers": 5}, **rec)))
 
 
 def test_budget_exhausted_attempts_count_only_when_they_make_no_progress(tmp_path):
@@ -256,7 +256,8 @@ def test_budget_exhausted_attempts_count_only_when_they_make_no_progress(tmp_pat
     _attempt(out, "AA", 2, status="BUDGET_EXHAUSTED", lakesDiscovered=7)          # progress: not counted
     assert S.failed_attempts(str(out), "AA") == 0
     _attempt(out, "AA", 3, status="BUDGET_EXHAUSTED", lakesDiscovered=7)          # no progress: counted
-    _attempt(out, "AA", 4, status="INCOMPLETE", responsesOk=0)                     # an outage: not counted
+    _attempt(out, "AA", 4, status="INCOMPLETE", failedRequests=3, dataAnswers=0)   # an outage: not counted
+    _attempt(out, "AA", 7, status="INTERRUPTED")                                   # Ctrl-C: not counted
     (out / "states" / "AA" / "attempt-5").mkdir()                                  # killed (an interrupt): not counted
     _attempt(out, "AA", 6, status="ERROR")                                         # an error: counted
     assert S.failed_attempts(str(out), "AA") == 2
@@ -367,22 +368,60 @@ def test_a_cached_response_records_its_real_fetch_time_and_expires_after_the_lim
     assert f3.cache_hits == 0 and f3.count == 2 and f3.last_fetched_at == start + dt.timedelta(days=9)
 
 
-def test_an_outage_of_every_data_provider_stops_even_when_the_registry_answers():
+def test_an_outage_is_failures_with_no_data_answer_robots_and_registry_answers_do_not_count():
     f = G.Fetcher(rules(), transport=dead, sleep=lambda s: None, now=lambda: T.NOW)
     f.log = [{"url": "https://storage.googleapis.com/sector-lake-registry/registry/lakes.v1.json", "status": 200},
-             {"url": "https://waterservices.usgs.gov/robots.txt", "status": 503},
-             {"url": "https://cwms-data.usace.army.mil/robots.txt", "status": -1}]
-    assert S.responses_ok(f) == 0
-    f.log.append({"url": "https://waterservices.usgs.gov/nwis/site/?x", "status": 404})
-    assert S.responses_ok(f) == 1
+             {"url": "https://waterservices.usgs.gov/robots.txt", "status": 404},              # robots answers
+             {"url": "https://waterservices.usgs.gov/nwis/site/?x", "status": 503},            # ...the data path doesn't
+             {"url": "https://cwms-data.usace.army.mil/cwms-data/catalog/x", "cacheHit": True, "status": 200}]
+    assert S.data_answers(f) == (1, 0) and S.outage({"failedRequests": 1, "dataAnswers": 0})
+    f.log.append({"url": "https://waterservices.usgs.gov/nwis/site/?y", "status": 404})
+    assert S.data_answers(f) == (1, 1)
+    cached = G.Fetcher(rules(), transport=dead, sleep=lambda s: None, now=lambda: T.NOW)
+    cached.log = [{"url": "https://waterservices.usgs.gov/robots.txt", "status": 200},
+                  {"url": "https://waterservices.usgs.gov/nwis/site/?x", "cacheHit": True, "status": 200}]
+    assert S.data_answers(cached) == (0, 0) and not S.outage({"failedRequests": 0, "dataAnswers": 0})   # all from cache
 
 
-def test_a_lake_whose_failures_are_permanent_4xx_does_not_block_done():
-    lakes = [{"lakeId": "a", "discoveryIncomplete": ["CWMS_TS_UNAVAILABLE:X"]}]
-    assert S.gaps({"lakes": lakes, "errors": [{"lakeId": "a", "stage": "cwms-ts", "error": "HTTP 404"}]}) == []
-    assert S.gaps({"lakes": lakes, "errors": [{"lakeId": "a", "stage": "cwms-ts", "error": "HTTP 429"}]}) == ["a: CWMS_TS_UNAVAILABLE:X"]
-    assert S.gaps({"lakes": lakes, "errors": [{"lakeId": "a", "stage": "cwms-ts", "error": "HTTP 404"},
-                                              {"lakeId": "a", "stage": "cwms", "error": "timed out"}]}) == ["a: CWMS_TS_UNAVAILABLE:X"]
+def test_a_data_wide_503_with_robots_answering_stops_the_invocation(tmp_path):
+    def down(url, headers):
+        return (404, b"") if url.endswith("/robots.txt") else (503, b"")
+    doc = go(tmp_path, down)
+    assert "outage" in doc["stopped"] and doc["states"]["BB"]["status"] == "NOT_STARTED"
+    assert S.failed_attempts(str(tmp_path / "out"), "AA") == 0
+
+
+def test_a_4xx_never_finishes_a_state_with_provider_data_missing(tmp_path):
+    for status in (403, 400, 404):
+        (tmp_path / str(status)).mkdir()
+        doc = go(tmp_path / str(status), T.World(cwms_ts_status=status))
+        assert doc["states"]["AA"]["status"] == "INCOMPLETE" and not doc["complete"], status
+    assert S.gaps({"lakes": [{"lakeId": "a", "discoveryIncomplete": ["CWMS_TS_UNAVAILABLE:X"]}],
+                   "errors": [{"lakeId": "a", "stage": "cwms-ts", "error": "HTTP 404"}]}) == ["a: CWMS_TS_UNAVAILABLE:X"]
+
+
+def test_ctrl_c_is_recorded_as_interrupted_and_never_counts(tmp_path, monkeypatch):
+    def interrupted(*a, **kw):
+        raise KeyboardInterrupt()
+    monkeypatch.setattr(G, "run_census", interrupted)
+    for _ in range(4):
+        with pytest.raises(KeyboardInterrupt):
+            go(tmp_path, T.World())
+    rec = json.loads((tmp_path / "out" / "states" / "AA" / "attempt-1" / "attempt.json").read_text())
+    assert rec["status"] == "INTERRUPTED" and S.failed_attempts(str(tmp_path / "out"), "AA") == 0
+    assert not (tmp_path / "out" / ".lock").exists()
+
+
+def test_on_the_ogc_path_each_site_is_judged_at_its_own_metadata_fetch(tmp_path):
+    ticks = iter(T.NOW + dt.timedelta(minutes=i) for i in range(100_000))
+    f = G.Fetcher(T.RULES_RISE, out=str(tmp_path / "o"), transport=T.World(iv_status=503, ws_status=404), sleep=lambda s: None,
+                  now=lambda: T.NOW, wall=lambda: next(ticks))
+    res = G.run_census(T.RULES_RISE, T.DIGEST, f, T.NOW, reg(tmp_path), skip_controls=True, targets_table=T.targets(),
+                       per_state_mode=True)
+    multi = [u for u in ([c for c in l["candidates"] if c["provider"] == "usgs"] for l in res["lakes"]) if len({c["station"] for c in u}) > 1]
+    assert multi                                                                   # a lake with two USGS sites on the OGC path
+    for u in multi:                                                                # each site: its own metadata fetch time
+        assert len({c["fetchedAt"] for c in u}) == len({c["station"] for c in u})
 
 
 def test_the_run_binding_covers_registry_api_and_evidence_and_accepts_tuple_keys():
@@ -440,6 +479,7 @@ def test_a_failed_later_ogc_page_is_a_retryable_code_in_per_state_mode_only():
         c.per_state_mode = mode
         c._ogc_pages("https://api.waterdata.usgs.gov/x", {}, lake)
         assert c.incomplete == {"a": [code]}
+        assert c.errors == ([{"lakeId": "a", "stage": "usgs-ogc-page", "page": 2, "error": "HTTP 503"}] if mode else [])
 
 
 def test_cross_state_best_counts_a_station_bound_to_another_states_lake():

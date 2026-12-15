@@ -886,6 +886,8 @@ class Census:
                 if i == 0:
                     raise RuntimeError(f"usgs ogc HTTP {st}")
                 # run 1 codes a failed later page like the page cap; per-state mode keeps them apart (a failure is retryable)
+                if self.per_state_mode:
+                    self.errors.append({"lakeId": lake["lakeId"], "stage": "usgs-ogc-page", "page": i + 1, "error": f"HTTP {st}"})
                 self.mark(lake, f"USGS_OGC_PAGE_UNAVAILABLE:HTTP {st}" if self.per_state_mode else "USGS_OGC_TRUNCATED")
                 return pages
             text = body.decode()
