@@ -9,12 +9,16 @@ scored lake's data is read. Nights are 2018-01-01 .. 2025-12-31 (local dates) on
 
 Steps (separate subcommands, so each can be reviewed and run on its own; every output is write-once):
 
-  1. Satellite backfill (NOT this tool; run by Michael with his Earthdata login on the Mac mini, into a folder used only
-     for WT-SAT-1):
-         python3 jobs/lake-skin-temp/skin_temp.py --start 2018-01-01 --end 2025-12-31 \\
-             --lakes "<the 5 training lake ids, comma-separated>" --min-pixels 1 \\
-             --out <dir>/skin-run --archive <dir>/skin-archive --cache <dir>/skin-cache
-     (it skips nights already complete, so it can run in pieces; every other option at its default.)
+  1. Satellite backfill (NOT this tool): the Sector Pulse job `wt-sat-1-viirs-backfill` on the Mac mini (Michael, chat
+     2026-12-15), hourly, downloading only in :00-:35 UTC, with his Earthdata login from the Keychain:
+         skin_temp.py --out {out} --archive {data}/archive --cache {data}/cache --start 2018-01-01 --end 2025-12-31 \\
+             --lakes "<the 5 training lake ids, comma-separated, in list order>" --min-pixels 1 --stop-at-minute 35
+     (it redoes only nights not yet complete, so it resumes every hour; every option that shapes a reading at its default;
+     --stop-at-minute is operational and changes no reading or archive rule.)
+  1b. snapshot-archive  a read-only copy of the job's archive into the research folder, file by file with sha256 checks,
+                    refusing a reading of any non-training lake and a source that changed during the copy. The fit reads the
+                    snapshot, never the live job folder, so an hourly run cannot change the fit's input while it runs (which
+                    would end the one fit as FIT_CRASHED). Take it outside :00-:35 UTC.
   2. fetch-truth    training lakes' sensor values (USGS OGC continuous / USACE CWMS) for 2018-2025; keeps only the values
                     timestamped inside a local night [00:00, 04:00).
   3. fetch-forcing  Open-Meteo archive daily forcing at each training lake's LakeDirectory point, 2017-11-16 .. 2025-12-31
@@ -44,6 +48,7 @@ freeze folder elsewhere, would let the tool run again. The procedure is that FIT
 any result is read, so a deleted or replaced start is visible against that post.
 
 usage:
+    wt_sat_1_fit.py snapshot-archive --list L --list-sha256 H --from <job data>/archive --out <dir>/skin-archive
     wt_sat_1_fit.py fetch-truth   --list L --list-sha256 H --freeze-dir F --out <dir>/truth
     wt_sat_1_fit.py fetch-forcing --list L --list-sha256 H --out <dir>/forcing
     wt_sat_1_fit.py fit           --list L --list-sha256 H --freeze-dir F --truth <dir>/truth --forcing <dir>/forcing \\
@@ -893,23 +898,94 @@ def cmd_fit(rows: list[dict], list_sha: str, list_path: str, freeze_dir: str, tr
     return doc
 
 
+ARCHIVE_FILE = re.compile(r"^(\d{4})/(\d{4})-\d{2}-\d{2}\.json$")
+SNAPSHOT_MANIFEST, SNAPSHOT_PROVENANCE = "MANIFEST.sha256", "PROVENANCE"
+
+
+def archive_files(src: str) -> tuple[dict, list]:
+    """{relpath: sha256} of the night files (YYYY/YYYY-MM-DD.json) under src, and the other files (skipped: .part leftovers,
+    run summaries)."""
+    files, skipped = {}, []
+    for dirpath, dirnames, filenames in os.walk(src):
+        dirnames.sort()
+        for f in sorted(filenames):
+            rel = os.path.relpath(os.path.join(dirpath, f), src).replace(os.sep, "/")
+            m = ARCHIVE_FILE.match(rel)
+            if m and m.group(1) == m.group(2):
+                files[rel] = sha256_file(os.path.join(src, rel))
+            else:
+                skipped.append(rel)
+    return files, skipped
+
+
+def cmd_snapshot_archive(rows: list[dict], list_sha: str, src: str, out: str) -> dict:
+    """Copy the backfill job's archive into a new folder, read-only, with a MANIFEST.sha256 and a PROVENANCE record. Refuses a
+    reading of a non-training lake, a night outside 2018-2025, a file that changed between hashing and copying, and a source
+    that changed during the copy (take the snapshot again, into a new folder, outside :00-:35 UTC)."""
+    training = set(training_lakes(rows))
+    rs, ro = os.path.realpath(src), os.path.realpath(out)
+    if ro == rs or ro.startswith(rs + os.sep) or rs.startswith(ro + os.sep):
+        refuse("--out and --from must not contain each other")
+    before, skipped = archive_files(src)
+    if not before:
+        refuse(f"{src} holds no night files (YYYY/YYYY-MM-DD.json)")
+    fresh_dir(out)
+    for rel, sha in sorted(before.items()):
+        body = open(os.path.join(src, rel), "rb").read()
+        if sha256_bytes(body) != sha:
+            refuse(f"{rel} changed during the snapshot; take it again into a new folder, outside :00-:35 UTC")
+        day = dt.date.fromisoformat(rel[5:15])
+        if not in_fit_window(day):
+            refuse(f"{rel}: a night outside 2018-01-01..2025-12-31")
+        doc = json.loads(body)
+        for r in doc.get("readings") or []:
+            require_training(r.get("lakeId"), training, f"archive file {rel}")
+        dest = os.path.join(out, rel)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o444)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(body)
+        if sha256_file(dest) != sha:
+            refuse(f"{rel}: the copy does not match the source")
+    after, _ = archive_files(src)
+    if after != before:
+        changed = sorted(set(after) ^ set(before) | {k for k in before if after.get(k) != before[k]})
+        refuse(f"the source archive changed during the snapshot ({len(changed)} files, first {changed[0]}); take it again into "
+               "a new folder, outside :00-:35 UTC")
+    manifest = "".join(f"{sha}  {rel}\n" for rel, sha in sorted(before.items()))
+    with open(os.path.join(out, SNAPSHOT_MANIFEST), "x", encoding="utf-8") as fh:
+        fh.write(manifest)
+    prov = {"schema": SCHEMA, "step": "snapshot-archive", "takenAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+            "source": rs, "listSha256": list_sha, "files": len(before), "manifestSha256": sha256_bytes(manifest.encode()),
+            "skippedSourceFiles": skipped, "snapshotCode": sha256_file(os.path.abspath(__file__))}
+    with open(os.path.join(out, SNAPSHOT_PROVENANCE), "x", encoding="utf-8") as fh:
+        json.dump(prov, fh, indent=1, sort_keys=True)
+        fh.write("\n")
+    return {k: prov[k] for k in ("files", "manifestSha256")} | {"skippedSourceFiles": len(skipped),
+                                                                 "archiveTree": LEDGER.sha256_tree(out)}
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("fetch-truth", "fetch-forcing", "fit"):
+    for name in ("snapshot-archive", "fetch-truth", "fetch-forcing", "fit"):
         p = sub.add_parser(name)
         p.add_argument("--list", required=True, help="the frozen lakes.canonical.tsv")
         p.add_argument("--list-sha256", required=True, help="its frozen sha256 (from the draft)")
         p.add_argument("--out", required=True)
         if name in ("fetch-truth", "fit"):
             p.add_argument("--freeze-dir", required=True, help="the lake-list freeze folder (alternatives.json, MANIFEST.sha256)")
+        if name == "snapshot-archive":
+            p.add_argument("--from", dest="src", required=True, help="the backfill job's archive ({data}/archive)")
         if name == "fit":
             p.add_argument("--truth", required=True)
             p.add_argument("--forcing", required=True)
             p.add_argument("--archive", required=True, help="the WT-SAT-1-only skin_temp archive (--min-pixels 1)")
     a = ap.parse_args(argv)
     rows = load_list(a.list, a.list_sha256)
-    if a.cmd == "fetch-truth":
+    if a.cmd == "snapshot-archive":
+        print(json.dumps(cmd_snapshot_archive(rows, a.list_sha256, a.src, a.out)))
+    elif a.cmd == "fetch-truth":
         print(json.dumps(cmd_fetch_truth(rows, a.list_sha256, a.freeze_dir, a.out, list_path=a.list)))
     elif a.cmd == "fetch-forcing":
         print(json.dumps(cmd_fetch_forcing(rows, a.list_sha256, a.out)))

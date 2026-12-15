@@ -52,7 +52,19 @@ Output:
   `goodFraction`, `possibleIce`, `viewTimeLocalSolarH`), plus per product `tilesLoaded` / `tilesNeeded` / `complete`
   (and `searchFailed` when the search itself failed). A night is `complete` when every product loaded every needed tile.
   Re-runs skip complete products (no re-download) and merge per product, keeping whichever result loaded more tiles.
-- `{out}/lake-skin-temp.json`: the run summary (lakes, days, granule counts, seconds).
+- `{out}/lake-skin-temp.json`: the run summary (lakes, days, granule counts, seconds; `stoppedAt` when
+  `--stop-at-minute` ended the run, `scratchRemovedAtStart`).
+
+Interrupted runs: a night's archive file is written only after the whole night ran, to a hidden `.part` that is fsynced and
+renamed into place, so a kill, timeout or power loss leaves the old file (or none), never a half-written one, and the night is
+redone. Each downloading run removes leftover `.part` files and downloads at its start, and empties the cache at its end
+(unless `--keep-downloads`). `--stop-at-minute M` downloads only before minute M of the hour the run started (UTC): a run
+started later does nothing, and a run reaching M stops before its next night or download without writing the night it was on.
+
+WT-SAT-1 backfill (Sector Pulse job `wt-sat-1-viirs-backfill`, hourly, `--stop-at-minute 35`): the 5 training lakes need
+3 tiles (h10v05, h11v05, h13v04), about 5 MB per product per night (public CMR `granule_size`, sampled 2018-2025), so
+about 10 MB a night before 2023-02-10 (VJ221A1N starts then) and about 15 MB after: roughly 35 GB over 2018-2025, deleted
+after extraction. A CMR search takes about 0.1 s.
 
 ## Expected run time (estimate, to be measured in the one-week dry run)
 

@@ -501,3 +501,139 @@ def test_backfill_range_and_archive_merge(tmp_path, monkeypatch):
     assert S.main(args) == 0            # every day now complete: nothing re-run
     assert seen == []
     assert S.main(args[:-4] + ["--start", "2018-01-30"]) == 2   # --start without --end
+
+
+# ---------------------------------------------------------------- interrupted runs (WT-SAT-1 backfill job, :00-:35 UTC)
+def _backfill_args(tmp_path, *extra):
+    return ["--out", str(tmp_path / "o"), "--archive", str(tmp_path / "a"), "--cache", str(tmp_path / "c"),
+            "--products", "VJ121A1N", "--start", "2018-01-30", "--end", "2018-02-01", *extra]
+
+
+def _ok_day(day, *a, **k):
+    return {"date": day.isoformat(), "products": {"VJ121A1N": {"tilesLoaded": 1, "tilesNeeded": 1, "complete": True}},
+            "readings": [{"lakeId": "Square|AL", "product": "VJ121A1N", "status": "OK"}]}
+
+
+def _setup(monkeypatch):
+    monkeypatch.setenv("EARTHDATA_TOKEN", "tok")
+    monkeypatch.setattr(S, "load_polygons", lambda *a, **k: {"Square|AL": square(34.4, -86.2, 0.08)})
+
+
+def test_a_kill_before_the_rename_leaves_the_old_night_and_the_next_run_cleans_up(tmp_path, monkeypatch):
+    path = tmp_path / "2018" / "2018-01-31.json"
+    path.parent.mkdir()
+    S.write_day_atomic(str(path), {"date": "2018-01-31", "complete": False})
+    old = path.read_bytes()
+
+    def killed(*a):
+        raise KeyboardInterrupt                                           # the process dies between write and rename
+    monkeypatch.setattr(S.os, "replace", killed)
+    with pytest.raises(KeyboardInterrupt):
+        S.write_day_atomic(str(path), {"date": "2018-01-31", "complete": True})
+    monkeypatch.undo()
+    assert path.read_bytes() == old                                       # never half-written
+    assert (tmp_path / "2018" / ".2018-01-31.json.part").exists()
+    assert S._day_complete(str(path)) is False                            # so the night is redone
+    cache = tmp_path / "c"
+    cache.mkdir()
+    (cache / "VJ121A1N.A2018031.h10v05.002.1.h5.part").write_bytes(b"x")
+    (cache / "VJ121A1N.A2018031.h11v05.002.1.h5").write_bytes(b"y")
+    gone = S.clean_scratch(str(tmp_path), str(cache), keep=False)
+    assert len(gone) == 3 and os.listdir(cache) == [] and not (tmp_path / "2018" / ".2018-01-31.json.part").exists()
+
+
+def test_a_killed_night_is_never_written_and_is_redone(tmp_path, monkeypatch):
+    _setup(monkeypatch)
+    seen = []
+
+    def dies_on_the_31st(day, *a, **k):
+        seen.append(day)
+        if day == dt.date(2018, 1, 31) and len(seen) == 2:
+            raise KeyboardInterrupt
+        return _ok_day(day)
+    monkeypatch.setattr(S, "run_day", dies_on_the_31st)
+    with pytest.raises(KeyboardInterrupt):
+        S.main(_backfill_args(tmp_path))
+    assert sorted(os.listdir(tmp_path / "a" / "2018")) == ["2018-01-30.json"]
+    seen.clear()
+    assert S.main(_backfill_args(tmp_path)) == 0
+    assert seen == [dt.date(2018, 1, 31), dt.date(2018, 2, 1)]
+
+
+def test_main_removes_leftovers_at_start_and_empties_the_cache_at_the_end(tmp_path, monkeypatch):
+    _setup(monkeypatch)
+    (tmp_path / "a" / "2018").mkdir(parents=True)
+    (tmp_path / "a" / "2018" / ".2018-01-30.json.part").write_text("{")
+    (tmp_path / "c").mkdir()
+    (tmp_path / "c" / "x.h5.part").write_bytes(b"x")
+
+    def leaves_a_download(day, products, lw, cache, *a, **k):
+        open(os.path.join(cache, f"{day}.h5"), "wb").write(b"z")
+        return _ok_day(day)
+    monkeypatch.setattr(S, "run_day", leaves_a_download)
+    assert S.main(_backfill_args(tmp_path)) == 0
+    assert os.listdir(tmp_path / "c") == []
+    assert sorted(os.listdir(tmp_path / "a" / "2018")) == ["2018-01-30.json", "2018-01-31.json", "2018-02-01.json"]
+    assert json.loads((tmp_path / "o" / "lake-skin-temp.json").read_text())["scratchRemovedAtStart"] == 2
+
+
+class _Clock:
+    def __init__(self, minute, step_s=0):
+        self.t = dt.datetime(2026, 12, 16, 3, minute, 0, tzinfo=dt.timezone.utc)
+        self.step = dt.timedelta(seconds=step_s)
+
+    def __call__(self):
+        now = self.t
+        self.t += self.step
+        return now
+
+
+def test_stop_at_minute_outside_the_window_does_nothing(tmp_path, monkeypatch):
+    monkeypatch.delenv("EARTHDATA_TOKEN", raising=False)
+    monkeypatch.delenv("EARTHDATA_USERNAME", raising=False)
+    monkeypatch.setattr(S, "utcnow", _Clock(35))
+    monkeypatch.setattr(S, "earthdata_token", lambda: pytest.fail("no Earthdata call outside the window"))
+    monkeypatch.setattr(S, "run_day", lambda *a, **k: pytest.fail("no night outside the window"))
+    assert S.main(_backfill_args(tmp_path, "--stop-at-minute", "35")) == 0
+    assert S.main(_backfill_args(tmp_path, "--stop-at-minute", "0")) == 2
+
+
+def test_stop_at_minute_stops_between_nights(tmp_path, monkeypatch):
+    _setup(monkeypatch)
+    clock = _Clock(34, step_s=40)                                          # 03:34:00, then +40 s per reading of the clock
+    monkeypatch.setattr(S, "utcnow", clock)
+    seen = []
+
+    def day_with_deadline(day, *a, deadline=None, **k):
+        seen.append((day, deadline))
+        return _ok_day(day)
+    monkeypatch.setattr(S, "run_day", day_with_deadline)
+    assert S.main(_backfill_args(tmp_path, "--stop-at-minute", "35")) == 0
+    deadline = dt.datetime(2026, 12, 16, 3, 35, tzinfo=dt.timezone.utc)
+    assert seen == [(dt.date(2018, 1, 30), deadline)]                      # 03:34:40 ran; 03:35:20 stopped
+    summary = json.loads((tmp_path / "o" / "lake-skin-temp.json").read_text())
+    assert summary["stoppedAt"] == {"minute": 35, "beforeNight": "2018-01-31"}
+
+
+def test_stop_at_minute_mid_night_drops_that_night(tmp_path, monkeypatch):
+    lw = _lw()
+    tile = lw["Square|AL"][0]["tile"]
+
+    def fetch(url, token, dest=None):
+        if dest is None:
+            return _cmr_body([f"VJ121A1N.A2026323.{tile}.002.1.h5"])
+        pytest.fail("no download after the deadline")
+    monkeypatch.setattr(S, "utcnow", _Clock(35))
+    with pytest.raises(S.DeadlineReached):
+        S.run_day(dt.date(2026, 11, 19), ["VJ121A1N"], lw, str(tmp_path), "tok", 2, 3, False, False, fetch=fetch,
+                  deadline=dt.datetime(2026, 12, 16, 3, 35, tzinfo=dt.timezone.utc))
+    _setup(monkeypatch)
+
+    def raises(day, *a, **k):
+        raise S.DeadlineReached(day.isoformat())
+    monkeypatch.setattr(S, "run_day", raises)
+    monkeypatch.setattr(S, "utcnow", _Clock(10))
+    assert S.main(_backfill_args(tmp_path / "m", "--stop-at-minute", "35")) == 0
+    assert not os.path.exists(tmp_path / "m" / "a" / "2018")
+    summary = json.loads((tmp_path / "m" / "o" / "lake-skin-temp.json").read_text())
+    assert summary["stoppedAt"] == {"minute": 35, "duringNight": "2018-01-30", "nightWritten": False}
