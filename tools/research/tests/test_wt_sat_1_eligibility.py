@@ -210,7 +210,7 @@ def test_draft_states_the_frozen_rule_and_minimum():
                    "--min-pixels 1", "7714624468", "Scoring starts 2026-12-24", "2026-12-23 23:59Z", "CWMS_NON_SURFACE",
                    "63.3°N", "reported as missed", "7719534068", "modelCurrentF", "published by night D",
                    "night P + 10", "pair-weighted", "mean of the middle two", "At least 3 values", "ends in `-rev`",
-                   "against this M0 hindcast", "confirmed by Michael", "7722552548", "One fit, final", "as it stands on 2026-12-22", "nearby gauge",
+                   "against this M0 hindcast", "confirmed by Michael", "7722552548", "One fit, final", "as it stands on 2026-12-22", "7722633909", "7723525726", "There is no later fit", "nearby gauge",
                    "That date filter is a proxy", "This conversion formula is a", "does not apply to it (choice"):
         assert needle in text, needle
     assert "items A-C" not in text and "or every reading from its pass night on" not in text      # A-C are decided
