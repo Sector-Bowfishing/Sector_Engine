@@ -205,10 +205,13 @@ values. Nothing in this section may be changed after any training value has been
   night coverage per product and per lake). A second fit is refused, so nobody can refit after seeing training numbers.
 - **The fit's terminal status** is written once, to `FIT_FINAL.json` in the fixed folder `water-temperature/wt-sat-1/fit/`, and
   each is final: `FITTED` (values frozen), `FIT_FAILED` (a minimum not met, above), or `FIT_CRASHED` (the fit stopped with an
-  error after it started, or an input folder changed during the fit). `FIT_CRASHED` ends this attempt like `FIT_FAILED`.
+  error after it started, or an input folder changed during the fit). `FIT_CRASHED` ends this attempt like `FIT_FAILED`. A
+  kill or power loss after the claim leaves `FIT_STARTED.json` with no `FIT_FINAL.json`; that is treated as `FIT_CRASHED` and is
+  terminal too. (`FIT_CRASHED` as terminal: choice, for Michael's sign-off at freeze.)
 - **Procedure.** Right before computing, the tool writes `FIT_STARTED.json` to that folder; its sha256 is posted on Sector_Ops
   #51 before any result is read. The tool refuses a second fit while that folder holds anything; deleting it is not prevented by
-  the tool, so the posted hash is what makes a deleted or replaced start visible.
+  the tool, so the posted hash is what makes a deleted or replaced start visible. (Posting the `FIT_STARTED.json` hash on #51:
+  choice, for Michael's sign-off at freeze.)
 - **Recorded with the values:** offset, `tau`, all pair counts per lake, the MAE at each grid `tau`, and the sha256 of the fit
   code, the M0 code, every forcing, sensor and skin-temp archive file used (one sha256-tree-v1 per input folder).
 
@@ -227,10 +230,13 @@ values. Nothing in this section may be changed after any training value has been
   Sector_Ops #51, 2026-12-08 05:54Z). If it is back by 2026-12-09, a backfill started then can finish, with a day left for the
   fit and the freeze, before 2026-12-17. A later date wastes winter nights. The Dec-Feb bias bar needs as many of them as
   possible.
-- **Slip rule (fixed now, no peeking).** If anything required for the freeze is not committed by the deadline, the scoring start
-  moves to the next Thursday (2026-12-31, then 2027-01-07, ...), and the deadline moves with it. Nothing else changes. The first
-  and final read-outs keep their dates. If the start slips past 2027-01-14, the Dec-Feb bar (pass rule 2) is scored on fewer
-  than 7 weeks: that is reported, and the bar still applies.
+- **Slip rule (fixed now, no peeking).** The slip rule applies only before FIT_STARTED.json exists. Before then, if anything
+  required for the freeze is not committed by the deadline, the scoring start moves to the next Thursday (2026-12-31, then
+  2027-01-07, ...), and the deadline moves with it; the 2026-12-22 fit date moves with a slip (two days before the new start)
+  only if no fit has started. Nothing else changes. The first and final read-outs keep their dates. If the start slips past
+  2027-01-14, the Dec-Feb bar (pass rule 2) is scored on fewer than 7 weeks: that is reported, and the bar still applies. Once
+  the fit has started, nothing slips: `FITTED`, `FIT_FAILED` and `FIT_CRASHED` are all final, and a failed or crashed fit ends
+  this attempt (any retry is a new pre-registration, Michael, #51 comment 7723525726).
 - The training backfill must not read any night on or after the scoring start.
 
 ## Owner decisions
@@ -257,13 +263,14 @@ Still needed:
 - Sign-off at freeze on the builder's choices marked "(choice, for Michael's sign-off at freeze)": the 10-day publication
   proxy, NASA day D as the solar date, every other job option at its default, `possibleIce` readings used like any other,
   newest-by-view-time, the truth details (3 values, USGS qualifiers, CWMS versions), the `tau` grid, the pair-weighted reading
-  of "fleet-wide", and the fit minimums.
+  of "fleet-wide", the fit minimums, `FIT_CRASHED` (including a start with no final) as a terminal status, and posting the
+  `FIT_STARTED.json` sha256 on #51 before any result is read.
 - The manual look at the 5 CWMS-sourced lakes (rule details above), pending Michael: Caesar Creek (Wellman), Barren River
   (Finney, 4 series), Monroe (Harrodsburg), Lake Barkley (Cumberland River at Dover TN) and Old Hickory (Cumberland River at
   Hunters Point TN). The last two are river-channel sensors within 1 km of the lake outline, allowed by rule ABCD; Michael to
   confirm they are acceptable as lake truth.
 - Enabling the recorder (Sector_Engine #303, Sector-Pulse #28; the Brain dry run, Arms M) so it runs from before 2026-12-24
-  05:00Z. The fit tool is `tools/research/wt_sat_1_fit.py` (Sector_Engine #301, one-fit-final in #304).
+  05:00Z. The fit tool is `tools/research/wt_sat_1_fit.py` (Sector_Engine #301 and #304, merged).
 - Sign-off on the bars above as a whole (only rule 1's minimum has been decided).
 - Sign-off on the frozen lake list hash, offset and `tau` on Sector_Ops #51 (see Status at the top).
 - Who scores it (a Claude session on the Mac mini). First read-out 2027-02-05 on December-January, final 2027-05-07 on

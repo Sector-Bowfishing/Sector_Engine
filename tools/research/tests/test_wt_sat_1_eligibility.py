@@ -364,3 +364,15 @@ def test_fit_tool_reads_the_frozen_list_sha_from_this_draft():
         pytest.skip("the fit tool on this branch does not parse the draft yet (#304)")
     assert F.draft_list_sha256(E.DRAFT) == FROZEN_LIST_SHA256
     assert rx.findall(open(E.DRAFT, encoding="utf-8").read()) == [FROZEN_LIST_SHA256]
+
+
+def test_slip_rule_stops_once_the_fit_has_started():
+    """One fit, final vs the slip rule: the slip paragraph itself must limit slipping to before FIT_STARTED.json exists."""
+    text = open(E.DRAFT, encoding="utf-8").read()
+    para = text[text.index("- **Slip rule"):]
+    para = para[:para.index("\n- ")]
+    flat = " ".join(para.split())
+    assert "applies only before FIT_STARTED.json exists" in flat
+    assert "only if no fit has started" in flat and "nothing slips" in flat and "7723525726" in flat
+    for status in ("FITTED", "FIT_FAILED", "FIT_CRASHED"):
+        assert status in flat
