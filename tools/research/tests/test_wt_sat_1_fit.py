@@ -939,3 +939,22 @@ def test_snapshot_cli(tmp_path, capsys):
     assert F.main(["snapshot-archive", "--list", str(tmp_path / "lakes.canonical.tsv"), "--list-sha256", sha, "--from", src,
                    "--out", str(tmp_path / "snap")]) == 0
     assert json.loads(capsys.readouterr().out)["files"] == 2
+
+
+
+def test_snapshot_folders_and_records_are_read_only_and_synced(tmp_path, monkeypatch):
+    src, rows, sha = _job_archive(tmp_path)
+    synced = []
+    real = F.full_fsync
+    monkeypatch.setattr(F, "full_fsync", lambda fd: (synced.append(fd), real(fd)))
+    out = tmp_path / "snap"
+    F.cmd_snapshot_archive(rows, sha, src, str(out))
+    assert len(synced) == 2 + 3                                              # 2 night files, then 3 folders
+    for d in (out, out / "2020", out / "2021"):
+        assert not os.stat(d).st_mode & 0o222
+    for f in ("MANIFEST.sha256", "PROVENANCE"):
+        assert not os.stat(out / f).st_mode & 0o222
+    with pytest.raises(PermissionError):
+        (out / "2020" / "2020-01-12.json").write_text("{}")
+    for d in (out, out / "2020", out / "2021"):                              # let pytest clean up
+        os.chmod(d, 0o755)

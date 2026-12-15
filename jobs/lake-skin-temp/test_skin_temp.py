@@ -637,3 +637,116 @@ def test_stop_at_minute_mid_night_drops_that_night(tmp_path, monkeypatch):
     assert not os.path.exists(tmp_path / "m" / "a" / "2018")
     summary = json.loads((tmp_path / "m" / "o" / "lake-skin-temp.json").read_text())
     assert summary["stoppedAt"] == {"minute": 35, "duringNight": "2018-01-30", "nightWritten": False}
+
+
+# ---------------------------------------------------------------- done signal, settled products, order, margin, fsync
+def _info(granules, loaded, complete=None, **k):
+    return {"granules": granules, "tilesLoaded": loaded, "tilesNeeded": 3,
+            "complete": complete if complete is not None else loaded >= 3, **k}
+
+
+def test_night_status_separates_downloads_left_from_never_completable():
+    P = ["VNP21A1N", "VJ121A1N", "VJ221A1N"]
+    assert S.night_status(None, P) == {"downloadsLeft": True, "neverCompletable": False, "complete": False}
+    pre_2023 = {"complete": False, "products": {"VNP21A1N": _info(3, 3), "VJ121A1N": _info(3, 3), "VJ221A1N": _info(0, 0)}}
+    assert S.night_status(pre_2023, P) == {"downloadsLeft": False, "neverCompletable": True, "complete": False}
+    retry = {"complete": False, "products": {"VNP21A1N": _info(3, 2, failedTiles=1), "VJ121A1N": _info(3, 3),
+                                             "VJ221A1N": _info(0, 0)}}
+    assert S.night_status(retry, P)["downloadsLeft"] is True
+    failed = {"complete": False, "products": {"VNP21A1N": _info(0, 0, searchFailed=True), "VJ121A1N": _info(3, 3),
+                                              "VJ221A1N": _info(3, 3)}}
+    assert S.night_status(failed, P) == {"downloadsLeft": True, "neverCompletable": False, "complete": False}
+    missing_tile = {"complete": False, "products": {p: _info(2, 2) for p in P}}       # CMR had 2 of the 3 tiles, all loaded
+    assert S.night_status(missing_tile, P) == {"downloadsLeft": False, "neverCompletable": False, "complete": False}
+
+
+def test_settled_products_skip_only_zero_granules_before_the_first_date():
+    doc = {"products": {"VNP21A1N": _info(3, 3), "VJ121A1N": _info(0, 0), "VJ221A1N": _info(0, 0)}}
+    assert S._settled_products(doc, dt.date(2018, 1, 4)) == {"VNP21A1N", "VJ121A1N", "VJ221A1N"}
+    assert S._settled_products(doc, dt.date(2018, 1, 5)) == {"VNP21A1N", "VJ221A1N"}       # VJ121A1N exists from 01-05
+    assert S._settled_products(doc, dt.date(2023, 2, 9)) == {"VNP21A1N", "VJ221A1N"}
+    assert S._settled_products(doc, dt.date(2023, 2, 10)) == {"VNP21A1N"}                  # VJ221A1N exists from 02-10
+    failed = {"products": {"VJ221A1N": _info(0, 0, searchFailed=True)}}
+    assert S._settled_products(failed, dt.date(2020, 1, 1)) == set()
+    assert S.PRODUCT_FIRST_DATE == {"VJ121A1N": dt.date(2018, 1, 5), "VJ221A1N": dt.date(2023, 2, 10)}
+
+
+def _write(tmp_path, day, products, complete=False):
+    p = tmp_path / "a" / day[:4] / f"{day}.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"date": day, "complete": complete, "products": products, "readings": []}))
+
+
+def test_never_tried_nights_first_and_settled_nights_not_searched(tmp_path, monkeypatch):
+    _setup(monkeypatch)
+    _write(tmp_path, "2018-01-30", {"VJ121A1N": _info(3, 1, failedTiles=2)})               # a retry
+    _write(tmp_path, "2018-02-01", {"VJ121A1N": _info(0, 0)})                               # 0 granules, after 01-05
+    seen = []
+
+    def run(day, products, *a, skip=None, **k):
+        seen.append((day, set(skip or ())))
+        return _ok_day(day)
+    monkeypatch.setattr(S, "run_day", run)
+    assert S.main(_backfill_args(tmp_path)) == 0
+    assert [d for d, _ in seen] == [dt.date(2018, 1, 31), dt.date(2018, 1, 30), dt.date(2018, 2, 1)]
+    seen.clear()
+    _write(tmp_path / "pre", "2018-01-03", {"VJ121A1N": _info(0, 0)})                      # before VJ121A1N's first date
+    args = ["--out", str(tmp_path / "pre" / "o"), "--archive", str(tmp_path / "pre" / "a"), "--cache",
+            str(tmp_path / "pre" / "c"), "--products", "VJ121A1N", "--start", "2018-01-03", "--end", "2018-01-03"]
+    assert S.main(args) == 0 and seen == []
+    summary = json.loads((tmp_path / "pre" / "o" / "lake-skin-temp.json").read_text())
+    assert (summary["nightsWithDownloadsLeft"], summary["nightsNeverCompletable"], summary["nights"]) == (0, 1, 1)
+
+
+def test_summary_counts_over_the_whole_range_even_when_stopped(tmp_path, monkeypatch):
+    _setup(monkeypatch)
+    monkeypatch.setattr(S, "utcnow", _Clock(34, step_s=40))
+    monkeypatch.setattr(S, "run_day", lambda day, *a, **k: _ok_day(day))
+    assert S.main(_backfill_args(tmp_path, "--stop-at-minute", "35")) == 0
+    summary = json.loads((tmp_path / "o" / "lake-skin-temp.json").read_text())
+    assert (summary["nights"], summary["nightsComplete"], summary["nightsWithDownloadsLeft"]) == (3, 1, 2)
+
+
+def test_a_night_with_no_tile_at_all_is_recorded_once_every_search_succeeded(tmp_path, monkeypatch):
+    _setup(monkeypatch)
+    monkeypatch.setattr(S, "run_day", lambda day, *a, **k: {
+        "date": day.isoformat(), "products": {"VJ121A1N": _info(0, 0)}, "readings": []})
+    assert S.main(_backfill_args(tmp_path)) == 0
+    doc = json.loads((tmp_path / "a" / "2018" / "2018-01-30.json").read_text())
+    assert doc["complete"] is False and doc["readings"] == [] and doc["products"]["VJ121A1N"]["granules"] == 0
+    monkeypatch.setattr(S, "run_day", lambda day, *a, **k: {
+        "date": day.isoformat(), "products": {"VJ121A1N": _info(0, 0, searchFailed=True)}, "readings": []})
+    assert S.main(_backfill_args(tmp_path / "f")) == 0
+    assert not (tmp_path / "f" / "a" / "2018").exists()                                       # a failed search: not recorded
+
+
+def test_no_download_starts_in_the_last_three_minutes(tmp_path, monkeypatch):
+    lw = _lw()
+    tile = lw["Square|AL"][0]["tile"]
+
+    def fetch(url, token, dest=None):
+        if dest is None:
+            return _cmr_body([f"VJ121A1N.A2026323.{tile}.002.1.h5"])
+        pytest.fail("no download within 3 minutes of the stop")
+    clock = _Clock(32)
+    clock.t += dt.timedelta(seconds=30)                                                       # 03:32:30, deadline 03:35
+    monkeypatch.setattr(S, "utcnow", clock)
+    with pytest.raises(S.DeadlineReached):
+        S.run_day(dt.date(2026, 11, 19), ["VJ121A1N"], lw, str(tmp_path), "tok", 2, 3, False, False, fetch=fetch,
+                  deadline=dt.datetime(2026, 12, 16, 3, 35, tzinfo=dt.timezone.utc))
+
+
+def test_full_fsync_uses_f_fullfsync_and_falls_back(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(S.fcntl, "F_FULLFSYNC", 51, raising=False)
+    monkeypatch.setattr(S.fcntl, "fcntl", lambda fd, op: calls.append(("fcntl", op)))
+    monkeypatch.setattr(S.os, "fsync", lambda fd: calls.append(("fsync", fd)))
+    S.full_fsync(7)
+    assert calls == [("fcntl", 51)]
+
+    def fails(fd, op):
+        raise OSError("not supported")
+    monkeypatch.setattr(S.fcntl, "fcntl", fails)
+    calls.clear()
+    S.full_fsync(7)
+    assert calls == [("fsync", 7)]

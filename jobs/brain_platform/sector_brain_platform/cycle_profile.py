@@ -72,12 +72,19 @@ class CycleProfile:
         self.phases: list[dict] = []
         self.calls: list[dict] = []
 
+    def _snap(self) -> dict:
+        """The memory snapshot, or a marker if taking it failed: measuring must never change what the cycle does or returns."""
+        try:
+            return dict(self.snapshot())
+        except Exception as e:  # noqa: BLE001
+            return {"snapshotError": type(e).__name__}
+
     def _line(self, kind: str, row: dict) -> None:
         self.emit(f"[cycle-profile] {kind} " + json.dumps(row, sort_keys=True, separators=(",", ":")), flush=True)
 
     def mark(self, phase: str) -> dict:
         now = self.clock()
-        row = {"phase": phase, "seconds": round(now - self.last, 2), **self.snapshot()}
+        row = {"phase": phase, "seconds": round(now - self.last, 2), **self._snap()}
         self.last = now
         self.phases.append(row)
         self._line("phase", row)
@@ -88,12 +95,16 @@ class CycleProfile:
         try:
             return fn(*args, **kwargs)
         finally:
-            row = {"call": label, "seconds": round(self.clock() - start, 2), **self.snapshot()}
-            self.calls.append(row)
-            self._line("call", row)
+            # A raise here would replace fn's result or exception, so nothing in the measurement may escape (#294 review LOW).
+            try:
+                row = {"call": label, "seconds": round(self.clock() - start, 2), **self._snap()}
+                self.calls.append(row)
+                self._line("call", row)
+            except Exception:  # noqa: BLE001
+                pass
 
     def summary(self) -> dict:
-        snap = self.snapshot()
+        snap = self._snap()
         slowest = sorted(self.phases, key=lambda r: -r["seconds"])[:3]
         out = {"totalSeconds": round(self.clock() - self.t0, 2), **snap,
                "slowestPhases": [{"phase": r["phase"], "seconds": r["seconds"]} for r in slowest],
