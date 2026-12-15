@@ -210,7 +210,7 @@ def test_draft_states_the_frozen_rule_and_minimum():
                    "--min-pixels 1", "7714624468", "Scoring starts 2026-12-24", "2026-12-23 23:59Z", "CWMS_NON_SURFACE",
                    "63.3°N", "reported as missed", "7719534068", "modelCurrentF", "published by night D",
                    "night P + 10", "pair-weighted", "mean of the middle two", "At least 3 values", "ends in `-rev`",
-                   "against this M0 hindcast", "pending Michael's confirmation", "nearby gauge",
+                   "against this M0 hindcast", "confirmed by Michael", "7722552548", "nearby gauge",
                    "That date filter is a proxy", "This conversion formula is a", "does not apply to it (choice"):
         assert needle in text, needle
     assert "items A-C" not in text and "or every reading from its pass night on" not in text      # A-C are decided
@@ -327,3 +327,23 @@ def test_manifest_covers_every_file_but_itself(tmp_path):
     text = (tmp_path / "MANIFEST.sha256").read_text()
     assert sha == hashlib.sha256(text.encode()).hexdigest()
     assert sorted(l.split("  ")[1] for l in text.splitlines()) == ["lakes.canonical.tsv", "raw/a.json"]
+
+
+FROZEN_LIST_SHA256 = "00095502d6a908bc91c472b2738ad863d1c931c10bb70400beda7af26cbf4d10"
+
+
+def test_draft_frozen_list_table_reproduces_the_frozen_hash():
+    """The draft's Frozen values table, read back into lakes.canonical.tsv form, must hash to the committed list sha256."""
+    import re
+    text = open(E.DRAFT, encoding="utf-8").read()
+    assert f"sha256: {FROZEN_LIST_SHA256}" in text
+    rows = []
+    for line in text.splitlines():
+        m = re.match(r"^\| (\d+) \| (.+?) \| (training|scored) \| (.+) \|$", line)
+        if m:
+            sensors = [x.strip().strip("`") for x in m.group(4).split(",")]
+            rows.append(f"{m.group(1)}\t{m.group(2).replace(chr(92) + '|', '|')}\t{m.group(3)}\t{','.join(sensors)}\n")
+    assert len(rows) == 15
+    assert hashlib.sha256("".join(rows).encode("utf-8")).hexdigest() == FROZEN_LIST_SHA256
+    assert sum("\ttraining\t" in r for r in rows) == 5
+    assert "offset: <to fill by 2026-12-23 23:59Z>" in text and "tau: <to fill by 2026-12-23 23:59Z>" in text
