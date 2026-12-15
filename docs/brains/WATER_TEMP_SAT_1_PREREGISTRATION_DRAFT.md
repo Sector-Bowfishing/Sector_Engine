@@ -48,13 +48,16 @@ daytime readings was applied to other years (coverage 0.737, winter/spring bias 
 ## Arms (fixed now)
 
 - **M:** the current Water Temp model only. In scoring (from 2026-12-24) M is the **published Brain value** (Michael, chat
-  2026-12-15, #51 comment 7719534068): the `modelCurrentF` field of `lakes/{lakeKey}/states/waterTemp` in the sector-brain
-  RTDB, which the Water Temp Brain writes every 3 h and the app reads, converted to °C. That field is the model's own value; the
-  served `currentTempF` is not used, because on 7 of the 10 scored lakes it is the truth sensor itself whenever that sensor is
-  fresh, and S and M must not use the sensor (see Truth). The RTDB keeps only the latest state, so a read-only recorder reads
-  each scored lake's state every hour from 2026-12-24. M on night D = `modelCurrentF` of the last read taken between 00:00 and
-  04:00 local on D whose `lakeLocalDate` is D. With no such read, that lake-night has no M: it is not scored for either arm and
-  is listed; it does not count toward the 60% sensor rule. (The recorder does not exist yet; see Owner decisions.)
+  2026-12-15, #51 comment 7719534068). Reading that as the `modelCurrentF` field of `lakes/{lakeKey}/states/waterTemp` in the
+  sector-brain RTDB (which the Water Temp Brain writes every 3 h and the app reads), converted to °C, is the builder's
+  **interpretation; pending Michael's confirmation**. That field is the model's own value. The served `currentTempF` is not
+  used, because on nights when a lake's sensor (or a nearby gauge the Brain's resolver uses) is fresh it is that measurement,
+  and S and M must not use the sensor (see Truth). The RTDB keeps only the latest state, so a read-only recorder reads each
+  scored lake's state every hour from 2026-12-24. M on night D = `modelCurrentF` of the last read taken between 00:00 and 04:00
+  local on D whose `lakeLocalDate` is D. That date filter is a proxy for "the model value for night D": for a measured state
+  `lakeLocalDate` is the sensor reading's date, which differs from D only for reads shortly after midnight. With no such read,
+  that lake-night has no M: it is not scored for either arm, is listed, and does not count toward the 60% sensor rule
+  (choice, for Michael's sign-off at freeze). (The recorder does not exist yet; see Owner decisions.)
 - **S:** M nudged toward the newest clear VIIRS night reading **published by night D**: value = M + w(age) x (satellite -
   offset - M), halving every `tau` days (tau fitted on training data, then frozen), i.e. w = 2^(-age/tau) with age = D minus
   the reading's night, in whole nights. Only a reading already available by night D may be used, as a live app would (no
@@ -75,7 +78,8 @@ daytime readings was applied to other years (coverage 0.737, winter/spring bias 
     the tile's `View_Time` (local solar hours, scaled by 0.1 in `read_granule`), as a median over the lake's good cells. The
     code does not show how NASA's day D relates to local time, so the rule takes D as the local solar date of the pass: the
     reading's civil time = D + `viewTimeLocalSolarH` hours of local solar time, minus the lake's `LakeDirectory` longitude / 15
-    hours to UTC, then the lake's time zone (with DST, via zoneinfo); its night is that civil date. For the training lakes the
+    hours to UTC, then the lake's time zone (with DST, via zoneinfo); its night is that civil date. This conversion formula is a
+    choice, for Michael's sign-off at freeze. For the training lakes the
     civil-minus-solar difference is -0.48 to +1.51 h (West Grand -0.48 h EST / +0.52 h EDT; Mattamuskeet +0.08 / +1.08;
     Russell +0.51 / +1.51; Barren River -0.26 CST / +0.74 CDT; Barkley -0.14 / +0.86), so a pass at solar 00:00-00:29
     can fall on civil date D-1, and the rule files it there. A reading with no view time is filed under night D. Taking D as the
@@ -132,9 +136,10 @@ values. Nothing in this section may be changed after any training value has been
   against this M0 hindcast, while scoring uses the published Brain value** (Arms, M): there is no published history for
   2018-2025 (Michael, chat 2026-12-15, #51 comment 7719534068).
 - **Offset (fitted first).** Pass pairs = (training lake, night N) with a satellite reading of night N and a truth value on
-  night N. The offset is the median over all pass pairs of (satellite - truth), in °C, rounded to 0.01. It describes the
-  reading itself (skin against water on the same night), so the publication delay does not apply to it. The median is the
-  value that minimises the mean absolute error of (satellite - offset) against truth, the test's own measure.
+  night N. The offset is the median over all pass pairs of (satellite - truth), in °C, rounded to 0.01. It describes the reading
+  itself (skin against water on the same night), so the publication delay does not apply to it (choice, for Michael's sign-off
+  at freeze). The median is the value that minimises the mean absolute error of (satellite - offset) against truth, the test's
+  own measure.
 - **`tau` (fitted second, with the offset fixed).** Scored-like pairs = (training lake, night D) with truth and M on D and at
   least one satellite reading published by D (its night P <= D - 10) within the fit period. S(D) uses the newest such reading
   (the latest P; ties as under Arms, S), with age = D - P. `tau` is the value in {0.5, 1.0, 1.5, ..., 60.0} days that gives
@@ -191,7 +196,8 @@ Still needed:
   proxy, NASA day D as the solar date, every other job option at its default, `possibleIce` readings used like any other,
   newest-by-view-time, the truth details (3 values, USGS qualifiers, CWMS versions), the `tau` grid, the pair-weighted reading
   of "fleet-wide", and the fit minimums.
-- Confirmation that "published Brain value" means the published `modelCurrentF`, not the served `currentTempF` (see Arms, M).
+- Confirmation of the interpretation that "published Brain value" means the published `modelCurrentF`, not the served
+  `currentTempF` (see Arms, M).
 - A read-only recorder of the published state for the 10 scored lakes, hourly from 2026-12-24 (it does not exist yet), and
   the offset/`tau` fit tool; neither exists in the repo.
 - Sign-off on the bars above as a whole (only rule 1's minimum has been decided).

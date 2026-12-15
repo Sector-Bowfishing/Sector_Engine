@@ -210,9 +210,11 @@ def test_draft_states_the_frozen_rule_and_minimum():
                    "--min-pixels 1", "7714624468", "Scoring starts 2026-12-24", "2026-12-23 23:59Z", "CWMS_NON_SURFACE",
                    "63.3°N", "reported as missed", "7719534068", "modelCurrentF", "published by night D",
                    "night P + 10", "pair-weighted", "mean of the middle two", "At least 3 values", "ends in `-rev`",
-                   "against this M0 hindcast"):
+                   "against this M0 hindcast", "pending Michael's confirmation", "nearby gauge",
+                   "That date filter is a proxy", "This conversion formula is a", "does not apply to it (choice"):
         assert needle in text, needle
     assert "items A-C" not in text and "or every reading from its pass night on" not in text      # A-C are decided
+    assert "7 of the 10" not in text                                                             # no unverifiable count
 
 
 # ---------------------------------------------------------------- place(): the lake assignment that decides the list
