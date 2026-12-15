@@ -230,8 +230,9 @@ def test_engine_commit_unset_is_recorded_as_a_warning(tmp_path, job, monkeypatch
     monkeypatch.delenv("SECTOR_ENGINE_COMMIT", raising=False)
     code, out = _main(tmp_path, "d", job, "2099-01-01T00:00:00Z", fake_run())
     assert code == 0 and out["warnings"] == [R.NO_ENGINE]
-    day = sorted(os.listdir(tmp_path / "d"))[0]
-    got = [json.loads(x) for x in open(next(iter(__import__("glob").glob(str(tmp_path / "d" / day / "*.jsonl")))))]
+    import glob
+    (day_file,) = glob.glob(str(tmp_path / "d" / "[0-9]*" / "*.jsonl"))
+    got = [json.loads(x) for x in open(day_file)]
     assert all(x["engineCommit"] is None and x["warnings"] == [R.NO_ENGINE] for x in got)
 
 
@@ -432,3 +433,109 @@ def test_run_entry_kills_the_whole_process_group_on_timeout(tmp_path):
         __import__("time").sleep(0.1)
     else:
         pytest.fail("the grandchild survived the timeout")
+
+
+# ---------------------------------------------------------------- review LOWs: refused chain rebuild, interrupt, lock
+def test_a_deleted_chain_is_refused_not_rebuilt(tmp_path, job):
+    data = str(tmp_path / "data")
+    for day in (24, 25, 26):
+        rec(tmp_path, job, t(day))
+    os.unlink(os.path.join(data, "chain.sha256"))
+    with pytest.raises(R.Refused, match="chain.sha256 is missing: 2 sealed days"):
+        rec(tmp_path, job, t(27))
+    assert not os.path.exists(os.path.join(data, "chain.sha256"))
+    code, out = _main(tmp_path, "data", job, "2099-01-01T00:00:00Z", fake_run())
+    assert code == 1 and out["status"] == "REFUSED" and "chain.sha256 is missing" in out["reason"]
+
+
+def test_a_cut_down_chain_is_refused(tmp_path, job):
+    data = str(tmp_path / "data")
+    for day in (24, 25, 26, 27):
+        rec(tmp_path, job, t(day))
+    c = os.path.join(data, "chain.sha256")
+    first = open(c).read().splitlines(True)[0]
+    open(c, "w").write(first)
+    with pytest.raises(R.Refused, match="lacks sealed days: 2 sealed days"):
+        rec(tmp_path, job, t(28))
+
+
+def test_a_single_pending_seal_without_a_chain_is_finished(tmp_path, job):
+    data = _crashed(tmp_path, job, "chmod done")                             # the very first seal, before any chain line
+    assert not os.path.exists(os.path.join(data, "chain.sha256"))
+    assert rec(tmp_path, job, t(25))["sealed"] == ["2026-12-24"]
+
+
+def test_record_holds_an_exclusive_lock_and_verify_does_not(tmp_path, job):
+    import fcntl
+    data = tmp_path / "data"
+    data.mkdir()
+    fd = os.open(str(data / R.LOCK_FILE), os.O_RDWR | os.O_CREAT)
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    try:
+        calls = []
+        res = rec(tmp_path, job, t(24), run=fake_run(calls=calls))
+        assert res["status"] == "LOCKED" and calls == [] and not os.path.exists(data / "2026")
+        assert R.verify(str(data), now=t(24))["status"] == "OK"
+    finally:
+        os.close(fd)
+    assert rec(tmp_path, job, t(24))["status"] == "OK"
+
+
+def _sleeper_job(tmp_path):
+    """A stand-in job that records its pid and hangs (as a stuck Swift job would)."""
+    fake = tmp_path / "WaterTempBrainJob"
+    fake.write_text(f"#!{sys.executable}\nimport os, time\nopen({str(tmp_path / 'job.pid')!r}, 'w').write(str(os.getpid()))\n"
+                    "time.sleep(120)\n")
+    fake.chmod(0o755)
+    return str(fake)
+
+
+def _wait_gone(pid):
+    import time
+    for _ in range(100):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def _wait_file(path):
+    import time
+    for _ in range(200):
+        if os.path.exists(path) and open(path).read():
+            return int(open(path).read())
+        time.sleep(0.1)
+    pytest.fail(f"{path} never appeared")
+
+
+def test_keyboard_interrupt_kills_the_job_group(tmp_path, monkeypatch):
+    import threading
+    job = _sleeper_job(tmp_path)
+    real = R.subprocess.Popen.communicate
+
+    def interrupted(self, *a, **k):
+        if threading.current_thread() is threading.main_thread() and not getattr(self, "_hit", False):
+            self._hit = True
+            _wait_file(str(tmp_path / "job.pid"))
+            raise KeyboardInterrupt
+        return real(self, *a, **k)
+    monkeypatch.setattr(R.subprocess.Popen, "communicate", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        R.record(str(tmp_path / "data"), UNTIL, job, str(tmp_path / "w"), now=t(24), engine="e")
+    assert _wait_gone(int((tmp_path / "job.pid").read_text())), "the job survived the interrupt"
+
+
+def test_sigterm_to_the_recorder_kills_the_job_group(tmp_path):
+    import signal
+    import subprocess
+    job = _sleeper_job(tmp_path)
+    p = subprocess.Popen([sys.executable, "-B", os.path.join(HERE, "record.py"), "record", "--data", str(tmp_path / "data"),
+                          "--job", job, "--work", str(tmp_path / "w"), "--until", "2099-01-01T00:00:00Z"],
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    pid = _wait_file(str(tmp_path / "job.pid"))
+    p.send_signal(signal.SIGTERM)
+    p.communicate(timeout=30)
+    assert p.returncode == 128 + signal.SIGTERM
+    assert _wait_gone(pid), "the job survived SIGTERM to the recorder"

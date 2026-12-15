@@ -21,13 +21,17 @@ Every hour, runs the Water Temperature Brain as a dry run for the 10 scored WT-S
   - A failed run or a missing lake is recorded as a line too.
 - **Sealing (resumable):**
   - On the first run of a new UTC day the job seals each finished day. It writes `YYYY-MM-DD.jsonl.sha256` (created exclusively), makes the day file read-only, and appends to `chain.sha256` (date, day sha256, running chain hash).
-  - The chain line is the commit point. A crash at any step is finished by the next run, giving the same chain as without the crash: a `.sha256` cut short is rewritten, a matching `.sha256` not yet in the chain is committed, a chain line cut short is dropped and rewritten. A complete `.sha256` that does not match its day file is refused (that is tampering, not a crash).
+  - The chain line is the commit point. A crash at any step is finished by the next run, giving the same chain as without the crash: a malformed or cut-short `.sha256` on a day that is not in the chain yet is treated as a crash and rewritten, a matching `.sha256` not yet in the chain is committed, a chain line cut short is dropped and rewritten. A complete `.sha256` that does not match its day file is refused (that is tampering, not a crash).
+  - A crash leaves at most one sealed day outside the chain. If `chain.sha256` is missing or lacks more than one sealed day, `record` refuses (`REFUSED`, exit 1) and does not rebuild it; run `verify` and compare with the heads posted on #51.
   - It never appends to a sealed day. If the clock goes back onto a sealed day the run writes nothing (`CLOCK_BEHIND`, exit 1); earlier within the same day it records, with a warning.
-  - After `--until` (default 2027-05-01T12:00:00Z) it still seals finished days but runs nothing more.
+  - After `--until` (default 2027-05-01T12:00:00Z) it still seals finished days but runs nothing more. Run `record` once more after the window (on a later UTC day) so the last days get sealed.
+  - A clock wrongly set forward can seal the current day early (it is "finished" by that clock); a correct clock afterwards then gets `CLOCK_BEHIND` until the real date passes the sealed day. The lines' `readAtUtc` shows what happened.
 - **Appends:** each run's lines go out in one `os.write` on an `O_APPEND` descriptor. A last line left without a newline by a crash is closed and followed by a `PARTIAL_LINE_BEFORE` flag line (also before sealing), never merged into.
 - **Warnings and errors:** an unset `SECTOR_ENGINE_COMMIT` is recorded as a warning on every line. A non-finite `modelCurrentF` is an error line; any other non-finite number in the state is stored as `null` with a warning, so sealed lines stay strict JSON.
 - **`verify`** never raises on bad content. It reports: a missing or cut-short chain, malformed chain lines, a chain entry without its day file or `.sha256`, a `.sha256` not in the chain, a link or order break, and any finished day that is not sealed. It prints the chain head (`chainHead`).
-- **External anchor:** the chain head is posted weekly on Sector_Ops #51, so a rewritten history cannot match the posted heads.
+- **External anchor:** the chain head is posted weekly on Sector_Ops #51. The chain only means something if someone compares its head (`verify` prints it) with those posts: a rewritten history recomputes a valid-looking chain, which only the posted heads can expose.
+- **Locking:** `record` holds a non-blocking exclusive `flock` on `DATA/.record.lock`; a second recorder on the same data gets `LOCKED` (exit 1) and writes nothing. `verify` is read-only and takes no lock.
+- **Interrupts:** SIGTERM (Pulse stopping the run) and KeyboardInterrupt unwind through a `finally` that kills `artifact_entry`'s whole process group, so no Swift job is left running.
 - **Lakes:**
   - The 10 scored lakes of the frozen list (sha256 `00095502…4d10`) are hard-coded, because the Pulse sandbox cannot read the research folder.
   - A test checks them against the draft's Frozen values table.

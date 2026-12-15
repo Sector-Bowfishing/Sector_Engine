@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fcntl
 import glob
 import hashlib
 import json
@@ -128,13 +129,25 @@ def run_entry(cmd: list[str], timeout: float | None = None) -> tuple[int, str]:
     try:
         out, err = p.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        try:
-            os.killpg(p.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        p.communicate()
+        kill_group(p)
         return 124, f"artifact_entry timed out after {timeout} s (process group killed)"
+    finally:
+        kill_group(p)                                    # SIGTERM (via main's handler), KeyboardInterrupt, any error
     return p.returncode, (err or out)[-300:]
+
+
+def kill_group(p: subprocess.Popen) -> None:
+    """Kill artifact_entry's whole process group (the Swift job too), whether or not the leader is still running."""
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+    if p.poll() is None:
+        p.kill()
+    try:
+        p.communicate(timeout=10)
+    except (subprocess.TimeoutExpired, ValueError, OSError):
+        pass
 
 
 def states_from_artifact(art: dict) -> dict[str, dict]:
@@ -236,7 +249,7 @@ def chain_for_append(data: str) -> list[list[str]]:
     for i, ln in enumerate(raw.decode("utf-8").splitlines(), 1):
         m = CHAIN_LINE.match(ln)
         if not m:
-            raise RuntimeError(f"chain.sha256 line {i} is malformed; run verify")
+            raise Refused(f"chain.sha256 line {i} is malformed; run verify")
         out.append(list(m.groups()))
     return out
 
@@ -265,19 +278,29 @@ def sha_files(data: str) -> list[str]:
     return sorted(os.path.basename(f)[:10] for f in glob.glob(os.path.join(data, "[0-9][0-9][0-9][0-9]", "*.jsonl.sha256")))
 
 
+class Refused(RuntimeError):
+    """The data folder is not in a state a crash can leave; nothing is written. Run verify."""
+
+
 def seal_finished_days(data: str, today: str, now: dt.datetime | None = None) -> list[str]:
     """Seal every day before `today` (UTC) that is not in the chain yet, oldest first, finishing any seal a crash cut short.
-    Returns the days committed to the chain by this call."""
+    Returns the days committed to the chain by this call. A crash leaves at most one .sha256 outside the chain; more than one
+    (a deleted or cut-down chain.sha256) is refused, never rebuilt silently."""
     now = now or dt.datetime.now(dt.timezone.utc)
     sealed = []
     chain = chain_for_append(data)
     in_chain = {c[0] for c in chain}
+    outside = [d for d in sha_files(data) if d not in in_chain]
+    if len(outside) > 1:
+        what = "chain.sha256 is missing" if not os.path.exists(chain_path(data)) else "chain.sha256 lacks sealed days"
+        raise Refused(f"{what}: {len(outside)} sealed days ({outside[0]} .. {outside[-1]}) are not in the chain; a crash leaves at "
+                      "most one. Refusing to rebuild it; run verify and compare with the chain heads posted on #51")
     prev = chain[-1][2] if chain else ""
     for day in day_files(data):
         if day >= today or day in in_chain:
             continue
         if chain and day < chain[-1][0]:
-            raise RuntimeError(f"{day} is older than the last sealed day {chain[-1][0]} and was never sealed")
+            raise Refused(f"{day} is older than the last sealed day {chain[-1][0]} and was never sealed")
         path = day_path(data, day)
         sha_path = path + ".sha256"
         day_sha = None
@@ -286,7 +309,7 @@ def seal_finished_days(data: str, today: str, now: dt.datetime | None = None) ->
             if m and m.group(2) == day:
                 day_sha = m.group(1)
                 if sha256_file(path) != day_sha:
-                    raise RuntimeError(f"{day}: day file does not match its .sha256 (not a crash); run verify")
+                    raise Refused(f"{day}: day file does not match its .sha256 (not a crash); run verify")
             else:
                 os.unlink(sha_path)                              # cut short by a crash, never committed: rewrite it
         if day_sha is None:
@@ -374,11 +397,27 @@ def last_read_at(path: str) -> str | None:
     return None
 
 
+LOCK_FILE = ".record.lock"
+
+
 def record(data: str, until: dt.datetime, job: str, work: str, now: dt.datetime | None = None, run=run_entry,
            engine: str | None = None) -> dict:
+    """One run, under a non-blocking exclusive flock on DATA/.record.lock (a second recorder on the same data gets LOCKED)."""
+    os.makedirs(data, exist_ok=True)
+    fd = os.open(os.path.join(data, LOCK_FILE), os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return {"status": "LOCKED", "reason": f"another record run holds {os.path.join(data, LOCK_FILE)}", "recorded": 0}
+        return _record(data, until, job, work, now, run, engine)
+    finally:
+        os.close(fd)                                     # releases the lock
+
+
+def _record(data, until, job, work, now, run, engine) -> dict:
     now = now or dt.datetime.now(dt.timezone.utc)
     today = now.strftime("%Y-%m-%d")
-    os.makedirs(data, exist_ok=True)
     sealed = seal_finished_days(data, today, now)
     chain = chain_lines(data)
     if chain and chain[-1][0] >= today:
@@ -387,7 +426,7 @@ def record(data: str, until: dt.datetime, job: str, work: str, now: dt.datetime 
         return {"status": "WINDOW_ENDED", "until": iso(until), "sealed": sealed, "recorded": 0}
     path = day_path(data, today)
     if os.path.exists(path + ".sha256"):
-        raise RuntimeError(f"{today} is already sealed; refusing to append")
+        raise Refused(f"{today} is already sealed; refusing to append")
     warnings = [] if engine else [NO_ENGINE]
     prev_read = last_read_at(path)
     if prev_read and prev_read > iso(now):
@@ -425,7 +464,15 @@ def main(argv=None, run=run_entry) -> int:
         res = verify(a.data)
         print(json.dumps(res))
         return 0 if res["status"] == "OK" else 1
-    res = record(a.data, parse_utc(a.until), a.job, a.work, run=run, engine=os.environ.get("SECTOR_ENGINE_COMMIT") or None)
+    def on_term(signum, frame):
+        raise SystemExit(128 + signum)                   # unwinds through run_entry's finally, which kills the job's group
+    old = signal.signal(signal.SIGTERM, on_term)
+    try:
+        res = record(a.data, parse_utc(a.until), a.job, a.work, run=run, engine=os.environ.get("SECTOR_ENGINE_COMMIT") or None)
+    except Refused as e:
+        res = {"status": "REFUSED", "reason": str(e), "recorded": 0}
+    finally:
+        signal.signal(signal.SIGTERM, old)
     print(json.dumps(res))
     return 0 if res["status"] in ("OK", "PARTIAL", "WINDOW_ENDED") else 1
 
