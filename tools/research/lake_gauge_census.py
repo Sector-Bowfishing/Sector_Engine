@@ -296,8 +296,12 @@ class Fetcher:
     """GET-only, host-allowlisted, robots-checked, rate-limited, budgeted, date-guarded; never follows redirects.
     `transport(url, headers) -> (status, bytes)` and `now() -> datetime` are injectable."""
 
-    def __init__(self, rules: dict, out: str | None = None, transport=None, sleep=time.sleep, clock=time.monotonic, now=None):
+    def __init__(self, rules: dict, out: str | None = None, transport=None, sleep=time.sleep, clock=time.monotonic, now=None,
+                 cache_max_age: dt.timedelta | None = None):
+        """`cache_max_age`: when set, a cached response is replayed only if its recorded fetch time (the `.meta.json` written next to
+        it) is no older than this; otherwise it is fetched again. None, the default (run 1), replays every cached response."""
         self.rules = rules
+        self.cache_max_age = cache_max_age
         self.hosts = set(rules["hosts"])
         self.never = set(rules["fetch"].get("neverHosts") or []) | NEVER_HOSTS
         self.ua = rules["fetch"]["userAgent"]
@@ -401,8 +405,8 @@ class Fetcher:
         if not self.robots_ok(url):
             raise Refused(f"ROBOTS_DISALLOWED {urllib.parse.urlsplit(url).hostname}{urllib.parse.urlsplit(url).path}")
         key = sha256_bytes((url + "|" + (accept or "")).encode())
-        if cache and self.cache and os.path.exists(os.path.join(self.cache, key)):
-            body = open(os.path.join(self.cache, key), "rb").read()
+        body = self._cache_load(key) if cache and self.cache else None
+        if body is not None:
             self.cache_hits += 1
             self.log.append({"url": url, "cacheHit": True, "status": 200, "bytes": len(body), "sha256": sha256_bytes(body),
                              "cacheFile": key, "at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")})
@@ -411,8 +415,29 @@ class Fetcher:
         if 300 <= status < 400:
             raise Refused(f"redirect {status} from {url} (redirects are never followed)")
         if cache and self.cache and status == 200:
-            open(os.path.join(self.cache, key), "wb").write(body)
+            self._cache_store(key, url, body)
         return status, body
+
+    def _cache_load(self, key: str) -> bytes | None:
+        """The cached body, or None: absent, or (with cache_max_age) without a readable fetch time or older than the limit."""
+        path = os.path.join(self.cache, key)
+        if not os.path.exists(path):
+            return None
+        if self.cache_max_age is not None:
+            try:
+                at = dt.datetime.fromisoformat(json.load(open(path + ".meta.json", encoding="utf-8"))["fetchedAt"])
+            except (OSError, ValueError, KeyError, TypeError):
+                return None
+            if self.now() - at > self.cache_max_age:
+                return None
+        return open(path, "rb").read()
+
+    def _cache_store(self, key: str, url: str, body: bytes):
+        """Atomic (temp file, fsync, rename): a kill never leaves a truncated body that a later run would replay as a 200. The body is
+        written before its fetch time, so a body without one is never replayed under cache_max_age."""
+        path = os.path.join(self.cache, key)
+        _atomic_write(path, body)
+        _atomic_write(path + ".meta.json", json.dumps({"fetchedAt": self.now().isoformat(timespec="seconds"), "url": url}).encode())
 
     def robots_report(self) -> dict:
         return {h: {"state": r["state"], "sha256": r["sha256"], "disallowedPaths": r["disallowed"],
@@ -1312,10 +1337,13 @@ def order_key(c: dict):
 
 
 def finalize(rules: dict, targets: list[dict], found: dict[str, list[dict]], coords: dict, now: dt.datetime, robots: dict,
-             evidence: dict | None = None, incomplete: dict | None = None, rise_collectors: dict | None = None) -> list[dict]:
-    """Per-lake verdicts: S7 uniqueness across lakes, the BINDING shortlist and the INDEPENDENT_TRUTH evidence."""
+             evidence: dict | None = None, incomplete: dict | None = None, rise_collectors: dict | None = None,
+             claim_targets: list[dict] | None = None) -> list[dict]:
+    """Per-lake verdicts: S7 uniqueness across lakes, the BINDING shortlist and the INDEPENDENT_TRUTH evidence.
+    `claim_targets`: the lakes whose reviewed bindings claim a station for S7 (default: `targets`). A census of part of the directory
+    (one state) passes the whole directory, so a station bound by a reviewed lake in another state is still REJECT."""
     claimed = {}
-    for t in targets:
+    for t in (targets if claim_targets is None else claim_targets):
         if t["reviewed"]:
             for b in t["bound"]:
                 claimed[series_key(b["provider"], b.get("station"), b.get("series"))] = t["lakeId"]
@@ -1526,9 +1554,11 @@ def structural_cap(targets: list[dict]) -> dict:
 
 def run_census(rules: dict, digest: str, fetcher: Fetcher, now: dt.datetime, registry: str | None, only: list[str] | None = None,
                usgs_api: str = "auto", skip_controls: bool = False, targets_table: dict | None = None,
-               evidence: dict | None = None, disabled: dict | None = None) -> dict:
+               evidence: dict | None = None, disabled: dict | None = None, claims_from_table: bool = False) -> dict:
     """`disabled`: providers already disabled by an earlier controls step of the same run (lake_gauge_census_by_state.py runs the
-    controls once and every state after them with skip_controls=True). None, the default, changes nothing."""
+    controls once and every state after them with skip_controls=True). None, the default, changes nothing.
+    `claims_from_table`: S7 reviewed-lake claims come from the whole targets table, not only the `only` lakes (False, the default,
+    changes nothing)."""
     if now < not_before(rules):
         raise SystemExit(f"REFUSED: the census may not run before {rules['notBefore']} ({rules['notBeforeReason']})")
     tt = targets_table or load_targets()
@@ -1570,7 +1600,8 @@ def run_census(rules: dict, digest: str, fetcher: Fetcher, now: dt.datetime, reg
             res = None
         if stage == "bound-coords":
             coords = res or {}
-    lakes = finalize(rules, targets, found, coords, now, fetcher.robots_report(), evidence, census.incomplete, census.rise_collectors)
+    lakes = finalize(rules, targets, found, coords, now, fetcher.robots_report(), evidence, census.incomplete, census.rise_collectors,
+                     claim_targets=[dict(t) for t in tt["lakes"]] if claims_from_table else None)
     summary = summarize(rules, lakes, reviewed_count=sum(1 for t in tt["lakes"] if t["reviewed"]))
     errs = {}
     for e in census.errors:
@@ -1585,6 +1616,15 @@ def run_census(rules: dict, digest: str, fetcher: Fetcher, now: dt.datetime, reg
             "controls": controls, "disabledProviders": dict(census.disabled), "requests": fetcher.count,
             "robots": fetcher.robots_report(), "errors": census.errors, "summary": summary, "lakes": lakes,
             "valuesRead": "none (USGS IV time stamps only; values dropped at parse time)"}
+
+
+def _atomic_write(path: str, body: bytes):
+    tmp = f"{path}.tmp-{os.getpid()}"
+    with open(tmp, "wb") as fh:
+        fh.write(body)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, path)
 
 
 def _write_once(path: str, body: bytes) -> str:

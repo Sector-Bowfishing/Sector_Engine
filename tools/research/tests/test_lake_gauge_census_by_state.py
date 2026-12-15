@@ -87,7 +87,9 @@ def test_every_state_gets_its_own_outputs_and_a_done_record_and_the_manifest_cov
     assert doc["totals"]["byStatus"] == {"DONE": 2} and doc["totals"]["lakesInDoneStates"] == 3
     for st in ("AA", "BB"):
         a = out / "states" / st / "attempt-1"
-        assert sorted(os.listdir(a)) == ["census.json", "census.summary.json", "requests.jsonl", "robots.json"]
+        assert sorted(os.listdir(a)) == ["attempt.json", "attempt.started.json", "census.json", "census.summary.json",
+                                         "requests.jsonl", "robots.json"]
+        assert json.loads((a / "attempt.json").read_text())["status"] == "DONE"
         assert json.loads((out / "states" / st / S.DONE).read_text())["attempt"] == 1
         assert json.loads((a / "census.json").read_text())["byState"] == {"state": st, "attempt": 1, "maxRequestsPerState": 10_000}
     m = json.loads((out / "manifest-1.json").read_text())
@@ -114,7 +116,10 @@ def test_a_state_that_runs_out_does_not_take_the_next_states_budget(tmp_path):
     assert not os.path.exists(tmp_path / "out" / "states" / "AA" / S.DONE)
 
 
-def test_a_state_that_ran_out_is_resumed_in_a_new_attempt_and_finishes(tmp_path):
+def test_a_state_that_ran_out_is_resumed_in_a_new_attempt_and_finishes(tmp_path, monkeypatch):
+    # The budget is raised between invocations to model a resume in two steps; a real folder is bound to one rules file
+    # (test_an_out_folder_is_bound_to_one_run), so the binding check is switched off here only.
+    monkeypatch.setattr(S, "check_binding", lambda out, want: None)
     go(tmp_path, T.World(), per_state=1)
     doc = go(tmp_path, T.World())                               # the next invocation, with a budget that covers the state
     assert doc["totals"]["byStatus"] == {"DONE": 2}
@@ -149,6 +154,8 @@ def test_an_error_in_one_state_is_recorded_and_the_next_state_still_runs(tmp_pat
     monkeypatch.setattr(G, "run_census", flaky)
     doc = go(tmp_path, T.World())
     assert doc["states"]["AA"]["status"] == "ERROR" and "synthetic failure" in doc["states"]["AA"]["error"]
+    rec = json.loads((tmp_path / "out" / "states" / "AA" / "attempt-1" / "attempt.json").read_text())
+    assert rec["status"] == "ERROR" and "synthetic failure" in rec["error"]             # an ERROR attempt still leaves its record
     assert doc["states"]["BB"]["status"] == "DONE"
 
 
@@ -178,6 +185,237 @@ def test_run_census_disabled_argument_is_additive_and_off_by_default(tmp_path):
     assert res["disabledProviders"].get("rise") == "test"
     base, _, _ = T.run(tmp_path / "b")
     assert "rise" not in base["disabledProviders"]
+
+
+# ------------------------------------------------------------------------------------------------------------- review round 1
+def dead(url, headers):
+    raise OSError("network down")
+
+
+def test_an_outage_never_marks_a_state_done_and_the_next_invocation_retries_it(tmp_path):
+    doc = go(tmp_path, dead)                                     # every request fails: every provider is PROVIDER_FAILED
+    assert doc["totals"]["byStatus"] == {"INCOMPLETE": 2} and not doc["complete"]
+    for st in ("AA", "BB"):
+        assert not (tmp_path / "out" / "states" / st / S.DONE).exists()
+        rec = json.loads((tmp_path / "out" / "states" / st / "attempt-1" / "attempt.json").read_text())
+        assert rec["status"] == "INCOMPLETE" and rec["gapCount"] > 0 and any("PROVIDER_FAILED" in g for g in rec["gaps"])
+    w = T.World()
+    again = go(tmp_path, w)                                      # the outage is over: the states are run again and finish
+    assert len(w.calls) > 0 and again["totals"]["byStatus"] == {"DONE": 2} and again["complete"]
+
+
+def test_a_partial_outage_cwms_office_down_keeps_the_state_incomplete(tmp_path):
+    doc = go(tmp_path, T.World(locations_fail=-1))
+    assert all(r["status"] == "INCOMPLETE" for r in doc["states"].values())
+    rec = json.loads((tmp_path / "out" / "states" / "BB" / "attempt-1" / "attempt.json").read_text())
+    assert any("CWMS_OFFICE_UNAVAILABLE" in g for g in rec["gaps"])
+
+
+def test_retries_of_a_state_that_keeps_failing_are_capped(tmp_path):
+    for _ in range(3):
+        go(tmp_path, dead)
+    w = T.World()
+    doc = go(tmp_path, w)                                        # cap 3 (default): the fourth invocation gives the states up
+    assert w.calls == [] and doc["totals"]["byStatus"] == {"GAVE_UP": 2}
+    fin = json.loads((tmp_path / "out" / "states" / "AA" / S.FINAL).read_text())
+    assert fin["status"] == "GAVE_UP" and fin["attempt"] == 3
+
+
+def test_structural_gaps_do_not_block_done_but_retryable_ones_do():
+    lakes = [{"lakeId": "a", "discoveryIncomplete": ["USGS_OGC_TRUNCATED", "PROVIDER_DISABLED:rise", "USGS_BOX_TOO_LARGE"]}]
+    assert S.gaps({"lakes": lakes, "errors": [{"stage": "cwms-locations", "error": "pagination cap reached (truncated)"}]}) == []
+    assert S.gaps({"lakes": [{"lakeId": "b", "discoveryIncomplete": ["CWMS_TS_UNAVAILABLE:X"]}], "errors": []}) == ["b: CWMS_TS_UNAVAILABLE:X"]
+    assert S.gaps({"lakes": [], "errors": [{"stage": "usgs-iv", "error": "HTTP 503"}]}) == ["stage usgs-iv: HTTP 503"]
+
+
+def test_a_state_whose_lakes_were_not_all_discovered_is_not_done(tmp_path, monkeypatch):
+    real = G.run_census
+
+    def short(*a, **kw):
+        res = real(*a, **kw)
+        res["summary"]["lakesDiscovered"] -= 1
+        return res
+    monkeypatch.setattr(G, "run_census", short)
+    doc = go(tmp_path, T.World())
+    assert all(r["status"] == "INCOMPLETE" for r in doc["states"].values())
+
+
+def test_failed_controls_are_never_saved_and_no_state_runs(tmp_path, monkeypatch):
+    out = tmp_path / "out"
+    kw = dict(registry=reg(tmp_path), transport=T.World(), sleep=lambda s: None, targets_table=two_states())
+    with pytest.raises(S.ControlsFailed):                          # the synthetic directory has no control lakes: controls fail
+        S.run_by_state(rules(), T.DIGEST, str(out), T.NOW, **kw)
+    assert not (out / "controls.json").exists() and (out / "controls-failed-1.json").exists() and not (out / "states").exists()
+
+    def boom(census, targets):
+        raise RuntimeError("controls body failed")
+    monkeypatch.setattr(G, "run_controls", boom)
+    with pytest.raises(S.ControlsFailed):
+        S.run_by_state(rules(), T.DIGEST, str(out), T.NOW, **kw)
+    assert "controls body failed" in json.loads((out / "controls-failed-2.json").read_text())["error"]
+    assert not (out / "controls.json").exists() and not (out / ".lock").exists()
+
+    monkeypatch.setattr(G, "run_controls", lambda census, targets: {"results": {}, "disabledByControls": {}})
+    doc = S.run_by_state(rules(), T.DIGEST, str(out), T.NOW, **kw)
+    assert (out / "controls.json").exists() and doc["totals"]["byStatus"] == {"DONE": 2}
+
+
+def test_cli_exits_3_when_the_controls_fail(tmp_path, monkeypatch, capsys):
+    r = tmp_path / "r.json"
+    r.write_text(json.dumps(rules()))
+    (tmp_path / "r.json.sha256").write_text(G.sha256_file(str(r)) + "  r.json\n")
+    monkeypatch.setattr(G, "load_targets", two_states)
+    monkeypatch.setattr(G, "REGISTRY_BASE", reg(tmp_path))
+    monkeypatch.setattr(S, "run_by_state", lambda *a, **kw: (_ for _ in ()).throw(S.ControlsFailed("CONTROLS FAILED: x")))
+    assert S.main(["run", "--rules", str(r), "--out", str(tmp_path / "out")], now=T.NOW) == 3
+    assert "CONTROLS FAILED" in capsys.readouterr().err
+
+
+def test_s7_claims_of_reviewed_lakes_come_from_the_whole_directory(tmp_path, monkeypatch):
+    seen = []
+    real = G.run_census
+
+    def spy(*a, **kw):
+        seen.append(kw.get("claims_from_table"))
+        return real(*a, **kw)
+    monkeypatch.setattr(G, "run_census", spy)
+    go(tmp_path, T.World())
+    assert seen == [True, True]
+    tg_u = [{"lakeId": "U|AA", "purposes": ["BINDING"], "reviewed": False, "bound": [], "_polys": None}]
+    tg_r = [{"lakeId": "R|BB", "purposes": ["INDEPENDENT_TRUTH"], "reviewed": True,
+             "bound": [{"provider": "usgs", "station": "1", "series": "62615", "role": "primary"}]}]
+    c = {"provider": "usgs", "station": "1", "series": "62615", "class": "POOL", "host": "waterservices.usgs.gov", "lat": 0, "lon": 0,
+         "position": {"basis": "OUTLINE", "inside": True, "distanceToOutlineM": 0, "distanceToPointM": 0}, "latest": T.NOW.isoformat(),
+         "cadenceMin": 15, "datum": "NAVD88", "capabilityIfBound": "DIRECT_LAKE_GAUGE", "origin": "USGS"}
+    alone = G.finalize(T.RULES, tg_u, {"U|AA": [dict(c)]}, {}, T.NOW, {})
+    assert alone[0]["candidates"][0]["selection"]["verdict"] != "REJECT"           # state AA alone cannot see BB's claim
+    whole = G.finalize(T.RULES, tg_u, {"U|AA": [dict(c)]}, {}, T.NOW, {}, claim_targets=tg_u + tg_r)
+    assert whole[0]["candidates"][0]["selection"] == {"verdict": "REJECT", "reasons": ["S7 bound by reviewed lake R|BB"]}
+
+
+def _cand(verdict, inside, dist, series="S1"):
+    return {"provider": "cwms", "station": "SAS", "series": series, "selection": {"verdict": verdict, "reasons": []},
+            "position": {"inside": inside, "distanceToOutlineM": dist, "distanceToPointM": dist}}
+
+
+def test_the_cross_state_s7_pass_gives_a_border_station_to_the_lake_it_is_inside():
+    docs = {"GA": {"lakes": [{"lakeId": "Thurmond|GA", "candidates": [_cand("SHORTLIST", False, 900)]}]},
+            "SC": {"lakes": [{"lakeId": "Thurmond|SC", "candidates": [_cand("HAND_REVIEW", True, 0)]}]}}
+    out = S.cross_state_s7(docs)
+    assert out == [{"state": "GA", "lakeId": "Thurmond|GA", "provider": "cwms", "station": "SAS", "series": "S1", "was": "SHORTLIST",
+                    "now": "REJECT", "reason": "S7 Thurmond|SC (SC) has this station inside or nearer"}]
+    docs["GA"]["lakes"][0]["candidates"][0]["series"] = "S2"                       # different stations: nothing changes
+    assert S.cross_state_s7(docs) == []
+
+
+def test_every_manifest_carries_the_cross_state_s7_file(tmp_path):
+    doc = go(tmp_path, T.World())
+    s7 = json.loads((tmp_path / "out" / "s7-cross-state-1.json").read_text())
+    assert doc["crossStateS7"]["file"] == "s7-cross-state-1.json" and doc["crossStateS7"]["final"] is True
+    assert doc["crossStateS7"]["statesCompared"] == ["AA", "BB"] and s7["final"] is True and isinstance(s7["rejected"], list)
+
+
+def test_a_cached_response_older_than_the_limit_is_fetched_again(tmp_path):
+    w = T.World()
+    r = rules()
+    url = "https://waterservices.usgs.gov/nwis/site/?format=rdb&sites=1"
+    f1 = G.Fetcher(r, out=str(tmp_path / "o"), transport=w, sleep=lambda s: None, now=lambda: T.NOW, cache_max_age=S.cache_max_age(r))
+    f1.get(url)
+    n = len(w.calls)
+    f2 = S.fetcher(r, str(tmp_path / "o"), T.NOW + dt.timedelta(hours=1), w, lambda s: None)
+    f2.get(url)
+    assert f2.cache_hits == 1 and len(w.calls) == n + 1                          # replayed (only robots.txt was fetched)
+    f3 = S.fetcher(r, str(tmp_path / "o"), T.NOW + dt.timedelta(days=5), w, lambda s: None)
+    f3.get(url)
+    assert f3.cache_hits == 0 and f3.count == 2                                  # five days later: robots.txt and the page again
+    meta = [p for p in (tmp_path / "o" / "cache").iterdir() if p.name.endswith(".meta.json")]
+    assert meta and json.loads(meta[0].read_text())["fetchedAt"]
+
+
+def test_a_cached_body_without_a_fetch_time_is_replayed_by_run_1_but_not_under_an_age_limit(tmp_path):
+    w = T.World()
+    url = "https://waterservices.usgs.gov/nwis/site/?format=rdb&sites=1"
+    T.fetcher(tmp_path, w).get(url)
+    for p in (tmp_path / "out" / "cache").glob("*.meta.json"):
+        p.unlink()
+    f = T.fetcher(tmp_path, w)
+    f.get(url)
+    assert f.cache_hits == 1                                                       # run 1 (no limit): unchanged
+    g = S.fetcher(rules(), str(tmp_path / "out"), T.NOW, w, lambda s: None)
+    g.get(url)
+    assert g.cache_hits == 0
+
+
+def test_cache_writes_are_atomic(tmp_path, monkeypatch):
+    w = T.World()
+    url = "https://waterservices.usgs.gov/nwis/site/?format=rdb&sites=1"
+    T.fetcher(tmp_path, w).get(url)
+    cache = tmp_path / "out" / "cache"
+    assert not [p for p in cache.iterdir() if ".tmp-" in p.name]
+    real = G.os.replace
+
+    def killed(src, dst):
+        raise RuntimeError("killed mid-write")
+    monkeypatch.setattr(G.os, "replace", killed)
+    url2 = "https://waterservices.usgs.gov/nwis/site/?format=rdb&sites=2"
+    with pytest.raises(RuntimeError, match="killed"):
+        T.fetcher(tmp_path, w).get(url2)
+    monkeypatch.setattr(G.os, "replace", real)
+    key = G.sha256_bytes((url2 + "|").encode())
+    assert not (cache / key).exists()                                              # never a partial body under the real name
+
+
+def test_a_truncated_done_record_is_set_aside_and_the_state_runs_again(tmp_path):
+    go(tmp_path, T.World())
+    done = tmp_path / "out" / "states" / "AA" / S.DONE
+    done.write_text('{"state": "AA", "att')
+    doc = go(tmp_path, T.World())
+    assert doc["states"]["AA"]["ranThisInvocation"] and doc["states"]["AA"]["status"] == "DONE"
+    assert json.loads(done.read_text())["attempt"] == 2
+    assert list((tmp_path / "out" / "states" / "AA").glob(S.DONE + ".unreadable-*"))
+
+
+def test_state_attempts_share_one_cache(tmp_path):
+    go(tmp_path, T.World())
+    for st in ("AA", "BB"):
+        (tmp_path / "out" / "states" / st / S.DONE).unlink()
+    w = T.World()
+    doc = go(tmp_path, w)
+    second = json.loads((tmp_path / "out" / "states" / "BB" / "attempt-2" / "attempt.json").read_text())
+    first = json.loads((tmp_path / "out" / "states" / "BB" / "attempt-1" / "attempt.json").read_text())
+    assert second["cacheHits"] > 0 and second["requests"] < first["requests"] and doc["totals"]["byStatus"] == {"DONE": 2}
+    assert not list((tmp_path / "out" / "states").glob("*/cache"))
+
+
+def test_an_out_folder_is_bound_to_one_run(tmp_path):
+    go(tmp_path, T.World())
+    assert json.loads((tmp_path / "out" / "run.json").read_text())["rulesSha256"] == T.DIGEST
+    with pytest.raises(S.Refusal, match="belongs to another run"):
+        go(tmp_path, T.World(), per_state=5_000)                                  # other rules content
+    other = two_states()
+    other["inputs"] = {"synthetic": "y"}
+    with pytest.raises(S.Refusal, match="belongs to another run"):
+        S.run_by_state(rules(), T.DIGEST, str(tmp_path / "out"), T.NOW, registry=reg(tmp_path), transport=T.World(),
+                       sleep=lambda s: None, targets_table=other, skip_controls=True)
+    assert not (tmp_path / "out" / ".lock").exists()
+
+
+def test_one_invocation_per_folder(tmp_path):
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / ".lock").write_text("{}")
+    with pytest.raises(S.Refusal, match="another invocation"):
+        go(tmp_path, T.World())
+
+
+def test_an_empty_states_list_and_a_lake_without_a_state_are_refused(tmp_path, capsys):
+    with pytest.raises(S.Refusal, match="names no state"):
+        go(tmp_path, T.World(), states=[])
+    tt = two_states()
+    tt["lakes"][0]["state"] = None
+    with pytest.raises(S.Refusal, match="two-letter state"):
+        S.states_of(tt["lakes"])
+    with pytest.raises(SystemExit):
+        S.main(["run", "--rules", "r.json", "--out", "o", "--states"])
 
 
 # ------------------------------------------------------------------------------------------------------------- cli

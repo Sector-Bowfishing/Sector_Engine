@@ -11,16 +11,35 @@ notBefore, write-once outputs; the discovery, classification and summary code is
   * The rules file must be a registered rules file (its committed `.sha256` sidecar must match) that declares
     `fetch.maxRequestsPerState`. The current LGC-2026-12-01.1 rules do not, so this tool refuses them: a counted run 2 needs a new
     pre-registration (a new rules id with the per-state budget, and its ledger binding), which is a research step, not code.
-  * Controls run once, first, with their own per-state-sized budget, and are written once to <out>/controls.json. The providers they
-    disable stay disabled for every state (run_census(..., disabled=...)). A later invocation reads that file instead of re-running them.
+  * <out>/run.json binds the folder to one rules file, one targets table and one version of the two tools (their sha256s), written
+    once by the first invocation. A later invocation with anything different is refused, so a folder never mixes runs.
+    One invocation at a time: <out>/.lock is created exclusively and removed at the end (a killed run leaves it; remove it by hand
+    after checking nothing is running).
+  * Controls run first, with their own per-state-sized budget. <out>/controls.json is written once, and only when every control
+    passed; a later invocation reads it instead of re-running them. A failed controls step writes controls-failed-<n>.json, runs no
+    state and exits 3 (as run 1 does), so a transient outage is never saved as "these providers are disabled".
   * Lakes are grouped by their directory `state`; states run in alphabetical order. Each state attempt gets a fresh Fetcher whose
     budget is `maxRequestsPerState`, and writes census.json, census.summary.json, robots.json and requests.jsonl write-once to
     <out>/states/<ST>/attempt-<n>/.
-  * A state is DONE when an attempt discovered every one of its lakes without exhausting its budget; then <out>/states/<ST>/state.done.json
-    is written once. A later invocation skips DONE states and re-runs the others (budget exhausted, error or never started).
+  * A state is DONE when an attempt discovered every one of its lakes without exhausting its budget, with no retryable gap: no lake
+    carries a retryable discoveryIncomplete code (a provider, office, series or geometry that failed this time) and no run-level stage
+    failed (USGS IV, bound coordinates, geometry, catalog listings). Structural gaps (a pagination cap, a box too large, no
+    coordinates, a provider disabled by rule) do not block DONE: a retry would find the same. Then <out>/states/<ST>/state.done.json is
+    written once. Every attempt writes attempt.started.json when it starts and attempt.json (status, requests, gaps) when it ends, so
+    an ERROR or a killed attempt still leaves its folder.
+  * A later invocation skips DONE states and re-runs the others. BUDGET_EXHAUSTED attempts are progress (the cache keeps what they
+    fetched) and are not capped; INCOMPLETE, ERROR and killed attempts are, at fetch.maxAttemptsPerState (default 3). A state that
+    reaches the cap is written once as state.final.json, status GAVE_UP, and is not run again.
   * Resume from where it stopped: all attempts share one response cache (<out>/cache, lake_gauge_census.Fetcher's cache). A cached
     response is replayed without a request and does not count against the budget, so a re-run of a state that ran out replays what it
     already fetched and spends its new budget on the lakes it had not reached. (USGS IV time stamps are never cached, as in run 1.)
+    Cache writes are atomic, and each response records its fetch time. A response older than fetch.cacheMaxAgeHours (default 6)
+    is fetched again, so a resume days later never judges S4 liveness on old catalog times. The remaining skew is at most that limit
+    (run 1's own fixed `now` already differs from its fetch times by the length of the run).
+  * S7 (one station, one lake) across state borders: each state's census takes its reviewed-lake claims from the whole directory
+    (run_census(claims_from_table=True)), and every manifest carries a cross-state pass, s7-cross-state-<n>.json: a SHORTLIST or
+    HAND_REVIEW candidate whose station is inside or nearer another state's lake is listed as REJECT there. The per-state outputs stay
+    as written; the cross-state file is the correction, and it is final only when every state is DONE.
   * Every invocation writes a combined manifest once, <out>/manifest-<n>.json: per state its status, latest attempt, output sha256s,
     requests and lakes discovered/targeted, plus totals. The newest manifest covers every state.
 
@@ -36,8 +55,10 @@ import argparse
 import copy
 import datetime as dt
 import glob
+import hashlib
 import json
 import os
+import re
 import sys
 import time
 
@@ -46,11 +67,26 @@ sys.path.insert(0, HERE)
 import lake_gauge_census as LGC  # noqa: E402
 
 DONE = "state.done.json"
+FINAL = "state.final.json"
 SCHEMA = "sector-lake-gauge-census-by-state-v1"
+DEFAULT_MAX_ATTEMPTS = 3
+DEFAULT_CACHE_MAX_AGE_HOURS = 6
+STATE_CODE = re.compile(r"^[A-Z]{2}$")
+#: discoveryIncomplete codes that a later attempt can close: something failed this time. The other codes (a pagination cap, a box too
+#: large, no coordinates, a provider disabled by rule) are structural: a retry finds the same, so they do not block DONE.
+RETRYABLE = frozenset({"GEOMETRY_UNAVAILABLE", "USGS_SITE_ERROR", "USGS_TSMETA_UNAVAILABLE", "CWMS_OFFICE_UNAVAILABLE",
+                       "CWMS_TS_UNAVAILABLE", "RISE_DETAIL_UNAVAILABLE", "RISE_ITEM_UNAVAILABLE", "PROVIDER_FAILED"})
+#: run-level stages (errors with no lakeId) whose failure leaves the state's result short.
+RUN_STAGES = frozenset({"geometry", "usgs-iv", "bound-coords", "bound-usgs-coords", "bound-rise-coords", "bound-cwms-coords",
+                        "cwms-locations", "rise-locations"})
 
 
 class Refusal(SystemExit):
     pass
+
+
+class ControlsFailed(Refusal):
+    """A positive control was not rediscovered: no state runs (exit 3, as run 1's controls step)."""
 
 
 # ------------------------------------------------------------------------------------------------------------------ rules
@@ -68,12 +104,27 @@ def load_rules_file(path: str) -> tuple[dict, str]:
     return rules, digest
 
 
+def _positive_int(rules: dict, key: str, default: int | None) -> int:
+    n = (rules.get("fetch") or {}).get(key, default)
+    if not isinstance(n, int) or isinstance(n, bool) or n <= 0:
+        raise Refusal(f"REFUSED: rules {rules.get('rulesId')} fetch.{key} must be a positive integer")
+    return n
+
+
 def per_state(rules: dict) -> int:
     n = (rules.get("fetch") or {}).get("maxRequestsPerState")
     if not isinstance(n, int) or isinstance(n, bool) or n <= 0:
         raise Refusal(f"REFUSED: rules {rules.get('rulesId')} declare no fetch.maxRequestsPerState: a per-state census needs a rules "
                       "registration that sets it (LGC-2026-12-01.1 does not)")
     return n
+
+
+def max_attempts(rules: dict) -> int:
+    return _positive_int(rules, "maxAttemptsPerState", DEFAULT_MAX_ATTEMPTS)
+
+
+def cache_max_age(rules: dict) -> dt.timedelta:
+    return dt.timedelta(hours=_positive_int(rules, "cacheMaxAgeHours", DEFAULT_CACHE_MAX_AGE_HOURS))
 
 
 def state_rules(rules: dict) -> dict:
@@ -83,12 +134,62 @@ def state_rules(rules: dict) -> dict:
     return r
 
 
+def fetcher(rules: dict, out: str, now: dt.datetime, transport=None, sleep=time.sleep) -> LGC.Fetcher:
+    """One Fetcher per controls step or state attempt: the per-state budget, the shared <out>/cache, the cache age limit."""
+    return LGC.Fetcher(state_rules(rules), out=out, transport=transport, sleep=sleep, now=lambda: now, cache_max_age=cache_max_age(rules))
+
+
+# ------------------------------------------------------------------------------------------------------------------ files
+def _sha(b: bytes) -> str:
+    return hashlib.sha256(b).hexdigest()
+
+
+def _write_json_once(path: str, obj) -> str:
+    """Write-once and atomic: the body goes to a temp file (fsync) that is then hard-linked into place, which fails if the file
+    exists. A kill leaves either no file or the whole file, never a truncated one."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    body = json.dumps(obj, indent=1, default=str).encode()
+    tmp = f"{path}.tmp-{os.getpid()}"
+    with open(tmp, "wb") as fh:
+        fh.write(body)
+        fh.flush()
+        os.fsync(fh.fileno())
+    try:
+        os.link(tmp, path)
+    finally:
+        os.unlink(tmp)
+    return _sha(body)
+
+
+def _read_json(path: str) -> dict | None:
+    """The JSON at `path`, or None when absent. An unreadable file (e.g. truncated by an older, non-atomic writer) is moved aside to
+    <name>.unreadable-<time> with a warning and reads as absent, so it can never block a later run."""
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError) as ex:
+        aside = f"{path}.unreadable-{time.strftime('%Y%m%dT%H%M%S')}-{os.getpid()}"
+        os.replace(path, aside)
+        print(f"  ⚠ {path} was unreadable ({type(ex).__name__}); moved to {os.path.basename(aside)} and treated as absent", file=sys.stderr)
+        return None
+
+
 # ------------------------------------------------------------------------------------------------------------------ layout
 def states_of(lakes: list[dict]) -> dict[str, list[str]]:
-    """{state: [lakeId, ...]} in alphabetical state order, lakes in directory order."""
+    """{state: [lakeId, ...]} in alphabetical state order, lakes in directory order. A lake without a two-letter state is refused
+    (a placeholder would be a glob wildcard in the state folder's name)."""
     out: dict[str, list[str]] = {}
+    bad = []
     for l in lakes:
-        out.setdefault(str(l.get("state") or "??"), []).append(l["lakeId"])
+        st = str(l.get("state") or "").strip().upper()
+        if not STATE_CODE.match(st):
+            bad.append(l.get("lakeId"))
+            continue
+        out.setdefault(st, []).append(l["lakeId"])
+    if bad:
+        raise Refusal(f"REFUSED: {len(bad)} directory lake(s) have no two-letter state, e.g. {bad[:3]}")
     return {k: out[k] for k in sorted(out)}
 
 
@@ -97,106 +198,237 @@ def state_dir(out: str, st: str) -> str:
 
 
 def done_record(out: str, st: str) -> dict | None:
-    p = os.path.join(state_dir(out, st), DONE)
-    return json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
+    return _read_json(os.path.join(state_dir(out, st), DONE))
+
+
+def final_record(out: str, st: str) -> dict | None:
+    return _read_json(os.path.join(state_dir(out, st), FINAL))
 
 
 def attempts(out: str, st: str) -> list[int]:
-    return sorted(int(p.rsplit("-", 1)[1]) for p in glob.glob(os.path.join(state_dir(out, st), "attempt-*")))
+    return sorted(int(m.group(1)) for p in glob.glob(os.path.join(glob.escape(state_dir(out, st)), "attempt-*"))
+                  if (m := re.search(r"attempt-(\d+)$", p)))
 
 
-def latest_summary(out: str, st: str) -> dict | None:
-    a = attempts(out, st)
-    if not a:
-        return None
-    p = os.path.join(state_dir(out, st), f"attempt-{a[-1]}", "census.summary.json")
-    return json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
+def attempt_record(out: str, st: str, n: int) -> dict:
+    """attempt.json of one attempt; KILLED when the attempt started but never wrote it."""
+    return _read_json(os.path.join(state_dir(out, st), f"attempt-{n}", "attempt.json")) or {"state": st, "attempt": n, "status": "KILLED"}
 
 
-def _write_json_once(path: str, obj) -> str:
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    return LGC._write_once(path, json.dumps(obj, indent=1, default=str).encode())
+def failed_attempts(out: str, st: str) -> int:
+    """Attempts that count toward maxAttemptsPerState: INCOMPLETE, ERROR and KILLED (BUDGET_EXHAUSTED is progress)."""
+    return sum(1 for n in attempts(out, st) if attempt_record(out, st, n).get("status") in ("INCOMPLETE", "ERROR", "KILLED"))
+
+
+def census_doc(out: str, st: str, n: int) -> dict | None:
+    return _read_json(os.path.join(state_dir(out, st), f"attempt-{n}", "census.json"))
+
+
+# ------------------------------------------------------------------------------------------------------------------ run binding
+def tool_hashes() -> dict:
+    return {os.path.basename(p): LGC.sha256_file(p) for p in (os.path.abspath(__file__), os.path.abspath(LGC.__file__))}
+
+
+def binding(rules: dict, digest: str, tt: dict) -> dict:
+    return {"schema": SCHEMA + "/run", "rulesId": rules.get("rulesId"), "rulesSha256": digest,
+            "rulesContentSha256": _sha(json.dumps(rules, sort_keys=True, default=str).encode()),
+            "inputsSha256": _sha(json.dumps(tt.get("inputs"), sort_keys=True, default=str).encode()), "inputs": tt.get("inputs"),
+            "lakesSha256": _sha(json.dumps(sorted(l["lakeId"] for l in tt["lakes"])).encode()), "tools": tool_hashes()}
+
+
+def check_binding(out: str, want: dict):
+    """<out>/run.json: written once by the first invocation; any later invocation must match it exactly (rules, inputs, tools)."""
+    path = os.path.join(out, "run.json")
+    if not os.path.exists(path):
+        _write_json_once(path, want)
+        return
+    try:
+        have = json.load(open(path, encoding="utf-8"))
+    except (OSError, ValueError) as ex:
+        raise Refusal(f"REFUSED: {path} is unreadable ({type(ex).__name__}): check the folder by hand") from None
+    diff = sorted(k for k in set(want) | set(have) if want.get(k) != have.get(k))
+    if diff:
+        raise Refusal(f"REFUSED: {out} belongs to another run ({', '.join(diff)} differ from its run.json): use a new --out folder")
+
+
+class Lock:
+    """<out>/.lock, created exclusively: one invocation per folder at a time."""
+
+    def __init__(self, out: str):
+        self.path = os.path.join(out, ".lock")
+
+    def __enter__(self):
+        try:
+            fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            raise Refusal(f"REFUSED: {self.path} exists: another invocation is running, or a killed one left it (remove it by hand "
+                          "once nothing is running)") from None
+        with os.fdopen(fd, "w") as fh:
+            fh.write(json.dumps({"pid": os.getpid(), "startedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}))
+        return self
+
+    def __exit__(self, *exc):
+        os.unlink(self.path)
 
 
 # ------------------------------------------------------------------------------------------------------------------ run
 def controls(rules: dict, out: str, now: dt.datetime, registry: str | None, usgs_api: str, tt: dict, transport=None,
              sleep=time.sleep, skip: bool = False) -> dict:
-    """The providers the positive controls disable, from <out>/controls.json, or by running the controls once (own budget)."""
+    """The providers the positive controls disable, from <out>/controls.json, or by running the controls (own budget). controls.json
+    is written only when every control passed; a failure is written to controls-failed-<n>.json and raises ControlsFailed."""
     path = os.path.join(out, "controls.json")
-    if os.path.exists(path):
-        return json.load(open(path, encoding="utf-8"))
+    saved = _read_json(path)
+    if saved is not None:
+        return saved
     if skip:
         return {"skipped": True, "disabledByControls": {}}
-    fetcher = LGC.Fetcher(state_rules(rules), out=out, transport=transport, sleep=sleep, now=lambda: now)
-    census = LGC.Census(rules, fetcher, now, usgs_api)
+    f = fetcher(rules, out, now, transport, sleep)
+    census = LGC.Census(rules, f, now, usgs_api)
     ids = {c["lakeId"] for c in LGC.CONTROLS}
     targets = {t["lakeId"]: dict(t) for t in tt["lakes"] if t["lakeId"] in ids}
     try:
         census.load_geometry(list(targets.values()), registry)
     except Exception as ex:  # noqa: BLE001 - the lakes stay POINT_ONLY, as in run_census
         census.errors.append({"stage": "geometry", "error": str(ex)[:300]})
-    res = LGC.run_controls(census, targets)
-    res.update({"errors": census.errors, "requests": fetcher.count, "cacheHits": fetcher.cache_hits})
+    try:
+        res = LGC.run_controls(census, targets)
+    except Exception as ex:  # noqa: BLE001 - a controls step that cannot finish is a failed controls step
+        res = {"results": {}, "error": f"{type(ex).__name__}: {str(ex)[:300]}", "disabledByControls": {"*": "controls step raised"}}
+    res.update({"errors": census.errors, "requests": f.count, "cacheHits": f.cache_hits, "at": now.isoformat(timespec="seconds")})
+    if res.get("disabledByControls"):
+        n = len(glob.glob(os.path.join(glob.escape(out), "controls-failed-*.json"))) + 1
+        _write_json_once(os.path.join(out, f"controls-failed-{n}.json"), res)
+        raise ControlsFailed(f"CONTROLS FAILED: {sorted(res['disabledByControls'])} not rediscovered; no state was run "
+                             f"(controls-failed-{n}.json). Nothing is saved as disabled: the next invocation runs the controls again.")
     _write_json_once(path, res)
     return res
 
 
+def gaps(result: dict) -> list[str]:
+    """What keeps a finished state attempt from DONE: retryable per-lake codes and failed run-level stages."""
+    out = []
+    for l in result.get("lakes") or []:
+        for code in l.get("discoveryIncomplete") or []:
+            if code.split(":")[0] in RETRYABLE:
+                out.append(f"{l['lakeId']}: {code}")
+    for e in result.get("errors") or []:
+        if "lakeId" not in e and e.get("stage") in RUN_STAGES and "pagination cap" not in str(e.get("error")):
+            out.append(f"stage {e['stage']}: {str(e.get('error'))[:120]}")
+    return out
+
+
 def run_state(rules: dict, digest: str, st: str, lake_ids: list[str], out: str, now: dt.datetime, registry: str | None, usgs_api: str,
               tt: dict, disabled: dict, transport=None, sleep=time.sleep, evidence: dict | None = None) -> dict:
-    """One attempt for one state with its own budget. Always writes its outputs; marks the state DONE only when it is complete."""
+    """One attempt for one state with its own budget. Always leaves attempt.started.json and attempt.json; marks the state DONE only
+    when it is complete."""
     n = (attempts(out, st) or [0])[-1] + 1
-    fetcher = LGC.Fetcher(state_rules(rules), out=out, transport=transport, sleep=sleep, now=lambda: now)   # shared cache: <out>/cache
+    adir = os.path.join(state_dir(out, st), f"attempt-{n}")
+    _write_json_once(os.path.join(adir, "attempt.started.json"), {"state": st, "attempt": n, "at": now.isoformat(timespec="seconds")})
+    f = fetcher(rules, out, now, transport, sleep)   # shared cache: <out>/cache
     rec = {"state": st, "attempt": n, "lakesTargeted": len(lake_ids)}
     try:
-        result = LGC.run_census(rules, digest, fetcher, now, registry, only=lake_ids, usgs_api=usgs_api, skip_controls=True,
-                                targets_table=tt, evidence=evidence, disabled=disabled)
-    except LGC.Refused as ex:
-        if fetcher.exhausted:      # the budget ran out where run_census does not catch it: this state stays not done
-            rec.update(status="BUDGET_EXHAUSTED", error=str(ex)[:300], requests=fetcher.count)
+        try:
+            result = LGC.run_census(rules, digest, f, now, registry, only=lake_ids, usgs_api=usgs_api, skip_controls=True,
+                                    targets_table=tt, evidence=evidence, disabled=disabled, claims_from_table=True)
+        except LGC.Refused as ex:
+            if f.exhausted:      # the budget ran out where run_census does not catch it: this state stays not done
+                rec.update(status="BUDGET_EXHAUSTED", error=str(ex)[:300], requests=f.count)
+                return rec
+            rec.update(status="ERROR", error=f"REFUSED {str(ex)[:300]}", requests=f.count)
+            raise                # e.g. a request before notBefore: nothing more can run in this invocation
+        except Exception as ex:  # noqa: BLE001 - recorded; this state stays not done and the next state runs
+            rec.update(status="ERROR", error=f"{type(ex).__name__}: {str(ex)[:300]}", requests=f.count)
             return rec
-        raise                      # e.g. a request before notBefore: nothing more can run in this invocation
-    except Exception as ex:        # noqa: BLE001 - recorded; this state stays not done and the next state runs
-        rec.update(status="ERROR", error=f"{type(ex).__name__}: {str(ex)[:300]}", requests=fetcher.count)
+        result["byState"] = {"state": st, "attempt": n, "maxRequestsPerState": per_state(rules)}
+        shas = LGC.write_outputs(adir, result, f)
+        s = result["summary"]
+        g = gaps(result)
+        discovered_all = s["lakesDiscovered"] == s["lakesTargeted"] == len(lake_ids)
+        complete = not s["budgetExhausted"] and discovered_all and not g
+        status = "DONE" if complete else ("BUDGET_EXHAUSTED" if s["budgetExhausted"] else "INCOMPLETE")
+        rec.update(status=status, outputs=shas, requests=f.count, cacheHits=f.cache_hits, lakesDiscovered=s["lakesDiscovered"],
+                   gaps=g[:50], gapCount=len(g))
+        if complete:
+            _write_json_once(os.path.join(state_dir(out, st), DONE), {k: rec[k] for k in ("state", "attempt", "outputs", "requests",
+                                                                                         "cacheHits", "lakesDiscovered", "lakesTargeted")})
         return rec
-    result["byState"] = {"state": st, "attempt": n, "maxRequestsPerState": per_state(rules)}
-    shas = LGC.write_outputs(os.path.join(state_dir(out, st), f"attempt-{n}"), result, fetcher)
-    s = result["summary"]
-    complete = not s["budgetExhausted"] and s["lakesDiscovered"] == s["lakesTargeted"] == len(lake_ids)
-    rec.update(status="DONE" if complete else ("BUDGET_EXHAUSTED" if s["budgetExhausted"] else "INCOMPLETE"), outputs=shas,
-               requests=fetcher.count, cacheHits=fetcher.cache_hits, lakesDiscovered=s["lakesDiscovered"])
-    if complete:
-        _write_json_once(os.path.join(state_dir(out, st), DONE), {k: rec[k] for k in ("state", "attempt", "outputs", "requests",
-                                                                                     "cacheHits", "lakesDiscovered", "lakesTargeted")})
-    return rec
+    finally:
+        rec.setdefault("status", "ERROR")
+        _write_json_once(os.path.join(adir, "attempt.json"), rec)
+
+
+def _score(c: dict) -> tuple:
+    p = c["position"]
+    return (0 if p.get("inside") else 1, p["distanceToOutlineM"] if p.get("distanceToOutlineM") is not None else p.get("distanceToPointM"))
+
+
+def cross_state_s7(docs: dict[str, dict]) -> list[dict]:
+    """S7 across state borders, from each state's census.json ({state: doc}). The same rule as finalize: a station goes to the lake
+    it is inside or nearest; a SHORTLIST or HAND_REVIEW candidate whose station another state's lake has inside or nearer is REJECT."""
+    best: dict[tuple, tuple] = {}
+    for st, doc in docs.items():
+        for l in doc.get("lakes") or []:
+            for c in l.get("candidates") or []:
+                if c.get("boundToThisLake") or not c.get("position"):
+                    continue
+                k = LGC.series_key(c["provider"], c.get("station"), c.get("series"))
+                sc = _score(c)
+                if k not in best or sc < best[k][0]:
+                    best[k] = (sc, l["lakeId"], st)
+    out = []
+    for st, doc in docs.items():
+        for l in doc.get("lakes") or []:
+            for c in l.get("candidates") or []:
+                v = (c.get("selection") or {}).get("verdict")
+                if v not in ("SHORTLIST", "HAND_REVIEW"):
+                    continue
+                k = LGC.series_key(c["provider"], c.get("station"), c.get("series"))
+                _, owner, owner_st = best.get(k, (None, l["lakeId"], st))
+                if owner != l["lakeId"] and owner_st != st:
+                    out.append({"state": st, "lakeId": l["lakeId"], "provider": c["provider"], "station": c.get("station"),
+                                "series": c.get("series"), "was": v, "now": "REJECT",
+                                "reason": f"S7 {owner} ({owner_st}) has this station inside or nearer"})
+    return out
 
 
 def manifest(rules: dict, digest: str, out: str, groups: dict[str, list[str]], now: dt.datetime, this_run: dict[str, dict]) -> dict:
-    states = {}
+    states, docs = {}, {}
     for st, ids in groups.items():
-        d = done_record(out, st)
-        latest = latest_summary(out, st)
-        row = {"lakesTargeted": len(ids), "attempts": attempts(out, st), "ranThisInvocation": st in this_run}
+        d, fin = done_record(out, st), final_record(out, st)
+        a = attempts(out, st)
+        row = {"lakesTargeted": len(ids), "attempts": a, "ranThisInvocation": st in this_run}
         if d:
             row.update(status="DONE", attempt=d["attempt"], outputs=d["outputs"], lakesDiscovered=d["lakesDiscovered"])
+        elif fin:
+            row.update(status="GAVE_UP", attempt=fin.get("attempt"), why=fin.get("why"))
         elif st in this_run:
-            row.update({k: v for k, v in this_run[st].items() if k in ("status", "attempt", "outputs", "error", "lakesDiscovered")})
-        elif latest:
-            row.update(status="BUDGET_EXHAUSTED" if latest["summary"].get("budgetExhausted") else "INCOMPLETE",
-                       lakesDiscovered=latest["summary"].get("lakesDiscovered"))
+            row.update({k: v for k, v in this_run[st].items() if k in ("status", "attempt", "outputs", "error", "lakesDiscovered", "gapCount")})
+        elif a:
+            r = attempt_record(out, st, a[-1])
+            row.update({k: v for k, v in r.items() if k in ("status", "attempt", "error", "lakesDiscovered", "gapCount")})
         else:
             row["status"] = "NOT_STARTED"
         if st in this_run:
             row["requestsThisInvocation"] = this_run[st].get("requests")
         states[st] = row
+        n = row.get("attempt")
+        doc = census_doc(out, st, n) if isinstance(n, int) else None
+        if doc is not None:
+            docs[st] = doc
     tally = {}
     for r in states.values():
         tally[r["status"]] = tally.get(r["status"], 0) + 1
+    all_done = all(r["status"] == "DONE" for r in states.values())
+    s7 = cross_state_s7(docs)
     return {"schema": SCHEMA, "labels": LGC.LABELS, "rulesId": rules.get("rulesId"), "rulesSha256": digest,
-            "maxRequestsPerState": per_state(rules), "generatedAt": now.isoformat(timespec="seconds"),
-            "states": states, "totals": {"states": len(states), "byStatus": tally,
-                                         "lakesTargeted": sum(r["lakesTargeted"] for r in states.values()),
-                                         "lakesInDoneStates": sum(r["lakesTargeted"] for r in states.values() if r["status"] == "DONE"),
-                                         "requestsThisInvocation": sum(r.get("requests") or 0 for r in this_run.values())},
+            "maxRequestsPerState": per_state(rules), "maxAttemptsPerState": max_attempts(rules),
+            "cacheMaxAgeHours": cache_max_age(rules).total_seconds() / 3600, "generatedAt": now.isoformat(timespec="seconds"),
+            "states": states, "complete": all_done,
+            "crossStateS7": {"final": all_done, "statesCompared": sorted(docs), "rejected": len(s7)}, "_s7": s7,
+            "totals": {"states": len(states), "byStatus": tally,
+                       "lakesTargeted": sum(r["lakesTargeted"] for r in states.values()),
+                       "lakesInDoneStates": sum(r["lakesTargeted"] for r in states.values() if r["status"] == "DONE"),
+                       "requestsThisInvocation": sum(r.get("requests") or 0 for r in this_run.values())},
             "valuesRead": "none (USGS IV time stamps only; values dropped at parse time)"}
 
 
@@ -204,37 +436,53 @@ def run_by_state(rules: dict, digest: str, out: str, now: dt.datetime, registry:
                  transport=None, sleep=time.sleep, states: list[str] | None = None, max_states: int | None = None,
                  targets_table: dict | None = None, evidence: dict | None = None, skip_controls: bool = False) -> dict:
     per_state(rules)
+    max_attempts(rules)
+    cache_max_age(rules)
     if now < LGC.not_before(rules):
         raise Refusal(f"REFUSED: the census may not run before {rules['notBefore']} ({rules.get('notBeforeReason')})")
+    if states is not None and not states:
+        raise Refusal("REFUSED: --states names no state (leave it out to run every state)")
     tt = targets_table or LGC.load_targets()
     groups = states_of(tt["lakes"])
     unknown = sorted(set(states or []) - set(groups))
     if unknown:
         raise Refusal(f"REFUSED: no directory lakes in state(s) {unknown}")
     os.makedirs(out, exist_ok=True)
-    ctl = controls(rules, out, now, registry, usgs_api, tt, transport, sleep, skip=skip_controls)
-    disabled = dict(ctl.get("disabledByControls") or {})
-    this_run: dict[str, dict] = {}
-    try:
-        for st, ids in groups.items():
-            if states and st not in states:
-                continue
-            if done_record(out, st):
-                continue
-            if max_states is not None and len(this_run) >= max_states:
-                break
-            print(f"  state {st}: {len(ids)} lakes, budget {per_state(rules)}", file=sys.stderr)
-            this_run[st] = run_state(rules, digest, st, ids, out, now, registry, usgs_api, tt, disabled, transport, sleep, evidence)
-    finally:   # a manifest is written even when a refusal stops the invocation
-        doc = manifest(rules, digest, out, groups, now, this_run)
-        n = len(glob.glob(os.path.join(out, "manifest-*.json"))) + 1
-        doc["invocation"] = n
-        _write_json_once(os.path.join(out, f"manifest-{n}.json"), doc)
+    with Lock(out):
+        check_binding(out, binding(rules, digest, tt))
+        ctl = controls(rules, out, now, registry, usgs_api, tt, transport, sleep, skip=skip_controls)
+        disabled = dict(ctl.get("disabledByControls") or {})
+        this_run: dict[str, dict] = {}
+        try:
+            for st, ids in groups.items():
+                if states and st not in states:
+                    continue
+                if done_record(out, st) or final_record(out, st):
+                    continue
+                if failed_attempts(out, st) >= max_attempts(rules):
+                    _write_json_once(os.path.join(state_dir(out, st), FINAL),
+                                     {"state": st, "status": "GAVE_UP", "attempt": (attempts(out, st) or [None])[-1],
+                                      "why": f"{max_attempts(rules)} attempts ended INCOMPLETE, ERROR or killed"})
+                    continue
+                if max_states is not None and len(this_run) >= max_states:
+                    break
+                print(f"  state {st}: {len(ids)} lakes, budget {per_state(rules)}", file=sys.stderr)
+                this_run[st] = run_state(rules, digest, st, ids, out, now, registry, usgs_api, tt, disabled, transport, sleep, evidence)
+        finally:   # a manifest is written even when a refusal stops the invocation
+            doc = manifest(rules, digest, out, groups, now, this_run)
+            n = len(glob.glob(os.path.join(glob.escape(out), "manifest-*.json"))) + 1
+            doc["invocation"] = n
+            s7 = doc.pop("_s7")
+            doc["crossStateS7"]["file"] = f"s7-cross-state-{n}.json"
+            doc["crossStateS7"]["sha256"] = _write_json_once(os.path.join(out, f"s7-cross-state-{n}.json"),
+                                                             {"schema": SCHEMA + "/s7", "invocation": n, "final": doc["complete"],
+                                                              "rejected": s7})
+            _write_json_once(os.path.join(out, f"manifest-{n}.json"), doc)
     return doc
 
 
 def latest_manifest(out: str) -> dict | None:
-    ms = sorted(glob.glob(os.path.join(out, "manifest-*.json")), key=lambda p: int(p.rsplit("-", 1)[1].split(".")[0]))
+    ms = sorted(glob.glob(os.path.join(glob.escape(out), "manifest-*.json")), key=lambda p: int(p.rsplit("-", 1)[1].split(".")[0]))
     return json.load(open(ms[-1], encoding="utf-8")) if ms else None
 
 
@@ -247,7 +495,7 @@ def main(argv=None, now: dt.datetime | None = None, transport=None, sleep=time.s
     r = sub.add_parser("run")
     r.add_argument("--rules", required=True)
     r.add_argument("--out", required=True)
-    r.add_argument("--states", nargs="*")
+    r.add_argument("--states", nargs="+")
     r.add_argument("--max-states", type=int)
     s = sub.add_parser("status")
     s.add_argument("--out", required=True)
@@ -268,6 +516,9 @@ def main(argv=None, now: dt.datetime | None = None, transport=None, sleep=time.s
                            states=a.states, max_states=a.max_states)
         print(json.dumps(doc["totals"], indent=1))
         return 0
+    except ControlsFailed as ex:
+        print(str(ex), file=sys.stderr)
+        return 3
     except Refusal as ex:
         print(str(ex), file=sys.stderr)
         return 2
