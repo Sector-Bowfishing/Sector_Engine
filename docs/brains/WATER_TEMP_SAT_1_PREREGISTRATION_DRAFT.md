@@ -81,17 +81,25 @@ comment 7722552548.
 
 ## Arms (fixed now)
 
-- **M:** the current Water Temp model only. In scoring (from 2026-12-24) M is the **published Brain value** (Michael, chat
-  2026-12-15, #51 comment 7719534068). Reading that as the `modelCurrentF` field of `lakes/{lakeKey}/states/waterTemp` in the
-  sector-brain RTDB (which the Water Temp Brain writes every 3 h and the app reads), converted to °C, was the builder's
-  interpretation, **confirmed by Michael** (chat 2026-12-15, #51 comment 7722552548). That field is the model's own value. The
-  served `currentTempF` is not used, because on nights when a lake's sensor (or a nearby gauge the Brain's resolver uses) is
-  fresh it is that measurement, and S and M must not use the sensor (see Truth). The RTDB keeps only the latest state, so a
-  read-only recorder reads each scored lake's state every hour from 2026-12-24. M on night D = `modelCurrentF` of the last read
-  taken between 00:00 and 04:00 local on D whose `lakeLocalDate` is D. That date filter is a proxy for "the model value for
-  night D": for a measured state `lakeLocalDate` is the sensor reading's date, which differs from D only for reads shortly after
-  midnight. With no such read, that lake-night has no M: it is not scored for either arm, is listed, and does not count toward
-  the 60% sensor rule (choice, for Michael's sign-off at freeze). (The recorder does not exist yet; see Owner decisions.)
+- **M:** the current Water Temp model only. In scoring (from 2026-12-24) M is the **Water Temp Brain's own value**: the
+  `modelCurrentF` of the scored lake's `lakes/{lakeKey}/states/waterTemp` state produced by a **WaterTempBrainJob dry run**,
+  converted to °C (Michael, chat 2026-12-15, #51 research record 7724213844, "Brain job, dry run"; the field `modelCurrentF` was
+  confirmed by Michael, #51 comment 7722552548; first decided as the published Brain value, #51 comment 7719534068). The
+  published RTDB state is not used: Pulse's `water-temp-central` runs the Brain for the five pilot lakes only, so the scored
+  lakes' published states are not refreshed (all dated 2026-10-13 when checked on 2026-12-15). `modelCurrentF` is the model's
+  own value. The served `currentTempF` is not used, because on nights when a lake's sensor (or a nearby gauge the Brain's
+  resolver uses) is fresh it is that measurement, and S and M must not use the sensor (see Truth). The **recorder**
+  (`jobs/wt-sat-1-recorder`, a local Pulse job, Sector_Engine #303 / Sector-Pulse #28) runs
+  `brains/water-temperature/runtime/artifact_entry.py` with the WaterTempBrainJob release build Pulse already uses, in dry-run
+  artifact mode for the 10 scored lakes, every hour from before 2026-12-24. It publishes nothing, hands nothing off and reads or
+  writes no database (no `--read-rtdb`: each lake's state is computed from that run's fresh inputs). It appends each lake's
+  `modelCurrentF`, `lakeLocalDate` and state, with the artifact's sha256, the job binary's sha256 and the Engine commit, to
+  daily files sealed write-once (sha256 per day and a hash chain). The dry-run artifact carries `lakeLocalDate` in every lake
+  state (checked against the Brain's artifact builder). M on night D = `modelCurrentF` of the last recorded run taken between
+  00:00 and 04:00 local on D whose `lakeLocalDate` is D. That date filter is a proxy for "the model value for night D": for a
+  measured state `lakeLocalDate` is the sensor reading's date, which differs from D only for reads shortly after midnight. With
+  no such read, that lake-night has no M: it is not scored for either arm, is listed, and does not count toward the 60% sensor
+  rule (choice, for Michael's sign-off at freeze). (The recorder is built, not yet enabled; see Owner decisions.)
 - **S:** M nudged toward the newest clear VIIRS night reading **published by night D**: value = M + w(age) x (satellite -
   offset - M), halving every `tau` days (tau fitted on training data, then frozen), i.e. w = 2^(-age/tau) with age = D minus
   the reading's night, in whole nights. Only a reading already available by night D may be used, as a live app would (no
@@ -160,14 +168,16 @@ values. Nothing in this section may be changed after any training value has been
 - **Satellite.** The job's backfill, with the WT-SAT-1 setting:
   `skin_temp.py --start 2018-01-01 --end 2025-12-31 --lakes "<the 5 training lake ids>" --min-pixels 1 --out ... --archive ... --cache ...`
   (it skips nights already complete, so it can run in pieces), into an archive folder used only for WT-SAT-1; the fit refuses
-  any archive file whose `rules.minPixels` is not 1. No change to `skin_temp.py` is needed. A reading's night, the choice
-  between products and the published-by-D rule (night P + 10) are exactly as under Arms, S.
+  any archive file whose `rules` differ from `skin_temp.py`'s defaults in anything but `minPixels` 1 (every rule is checked:
+  `qa`, `validRawMin`, `shore`, `cloudBufferPx`, `minPixels`, `statistic`), or whose products are not the default three.
+  No change to `skin_temp.py` is needed. A reading's night, the choice between products and the published-by-D rule
+  (night P + 10) are exactly as under Arms, S.
 - **Truth.** Exactly as under Truth.
 - **M (fit only).** The production model M0 as re-implemented for research in `tools/research/discovery.py` (`m0_daily`,
   `m0_for_date`: 45-day window, 7-day seed, k = 0.09), driven by Open-Meteo archive daily forcing (`temperature_2m_mean`,
   `shortwave_radiation_sum`, `wind_speed_10m_mean`, `relative_humidity_2m_mean`, `timezone=auto`) at the lake's
   `LakeDirectory` point; M on night D = `m0_for_date(D)`. The sha256 of that code is recorded with the fit. **`tau` is fitted
-  against this M0 hindcast, while scoring uses the published Brain value** (Arms, M): there is no published history for
+  against this M0 hindcast, while scoring uses the Brain's dry-run value** (Arms, M): there is no Brain history for
   2018-2025 (Michael, chat 2026-12-15, #51 comment 7719534068).
 - **Offset (fitted first).** Pass pairs = (training lake, night N) with a satellite reading of night N and a truth value on
   night N. The offset is the median over all pass pairs of (satellite - truth), in °C, rounded to 0.01. It describes the reading
@@ -189,9 +199,16 @@ values. Nothing in this section may be changed after any training value has been
 - **If the fit fails** (a minimum is not met on the 2026-12-22 fit): that result is final (Michael, #51 comment 7723525726).
   Nothing is frozen, WT-SAT-1 is not run, and it is reported as "fit failed: <which minimum>". That ends this WT-SAT-1
   attempt; any retry is a new pre-registration with new dates. There is no later fit.
-- **One fit, final** (Michael, chat 2026-12-15, #51 comment 7722633909): the fit runs exactly once, on the backfill as it
-  stands on 2026-12-22 (tied to the 2026-12-24 start), and that fit is final. It records how complete the backfill was (`backfillComplete`, and night coverage per product and per
-  lake). A second fit is refused, so nobody can refit after seeing training numbers.
+- **One fit, final** (Michael, chat 2026-12-15, #51 comment 7722633909): the fit runs exactly once, with
+  `tools/research/wt_sat_1_fit.py fit`, on the backfill as it stands on 2026-12-22 (tied to the 2026-12-24 start), and that fit
+  is final. It computes the offset and `tau` whatever the backfill's completeness, and records it (`backfillComplete`, and
+  night coverage per product and per lake). A second fit is refused, so nobody can refit after seeing training numbers.
+- **The fit's terminal status** is written once, to `FIT_FINAL.json` in the fixed folder `water-temperature/wt-sat-1/fit/`, and
+  each is final: `FITTED` (values frozen), `FIT_FAILED` (a minimum not met, above), or `FIT_CRASHED` (the fit stopped with an
+  error after it started, or an input folder changed during the fit). `FIT_CRASHED` ends this attempt like `FIT_FAILED`.
+- **Procedure.** Right before computing, the tool writes `FIT_STARTED.json` to that folder; its sha256 is posted on Sector_Ops
+  #51 before any result is read. The tool refuses a second fit while that folder holds anything; deleting it is not prevented by
+  the tool, so the posted hash is what makes a deleted or replaced start visible.
 - **Recorded with the values:** offset, `tau`, all pair counts per lake, the MAE at each grid `tau`, and the sha256 of the fit
   code, the M0 code, every forcing, sensor and skin-temp archive file used (one sha256-tree-v1 per input folder).
 
@@ -226,13 +243,15 @@ answers):
   runs with `--min-pixels 1` for this test; the 60% scored-night rule stays and a missed minimum is reported as missed.
 - 2026-12-15, #51 comment 7719534068: (A) S uses only readings published by night D, in the fit and in scoring; (B) truth
   uses the revised series when present, otherwise raw, with the nightly median across series; (C) scoring uses the published
-  Brain value as M, while the fit uses the M0 hindcast.
+  Brain value as M (since replaced by the Brain's dry-run value, 7724213844), while the fit uses the M0 hindcast.
 - 2026-12-15, #51 comment 7722552548: the published Brain value is `modelCurrentF` (confirmed); the hourly read-only recorder
   runs as a local Pulse/launchd job on the Mac mini.
 - 2026-12-15, #51 comment 7722633909: one fit, final, on the backfill as it stands on 2026-12-22, with its completeness
   recorded; a second fit is refused.
 - 2026-12-15, #51 comment 7723525726: a fit that misses a minimum on 2026-12-22 is final, reported as "fit failed", and ends
   this WT-SAT-1 attempt; any retry is a new pre-registration with new dates.
+- 2026-12-15, #51 research record 7724213844: M is the WaterTempBrainJob dry-run `modelCurrentF` for the scored lakes ("Brain
+  job, dry run"), recorded hourly by the recorder; the published RTDB state is not used.
 
 Still needed:
 - Sign-off at freeze on the builder's choices marked "(choice, for Michael's sign-off at freeze)": the 10-day publication
@@ -243,8 +262,8 @@ Still needed:
   (Finney, 4 series), Monroe (Harrodsburg), Lake Barkley (Cumberland River at Dover TN) and Old Hickory (Cumberland River at
   Hunters Point TN). The last two are river-channel sensors within 1 km of the lake outline, allowed by rule ABCD; Michael to
   confirm they are acceptable as lake truth.
-- The hourly read-only recorder of the published state for the 10 scored lakes, from 2026-12-24 (a local Pulse/launchd job;
-  not built yet), and the offset/`tau` fit tool (Sector_Engine #301, in review).
+- Enabling the recorder (Sector_Engine #303, Sector-Pulse #28; the Brain dry run, Arms M) so it runs from before 2026-12-24
+  05:00Z. The fit tool is `tools/research/wt_sat_1_fit.py` (Sector_Engine #301, one-fit-final in #304).
 - Sign-off on the bars above as a whole (only rule 1's minimum has been decided).
 - Sign-off on the frozen lake list hash, offset and `tau` on Sector_Ops #51 (see Status at the top).
 - Who scores it (a Claude session on the Mac mini). First read-out 2027-02-05 on December-January, final 2027-05-07 on
