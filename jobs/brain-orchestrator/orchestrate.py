@@ -553,6 +553,52 @@ def start_publisher_if_needed(handoff: dict, executions: dict, tokens: TokenProv
     return {"started": True, "execution": (op.get("metadata") or {}).get("name"), "at": iso(dt.datetime.now(dt.timezone.utc))}
 
 
+CYCLE_LIST_RETRY_SECONDS = (1.0, 3.0)        # re-list the cycle job's executions up to twice before the watchdog holds (#295 review LOW)
+
+
+def cycle_executions_listed(pol: dict, executions: dict, tokens: TokenProvider, me: str | None = None, sleep=None) -> dict:
+    """The overlap guard and the failed-cycle check both need this job's own executions. sync_jobs lists them once and only warns when that
+    fails, so a single transient error would hold the whole cycle (CHECK_FAILED). Re-list up to len(CYCLE_LIST_RETRY_SECONDS) times with a
+    short backoff first. main() calls this BEFORE the overlap guard, so a listing that lifts the hold is also the one the guard reads (PL-17).
+    Still fail-closed: an empty listing, or one without this very execution (`me`), is a failed attempt, and when every retry fails the
+    executions stay unlisted and the watchdog holds the cycle as before. Prints which case happened. Does nothing when the check is off or
+    the listing is already there."""
+    if not pol.get("enabled") or not pol.get("maxConsecutiveFailedCycles"):
+        return executions
+    job = pol.get("cycleJob") or pol.get("pauseSchedulerJob") or JOB_NAME          # the same job cycle_watchdog.cycles_check counts
+    if job in (executions or {}):
+        return executions
+    sleep = time.sleep if sleep is None else sleep
+    last = "not listed"
+    for attempt, delay in enumerate(CYCLE_LIST_RETRY_SECONDS, 1):
+        sleep(delay)
+        try:
+            rows = gcp.list_executions(tokens, job, limit=20)
+            names = {(r.get("metadata") or {}).get("name") for r in rows}
+        except Exception as e:                                   # noqa: BLE001 - retried, then fail-closed below
+            last = type(e).__name__
+            continue
+        if not rows:
+            last = "empty listing"                               # this cycle is itself an execution: empty can't be right
+            continue
+        if me and job == JOB_NAME and me not in names:
+            last = "listing without this execution"
+            continue
+        print(f"[watchdog] executions of {job} listed on retry {attempt} (missing from the cycle's own job sync)", flush=True)
+        return {**(executions or {}), job: rows}
+    print(f"[watchdog] executions of {job} still unreadable after {len(CYCLE_LIST_RETRY_SECONDS)} retries ({last}): "
+          "the failed-cycle check cannot run, so this cycle holds (CHECK_FAILED)", flush=True)
+    return executions
+
+
+def _watchdog_policy_or_empty() -> dict:
+    """The watchdog policy for the re-listing only. Unreadable -> {}: nothing is re-listed, and watchdog_stage itself holds the cycle."""
+    try:
+        return WD.load_policy() or {}
+    except Exception:                                            # noqa: BLE001
+        return {}
+
+
 def watchdog_stage(a, executions: dict, ctl: dict, tokens: TokenProvider, now: dt.datetime, write: bool) -> dict:
     """Sector_Ops #51: the O6.3 halt conditions, checked by the cycle itself. -> {hold, why}. A trip latches HALTED in the bucket and tries to
     pause this job's own Cloud Scheduler trigger; the latch holds every later cycle until the owner clears it (tools/ops/watchdog.py). Prints
@@ -714,6 +760,8 @@ def main(argv=None) -> int:
         return 0
     # no overlapping orchestrator cycles (PL-17): another running execution of this job owns the cycle; this one starts nothing
     me = os.environ.get("CLOUD_RUN_EXECUTION")
+    if not a.local_mode and not a.health_only:
+        executions = cycle_executions_listed(_watchdog_policy_or_empty(), executions, tokens, me)
     others = [n for n in gcp.running_executions(executions.get(JOB_NAME) or []) if n != me] if me else []     # execution NAMES still running
     if a.local_mode:
         lock = LocalCycleLock(a.local_lock or os.path.join(os.path.dirname(os.path.abspath(a.publication_ledger or ".")), "orchestrator-cycle.lock"))

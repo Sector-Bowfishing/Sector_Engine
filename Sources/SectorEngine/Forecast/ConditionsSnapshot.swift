@@ -137,7 +137,7 @@ actor ConditionsSnapshotProvider {
             return hit
         }
 
-        let task = Task<ConditionsSnapshot, Never> {
+        let task = Self.sharedFetch { () async -> ConditionsSnapshot in
             // Every input is bounded independently (see Deadline.swift): a single
             // stalled upstream drops to nil — a dormant factor — instead of
             // holding the whole snapshot (and the HTTP response behind it) open
@@ -206,5 +206,22 @@ actor ConditionsSnapshotProvider {
         // pin the dashboard to "no data" for the whole TTL.
         if result.hasAnyLiveInput { cache[k] = result }
         return result
+    }
+
+    /// Starts the one fetch that every caller for a location shares, and that is then cached for `maxAge`.
+    ///
+    /// Sector_Ops #51 (#293 review LOW, 2026-12-15): an unstructured `Task` inherits the task-locals of the caller that
+    /// created it, including `FetchDeadline.current`. If the first caller ran under a short `withDeadline`, the shared
+    /// fetch's own waterTemp budget would have been cut to that caller's deadline (a nested deadline never extends an outer
+    /// one), so the shared result could carry a nil waterTemp and be cached for 5 minutes for everyone. The shared fetch
+    /// therefore runs with no inherited deadline: each input gets exactly its own budget (9 s for waterTemp), whoever asked
+    /// first. A short-budget caller is still bounded by its own `withDeadline`, which stops waiting; the fetch goes on for
+    /// the others.
+    static func sharedFetch<T: Sendable>(_ operation: @escaping @Sendable () async -> T) -> Task<T, Never> {
+        Task {
+            await FetchDeadline.$current.withValue(nil) {
+                await operation()
+            }
+        }
     }
 }
