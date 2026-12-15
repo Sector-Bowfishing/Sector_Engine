@@ -29,3 +29,19 @@ Owner request (chat, pasted 2026-12-15): seven overnight jobs, worked in order w
 | 6. Water Temp copy blocker | #51 comment 7727066502 | The Publisher already does per-lake "observed or nothing". Blockers: the Brain scope (5 pilots, no sensors), readiness BETA, and the Publisher switch. 10 sensor lakes were confirmed active this week. Open rule question: whether a nearby LK gauge counts as observed. No code. |
 
 Merges, reviews and the final state are in the close-out comment on #51.
+
+## Reviews and merges (added by the approved-work runner, 2026-12-15)
+
+Each PR was reviewed by a separate review agent. The reviews are posted on the PRs.
+
+| PR | Review | Merge |
+|---|---|---|
+| #308 | CLEAN at `3616f63f` | `42596583` |
+| #309 | CLEAN at `9b9e4a58` | `9e0fa5f2` |
+| #311 | CLEAN at `ec9974c6`, confirmed at `c4aed581` (main merged, digest re-recorded) | `a92d343b` |
+| #310 | CHANGES NEEDED at `fb9d8e09` (2 MEDIUM), fixed by the runner, CLEAN at `7d61c6ae` | `2296b140` |
+| #312 | CHANGES NEEDED at `5f03a1b2` (3 HIGH, 4 MEDIUM) | Not merged |
+
+- **#310 fix:** the re-listing now runs in `main()` before the overlap guard, and an empty listing, or one without this cycle's own execution, counts as a failed attempt. The worst added time is about 64 s.
+- **Correction to #311's description:** a production caller does run under a deadline (`ConditionsForecast.swift:272`), so the bug was reachable.
+- Nothing was deployed. #309 and #310 take effect at the next Orchestrator deploy, #311 at the next Engine deploy.
