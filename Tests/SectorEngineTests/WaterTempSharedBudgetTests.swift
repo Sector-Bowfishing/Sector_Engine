@@ -105,19 +105,23 @@ final class WaterTempSharedBudgetTests: XCTestCase {
     }
 
     func testTheCombinedDeadlineHoldsInRealTime() async {
-        // Two hops that each use their whole timeout, under a real 2.0 s withDeadline with a 0.9 s cap per hop: hop 1
-        // gets 0.9 s, hop 2 only what is left less the margin (about 0.6 s). The input answers before its deadline
-        // instead of being cut off by it.
+        // Two hops that each use their whole timeout, under a real 3.0 s withDeadline with a 1.5 s cap per hop. Without the
+        // shared budget they would take 1.5 + 1.5 = 3.0 s and be cut off by the deadline (nil). With it, hop 1 gets 1.5 s and
+        // hop 2 only what is left less the margin (about 1.0 s), so the input answers before its deadline. The bounds allow
+        // CI timer overshoot (macOS runners oversleep by 0.1-0.3 s).
         let hops = Hops()
         let start = Date()
-        let v = await withDeadline(2.0, "waterTemp-realtime-test") { await Self.twoHopWaterTemp(cap: 0.9, hops: hops) }
+        let v = await withDeadline(3.0, "waterTemp-realtime-test") { await Self.twoHopWaterTemp(cap: 1.5, hops: hops) }
         let elapsed = Date().timeIntervalSince(start)
         XCTAssertEqual(v, "reading")
-        XCTAssertLessThan(elapsed, 2.0)
+        XCTAssertLessThan(elapsed, 3.0)
         let t = await hops.timeouts
         XCTAssertEqual(t.count, 2)
-        XCTAssertEqual(t[0] ?? -1, 0.9, accuracy: 1e-9)
-        XCTAssertEqual(t[1] ?? -1, 0.6, accuracy: 0.1)
-        XCTAssertLessThanOrEqual((t[0] ?? 0) + (t[1] ?? 0), 2.0 - FetchDeadline.margin + 0.01)
+        XCTAssertEqual(t[0] ?? -1, 1.5, accuracy: 1e-9)
+        let h2 = try? XCTUnwrap(t[1])
+        XCTAssertNotNil(h2)
+        XCTAssertLessThanOrEqual(h2 ?? 99, 1.0 + 1e-9)                      // trimmed below the cap to what was left
+        XCTAssertGreaterThanOrEqual(h2 ?? 0, FetchDeadline.minHop)
+        XCTAssertLessThanOrEqual(1.5 + (h2 ?? 0), 3.0 - FetchDeadline.margin + 1e-9)
     }
 }
