@@ -37,6 +37,7 @@ import re
 import signal
 import subprocess
 import sys
+import threading
 
 SCHEMA = "wt-sat-1-recorder-v2"
 SOURCE = "WaterTempBrainJob dry run (artifact_entry.py, artifact mode, no --read-rtdb)"
@@ -121,18 +122,41 @@ def entry_command(job: str, work: str) -> list[str]:
     return cmd + ["--artifact-dir", os.path.join(work, "store"), "--emit", os.path.join(work, "brain-artifact.json")]
 
 
+_TERM = {"defer": False, "pending": None}
+
+
+def on_term(signum, frame):
+    """main's SIGTERM handler: raise SystemExit so the run unwinds through run_entry's finally. While Popen is starting the
+    child, the signal is held and raised as soon as the child's handle exists, so no window leaves a job running."""
+    if _TERM["defer"]:
+        _TERM["pending"] = signum
+        return
+    raise SystemExit(128 + signum)
+
+
 def run_entry(cmd: list[str], timeout: float | None = None) -> tuple[int, str]:
-    """Runs artifact_entry in a new session; on timeout the whole process group (the Swift job too) is killed."""
+    """Runs artifact_entry in a new session. On timeout, SIGTERM, KeyboardInterrupt or any error the whole process group (the
+    Swift job too) is killed; after a normal exit (leader reaped) the group is left alone, since its id may be reused."""
     timeout = RUN_TIMEOUT_S if timeout is None else timeout
-    p = subprocess.Popen(cmd, cwd=os.path.dirname(ARTIFACT_ENTRY), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                         start_new_session=True)
+    p = None
+    _TERM["defer"], _TERM["pending"] = True, None
     try:
-        out, err = p.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        kill_group(p)
-        return 124, f"artifact_entry timed out after {timeout} s (process group killed)"
+        try:
+            p = subprocess.Popen(cmd, cwd=os.path.dirname(ARTIFACT_ENTRY), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 text=True, start_new_session=True)
+        finally:
+            _TERM["defer"] = False
+        if _TERM["pending"] is not None:
+            raise SystemExit(128 + _TERM["pending"])
+        try:
+            out, err = p.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            kill_group(p)
+            return 124, f"artifact_entry timed out after {timeout} s (process group killed)"
     finally:
-        kill_group(p)                                    # SIGTERM (via main's handler), KeyboardInterrupt, any error
+        _TERM["defer"] = False
+        if p is not None and p.returncode is None:     # not reaped: SIGTERM, KeyboardInterrupt, any error
+            kill_group(p)
     return p.returncode, (err or out)[-300:]
 
 
@@ -464,15 +488,15 @@ def main(argv=None, run=run_entry) -> int:
         res = verify(a.data)
         print(json.dumps(res))
         return 0 if res["status"] == "OK" else 1
-    def on_term(signum, frame):
-        raise SystemExit(128 + signum)                   # unwinds through run_entry's finally, which kills the job's group
-    old = signal.signal(signal.SIGTERM, on_term)
+    main_thread = threading.current_thread() is threading.main_thread()   # signal handlers can only be set there
+    old = signal.signal(signal.SIGTERM, on_term) if main_thread else None
     try:
         res = record(a.data, parse_utc(a.until), a.job, a.work, run=run, engine=os.environ.get("SECTOR_ENGINE_COMMIT") or None)
     except Refused as e:
         res = {"status": "REFUSED", "reason": str(e), "recorded": 0}
     finally:
-        signal.signal(signal.SIGTERM, old)
+        if main_thread:
+            signal.signal(signal.SIGTERM, old)
     print(json.dumps(res))
     return 0 if res["status"] in ("OK", "PARTIAL", "WINDOW_ENDED") else 1
 

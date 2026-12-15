@@ -539,3 +539,39 @@ def test_sigterm_to_the_recorder_kills_the_job_group(tmp_path):
     p.communicate(timeout=30)
     assert p.returncode == 128 + signal.SIGTERM
     assert _wait_gone(pid), "the job survived SIGTERM to the recorder"
+
+
+def test_no_killpg_after_a_normal_exit(monkeypatch):
+    calls = []
+    monkeypatch.setattr(R.os, "killpg", lambda *a: calls.append(a))
+    code, _ = R.run_entry([sys.executable, "-c", "pass"], timeout=30)
+    assert code == 0 and calls == []                                         # the reaped leader's group id may be reused
+
+
+def test_sigterm_while_popen_starts_the_child_still_kills_it(tmp_path, monkeypatch):
+    real = R.subprocess.Popen
+    started = []
+
+    class TermDuringStart(real):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            started.append(self.pid)
+            R.on_term(15, None)                                              # SIGTERM arrives before Popen returns
+    monkeypatch.setattr(R.subprocess, "Popen", TermDuringStart)
+    with pytest.raises(SystemExit) as e:
+        R.run_entry([sys.executable, "-c", "import time; time.sleep(60)"], timeout=60)
+    assert e.value.code == 143 and _wait_gone(started[0])
+    assert R._TERM["defer"] is False
+
+
+def test_main_off_the_main_thread_installs_no_handler(tmp_path, job):
+    import signal
+    import threading
+    before, out = signal.getsignal(signal.SIGTERM), {}
+
+    def go():
+        out["code"] = _main(tmp_path, "thr", job, "2099-01-01T00:00:00Z", fake_run())[0]
+    th = threading.Thread(target=go)
+    th.start()
+    th.join(60)
+    assert out["code"] == 0 and signal.getsignal(signal.SIGTERM) is before
