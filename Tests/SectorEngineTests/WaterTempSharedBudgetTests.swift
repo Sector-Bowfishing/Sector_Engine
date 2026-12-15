@@ -53,4 +53,71 @@ final class WaterTempSharedBudgetTests: XCTestCase {
         }
         if let d = seen { XCTAssertLessThanOrEqual(d.timeIntervalSinceNow, 3.1) } else { XCTFail("no deadline seen") }
     }
+
+    // MARK: the shared, cached snapshot fetch never inherits a caller's budget (#293 review LOW, Sector_Ops #51 2026-12-15)
+
+    /// Records each hop's timeout; nil = the hop was not started.
+    private actor Hops {
+        var timeouts: [TimeInterval?] = []
+        func add(_ t: TimeInterval?) { timeouts.append(t) }
+    }
+
+    /// A stand-in for the waterTemp input: up to two hops in a row, each running its whole (budget-cut) timeout, as the
+    /// slow worst case does. It has a reading only if a hop was started; a budget too short to start any hop gives nil,
+    /// which is what a poisoned shared snapshot would have carried for 5 minutes.
+    private static func twoHopWaterTemp(cap: TimeInterval, hops: Hops) async -> String? {
+        var ran = false
+        for _ in 0..<2 {
+            let t = FetchDeadline.hopTimeout(cap: cap)
+            await hops.add(t)
+            guard let t else { break }
+            ran = true
+            try? await Task.sleep(nanoseconds: UInt64(t * 1_000_000_000))
+        }
+        return ran ? "reading" : nil
+    }
+
+    func testAShortBudgetFirstCallerCannotPoisonTheSharedFetch() async {
+        let hops = Hops()
+        // the first caller runs under a 0.3 s deadline and is the one that starts the shared fetch
+        let task: Task<String?, Never> = FetchDeadline.$current.withValue(Date().addingTimeInterval(0.3)) {
+            ConditionsSnapshotProvider.sharedFetch {
+                await withDeadline(2.0, "waterTemp-test") { await Self.twoHopWaterTemp(cap: 0.6, hops: hops) }
+            }
+        }
+        // that caller gives up at its own deadline...
+        let callerView = await withDeadline(0.3, "caller-test") { await task.value }
+        XCTAssertNil(callerView)
+        // ...but the shared result (the one that is cached) ran under the input's own 2 s budget: both hops ran
+        let shared = await task.value
+        XCTAssertEqual(shared, "reading")
+        let t = await hops.timeouts
+        XCTAssertEqual(t.count, 2)
+        XCTAssertEqual(t[0] ?? -1, 0.6, accuracy: 1e-9)
+        XCTAssertEqual(t[1] ?? -1, 0.6, accuracy: 0.15)          // 2.0 - 0.6 elapsed - 0.5 margin = 0.9, capped at 0.6
+    }
+
+    func testTheSharedFetchSeesNoInheritedDeadline() async {
+        let seen: Date? = await FetchDeadline.$current.withValue(Date().addingTimeInterval(0.2)) {
+            await ConditionsSnapshotProvider.sharedFetch { FetchDeadline.current }.value
+        }
+        XCTAssertNil(seen)
+    }
+
+    func testTheCombinedDeadlineHoldsInRealTime() async {
+        // Two hops that each use their whole timeout, under a real 2.0 s withDeadline with a 0.9 s cap per hop: hop 1
+        // gets 0.9 s, hop 2 only what is left less the margin (about 0.6 s). The input answers before its deadline
+        // instead of being cut off by it.
+        let hops = Hops()
+        let start = Date()
+        let v = await withDeadline(2.0, "waterTemp-realtime-test") { await Self.twoHopWaterTemp(cap: 0.9, hops: hops) }
+        let elapsed = Date().timeIntervalSince(start)
+        XCTAssertEqual(v, "reading")
+        XCTAssertLessThan(elapsed, 2.0)
+        let t = await hops.timeouts
+        XCTAssertEqual(t.count, 2)
+        XCTAssertEqual(t[0] ?? -1, 0.9, accuracy: 1e-9)
+        XCTAssertEqual(t[1] ?? -1, 0.6, accuracy: 0.1)
+        XCTAssertLessThanOrEqual((t[0] ?? 0) + (t[1] ?? 0), 2.0 - FetchDeadline.margin + 0.01)
+    }
 }
