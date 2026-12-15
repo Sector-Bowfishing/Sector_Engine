@@ -19,14 +19,19 @@ Every hour, runs the Water Temperature Brain as a dry run for the 10 scored WT-S
   - One JSON line per lake per run in `YYYY/YYYY-MM-DD.jsonl` (UTC day): `modelCurrentF`, `lakeLocalDate`, `lakeTimeZone`, `kind`, the whole state and its sha256.
   - Each line also carries the artifact's sha256, id and `generatedAt`, the job binary's sha256, and the Engine commit (`SECTOR_ENGINE_COMMIT`).
   - A failed run or a missing lake is recorded as a line too.
-- **Sealing:**
+- **Sealing (resumable):**
   - On the first run of a new UTC day the job seals each finished day. It writes `YYYY-MM-DD.jsonl.sha256` (created exclusively), makes the day file read-only, and appends to `chain.sha256` (date, day sha256, running chain hash).
-  - It never appends to a sealed day.
+  - The chain line is the commit point. A crash at any step is finished by the next run, giving the same chain as without the crash: a `.sha256` cut short is rewritten, a matching `.sha256` not yet in the chain is committed, a chain line cut short is dropped and rewritten. A complete `.sha256` that does not match its day file is refused (that is tampering, not a crash).
+  - It never appends to a sealed day. If the clock goes back onto a sealed day the run writes nothing (`CLOCK_BEHIND`, exit 1); earlier within the same day it records, with a warning.
   - After `--until` (default 2027-05-01T12:00:00Z) it still seals finished days but runs nothing more.
+- **Appends:** each run's lines go out in one `os.write` on an `O_APPEND` descriptor. A last line left without a newline by a crash is closed and followed by a `PARTIAL_LINE_BEFORE` flag line (also before sealing), never merged into.
+- **Warnings and errors:** an unset `SECTOR_ENGINE_COMMIT` is recorded as a warning on every line. A non-finite `modelCurrentF` is an error line; any other non-finite number in the state is stored as `null` with a warning, so sealed lines stay strict JSON.
+- **`verify`** never raises on bad content. It reports: a missing or cut-short chain, malformed chain lines, a chain entry without its day file or `.sha256`, a `.sha256` not in the chain, a link or order break, and any finished day that is not sealed. It prints the chain head (`chainHead`).
+- **External anchor:** the chain head is posted weekly on Sector_Ops #51, so a rewritten history cannot match the posted heads.
 - **Lakes:**
   - The 10 scored lakes of the frozen list (sha256 `00095502…4d10`) are hard-coded, because the Pulse sandbox cannot read the research folder.
   - A test checks them against the draft's Frozen values table.
-- **Run time:** `water-temp-central` takes about 4 s for 5 lakes, so about 10 s is expected for 10. `artifact_entry` is given 240 s, under Pulse's 300 s.
+- **Run time:** `water-temp-central` takes about 4 s for 5 lakes, so about 10 s is expected for 10. `artifact_entry` is given 240 s, under Pulse's 300 s; it runs in its own process group, which is killed as a whole (the Swift job too) on timeout.
 
 ```bash
 python3 record.py record --data /tmp/wt-rec --job /path/to/WaterTempBrainJob --work /tmp/wt-rec-run1

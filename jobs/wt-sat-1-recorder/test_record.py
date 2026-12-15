@@ -78,8 +78,8 @@ def test_lake_keys_match_the_brain_platform():
 def test_scored_lakes_are_the_drafts_frozen_scored_lakes():
     text = open(os.path.join(REPO, "docs", "brains", "WATER_TEMP_SAT_1_PREREGISTRATION_DRAFT.md"), encoding="utf-8").read()
     rows = re.findall(r"^\| \d+ \| (.+?) \| (training|scored) \| ", text, re.M)
-    if not rows:
-        pytest.skip("the draft's Frozen values table is not on this branch yet")
+    if not rows and "`sha256: <to fill>`" in text:
+        pytest.skip("the draft's lake list is not frozen on this branch yet (#302); fails, not skips, once it is")
     assert f"sha256: {R.LIST_SHA256}" in text
     assert tuple(lake.replace("\\|", "|") for lake, split in rows if split == "scored") == R.SCORED_LAKES
 
@@ -104,6 +104,7 @@ def test_records_one_line_per_lake_with_hashes(tmp_path, job):
     assert first["artifactSha256"] == res["artifactSha256"] and len(first["artifactSha256"]) == 64
     assert first["artifactId"] == "sha256:abc" and first["state"]["currentTempF"] == 47.0 and len(first["stateSha256"]) == 64
     assert first["source"].startswith("WaterTempBrainJob dry run") and first["listSha256"] == R.LIST_SHA256
+    assert first["warnings"] == [] and res["warnings"] == [] and res["flaggedPartialLine"] is False
 
 
 def test_failures_are_recorded_as_lines(tmp_path, job):
@@ -112,7 +113,7 @@ def test_failures_are_recorded_as_lines(tmp_path, job):
     states[lake1] = {"lakeId": lake1, "currentTempF": 40.0}
     res = rec(tmp_path, job, t(24), run=fake_run(states))
     assert res["status"] == "PARTIAL" and res["withModelCurrentF"] == 8
-    assert res["errors"] == {lake0: "the artifact has no state for this lake", lake1: "state has no numeric modelCurrentF"}
+    assert res["errors"] == {lake0: "the artifact has no state for this lake", lake1: "state has no finite numeric modelCurrentF"}
     res = rec(tmp_path, job, t(24, 6), run=fake_run(code=3))
     assert res["status"] == "FAILED" and set(res["errors"].values()) == {"artifact_entry exit 3: boom"}
     res = rec(tmp_path, str(tmp_path / "missing"), t(24, 7))
@@ -140,20 +141,21 @@ def test_appends_and_seals_finished_days_write_once(tmp_path, job):
     chain = R.chain_lines(data)
     assert [c[0] for c in chain] == ["2026-12-24", "2026-12-25"]
     assert chain[1][2] == R.chain_next(R.chain_next("", "2026-12-24", chain[0][1]), "2026-12-25", chain[1][1])
-    assert R.verify(data) == {"status": "OK", "sealedDays": 2, "unsealedDays": ["2026-12-27"], "problems": []}
+    res = R.verify(data, now=t(27))
+    assert res == {"status": "OK", "sealedDays": 2, "unsealedDays": ["2026-12-27"], "problems": [],
+                   "chainHead": {"date": "2026-12-25", "link": chain[1][2]}}
 
 
 def test_refuses_to_append_to_a_sealed_day_and_verify_finds_tampering(tmp_path, job):
     data = str(tmp_path / "data")
     rec(tmp_path, job, t(24))
     rec(tmp_path, job, t(25))
-    with pytest.raises(RuntimeError, match="already sealed"):
-        rec(tmp_path, job, t(24, 7))
+    assert rec(tmp_path, job, t(24, 7))["status"] == "CLOCK_BEHIND"          # never appends to a sealed day
     p = R.day_path(data, "2026-12-24")
     os.chmod(p, 0o644)
     with open(p, "a") as fh:
         fh.write("{}\n")
-    assert R.verify(data)["problems"] == ["2026-12-24: day file does not match the chain"]
+    assert R.verify(data, now=t(25))["problems"] == ["2026-12-24: day file does not match the chain"]
 
 
 def test_window_end_runs_nothing(tmp_path, job):
@@ -194,9 +196,239 @@ def test_real_artifact_entry_with_a_stand_in_job(tmp_path):
     assert not os.path.exists(tmp_path / "work" / "artifact.json")
 
 
-def test_main_exit_codes(tmp_path, job):
-    assert R.main(["record", "--data", str(tmp_path / "a"), "--job", job, "--work", str(tmp_path / "w"),
-                   "--until", "2026-01-01T00:00:00Z"]) == 0
-    assert R.main(["record", "--data", str(tmp_path / "b"), "--job", str(tmp_path / "none"), "--work", str(tmp_path / "w2"),
-                   "--until", "2099-01-01T00:00:00Z"]) == 1
-    assert R.main(["verify", "--data", str(tmp_path / "a")]) == 0
+def _main(tmp_path, name, job, until, run):
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = R.main(["record", "--data", str(tmp_path / name), "--job", job, "--work", str(tmp_path / f"w-{name}"),
+                       "--until", until], run=run)
+    return code, json.loads(buf.getvalue())
+
+
+def test_main_exit_codes(tmp_path, job, monkeypatch):
+    monkeypatch.setenv("SECTOR_ENGINE_COMMIT", "3a620751abcd")
+    future = "2099-01-01T00:00:00Z"
+    assert _main(tmp_path, "ok", job, future, fake_run())[0] == 0
+    code, out = _main(tmp_path, "ok2", job, future, fake_run())
+    assert code == 0 and out["status"] == "OK" and out["warnings"] == []
+    code, out = _main(tmp_path, "partial", job, future, fake_run({R.SCORED_LAKES[0]: state(R.SCORED_LAKES[0])}))
+    assert code == 0 and out["status"] == "PARTIAL" and out["withModelCurrentF"] == 1
+    code, out = _main(tmp_path, "failed", job, future, fake_run(code=3))
+    assert code == 1 and out["status"] == "FAILED"
+    code, out = _main(tmp_path, "nojob", str(tmp_path / "none"), future, fake_run())
+    assert code == 1 and out["status"] == "FAILED"
+    code, out = _main(tmp_path, "ended", job, "2026-01-01T00:00:00Z", fake_run())
+    assert code == 0 and out["status"] == "WINDOW_ENDED" and not os.path.exists(tmp_path / "ended" / "2026")
+    assert R.main(["verify", "--data", str(tmp_path / "ok")]) == 0
+    os.makedirs(tmp_path / "bad" / "2026")
+    (tmp_path / "bad" / "2026" / "2026-01-01.jsonl.sha256").write_text("x")
+    assert R.main(["verify", "--data", str(tmp_path / "bad")]) == 1
+
+
+def test_engine_commit_unset_is_recorded_as_a_warning(tmp_path, job, monkeypatch):
+    monkeypatch.delenv("SECTOR_ENGINE_COMMIT", raising=False)
+    code, out = _main(tmp_path, "d", job, "2099-01-01T00:00:00Z", fake_run())
+    assert code == 0 and out["warnings"] == [R.NO_ENGINE]
+    day = sorted(os.listdir(tmp_path / "d"))[0]
+    got = [json.loads(x) for x in open(next(iter(__import__("glob").glob(str(tmp_path / "d" / day / "*.jsonl")))))]
+    assert all(x["engineCommit"] is None and x["warnings"] == [R.NO_ENGINE] for x in got)
+
+
+def test_non_finite_model_value_is_an_error_line_and_lines_stay_strict_json(tmp_path, job):
+    lake0 = R.SCORED_LAKES[0]
+    states = {lk: state(lk) for lk in R.SCORED_LAKES}
+    states[lake0] = dict(state(lake0), modelCurrentF=float("nan"), detail={"x": [float("inf")]})
+    res = rec(tmp_path, job, t(24), run=fake_run(states))
+    assert res["status"] == "PARTIAL" and res["errors"] == {lake0: "state has no finite numeric modelCurrentF"}
+    raw = open(R.day_path(str(tmp_path / "data"), "2026-12-24")).read()
+    assert "NaN" not in raw and "Infinity" not in raw
+    first = json.loads(raw.splitlines()[0], parse_constant=lambda c: pytest.fail(c))
+    assert first["modelCurrentF"] is None and first["state"]["detail"] == {"x": [None]}
+    assert "modelCurrentF" in first["warnings"][0] and "detail.x[0]" in first["warnings"][0]
+
+
+# ---------------------------------------------------------------- crash windows: sealing is resumable
+def _clean_chain(tmp_path, job):
+    """The chain a crash-free history gives: records on 12-24, then the 12-25 run seals 12-24."""
+    (tmp_path / "clean").mkdir()
+    rec(tmp_path / "clean", job, t(24))
+    rec(tmp_path / "clean", job, t(25))
+    return R.chain_lines(str(tmp_path / "clean" / "data"))
+
+
+def _crashed(tmp_path, job, window):
+    data = str(tmp_path / "data")
+    rec(tmp_path, job, t(24))
+    p = R.day_path(data, "2026-12-24")
+    sha = R.sha256_file(p)
+    link = R.chain_next("", "2026-12-24", sha)
+    if window == "sha256 cut short":
+        with open(p + ".sha256", "w") as fh:
+            fh.write(sha[:20])
+        os.chmod(p + ".sha256", 0o444)
+    if window in ("sha256 written", "chmod done", "chain line cut short"):
+        with open(p + ".sha256", "w") as fh:
+            fh.write(f"{sha}  2026-12-24.jsonl\n")
+        os.chmod(p + ".sha256", 0o444)
+    if window in ("chmod done", "chain line cut short"):
+        os.chmod(p, 0o444)
+    if window == "chain line cut short":
+        with open(os.path.join(data, "chain.sha256"), "w") as fh:
+            fh.write(f"2026-12-24  {sha}  {link[:30]}")
+    return data
+
+
+@pytest.mark.parametrize("window", ["sha256 cut short", "sha256 written", "chmod done", "chain line cut short"])
+def test_every_seal_crash_window_is_finished_by_the_next_run(tmp_path, job, window):
+    clean = _clean_chain(tmp_path, job)
+    data = _crashed(tmp_path, job, window)
+    if window != "sha256 cut short":
+        assert R.verify(data, now=t(25))["status"] == "BROKEN"              # visible until finished
+    res = rec(tmp_path, job, t(25))
+    assert res["status"] == "OK" and res["sealed"] == ["2026-12-24"]
+    assert R.chain_lines(data) == clean                                      # the same chain as without the crash
+    assert R.verify(data, now=t(25))["status"] == "OK"
+    p = R.day_path(data, "2026-12-24")
+    assert not os.stat(p).st_mode & 0o222
+
+
+def test_a_complete_sha256_that_does_not_match_is_refused_not_overwritten(tmp_path, job):
+    data = str(tmp_path / "data")
+    rec(tmp_path, job, t(24))
+    p = R.day_path(data, "2026-12-24")
+    with open(p + ".sha256", "w") as fh:
+        fh.write(f"{'0' * 64}  2026-12-24.jsonl\n")
+    with pytest.raises(RuntimeError, match="does not match its .sha256"):
+        rec(tmp_path, job, t(25))
+
+
+# ---------------------------------------------------------------- verify is complete
+def _two_sealed_days(tmp_path, job):
+    data = str(tmp_path / "data")
+    for day in (24, 25, 26):
+        rec(tmp_path, job, t(day))
+    return data
+
+
+def test_verify_reports_a_truncated_chain(tmp_path, job):
+    data = _two_sealed_days(tmp_path, job)
+    c = os.path.join(data, "chain.sha256")
+    lines = open(c).read().splitlines(True)
+    open(c, "w").write(lines[0])
+    assert R.verify(data, now=t(26))["problems"] == ["2026-12-25: .sha256 present but not in the chain",
+                                                      "2026-12-25: finished day not sealed"]
+    open(c, "w").write(lines[0] + lines[1][:40])
+    assert "chain.sha256 ends with a line cut short" in R.verify(data, now=t(26))["problems"]
+
+
+def test_verify_reports_a_deleted_chain(tmp_path, job):
+    data = _two_sealed_days(tmp_path, job)
+    os.unlink(os.path.join(data, "chain.sha256"))
+    res = R.verify(data, now=t(26))
+    assert res["status"] == "BROKEN" and res["chainHead"] is None and "chain.sha256 is missing" in res["problems"]
+    assert "2026-12-24: finished day not sealed" in res["problems"]
+
+
+def test_verify_reports_a_missing_sha256_and_a_missing_day_file(tmp_path, job):
+    data = _two_sealed_days(tmp_path, job)
+    os.unlink(R.day_path(data, "2026-12-24") + ".sha256")
+    os.unlink(R.day_path(data, "2026-12-25"))
+    assert R.verify(data, now=t(26))["problems"] == ["2026-12-24: .sha256 missing", "2026-12-25: day file missing"]
+
+
+def test_verify_reports_garbage_lines_without_raising(tmp_path, job):
+    data = _two_sealed_days(tmp_path, job)
+    with open(os.path.join(data, "chain.sha256"), "ab") as fh:
+        fh.write(b"garbage\n\xff\xfe  not a line\n")
+    os.chmod(R.day_path(data, "2026-12-24") + ".sha256", 0o644)
+    with open(R.day_path(data, "2026-12-24") + ".sha256", "w") as fh:
+        fh.write("nonsense")
+    res = R.verify(data, now=t(26))
+    assert res["problems"] == ["chain.sha256 line 3 is malformed", "chain.sha256 line 4 is malformed",
+                               "2026-12-24: .sha256 is malformed"]
+    assert res["chainHead"]["date"] == "2026-12-25"
+
+
+def test_verify_reports_an_unsealed_past_day(tmp_path, job):
+    data = str(tmp_path / "data")
+    rec(tmp_path, job, t(24))
+    assert R.verify(data, now=t(24))["status"] == "OK"                      # today may be open
+    assert R.verify(data, now=t(25))["problems"] == ["2026-12-24: finished day not sealed"]
+
+
+# ---------------------------------------------------------------- appends
+def test_a_line_cut_short_is_closed_and_flagged_not_merged(tmp_path, job):
+    data = str(tmp_path / "data")
+    rec(tmp_path, job, t(24, 5))
+    p = R.day_path(data, "2026-12-24")
+    with open(p, "ab") as fh:
+        fh.write(b'{"schema":"wt-sat-1-recorder-v2","lakeId":"Cae')
+    res = rec(tmp_path, job, t(24, 6))
+    assert res["status"] == "OK" and res["flaggedPartialLine"] is True
+    raw = open(p, "rb").read().split(b"\n")
+    assert raw[10] == b'{"schema":"wt-sat-1-recorder-v2","lakeId":"Cae'
+    flag = json.loads(raw[11])
+    assert flag["flag"] == "PARTIAL_LINE_BEFORE" and flag["partialBytes"] == len(raw[10])
+    assert [json.loads(x)["readAtUtc"] for x in raw[12:22]] == ["2026-12-24T06:10:00Z"] * 10 and raw[22] == b""
+
+
+def test_a_line_cut_short_on_the_last_run_of_a_day_is_flagged_before_sealing(tmp_path, job):
+    data = str(tmp_path / "data")
+    rec(tmp_path, job, t(24, 23))
+    p = R.day_path(data, "2026-12-24")
+    with open(p, "ab") as fh:
+        fh.write(b'{"cut')
+    rec(tmp_path, job, t(25, 0))
+    raw = open(p, "rb").read()
+    assert raw.endswith(b"\n") and json.loads(raw.splitlines()[-1])["flag"] == "PARTIAL_LINE_BEFORE"
+    assert R.verify(data, now=t(25))["status"] == "OK"
+
+
+def test_a_run_spanning_midnight_goes_to_the_day_it_started(tmp_path, job):
+    data = str(tmp_path / "data")
+    start = dt.datetime(2026, 12, 24, 23, 59, 50, tzinfo=UTC)
+
+    def slow(cmd):                                                           # finishes after midnight
+        return fake_run()(cmd)
+    rec(tmp_path, job, start, run=slow)
+    assert len(lines(data, "2026-12-24")) == 10 and not os.path.exists(R.day_path(data, "2026-12-25"))
+    assert rec(tmp_path, job, t(25, 0))["sealed"] == ["2026-12-24"]
+    assert len(lines(data, "2026-12-25")) == 10
+
+
+def test_clock_going_backwards(tmp_path, job):
+    data = str(tmp_path / "data")
+    rec(tmp_path, job, t(24, 6))
+    res = rec(tmp_path, job, t(24, 5))                                       # same day, earlier: recorded with a warning
+    assert res["status"] == "OK" and res["warnings"] == ["clock went backwards: the previous line was read at 2026-12-24T06:10:00Z"]
+    rec(tmp_path, job, t(26))                                                # seals 12-24
+    calls = []
+    res = rec(tmp_path, job, t(24, 7), run=fake_run(calls=calls))            # back onto a sealed day: nothing written
+    assert res["status"] == "CLOCK_BEHIND" and res["recorded"] == 0 and calls == []
+    assert R.verify(data, now=t(26))["status"] == "OK"
+
+
+def test_timeout_path_is_recorded(tmp_path, job):
+    def timed_out(cmd):
+        return 124, "artifact_entry timed out after 240 s (process group killed)"
+    res = rec(tmp_path, job, t(24), run=timed_out)
+    assert res["status"] == "FAILED" and "timed out" in next(iter(res["errors"].values()))
+
+
+def test_run_entry_kills_the_whole_process_group_on_timeout(tmp_path):
+    pidfile = tmp_path / "child.pid"
+    script = (f"import subprocess, sys, time; c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+              f"open({str(pidfile)!r}, 'w').write(str(c.pid)); time.sleep(60)")
+    t0 = __import__("time").monotonic()
+    code, tail = R.run_entry([sys.executable, "-c", script], timeout=2)
+    assert code == 124 and "process group killed" in tail and __import__("time").monotonic() - t0 < 30
+    child = int(pidfile.read_text())
+    for _ in range(50):
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            break
+        __import__("time").sleep(0.1)
+    else:
+        pytest.fail("the grandchild survived the timeout")
