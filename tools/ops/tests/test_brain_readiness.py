@@ -203,21 +203,22 @@ def test_a_saved_snapshot_never_reports_read_errors(tmp_path):
     assert "readErrors" not in json.loads(out.read_text())
 
 
-# ---------- box 2 ("runs clean") from the Pulse run history and ops-status cycles (Engine afternoon 2026-12-15) ----------
+# ---------- box 2 ("runs clean") from the Pulse run history; ops-status cycles are context only (Engine afternoon 2026-12-15) ----------
 def history(**brains):
-    return {"schema": "pulse-run-history-v1", "windowStart": ago(24), "windowEnd": ago(0.5), "brains": {
-        b: {"brainId": b, "centralJobs": [f"{b}-central"] if ok is not None else [], "succeeded24h": ok or 0, "failed24h": bad or 0,
-            "finished24h": (ok or 0) + (bad or 0)} for b, (ok, bad) in brains.items()}}
+    """The shape the Mac mini posts: per-Brain totals over its central jobs, plus one entry per job."""
+    doc = {"schema": "pulse-run-history-v1", "windowStart": ago(24.5), "windowEnd": ago(0.5), "brains": {}, "jobs": {}}
+    for b, (ok, bad) in brains.items():
+        doc["jobs"][f"{b}-research"] = {"brainId": b, "role": "research-or-shadow", "succeeded24h": 21, "failed24h": 0}
+        if ok is not None:
+            doc["jobs"][f"{b}-central"] = {"brainId": b, "role": "central", "succeeded24h": ok, "failed24h": bad}
+        doc["brains"][b] = {"brainId": b, "centralJobs": [f"{b}-central"] if ok is not None else [], "succeeded24h": ok or 0,
+                            "failed24h": bad or 0}
+    return doc
 
 
-def bare(bid):
-    """Evidence with no RTDB executions at all."""
-    return BR.read_evidence({"jobs": {}, "brains": {}})
-
-
-def runs_clean(bid, ev=None, hist=None, cycles=None, manifest=None):
-    manifest = manifest or MANIFEST
-    return BR.gate_runs_clean(bid, manifest["brains"][bid], ev or bare(bid), NOW, hist, cycles)
+def runs_clean(bid, ev=None, hist=None, manifest=None):
+    ev = ev or BR.read_evidence({"jobs": {}, "brains": {}})            # no RTDB executions at all
+    return BR.gate_runs_clean(bid, (manifest or MANIFEST)["brains"][bid], ev, NOW, hist)
 
 
 def test_pulse_central_runs_fill_box_two_for_a_brain_with_no_orchestrator_record():
@@ -225,23 +226,59 @@ def test_pulse_central_runs_fill_box_two_for_a_brain_with_no_orchestrator_record
     assert g["mark"] == "✓" and not g["unverified"] and "Pulse water-temp-central: 2 ok, 0 failed" in g["value"]
     assert runs_clean("water-temp", hist=history(**{"water-temp": (2, 1)}))["mark"] == "½"
     assert runs_clean("water-temp", hist=history(**{"water-temp": (0, 3)}))["mark"] == "✗"
+    assert runs_clean("sector-intelligence", hist=history(**{"sector-intelligence": (0, 3)}))["mark"] == "✗"
 
 
 def test_research_and_shadow_jobs_never_count_and_no_central_job_stays_unverified():
     m = {"brains": {"wind": {"executionTarget": {"kind": "cloud-run-job", "job": "wind-hourly"}}}}
     h = history(wind=(None, None))                                    # only wind-bakeoff (research) on Pulse: no central job
     g = runs_clean("wind", hist=h, manifest=m)
-    assert g["mark"] == "?" and g["unverified"]
+    assert g["mark"] == "?" and g["unverified"] and g["value"] == "no finished execution in the last 24 h"
     assert runs_clean("water-temp", hist=history(**{"water-temp": (0, 0)}))["mark"] == "?"      # a central job that never finished
+    h["brains"]["wind"].update(centralJobs=["wind-research"], succeeded24h=21)                  # a research job passed off as central
+    g = runs_clean("wind", hist=h, manifest=m)
+    assert g["mark"] == "?" and "not a central job of this Brain" in g["value"]
 
 
-def test_an_old_future_or_foreign_run_history_is_not_used():
+def test_a_malformed_brain_entry_is_not_used_and_says_why():
+    def edited(brain=None, job=None, drop_jobs=False):
+        h = history(**{"water-temp": (2, 0)})
+        h["brains"]["water-temp"].update(brain or {})
+        h["jobs"]["water-temp-central"].update(job or {})
+        if drop_jobs:
+            del h["jobs"]
+        return h
+    for h, why in ((edited({"succeeded24h": True}), "malformed run counts"), (edited({"failed24h": -1}), "malformed run counts"),
+                   (edited(job={"failed24h": None}), "malformed run counts"), (edited(job={"failed24h": 2}), "disagree"),
+                   (edited({"centralJobs": [7]}), "malformed centralJobs"), (edited({"centralJobs": ["water-temp-central"] * 2}), "malformed"),
+                   (edited({"centralJobs": "water-temp-central"}), "malformed entry"), (edited(drop_jobs=True), "malformed entry"),
+                   (edited(job={"brainId": "wind"}), "not a central job of this Brain"),
+                   ({**edited(), "brains": {"water-temp": [1]}}, "malformed entry")):
+        g = runs_clean("water-temp", hist=h)
+        assert g["mark"] == "?" and g["unverified"] and why in g["value"], (why, g)
+
+
+def test_an_old_future_wrong_length_or_foreign_run_history_is_not_used():
     h = history(**{"water-temp": (2, 0)})
     assert BR.usable_run_history(h, NOW)[0] is h
-    for change, why in (({"windowEnd": ago(7)}, "more than 6 h"), ({"windowEnd": ago(-1)}, "after the assessment time"),
-                        ({"windowEnd": None}, "no windowEnd"), ({"schema": "other"}, "is not pulse-run-history-v1")):
+    for change, why in (({"windowStart": ago(31), "windowEnd": ago(7)}, "more than 6 h"),
+                        ({"windowStart": ago(23), "windowEnd": ago(-1)}, "after the assessment time"),
+                        ({"windowStart": ago(720)}, "is not 24 h"), ({"windowStart": ago(2)}, "is not 24 h"),
+                        ({"windowStart": None}, "no windowStart"), ({"windowEnd": None}, "no windowStart or windowEnd"),
+                        ({"schema": "other"}, "is not pulse-run-history-v1")):
         doc, reason = BR.usable_run_history({**h, **change}, NOW)
         assert doc is None and why in reason
+
+
+def test_a_time_without_an_offset_is_utc_whatever_the_host_zone(monkeypatch):
+    import time
+    monkeypatch.setenv("TZ", "America/Chicago")
+    time.tzset()
+    try:
+        assert BR.parse_time("2026-12-14T20:00:00") == NOW == BR.parse_time("2026-12-14T14:00:00-06:00")
+    finally:
+        monkeypatch.undo()
+        time.tzset()
 
 
 OPS = """2026-12-14T19:23:29.1Z ## brain-orchestrator executions (newest first)
@@ -256,23 +293,19 @@ OPS = """2026-12-14T19:23:29.1Z ## brain-orchestrator executions (newest first)
 watchdog latch: CLEARED"""
 
 
-def ops(**kw):
-    t = {"c1": ago(1.2), "d1": ago(1.1), "c2": ago(2.2), "d2": ago(2.1), "c3": ago(0.2), "old": ago(30)}
-    t.update(kw)
-    return OPS.format(**t)
+def ops():
+    return OPS.format(c1=ago(1.2), d1=ago(1.1), c2=ago(2.2), d2=ago(2.1), c3=ago(0.2), old=ago(30))
 
 
-def test_ops_status_cycles_fill_box_two_for_in_process_brains_only():
+def test_ops_status_context_counts_only_real_completed_recent_cycles():
     cycles = BR.parse_ops_status([ops()])
     assert [c["name"][-5:] for c in cycles] == ["eeeee", "aaaaa", "bbbbb", "ccccc", "ddddd", "fffff"]
-    g = runs_clean("sector-intelligence", cycles=cycles)
-    assert g["mark"] == "✓" and "orchestrator cycles (ops-status): 2 ok, 0 failed" in g["value"]   # dry-run, manual, running, old: ignored
-    assert runs_clean("water-temp", cycles=cycles)["mark"] == "?"          # a job Brain is not credited with the orchestrator's cycles
-    failed = BR.parse_ops_status([ops().replace("| brain-orchestrator-bbbbb | real | {0} | {1} | 1 | 0 | 0 |".format(ago(2.2), ago(2.1)),
-                                                "| brain-orchestrator-bbbbb | real | {0} | {1} | 0 | 1 | 0 |".format(ago(2.2), ago(2.1)))])
-    assert runs_clean("sector-intelligence", cycles=failed)["mark"] == "½"
-    only_ignored = [c for c in cycles if c["name"].endswith(("ccccc", "ddddd", "eeeee", "fffff"))]
-    assert runs_clean("sector-intelligence", cycles=only_ignored)["mark"] == "?"
+    ctx = BR.ops_cycle_context(cycles, NOW)                            # dry-run, manual, running and old rows are left out
+    assert (ctx["realCycles24h"], ctx["ok"], ctx["failed"], ctx["earliest"]) == (2, 2, 0, ago(2.2))
+    row = f"| brain-orchestrator-bbbbb | real | {ago(2.2)} | {ago(2.1)} | "
+    failed = BR.ops_cycle_context(BR.parse_ops_status([ops().replace(row + "1 | 0 | 0 |", row + "0 | 1 | 0 |")]), NOW)
+    assert (failed["ok"], failed["failed"]) == (1, 1)
+    assert BR.ops_cycle_context([], NOW)["realCycles24h"] == 0 and BR.ops_cycle_context([], NOW)["earliest"] is None
 
 
 def test_several_reports_merge_by_execution_name_and_a_completed_row_wins():
@@ -280,32 +313,46 @@ def test_several_reports_merge_by_execution_name_and_a_completed_row_wins():
                           f"| brain-orchestrator-eeeee | real | {ago(0.2)} | {ago(0.1)} | 1 | 0 | 0 |")
     cycles = BR.parse_ops_status([ops(), later, ops()])
     assert len(cycles) == 6 and next(c for c in cycles if c["name"].endswith("eeeee"))["completed"] is not None
-    assert "3 ok, 0 failed" in runs_clean("sector-intelligence", cycles=cycles)["value"]
+    assert BR.ops_cycle_context(cycles, NOW)["ok"] == 3
 
 
-def test_every_source_with_evidence_adds_up():
+def test_orchestrator_executions_and_pulse_runs_of_the_same_brain_add_up():
     ev = BR.read_evidence(full_evidence())          # water-temp: orchestrator executions 1 ok, 1 failed
     g = runs_clean("water-temp", ev=ev, hist=history(**{"water-temp": (2, 0)}))
     assert g["mark"] == "½" and g["value"].startswith("1 ok, 1 failed in 24 h; ") and "Pulse" in g["value"]
     assert runs_clean("depth", hist=history(depth=(5, 0)))["mark"] == "✗"         # no executor: never scheduled, whatever else says
 
 
+def cli(tmp_path, evidence, *extra):
+    snap, out = tmp_path / "snap.json", tmp_path / "out.json"
+    snap.write_text(json.dumps(evidence))
+    assert BR.main(["--evidence", str(snap), "--now", NOW.strftime("%Y-%m-%dT%H:%M:%SZ"), "--out", str(out), *extra]) == 0
+    doc = json.loads(out.read_text())
+    return doc, {r["brainId"]: r["gateDetail"]["runsClean"]["mark"] for r in doc["brains"]}
+
+
+def test_green_cycles_never_mark_a_brain_or_soften_its_own_failures(tmp_path):
+    rep = tmp_path / "ops.md"
+    rep.write_text(ops())
+    # a cycle exits 0 when it ran nothing (paused, held, nothing due): no run of the Brain's own means "?"
+    doc, marks = cli(tmp_path, {"jobs": {}}, "--ops-status", str(rep))
+    assert marks["biological-state"] == "?" and marks["sector-intelligence"] == "?"
+    assert doc["evidenceSources"]["opsStatus"]["ok"] == 2 and "marks no gate" in doc["evidenceSources"]["opsStatus"]["note"]
+    # the Brain's only run failed while the cycles were green: ✗, not ½
+    ev = {"control": {"orchestratorV1": {"executions": {"a": {"brainId": "biological-state", "startedAt": ago(3), "status": "FAILED"}}}}}
+    assert cli(tmp_path, ev, "--ops-status", str(rep))[1]["biological-state"] == "✗"
+
+
 def test_cli_takes_the_run_history_and_ops_status_files(tmp_path):
-    snap, hist, rep, out = (tmp_path / n for n in ("snap.json", "hist.json", "ops.md", "out.json"))
-    snap.write_text(json.dumps({"jobs": {}}))
+    hist, rep = tmp_path / "hist.json", tmp_path / "ops.md"
     hist.write_text(json.dumps(history(**{"water-temp": (2, 0)})))
     rep.write_text(ops())
-    assert BR.main(["--evidence", str(snap), "--run-history", str(hist), "--ops-status", str(rep), "--now", NOW.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    "--out", str(out)]) == 0
-    doc = json.loads(out.read_text())
+    doc, marks = cli(tmp_path, {"jobs": {}}, "--run-history", str(hist), "--ops-status", str(rep))
     src = doc["evidenceSources"]
-    assert src["runHistory"]["used"] is True and len(src["runHistory"]["sha256"]) == 64 and src["opsStatus"] == {"files": 1, "cycles": 6}
-    by = {r["brainId"]: r for r in doc["brains"]}
-    assert by["water-temp"]["gateDetail"]["runsClean"]["mark"] == "✓"
-    assert by["sector-intelligence"]["gateDetail"]["runsClean"]["mark"] == "✓"
-    stale = tmp_path / "stale.json"
-    stale.write_text(json.dumps({**history(**{"water-temp": (2, 0)}), "windowEnd": ago(8)}))
-    BR.main(["--evidence", str(snap), "--run-history", str(stale), "--now", NOW.strftime("%Y-%m-%dT%H:%M:%SZ"), "--out", str(out)])
-    doc = json.loads(out.read_text())
-    assert doc["evidenceSources"]["runHistory"]["used"] is False
-    assert {r["brainId"]: r for r in doc["brains"]}["water-temp"]["gateDetail"]["runsClean"]["mark"] == "?"
+    assert src["runHistory"]["used"] is True and len(src["runHistory"]["sha256"]) == 64
+    assert (src["opsStatus"]["files"], src["opsStatus"]["cycles"], src["opsStatus"]["realCycles24h"]) == (1, 6, 2)
+    assert marks["water-temp"] == "✓" and marks["sector-intelligence"] == "?"
+    hist.write_text(json.dumps({**history(**{"water-temp": (2, 0)}), "windowStart": ago(32), "windowEnd": ago(8)}))
+    doc, marks = cli(tmp_path, {"jobs": {}}, "--run-history", str(hist))
+    assert doc["evidenceSources"]["runHistory"]["used"] is False and marks["water-temp"] == "?"
+    assert "evidenceSources" not in cli(tmp_path, {"jobs": {}})[0]
