@@ -1,0 +1,584 @@
+"""WT-SAT-1 offset/tau fit tool: synthetic data only (no network, no real sensor or satellite value). No numpy needed."""
+import datetime as dt
+import hashlib
+import json
+import os
+import sys
+
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+import wt_sat_1_fit as F  # noqa: E402
+
+UTC = dt.timezone.utc
+TRAIN = ["T1|XX", "T2|XX", "T3|XX"]
+SCORED = "S1|XX"
+
+
+def d(*a):
+    return dt.date(*a)
+
+
+def u(*a):
+    return dt.datetime(*a, tzinfo=UTC)
+
+
+def write_list(tmp_path, rows):
+    text = "".join(f"{i}\t{lake}\t{split}\t{sensors}\n" for i, (lake, split, sensors) in enumerate(rows))
+    p = tmp_path / "lakes.canonical.tsv"
+    p.write_text(text, encoding="utf-8")
+    return str(p), hashlib.sha256(text.encode()).hexdigest()
+
+
+# ---------------------------------------------------------------- frozen list
+def test_list_is_verified_and_split(tmp_path):
+    path, sha = write_list(tmp_path, [("T1|XX", "training", "USGS-1"), (SCORED, "scored", "USGS-2")])
+    rows = F.load_list(path, sha)
+    assert F.training_lakes(rows) == ["T1|XX"]
+    with pytest.raises(SystemExit, match="is not the frozen"):
+        F.load_list(path, "0" * 64)
+
+
+# ---------------------------------------------------------------- civil night of a reading (DST)
+def test_civil_night_west_grand_winter_goes_to_previous_date():
+    # lon -67.85: civil - solar = -0.48 h in EST. Solar 00:18 on 2024-01-15 -> 23:49 EST on 01-14.
+    assert F.reading_night(d(2024, 1, 15), 0.3, -67.85, "America/New_York") == d(2024, 1, 14)
+    assert F.reading_night(d(2024, 1, 15), 0.6, -67.85, "America/New_York") == d(2024, 1, 15)
+
+
+def test_civil_night_west_grand_summer_stays_on_date():
+    # EDT: civil - solar = +0.52 h, so solar 00:18 is 00:49 EDT on the same date.
+    t = F.reading_civil_time(d(2024, 7, 15), 0.3, -67.85, "America/New_York")
+    assert t.date() == d(2024, 7, 15) and (t.hour, t.minute) == (0, 49)
+
+
+def test_civil_night_across_spring_forward_and_no_view_time():
+    # 2024-03-10 is the US spring-forward date; solar 01:30 at lon -86.13 = 07:14Z = 01:14 CST (before 02:00 local switch).
+    t = F.reading_civil_time(d(2024, 3, 10), 1.5, -86.13, "America/Chicago")
+    assert (t.date(), t.hour, t.minute) == (d(2024, 3, 10), 1, 14)
+    t = F.reading_civil_time(d(2024, 3, 11), 1.5, -86.13, "America/Chicago")
+    assert (t.hour, t.minute) == (2, 14)                                    # CDT the next night
+    assert F.reading_night(d(2024, 3, 11), None, -86.13, "America/Chicago") == d(2024, 3, 11)
+
+
+def test_local_night_window_excludes_0400():
+    assert F.local_night(u(2024, 1, 10, 6, 0), "America/Chicago") == d(2024, 1, 10)     # 00:00 CST
+    assert F.local_night(u(2024, 1, 10, 9, 59), "America/Chicago") == d(2024, 1, 10)    # 03:59
+    assert F.local_night(u(2024, 1, 10, 10, 0), "America/Chicago") is None              # 04:00
+
+
+# ---------------------------------------------------------------- truth
+def _vals(night_utc_start, temps, step_min=15):
+    return [(night_utc_start + dt.timedelta(minutes=step_min * i), t) for i, t in enumerate(temps)]
+
+
+def test_truth_even_count_median_and_minimum_three_values():
+    base = u(2020, 1, 10, 6, 0)                                             # 00:00 CST
+    s = {"source": "usgs", "seriesId": "x", "tz": "America/Chicago", "values": _vals(base, [1.0, 2.0, 4.0, 10.0])}
+    assert F.lake_truth([s]) == {d(2020, 1, 10): 3.0}                       # mean of the middle two
+    s2 = {**s, "values": _vals(base, [1.0, 2.0])}
+    assert F.lake_truth([s2]) == {}                                         # fewer than 3 values
+
+
+def test_truth_revised_over_raw_and_median_across_series():
+    base = u(2020, 1, 10, 6, 0)
+    mk = lambda name, t: {"source": "cwms", "seriesId": f"LRL:{name}", "name": name, "tz": "America/Chicago",  # noqa: E731
+                          "values": _vals(base, [t, t, t])}
+    raw = mk("Finney.Temp-Water.Inst.15Minutes.0.USGS-raw", 100.0)
+    rev1 = mk("Finney.Temp-Water.Inst.15Minutes.0.USGS-rev", 5.0)
+    rev2 = mk("Finney.Temp-Water.Inst.15Minutes.0.LRGS-rev", 6.0)
+    assert F.lake_truth([raw, rev1, rev2]) == {d(2020, 1, 10): 5.5}         # raw dropped, median of two revised
+    assert F.lake_truth([raw]) == {d(2020, 1, 10): 100.0}                   # raw only: used
+    assert F.is_revised({"source": "usgs", "seriesId": "abc"})
+
+
+def test_truth_window_respects_dst():
+    # 2020-07-10 00:00 CDT = 05:00Z; 05:00Z in January would be 23:00 CST the night before.
+    s = {"source": "usgs", "seriesId": "x", "tz": "America/Chicago", "values": _vals(u(2020, 7, 10, 5, 0), [7.0, 7.0, 7.0])}
+    assert F.lake_truth([s]) == {d(2020, 7, 10): 7.0}
+    s = {**s, "values": _vals(u(2020, 1, 10, 5, 0), [7.0, 7.0, 7.0])}
+    assert F.lake_truth([s]) == {}
+
+
+# ---------------------------------------------------------------- pairing with the publication delay
+def test_newest_published_uses_p_plus_10():
+    nights = [d(2020, 1, 1), d(2020, 1, 5)]
+    assert F.newest_published(nights, d(2020, 1, 10)) is None                # 01-01 is published from 01-11
+    assert F.newest_published(nights, d(2020, 1, 11)) == d(2020, 1, 1)
+    assert F.newest_published(nights, d(2020, 1, 14)) == d(2020, 1, 1)      # 01-05 not yet published
+    assert F.newest_published(nights, d(2020, 1, 15)) == d(2020, 1, 5)      # published from P + 10
+    assert F.newest_published([d(2017, 12, 30)], d(2018, 1, 20)) is None     # outside the fit period
+
+
+def test_choose_reading_newest_and_ties():
+    t1, t2 = u(2020, 1, 1, 7), u(2020, 1, 1, 8)
+    assert F.choose_reading([(t1, 1.0), (t2, 3.0)]) == 3.0
+    assert F.choose_reading([(t2, 2.0), (t2, 4.0), (t1, 9.0)]) == 3.0
+    assert F.choose_reading([(None, 9.0), (t1, 1.0)]) == 1.0
+    assert F.choose_reading([(None, 1.0), (None, 2.0)]) == 1.5
+
+
+# ---------------------------------------------------------------- fit, minimums, fail rules
+def _synthetic(offset=1.5, lakes=TRAIN, days=500, sat_every=3, wiggle=0.5):
+    truth, m, sat = {}, {}, {}
+    start = d(2019, 1, 1)
+    for k, lake in enumerate(lakes):
+        truth[lake], m[lake], sat[lake] = {}, {}, {}
+        for i in range(days):
+            n = start + dt.timedelta(days=i)
+            truth[lake][n] = 10.0 + k + (i % 7) * wiggle
+            m[lake][n] = truth[lake][n] + 2.0                    # the model runs warm
+            if i % sat_every == 0:
+                sat[lake][n] = truth[lake][n] + offset           # skin = water + offset
+    return truth, m, sat
+
+
+def test_fit_recovers_offset_and_reports_curve():
+    truth, m, sat = _synthetic(wiggle=0.0)                                   # steady water: an old reading stays right
+    rec = F.fit(truth, m, sat)
+    assert rec["status"] == "OK" and rec["failedMinimums"] == []
+    assert rec["offsetC"] == 1.5
+    assert rec["tau"] == 60.0 and rec["tauAtGridEdge"] is True                # perfect satellite: the slowest decay wins
+    assert len(rec["maeByTauC"]) == 120 and rec["maeByTauC"]["0.5"] > rec["maeByTauC"]["60.0"]
+    assert rec["counts"]["passPairs"] == sum(len(v) for v in sat.values())
+    assert all(v["tauPairs"] > 0 for v in rec["counts"]["perLake"].values())
+
+
+def test_fit_tau_interior_when_old_readings_go_stale():
+    truth, m, sat = _synthetic()                                             # water changes night to night
+    rec = F.fit(truth, m, sat)
+    assert rec["status"] == "OK" and rec["offsetC"] == 1.5
+    assert 0.5 < rec["tau"] < 60.0 and rec["tauAtGridEdge"] is False
+    assert rec["maeByTauC"][f"{rec['tau']:.1f}"] == min(rec["maeByTauC"].values())
+
+
+def test_fit_tau_pairs_respect_the_delay():
+    truth, m, sat = _synthetic(days=40, sat_every=1)
+    rec = F.fit(truth, m, sat)
+    assert rec["counts"]["perLake"]["T1|XX"]["tauPairs"] == 40 - 10          # the first 10 nights have nothing published
+
+
+def test_fit_minimums_and_nothing_frozen():
+    truth, m, sat = _synthetic(days=150, sat_every=3)                       # 150 pass pairs, 420 tau pairs
+    rec = F.fit(truth, m, sat)
+    assert rec["status"] == "MINIMUM_NOT_MET"
+    assert rec["failedMinimums"] == ["PASS_PAIRS_BELOW_200", "TAU_PAIRS_BELOW_1000"]
+    assert rec["offsetC"] is None and rec["tau"] is None and rec["maeByTauC"] is None
+    truth, m, sat = _synthetic(lakes=TRAIN[:2], days=600, sat_every=2)      # 600 pass pairs but only 2 lakes
+    rec = F.fit(truth, m, sat)
+    assert rec["failedMinimums"] == ["FEWER_THAN_3_LAKES_WITH_20_PASS_PAIRS"]
+    truth, m, sat = _synthetic(days=330, sat_every=1)                       # 3 x 320 = 960 tau pairs
+    rec = F.fit(truth, m, sat)
+    assert rec["failedMinimums"] == ["TAU_PAIRS_BELOW_1000"]
+
+
+def test_fit_tie_takes_smaller_tau():
+    truth, m, sat = _synthetic()
+    for lake in m:                                                           # M equal to truth and satellite exact
+        m[lake] = dict(truth[lake])
+    rec = F.fit(truth, m, sat)
+    assert rec["tau"] == 0.5                                                 # every tau gives MAE 0: the smallest wins
+
+
+# ---------------------------------------------------------------- archive refusals
+def _archive(tmp_path, day="2020-01-10", min_pixels=1, readings=None, buffer_px=2, products=None,
+             date_field=None):
+    a = tmp_path / "archive" / day[:4]
+    a.mkdir(parents=True, exist_ok=True)
+    doc = {"date": date_field or day, "complete": True,
+           "products": {p: {"complete": True} for p in (products or F.REQUIRED_PRODUCTS)},
+           "readings": readings if readings is not None else
+           [{"lakeId": "T1|XX", "status": "OK", "skinTempK": 283.15, "viewTimeLocalSolarH": 1.5, "product": "VNP21A1N"}],
+           "rules": {"minPixels": min_pixels, "cloudBufferPx": buffer_px}}
+    (a / f"{day}.json").write_text(json.dumps(doc))
+    return str(tmp_path / "archive")
+
+
+def test_archive_refuses_min_pixels_not_1(tmp_path):
+    arch = _archive(tmp_path, min_pixels=3)
+    with pytest.raises(SystemExit, match="minPixels"):
+        F.load_archive(arch, {"T1|XX"}, {"T1|XX": -86.0}, {"T1|XX": "America/Chicago"})
+
+
+def test_archive_refuses_a_non_default_cloud_buffer(tmp_path):
+    arch = _archive(tmp_path, buffer_px=0)
+    with pytest.raises(SystemExit, match="cloudBufferPx"):
+        F.load_archive(arch, {"T1|XX"}, {"T1|XX": -86.0}, {"T1|XX": "America/Chicago"})
+
+
+def test_archive_refuses_a_missing_product_and_a_wrong_date_field(tmp_path):
+    args = ({"T1|XX"}, {"T1|XX": -86.0}, {"T1|XX": "America/Chicago"})
+    with pytest.raises(SystemExit, match="products are"):
+        F.load_archive(_archive(tmp_path / "a", products=["VNP21A1N"]), *args)
+    with pytest.raises(SystemExit, match="date field"):
+        F.load_archive(_archive(tmp_path / "b", date_field="2020-01-11"), *args)
+    src = open(os.path.join(HERE, "..", "..", "..", "jobs", "lake-skin-temp", "skin_temp.py"), encoding="utf-8").read()
+    line = next(x for x in src.splitlines() if x.startswith("DEFAULT_PRODUCTS"))
+    assert all(f'"{p}"' in line for p in F.REQUIRED_PRODUCTS) and line.count('"') == 2 * len(F.REQUIRED_PRODUCTS)
+
+
+def test_archive_lists_lakes_without_any_record(tmp_path):
+    arch = _archive(tmp_path, readings=[{"lakeId": "T1|XX", "status": "CLOUDY"}])
+    lakes = {"T1|XX", "T2|XX"}
+    _, cov = F.load_archive(arch, lakes, {x: -86.0 for x in lakes}, {x: "America/Chicago" for x in lakes})
+    assert cov["lakesWithoutRecords"] == ["T2|XX"]               # a cloudy lake has a record; an unrequested one has none
+
+
+def test_archive_reports_expected_present_and_missing_nights(tmp_path):
+    _archive(tmp_path)
+    arch = _archive(tmp_path, day="2020-01-12")
+    _, cov = F.load_archive(arch, {"T1|XX"}, {"T1|XX": -86.0}, {"T1|XX": "America/Chicago"})
+    assert (cov["nightsExpected"], cov["nightsPresent"], cov["nightsMissing"]) == (2922, 2, 2920)
+    assert "2020-01-11" in cov["missingNights"] and "2020-01-12" not in cov["missingNights"]
+    (tmp_path / "archive" / "copy").mkdir()
+    (tmp_path / "archive" / "copy" / "2020-01-12.json").write_text((tmp_path / "archive" / "2020" / "2020-01-12.json").read_text())
+    with pytest.raises(SystemExit, match="second archive file"):
+        F.load_archive(arch, {"T1|XX"}, {"T1|XX": -86.0}, {"T1|XX": "America/Chicago"})
+
+
+def test_archive_refuses_scored_lake_reading(tmp_path):
+    arch = _archive(tmp_path, readings=[{"lakeId": SCORED, "status": "OK", "skinTempK": 280.0}])
+    with pytest.raises(SystemExit, match="not a training lake"):
+        F.load_archive(arch, {"T1|XX"}, {"T1|XX": -86.0}, {"T1|XX": "America/Chicago"})
+
+
+def test_archive_refuses_dates_outside_window(tmp_path):
+    arch = _archive(tmp_path, day="2026-01-02")
+    with pytest.raises(SystemExit, match="outside"):
+        F.load_archive(arch, {"T1|XX"}, {"T1|XX": -86.0}, {"T1|XX": "America/Chicago"})
+
+
+def test_archive_reading_in_celsius_and_night(tmp_path):
+    arch = _archive(tmp_path)
+    sat, cov = F.load_archive(arch, {"T1|XX"}, {"T1|XX": -86.0}, {"T1|XX": "America/Chicago"})
+    assert sat == {"T1|XX": {d(2020, 1, 10): pytest.approx(10.0)}} and cov["files"] == 1 and cov["readingsOk"] == 1
+
+
+# ---------------------------------------------------------------- truth / forcing refusals
+LSHA = "f" * 64
+
+
+def _truth_dir(path, docs, list_sha=LSHA):
+    """A finished fetch-truth folder: docs is [(file name, document)]."""
+    path.mkdir(exist_ok=True)
+    items = []
+    for name, doc in docs:
+        sha = F.write_json(str(path / name), doc)
+        items.append({"file": name, "lakeId": doc["lakeId"], "seriesId": doc.get("seriesId"), "sha256": sha})
+    F.write_json(str(path / "truth.provenance.json"),
+                 {"schema": F.SCHEMA, "step": "fetch-truth", "listSha256": list_sha, "files": items})
+    return str(path)
+
+
+def _truth_doc(lake="T1|XX", values=(("2020-01-10T07:00:00Z", 5.0),), series="x"):
+    return {"lakeId": lake, "source": "usgs", "seriesId": series, "tz": "America/Chicago", "unit": "C",
+            "values": [list(v) for v in values]}
+
+
+def test_truth_dir_refuses_scored_lake_and_out_of_window(tmp_path):
+    with pytest.raises(SystemExit, match="not a training lake"):
+        F.load_truth_dir(_truth_dir(tmp_path / "a", [("a.json", _truth_doc(SCORED))]), {"T1|XX"}, LSHA)
+    late = _truth_doc(values=[("2026-01-10T07:00:00Z", 5.0)])
+    with pytest.raises(SystemExit, match="outside the 2018-2025"):
+        F.load_truth_dir(_truth_dir(tmp_path / "b", [("a.json", late)]), {"T1|XX"}, LSHA)
+
+
+def test_truth_dir_refuses_a_value_that_is_not_a_number(tmp_path):
+    bad = _truth_doc(values=[("2020-01-10T07:00:00Z", float("nan"))])
+    with pytest.raises(SystemExit, match="not a number"):
+        F.load_truth_dir(_truth_dir(tmp_path / "t", [("a.json", bad)]), {"T1|XX"}, LSHA)
+
+
+def test_truth_dir_refuses_an_interrupted_fetch(tmp_path):
+    t = _truth_dir(tmp_path / "t", [("a.json", _truth_doc())])
+    os.remove(os.path.join(t, "truth.provenance.json"))
+    with pytest.raises(SystemExit, match="did not finish"):
+        F.load_truth_dir(t, {"T1|XX"}, LSHA)
+
+
+def test_truth_dir_refuses_missing_extra_and_edited_files(tmp_path):
+    docs = [("a.json", _truth_doc(series="rev")), ("b.json", _truth_doc(series="raw"))]
+    t = _truth_dir(tmp_path / "gone", docs)
+    os.remove(os.path.join(t, "a.json"))                         # without this check the lake would fall back to raw
+    with pytest.raises(SystemExit, match="exactly the files"):
+        F.load_truth_dir(t, {"T1|XX"}, LSHA)
+    t = _truth_dir(tmp_path / "extra", docs)
+    F.write_json(os.path.join(t, "c.json"), _truth_doc(series="c"))
+    with pytest.raises(SystemExit, match="exactly the files"):
+        F.load_truth_dir(t, {"T1|XX"}, LSHA)
+    t = _truth_dir(tmp_path / "edited", docs)
+    with open(os.path.join(t, "a.json"), "a") as fh:
+        fh.write(" ")
+    with pytest.raises(SystemExit, match="does not match its provenance"):
+        F.load_truth_dir(t, {"T1|XX"}, LSHA)
+
+
+def test_truth_dir_refuses_another_list_and_a_missing_lake_and_flags_empty_series(tmp_path):
+    t = _truth_dir(tmp_path / "t", [("a.json", _truth_doc()), ("b.json", _truth_doc(values=(), series="none"))])
+    with pytest.raises(SystemExit, match="not the frozen"):
+        F.load_truth_dir(t, {"T1|XX"}, "0" * 64)
+    with pytest.raises(SystemExit, match="no data file for training lakes"):
+        F.load_truth_dir(t, {"T1|XX", "T2|XX"}, LSHA)
+    _, tz, empty = F.load_truth_dir(t, {"T1|XX"}, LSHA)
+    assert tz == {"T1|XX": "America/Chicago"} and empty == ["T1|XX: none"]
+
+
+def _forcing_dir(path, items, list_sha=LSHA, body=b"{}"):
+    path.mkdir(exist_ok=True)
+    (path / "f.json").write_bytes(body)
+    (path / "forcing.provenance.json").write_text(json.dumps(
+        {"schema": F.SCHEMA, "step": "fetch-forcing", "listSha256": list_sha, "items": items}))
+    return str(path)
+
+
+def test_forcing_dir_refuses_scored_lake_tampering_and_another_list(tmp_path):
+    sha = hashlib.sha256(b"{}").hexdigest()
+    good = {"lakeId": "T1|XX", "file": "f.json", "sha256": sha}
+    with pytest.raises(SystemExit, match="not a training lake"):
+        F.load_forcing_dir(_forcing_dir(tmp_path / "a", [{**good, "lakeId": SCORED}]), {"T1|XX"}, LSHA)
+    with pytest.raises(SystemExit, match="does not match"):
+        F.load_forcing_dir(_forcing_dir(tmp_path / "b", [{**good, "sha256": "0"}]), {"T1|XX"}, LSHA)
+    with pytest.raises(SystemExit, match="not the frozen"):
+        F.load_forcing_dir(_forcing_dir(tmp_path / "c", [good], list_sha="0" * 64), {"T1|XX"}, LSHA)
+    with pytest.raises(SystemExit, match="no data file for training lakes"):
+        F.load_forcing_dir(_forcing_dir(tmp_path / "d", []), {"T1|XX"}, LSHA)
+    with pytest.raises(SystemExit, match="every day"):
+        F.load_forcing_dir(_forcing_dir(tmp_path / "e", [good]), {"T1|XX"}, LSHA)
+    wrong_step = _forcing_dir(tmp_path / "g", [good])
+    os.rename(os.path.join(wrong_step, "forcing.provenance.json"), os.path.join(wrong_step, "truth.provenance.json"))
+    with pytest.raises(SystemExit, match="is not a"):
+        F.load_truth_dir(wrong_step, {"T1|XX"}, LSHA)
+
+
+def test_m0_hindcast_covers_fit_nights_only():
+    days, start = [], F.FORCING_START
+    while start <= F.FORCING_END:
+        days.append(start.isoformat())
+        start += dt.timedelta(days=1)
+    n = len(days)
+    doc = {"daily": {"time": days, "temperature_2m_mean": [10.0] * n, "shortwave_radiation_sum": [10.0] * n,
+                     "wind_speed_10m_mean": [3.0] * n, "relative_humidity_2m_mean": [70.0] * n}}
+    m = F.lake_m0(doc)
+    assert min(m) == F.FIT_FIRST and max(m) == F.FIT_LAST and len(m) == (F.FIT_LAST - F.FIT_FIRST).days + 1
+
+
+# ---------------------------------------------------------------- request limits
+def test_requests_outside_the_fit_window_are_refused():
+    with pytest.raises(SystemExit, match="one calendar year"):
+        F.check_url(F.USGS_CONTINUOUS + "?datetime=2018-01-01T00:00:00Z/2026-12-31T00:00:00Z")
+    with pytest.raises(SystemExit, match="outside 2018-2025"):
+        F.check_url(F.CWMS_TIMESERIES + "?begin=2018-01-01T00:00:00Z&end=2026-01-01T00:00:00Z")
+    with pytest.raises(SystemExit, match="not allowlisted"):
+        F.check_url("https://example.com/x")
+    with pytest.raises(SystemExit, match="outside|one calendar year"):       # 8 years at once: the API allows 3
+        F.check_url(F.USGS_CONTINUOUS + "?datetime=" + F.READ_FROM_UTC + "/" + F.READ_TO_UTC)
+    for a, b in F.USGS_WINDOWS:
+        F.check_url(F.USGS_CONTINUOUS + f"?datetime={a}/{b}")
+        F.check_url(F.USGS_CONTINUOUS.replace("/v0/", "/v1/") + f"?datetime={a}/{b}")
+
+
+def test_usgs_windows_cover_exactly_the_fit_period():
+    assert F.USGS_WINDOWS[0][0] == F.READ_FROM_UTC and F.USGS_WINDOWS[-1][1] == F.READ_TO_UTC and len(F.USGS_WINDOWS) == 8
+    for (_, end), (start, _) in zip(F.USGS_WINDOWS, F.USGS_WINDOWS[1:]):
+        assert F.parse_utc(start) - F.parse_utc(end) == dt.timedelta(seconds=1)
+
+
+def test_redirect_is_checked_before_it_is_followed():
+    h = F._CheckedRedirect()
+    q = "?datetime={}/{}".format(*F.USGS_WINDOWS[0])
+    req = F.urllib.request.Request(F.USGS_CONTINUOUS + q)
+    v1 = F.USGS_CONTINUOUS.replace("/v0/", "/v1/") + q
+    assert h.redirect_request(req, None, 301, "", {}, v1).full_url == v1
+    for bad in ("https://example.com/x", F.USGS_CONTINUOUS + "?datetime=2026-01-01T00:00:00Z/2026-12-31T23:59:59Z"):
+        with pytest.raises(SystemExit, match="REFUSED"):
+            h.redirect_request(req, None, 301, "", {}, bad)
+
+
+def _by_year(pages):
+    """A fake USGS: {year: page}, an empty page for the other years."""
+    return lambda url: json.dumps(pages.get(F.urllib.parse.parse_qs(F.urllib.parse.urlparse(url).query)["datetime"][0][:4],
+                                            {"features": []})).encode()
+
+
+def test_usgs_values_parse_and_refuse():
+    page = {"features": [{"properties": {"time": "2020-01-10T06:00:00Z", "value": "5.5", "approval_status": "Approved"}},
+                         {"properties": {"time": "2020-01-10T06:15:00Z", "value": None, "approval_status": "Approved"}},
+                         {"properties": {"time": "2020-01-10T06:20:00Z", "value": "NaN", "approval_status": "Approved"}},
+                         {"properties": {"time": "2020-01-10T06:30:00Z", "value": "9", "approval_status": "Estimated"}}],
+            "links": []}
+    prov, windows = [], []
+    assert F.usgs_values("s1", _by_year({"2020": page}), prov, windows) == [(u(2020, 1, 10, 6, 0), 5.5)]
+    assert len(prov) == 8 and [w["valuesServed"] for w in windows] == [0, 0, 4, 0, 0, 0, 0, 0]
+    assert windows[2]["valuesUsed"] == 1 and windows[2]["first"].startswith("2020-01-10T06:00")
+    with pytest.raises(SystemExit, match="outside the requested"):           # a 2020 value in answer to the 2019 request
+        F.usgs_values("s1", _by_year({"2019": page}), [])
+    with pytest.raises(SystemExit, match="no features list"):
+        F.usgs_values("s1", _by_year({"2020": {"code": "x"}}), [])
+    page["features"][0]["properties"].pop("approval_status")
+    with pytest.raises(SystemExit, match="approval_status"):
+        F.usgs_values("s1", _by_year({"2020": page}), [])
+
+
+def test_usgs_paging_is_followed_to_the_end():
+    def page(minute, nxt=None):
+        return {"features": [{"properties": {"time": f"2018-01-10T06:{minute:02d}:00Z", "value": "5", "approval_status": "Approved"}}]
+                if minute is not None else [], "links": [{"rel": "next", "href": nxt}] if nxt else []}
+    pages = {"p2": page(15, "p3"), "p3": page(None, "p4")}                  # an empty page ends the paging
+    first = [page(0, "p2")]
+
+    def fetch(url):
+        return json.dumps(pages[url] if url in pages else first[0] if "2018-01-01" in url else page(None)).encode()
+    assert [t.minute for t, _ in F.usgs_values("s1", fetch, [])] == [0, 15]
+    pages["p3"] = page(30, "p2")
+    with pytest.raises(SystemExit, match="repeats a page"):
+        F.usgs_values("s1", fetch, [])
+
+
+def test_http_get_retries_a_dropped_read_and_checks_redirects(monkeypatch):
+    assert any(isinstance(h, F._CheckedRedirect) for h in F._OPENER.handlers)
+    url = F.USGS_CONTINUOUS + "?datetime={}/{}".format(*F.USGS_WINDOWS[0])
+    errors = [F.http.client.IncompleteRead(b""), ConnectionResetError()]
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def geturl(self):
+            return url
+
+        def read(self):
+            if errors:
+                raise errors.pop()
+            return b"ok"
+    monkeypatch.setattr(F.time, "sleep", lambda s: None)
+    monkeypatch.setattr(F._OPENER, "open", lambda req, timeout: Response())
+    assert F.http_get(url) == b"ok" and errors == []
+
+
+def test_cwms_values_units_and_quality():
+    ms = int(u(2020, 1, 10, 6, 0).timestamp() * 1000)
+    body = {"units": "C", "values": [[ms, 5.0, 0], [ms + 1, 6.0, 4], [ms + 2, 7.0, 16], [ms + 3, None, 0], [ms + 4, float("nan"), 0]]}
+    assert F.cwms_values("LRL", "n", lambda url: json.dumps(body).encode(), []) == [(u(2020, 1, 10, 6, 0), 5.0)]
+    late = {"units": "C", "values": [[int(u(2026, 1, 1).timestamp() * 1000), 5.0, 0]]}
+    with pytest.raises(SystemExit, match="after 2025"):
+        F.cwms_values("LRL", "n", lambda url: json.dumps(late).encode(), [])
+    body["units"] = "F"
+    with pytest.raises(SystemExit, match="units"):
+        F.cwms_values("LRL", "n", lambda url: json.dumps(body).encode(), [])
+
+
+def test_cwms_empty_page_with_a_next_page_is_followed():
+    ms = int(u(2020, 1, 10, 6, 0).timestamp() * 1000)
+    pages = {None: {"units": "C", "values": [], "next-page": "p2"}, "p2": {"units": "C", "values": [[ms, 5.0, 0]]}}
+
+    def fetch(url):
+        return json.dumps(pages[F.urllib.parse.parse_qs(F.urllib.parse.urlparse(url).query).get("page", [None])[0]]).encode()
+    assert F.cwms_values("LRL", "n", fetch, []) == [(u(2020, 1, 10, 6, 0), 5.0)]
+    pages["p2"]["next-page"] = "p2"
+    with pytest.raises(SystemExit, match="repeats page"):
+        F.cwms_values("LRL", "n", fetch, [])
+    with pytest.raises(SystemExit, match="no values list"):
+        F.cwms_values("LRL", "n", lambda url: b'{"units": "C"}', [])
+
+
+def test_fit_without_a_declared_backfill_shows_counts_only():
+    truth, m, sat = _synthetic()
+    rec = F.fit(truth, m, sat, lakes=TRAIN + ["T4|XX"], backfill_complete=False)
+    assert rec["status"] == "INCOMPLETE_INPUT" and rec["counts"]["passPairs"] > 200
+    assert rec["offsetC"] is None and rec["tau"] is None and rec["maeByTauC"] is None and "maeOfMOnTauPairsC" not in rec
+    assert rec["counts"]["perLake"]["T4|XX"] == {"truthNights": 0, "mNights": 0, "satelliteNights": 0, "passPairs": 0,
+                                                 "tauPairs": 0}
+
+
+def test_fit_output_is_write_once(tmp_path):
+    out = tmp_path / "fit.json"
+    out.write_text("{}")
+    with pytest.raises(SystemExit, match="write-once"):
+        F.cmd_fit([], "x", "l", "t", "f", "a", str(out))
+
+
+# ---------------------------------------------------------------- end to end on synthetic folders
+REAL_T, REAL_S = "Lake Mattamuskeet|NC", "Falls Lake|NC"                    # LakeDirectory ids (lon needed); values synthetic
+
+
+def _forcing_doc():
+    days, x = [], F.FORCING_START
+    while x <= F.FORCING_END:
+        days.append(x.isoformat())
+        x += dt.timedelta(days=1)
+    n = len(days)
+    return {"daily": {"time": days, "temperature_2m_mean": [10.0] * n, "shortwave_radiation_sum": [10.0] * n,
+                      "wind_speed_10m_mean": [3.0] * n, "relative_humidity_2m_mean": [70.0] * n}}
+
+
+def test_fit_end_to_end_on_synthetic_folders(tmp_path):
+    lst, sha = write_list(tmp_path, [(REAL_T, "training", "USGS-1"), (REAL_S, "scored", "USGS-2")])
+    rows = F.load_list(lst, sha)
+    vals = [[f"2020-01-10T0{h}:{m:02d}:00Z", 8.0] for h in (5, 6) for m in (0, 15, 30, 45)]   # 00:00-01:45 EST
+    truth = _truth_dir(tmp_path / "truth", [("a.json", {"lakeId": REAL_T, "source": "usgs", "seriesId": "x", "sensor": "USGS-1",
+                                                        "tz": "America/New_York", "unit": "C", "values": vals})], sha)
+    body = json.dumps(_forcing_doc()).encode()
+    forcing = _forcing_dir(tmp_path / "forcing", [{"lakeId": REAL_T, "file": "f.json",
+                                                   "sha256": hashlib.sha256(body).hexdigest()}], sha, body)
+    arch = _archive(tmp_path, readings=[{"lakeId": REAL_T, "status": "OK", "skinTempK": 283.15,
+                                         "viewTimeLocalSolarH": 1.5, "product": "VNP21A1N"}])
+    out = tmp_path / "fit.json"
+    with pytest.raises(SystemExit, match="not a Sector_Ops #51 comment"):
+        F.cmd_fit(rows, sha, lst, truth, forcing, arch, str(out), "yes")
+    ref = "https://github.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-1"
+    args = ["fit", "--list", lst, "--list-sha256", sha, "--truth", truth, "--forcing", forcing, "--archive", arch]
+    assert F.main(args + ["--out", str(tmp_path / "counts.json")]) == 3
+    counts = json.loads((tmp_path / "counts.json").read_text())
+    assert counts["status"] == "INCOMPLETE_INPUT" and counts["backfillCompleteRef"] is None
+    empty = _archive(tmp_path / "other", readings=[])
+    with pytest.raises(SystemExit, match="no record at all"):
+        F.cmd_fit(rows, sha, lst, truth, forcing, empty, str(out), ref)
+    assert F.main(args + ["--out", str(tmp_path / "min.json"), "--backfill-complete-ref", ref]) == 3
+    assert json.loads((tmp_path / "min.json").read_text())["status"] == "MINIMUM_NOT_MET"
+    doc = F.cmd_fit(rows, sha, lst, truth, forcing, arch, str(out), ref)
+    assert doc["backfillCompleteRef"] == ref and doc["satelliteCoverage"]["nightsPresent"] == 1
+    assert doc["trainingLakes"] == [REAL_T] and REAL_S not in json.dumps(doc["counts"])
+    assert doc["status"] == "MINIMUM_NOT_MET" and doc["offsetC"] is None
+    assert doc["counts"]["perLake"][REAL_T]["passPairs"] == 1                     # 10.0 skin vs 8.0 truth, same night
+    assert set(doc["hashes"]) >= {"list", "draft", "fitCode", "m0Source", "truthTree", "forcingTree", "archiveTree"}
+    assert json.loads(out.read_text())["hashes"]["list"]["sha256"] == sha
+    with pytest.raises(SystemExit, match="write-once"):
+        F.cmd_fit(rows, sha, lst, truth, forcing, arch, str(out), ref)
+
+
+def test_training_series_from_freeze_folder(tmp_path):
+    import wt_sat_1_alternatives as A
+    lst, sha = write_list(tmp_path, [(REAL_T, "training", "USGS-1"), (REAL_S, "scored", "USGS-2")])
+    base = {"source": "usgs", "surface": True, "tz": "America/New_York", "nights": 151, "nearCells": 5, "strictCells": 5}
+    series = [{**base, "sensor": "USGS-1", "seriesId": "s1", "near": REAL_T, "strict": REAL_T},
+              {**base, "sensor": "USGS-2", "seriesId": "s2", "near": REAL_S, "strict": REAL_S}]
+    (tmp_path / "alternatives.json").write_text(json.dumps({"seriesNearOrInsideLakes": series}))
+    A.write_manifest(str(tmp_path))
+    got = F.training_series(str(tmp_path), F.load_list(lst, sha), sha)
+    assert list(got) == [REAL_T] and got[REAL_T][0]["seriesId"] == "s1"
+    with pytest.raises(SystemExit, match="not the frozen list"):
+        F.training_series(str(tmp_path), F.load_list(lst, sha), "0" * 64)
+    (tmp_path / "alternatives.json").write_text(json.dumps({"seriesNearOrInsideLakes": series[1:]}))
+    with pytest.raises(SystemExit, match="MANIFEST"):
+        F.training_series(str(tmp_path), F.load_list(lst, sha), sha)
+
+
+def test_fetch_truth_folder_is_accepted_by_fit_loader(tmp_path):
+    import wt_sat_1_alternatives as A
+    lst, sha = write_list(tmp_path, [(REAL_T, "training", "USGS-1")])
+    series = [{"source": "usgs", "surface": True, "tz": "America/New_York", "nights": 151, "nearCells": 5, "strictCells": 5,
+               "sensor": "USGS-1", "seriesId": "s1", "near": REAL_T, "strict": REAL_T}]
+    (tmp_path / "alternatives.json").write_text(json.dumps({"seriesNearOrInsideLakes": series}))
+    A.write_manifest(str(tmp_path))
+    page = {"features": [{"properties": {"time": f"2020-01-10T05:{m:02d}:00Z", "value": "8", "approval_status": "Approved"}}
+                         for m in (0, 15, 30)]}
+    out = str(tmp_path / "truth")
+    res = F.cmd_fetch_truth(F.load_list(lst, sha), sha, str(tmp_path), out, fetch=_by_year({"2020": page}))
+    assert res == {"series": 1, "requests": 8, "seriesWithoutValues": [],
+                   "usgsYearsWithoutValues": [f"s1: {y}" for y in (2018, 2019, 2021, 2022, 2023, 2024, 2025)]}
+    truth, tz, empty = F.load_truth_dir(out, {REAL_T}, sha)
+    assert truth == {REAL_T: {d(2020, 1, 10): 8.0}} and tz == {REAL_T: "America/New_York"} and empty == []
