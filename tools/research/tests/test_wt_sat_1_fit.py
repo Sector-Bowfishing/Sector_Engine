@@ -856,3 +856,15 @@ def test_tool_regex_reads_the_real_draft():
     if not found and "sha256: <to fill>" in text:
         pytest.skip("the draft's frozen list sha256 is not filled in on this branch yet (#302)")
     assert len(found) == 1 and F.draft_list_sha256() == found[0]
+
+
+def test_out_parent_must_exist_and_freeze_dir_is_recorded_resolved(tmp_path):
+    rows, sha, lst, fz, truth, forcing, arch, draft = _fit_inputs(tmp_path)
+    with pytest.raises(SystemExit, match="does not exist"):
+        F.cmd_fit(rows, sha, lst, fz, truth, forcing, arch, str(tmp_path / "missing" / "o.json"), draft=draft)
+    assert not os.path.exists(F.fit_dir(fz))                                 # refused before the claim
+    link = tmp_path / "elsewhere"
+    link.mkdir()
+    os.symlink(fz, link / "freeze-list")
+    doc = F.cmd_fit(rows, sha, lst, str(link / "freeze-list"), truth, forcing, arch, str(tmp_path / "o.json"), draft=draft)
+    assert doc["hashes"]["freeze"]["freezeDir"] == os.path.realpath(fz)

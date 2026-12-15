@@ -35,6 +35,8 @@ FIT_STARTED.json there exclusively. Then, in this order: fit.json (the result) i
   FIT_FAILED   a minimum is not met (final, "fit failed", 7723525726);
   FIT_CRASHED  anything raised after the claim (an error, a refusal, KeyboardInterrupt), or an input folder's hash changed
                during the fit. Final like FIT_FAILED; the exception is re-raised.
+A kill or power loss after the claim leaves FIT_STARTED.json with no FIT_FINAL.json; that is treated as FIT_CRASHED and is
+terminal too (the fit folder is not empty, so a second fit is refused).
 A second fit, for any --out, is refused while the fit folder holds anything.
 
 What the tool does not enforce (a convention backed by the Sector_Ops #51 record): deleting the fit folder, or copying the
@@ -831,9 +833,11 @@ def cmd_fit(rows: list[dict], list_sha: str, list_path: str, freeze_dir: str, tr
         refuse(f"the list in {freeze_dir} is not the frozen list {list_sha}")
     registry = fit_dir(freeze_dir)
     require_out_outside(out, registry)
+    if not os.path.isdir(os.path.dirname(os.path.abspath(out))):
+        refuse(f"the folder of --out {out} does not exist")
     require_no_prior_fit(registry)
     trees = input_trees(truth_dir, forcing_dir, archive)              # before anything is read, and before the claim
-    freeze_hashes = {"freezeDir": os.path.abspath(freeze_dir),
+    freeze_hashes = {"freezeDir": os.path.realpath(freeze_dir),
                      "alternativesJson": manifest_sha(freeze_dir, "alternatives.json"),
                      "manifest": sha256_file(os.path.join(freeze_dir, "MANIFEST.sha256"))}
     training = set(training_lakes(rows))
