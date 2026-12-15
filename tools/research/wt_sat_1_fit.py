@@ -40,6 +40,7 @@ import bisect
 import datetime as dt
 import gzip
 import hashlib
+import http.client
 import inspect
 import json
 import math
@@ -77,6 +78,7 @@ TAU_GRID = [round(0.5 * k, 1) for k in range(1, 121)]          # 0.5, 1.0, ..., 
 MIN_PASS_PAIRS, MIN_PASS_LAKES, MIN_PASS_PER_LAKE, MIN_TAU_PAIRS = 200, 3, 20, 1000
 REQUIRED_MIN_PIXELS = 1
 REQUIRED_CLOUD_BUFFER_PX = 2                                    # skin_temp.py's default ("every other option at its default")
+REQUIRED_PRODUCTS = {"VNP21A1N", "VJ121A1N", "VJ221A1N"}         # skin_temp.py's DEFAULT_PRODUCTS
 USGS_ACCEPTED_APPROVAL = {"provisional", "approved"}
 CWMS_BAD_QUALITY_BITS = 4 | 16                                  # MISSING, REJECTED
 
@@ -232,6 +234,7 @@ def load_archive(archive: str, training: set, lon: dict, tz: dict) -> tuple[dict
     date, any reading of a lake that is not a training lake."""
     raw: dict[str, dict[dt.date, list]] = {}
     present: set[dt.date] = set()
+    recorded: set[str] = set()                       # lakes with a record of any status (a cloudy night has one too)
     cov = {"files": 0, "productsComplete": {}, "productsIncomplete": {}, "productsSearchFailed": {},
            "productsWithFailedTiles": {}, "readingsOk": 0, "readingsNightOutsideWindow": 0,
            "readingsNoViewTime": 0}
@@ -254,6 +257,8 @@ def load_archive(archive: str, training: set, lon: dict, tz: dict) -> tuple[dict
             cb = (doc.get("rules") or {}).get("cloudBufferPx")
             if cb != REQUIRED_CLOUD_BUFFER_PX:
                 refuse(f"{path}: rules.cloudBufferPx is {cb!r}, WT-SAT-1 needs the default {REQUIRED_CLOUD_BUFFER_PX}")
+            if set(doc.get("products") or {}) != REQUIRED_PRODUCTS:
+                refuse(f"{path}: products are {sorted(doc.get('products') or {})}, WT-SAT-1 needs {sorted(REQUIRED_PRODUCTS)}")
             if doc.get("date") != day.isoformat():
                 refuse(f"{path}: its date field {doc.get('date')!r} does not match the file name")
             if day in present:
@@ -269,6 +274,7 @@ def load_archive(archive: str, training: set, lon: dict, tz: dict) -> tuple[dict
                     cov["productsWithFailedTiles"][p] = cov["productsWithFailedTiles"].get(p, 0) + 1
             for r in doc.get("readings") or []:
                 require_training(r.get("lakeId"), training, f"{path}")
+                recorded.add(r["lakeId"])
                 if r.get("status") != "OK":
                     continue
                 lake = r["lakeId"]
@@ -286,7 +292,7 @@ def load_archive(archive: str, training: set, lon: dict, tz: dict) -> tuple[dict
     expected = [FIT_FIRST + dt.timedelta(days=k) for k in range((FIT_LAST - FIT_FIRST).days + 1)]
     missing = [n.isoformat() for n in expected if n not in present]
     cov.update({"nightsExpected": len(expected), "nightsPresent": len(present), "nightsMissing": len(missing),
-                "missingNights": missing})
+                "missingNights": missing, "lakesWithoutRecords": sorted(training - recorded)})
     return {lake: {n: choose_reading(rs) for n, rs in nights.items()} for lake, nights in raw.items()}, cov
 
 
@@ -419,8 +425,9 @@ def http_get(url: str, headers: dict | None = None, tries: int = 6) -> bytes:   
         except urllib.error.HTTPError as e:
             if e.code not in (429, 500, 502, 503, 504) or attempt == tries - 1:
                 raise
-            time.sleep(min(300, 15 * 2 ** attempt))
-        except (urllib.error.URLError, TimeoutError):
+            ra = ((e.headers.get("Retry-After") if e.headers else None) or "").strip()
+            time.sleep(min(int(ra), 900) if ra.isdigit() else min(300, 15 * 2 ** attempt))
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException):
             if attempt == tries - 1:
                 raise
             time.sleep(min(300, 15 * 2 ** attempt))
@@ -431,11 +438,14 @@ def usgs_values(series_id: str, fetch, prov: list, windows: list | None = None) 
     """One request (plus its pages) per calendar year. windows gets one record per year: values served, used, first, last."""
     out = []
     for start, end in USGS_WINDOWS:
-        lo, hi = parse_utc(start), parse_utc(end)
+        lo, hi, urls = parse_utc(start), parse_utc(end), set()
         params = {"f": "json", "limit": 10000, "time_series_id": series_id, "datetime": f"{start}/{end}",
                   "properties": "time,value,approval_status", "skipGeometry": "true"}
         url, seen, used = USGS_CONTINUOUS + "?" + urllib.parse.urlencode(params), [], 0
         while url:
+            if url in urls:
+                refuse(f"USGS paging for {series_id} {start[:4]} repeats a page")
+            urls.add(url)
             body = fetch(url)
             prov.append({"url": url, "sha256": sha256_bytes(body), "bytes": len(body)})
             d = json.loads(body)
@@ -456,7 +466,7 @@ def usgs_values(series_id: str, fetch, prov: list, windows: list | None = None) 
                     out.append((t, float(v)))
                     used += 1
             nxt = [l["href"] for l in d.get("links") or [] if l.get("rel") == "next"]
-            url = nxt[0] if nxt else None
+            url = nxt[0] if nxt and d["features"] else None          # USGS: paging ends at no next link or an empty page
         if windows is not None:
             windows.append({"seriesId": series_id, "window": f"{start}/{end}", "valuesServed": len(seen), "valuesUsed": used,
                             "first": min(seen).isoformat() if seen else None, "last": max(seen).isoformat() if seen else None})
@@ -530,7 +540,8 @@ def cmd_fetch_truth(rows: list[dict], list_sha: str, freeze_dir: str, out: str, 
                {"schema": SCHEMA, "step": "fetch-truth", "listSha256": list_sha, "files": files, "usgsWindows": windows,
                 "requests": prov})
     return {"series": len(files), "requests": len(prov),
-            "seriesWithoutValues": [f"{f['lakeId']}: {f['seriesId']}" for f in files if not f["nightValues"]]}
+            "seriesWithoutValues": [f"{f['lakeId']}: {f['seriesId']}" for f in files if not f["nightValues"]],
+            "usgsYearsWithoutValues": [f"{w['seriesId']}: {w['window'][:4]}" for w in windows if not w["valuesUsed"]]}
 
 
 def cmd_fetch_forcing(rows: list[dict], list_sha: str, out: str, fetch=None) -> dict:
@@ -622,7 +633,11 @@ def load_forcing_dir(forcing_dir: str, training: set, list_sha: str) -> dict:
             refuse(f"forcing file {item['file']} does not match its provenance")
         if item["lakeId"] in out:
             refuse(f"forcing provenance names {item['lakeId']} twice")
-        out[item["lakeId"]] = lake_m0(json.loads(body))
+        doc = json.loads(body)
+        days = [(FORCING_START + dt.timedelta(days=k)).isoformat() for k in range((FORCING_END - FORCING_START).days + 1)]
+        if (doc.get("daily") or {}).get("time") != days:
+            refuse(f"forcing file {item['file']} does not hold every day of {FORCING_START}..{FORCING_END}")
+        out[item["lakeId"]] = lake_m0(doc)
     require_every_lake(out, training, "the forcing folder")
     return out
 
@@ -639,6 +654,9 @@ def cmd_fit(rows: list[dict], list_sha: str, list_path: str, truth_dir: str, for
     truth, tz, empty = load_truth_dir(truth_dir, training, list_sha)
     m = load_forcing_dir(forcing_dir, training, list_sha)
     sat, coverage = load_archive(archive, training, lon, tz)
+    if backfill_ref is not None and coverage["lakesWithoutRecords"]:
+        refuse(f"the satellite archive has no record at all for training lakes {coverage['lakesWithoutRecords']}: the backfill "
+               "is not complete (skin_temp.py ignores an unknown --lakes id without a warning)")
     rec = fit(truth, m, sat, lakes=training, backfill_complete=backfill_ref is not None)
     doc = {"schema": SCHEMA, "generatedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
            "trainingLakes": sorted(training), "nights": [FIT_FIRST.isoformat(), FIT_LAST.isoformat()],
@@ -683,7 +701,9 @@ def main(argv=None) -> int:
         print(json.dumps(cmd_fetch_forcing(rows, a.list_sha256, a.out)))
     else:
         doc = cmd_fit(rows, a.list_sha256, a.list, a.truth, a.forcing, a.archive, a.out, a.backfill_complete_ref)
-        print(json.dumps({k: doc[k] for k in ("status", "failedMinimums", "offsetC", "tau", "tauAtGridEdge")}))
+        cov = {k: v for k, v in doc["satelliteCoverage"].items() if k != "missingNights"}
+        print(json.dumps({**{k: doc[k] for k in ("status", "failedMinimums", "offsetC", "tau", "tauAtGridEdge", "counts",
+                                                "truthSeriesWithoutValues")}, "satelliteCoverage": cov}))
         return 0 if doc["status"] == "OK" else 3
     return 0
 

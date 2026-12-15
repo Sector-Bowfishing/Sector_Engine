@@ -182,10 +182,12 @@ def test_fit_tie_takes_smaller_tau():
 
 
 # ---------------------------------------------------------------- archive refusals
-def _archive(tmp_path, day="2020-01-10", min_pixels=1, readings=None, buffer_px=2):
+def _archive(tmp_path, day="2020-01-10", min_pixels=1, readings=None, buffer_px=2, products=None,
+             date_field=None):
     a = tmp_path / "archive" / day[:4]
     a.mkdir(parents=True, exist_ok=True)
-    doc = {"date": day, "complete": True, "products": {"VNP21A1N": {"complete": True}},
+    doc = {"date": date_field or day, "complete": True,
+           "products": {p: {"complete": True} for p in (products or F.REQUIRED_PRODUCTS)},
            "readings": readings if readings is not None else
            [{"lakeId": "T1|XX", "status": "OK", "skinTempK": 283.15, "viewTimeLocalSolarH": 1.5, "product": "VNP21A1N"}],
            "rules": {"minPixels": min_pixels, "cloudBufferPx": buffer_px}}
@@ -203,6 +205,24 @@ def test_archive_refuses_a_non_default_cloud_buffer(tmp_path):
     arch = _archive(tmp_path, buffer_px=0)
     with pytest.raises(SystemExit, match="cloudBufferPx"):
         F.load_archive(arch, {"T1|XX"}, {"T1|XX": -86.0}, {"T1|XX": "America/Chicago"})
+
+
+def test_archive_refuses_a_missing_product_and_a_wrong_date_field(tmp_path):
+    args = ({"T1|XX"}, {"T1|XX": -86.0}, {"T1|XX": "America/Chicago"})
+    with pytest.raises(SystemExit, match="products are"):
+        F.load_archive(_archive(tmp_path / "a", products=["VNP21A1N"]), *args)
+    with pytest.raises(SystemExit, match="date field"):
+        F.load_archive(_archive(tmp_path / "b", date_field="2020-01-11"), *args)
+    src = open(os.path.join(HERE, "..", "..", "..", "jobs", "lake-skin-temp", "skin_temp.py"), encoding="utf-8").read()
+    line = next(x for x in src.splitlines() if x.startswith("DEFAULT_PRODUCTS"))
+    assert all(f'"{p}"' in line for p in F.REQUIRED_PRODUCTS) and line.count('"') == 2 * len(F.REQUIRED_PRODUCTS)
+
+
+def test_archive_lists_lakes_without_any_record(tmp_path):
+    arch = _archive(tmp_path, readings=[{"lakeId": "T1|XX", "status": "CLOUDY"}])
+    lakes = {"T1|XX", "T2|XX"}
+    _, cov = F.load_archive(arch, lakes, {x: -86.0 for x in lakes}, {x: "America/Chicago" for x in lakes})
+    assert cov["lakesWithoutRecords"] == ["T2|XX"]               # a cloudy lake has a record; an unrequested one has none
 
 
 def test_archive_reports_expected_present_and_missing_nights(tmp_path):
@@ -264,6 +284,12 @@ def test_truth_dir_refuses_scored_lake_and_out_of_window(tmp_path):
         F.load_truth_dir(_truth_dir(tmp_path / "b", [("a.json", late)]), {"T1|XX"}, LSHA)
 
 
+def test_truth_dir_refuses_a_value_that_is_not_a_number(tmp_path):
+    bad = _truth_doc(values=[("2020-01-10T07:00:00Z", float("nan"))])
+    with pytest.raises(SystemExit, match="not a number"):
+        F.load_truth_dir(_truth_dir(tmp_path / "t", [("a.json", bad)]), {"T1|XX"}, LSHA)
+
+
 def test_truth_dir_refuses_an_interrupted_fetch(tmp_path):
     t = _truth_dir(tmp_path / "t", [("a.json", _truth_doc())])
     os.remove(os.path.join(t, "truth.provenance.json"))
@@ -317,6 +343,12 @@ def test_forcing_dir_refuses_scored_lake_tampering_and_another_list(tmp_path):
         F.load_forcing_dir(_forcing_dir(tmp_path / "c", [good], list_sha="0" * 64), {"T1|XX"}, LSHA)
     with pytest.raises(SystemExit, match="no data file for training lakes"):
         F.load_forcing_dir(_forcing_dir(tmp_path / "d", []), {"T1|XX"}, LSHA)
+    with pytest.raises(SystemExit, match="every day"):
+        F.load_forcing_dir(_forcing_dir(tmp_path / "e", [good]), {"T1|XX"}, LSHA)
+    wrong_step = _forcing_dir(tmp_path / "g", [good])
+    os.rename(os.path.join(wrong_step, "forcing.provenance.json"), os.path.join(wrong_step, "truth.provenance.json"))
+    with pytest.raises(SystemExit, match="is not a"):
+        F.load_truth_dir(wrong_step, {"T1|XX"}, LSHA)
 
 
 def test_m0_hindcast_covers_fit_nights_only():
@@ -388,10 +420,52 @@ def test_usgs_values_parse_and_refuse():
         F.usgs_values("s1", _by_year({"2020": page}), [])
 
 
+def test_usgs_paging_is_followed_to_the_end():
+    def page(minute, nxt=None):
+        return {"features": [{"properties": {"time": f"2018-01-10T06:{minute:02d}:00Z", "value": "5", "approval_status": "Approved"}}]
+                if minute is not None else [], "links": [{"rel": "next", "href": nxt}] if nxt else []}
+    pages = {"p2": page(15, "p3"), "p3": page(None, "p4")}                  # an empty page ends the paging
+    first = [page(0, "p2")]
+
+    def fetch(url):
+        return json.dumps(pages[url] if url in pages else first[0] if "2018-01-01" in url else page(None)).encode()
+    assert [t.minute for t, _ in F.usgs_values("s1", fetch, [])] == [0, 15]
+    pages["p3"] = page(30, "p2")
+    with pytest.raises(SystemExit, match="repeats a page"):
+        F.usgs_values("s1", fetch, [])
+
+
+def test_http_get_retries_a_dropped_read_and_checks_redirects(monkeypatch):
+    assert any(isinstance(h, F._CheckedRedirect) for h in F._OPENER.handlers)
+    url = F.USGS_CONTINUOUS + "?datetime={}/{}".format(*F.USGS_WINDOWS[0])
+    errors = [F.http.client.IncompleteRead(b""), ConnectionResetError()]
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def geturl(self):
+            return url
+
+        def read(self):
+            if errors:
+                raise errors.pop()
+            return b"ok"
+    monkeypatch.setattr(F.time, "sleep", lambda s: None)
+    monkeypatch.setattr(F._OPENER, "open", lambda req, timeout: Response())
+    assert F.http_get(url) == b"ok" and errors == []
+
+
 def test_cwms_values_units_and_quality():
     ms = int(u(2020, 1, 10, 6, 0).timestamp() * 1000)
     body = {"units": "C", "values": [[ms, 5.0, 0], [ms + 1, 6.0, 4], [ms + 2, 7.0, 16], [ms + 3, None, 0], [ms + 4, float("nan"), 0]]}
     assert F.cwms_values("LRL", "n", lambda url: json.dumps(body).encode(), []) == [(u(2020, 1, 10, 6, 0), 5.0)]
+    late = {"units": "C", "values": [[int(u(2026, 1, 1).timestamp() * 1000), 5.0, 0]]}
+    with pytest.raises(SystemExit, match="after 2025"):
+        F.cwms_values("LRL", "n", lambda url: json.dumps(late).encode(), [])
     body["units"] = "F"
     with pytest.raises(SystemExit, match="units"):
         F.cwms_values("LRL", "n", lambda url: json.dumps(body).encode(), [])
@@ -460,6 +534,11 @@ def test_fit_end_to_end_on_synthetic_folders(tmp_path):
     assert F.main(args + ["--out", str(tmp_path / "counts.json")]) == 3
     counts = json.loads((tmp_path / "counts.json").read_text())
     assert counts["status"] == "INCOMPLETE_INPUT" and counts["backfillCompleteRef"] is None
+    empty = _archive(tmp_path / "other", readings=[])
+    with pytest.raises(SystemExit, match="no record at all"):
+        F.cmd_fit(rows, sha, lst, truth, forcing, empty, str(out), ref)
+    assert F.main(args + ["--out", str(tmp_path / "min.json"), "--backfill-complete-ref", ref]) == 3
+    assert json.loads((tmp_path / "min.json").read_text())["status"] == "MINIMUM_NOT_MET"
     doc = F.cmd_fit(rows, sha, lst, truth, forcing, arch, str(out), ref)
     assert doc["backfillCompleteRef"] == ref and doc["satelliteCoverage"]["nightsPresent"] == 1
     assert doc["trainingLakes"] == [REAL_T] and REAL_S not in json.dumps(doc["counts"])
@@ -499,6 +578,7 @@ def test_fetch_truth_folder_is_accepted_by_fit_loader(tmp_path):
                          for m in (0, 15, 30)]}
     out = str(tmp_path / "truth")
     res = F.cmd_fetch_truth(F.load_list(lst, sha), sha, str(tmp_path), out, fetch=_by_year({"2020": page}))
-    assert res == {"series": 1, "requests": 8, "seriesWithoutValues": []}
+    assert res == {"series": 1, "requests": 8, "seriesWithoutValues": [],
+                   "usgsYearsWithoutValues": [f"s1: {y}" for y in (2018, 2019, 2021, 2022, 2023, 2024, 2025)]}
     truth, tz, empty = F.load_truth_dir(out, {REAL_T}, sha)
     assert truth == {REAL_T: {d(2020, 1, 10): 8.0}} and tz == {REAL_T: "America/New_York"} and empty == []
