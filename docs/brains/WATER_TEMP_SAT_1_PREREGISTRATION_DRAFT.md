@@ -189,6 +189,9 @@ values. Nothing in this section may be changed after any training value has been
 - **If the fit fails** (a minimum is not met, or the data cannot be read by the freeze deadline): nothing is frozen and the slip
   rule applies; if a minimum is still not met once the backfill is complete, WT-SAT-1 is not run and is reported as "fit
   failed: <which minimum>". A fix is a new pre-registration.
+- **One fit, final** (Michael, chat 2026-12-15): the fit runs exactly once, on the backfill as it stands on 2026-12-22, and
+  that fit is final. It records how complete the backfill was (`backfillComplete`, and night coverage per product and per
+  lake). A second fit is refused, so nobody can refit after seeing training numbers.
 - **Recorded with the values:** offset, `tau`, all pair counts per lake, the MAE at each grid `tau`, and the sha256 of the fit
   code, the M0 code, every forcing, sensor and skin-temp archive file used (one sha256-tree-v1 per input folder).
 
@@ -238,6 +241,9 @@ Still needed:
   confirm they are acceptable as lake truth.
 - The hourly read-only recorder of the published state for the 10 scored lakes, from 2026-12-24 (a local Pulse/launchd job;
   not built yet), and the offset/`tau` fit tool (Sector_Engine #301, in review).
+- How "one fit, final" meets the two older rules (not decided; builder did not choose): whether a fit that misses a minimum
+  on the 2026-12-22 backfill ends WT-SAT-1 as "fit failed" or the slip rule still allows a later fit (see Training, If the fit
+  fails), and whether the 2026-12-22 backfill date moves with the slip rule.
 - Sign-off on the bars above as a whole (only rule 1's minimum has been decided).
 - Sign-off on the frozen lake list hash, offset and `tau` on Sector_Ops #51 (see Status at the top).
 - Who scores it (a Claude session on the Mac mini). First read-out 2027-02-05 on December-January, final 2027-05-07 on
