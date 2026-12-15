@@ -297,11 +297,15 @@ class Fetcher:
     `transport(url, headers) -> (status, bytes)` and `now() -> datetime` are injectable."""
 
     def __init__(self, rules: dict, out: str | None = None, transport=None, sleep=time.sleep, clock=time.monotonic, now=None,
-                 cache_max_age: dt.timedelta | None = None):
+                 cache_max_age: dt.timedelta | None = None, wall=None):
         """`cache_max_age`: when set, a cached response is replayed only if its recorded fetch time (the `.meta.json` written next to
-        it) is no older than this; otherwise it is fetched again. None, the default (run 1), replays every cached response."""
+        it) is no older than this; otherwise it is fetched again. None, the default (run 1), replays every cached response.
+        `wall() -> datetime`: the real clock (injectable for tests). It stamps each fetch (`last_fetched_at`, the cache metadata);
+        `now` stays the run's fixed reference for the notBefore guard."""
         self.rules = rules
         self.cache_max_age = cache_max_age
+        self.wall = wall or (lambda: dt.datetime.now(dt.timezone.utc))
+        self.last_fetched_at: dt.datetime | None = None   # when the response the last get() returned was fetched (None: unknown)
         self.hosts = set(rules["hosts"])
         self.never = set(rules["fetch"].get("neverHosts") or []) | NEVER_HOSTS
         self.ua = rules["fetch"]["userAgent"]
@@ -405,39 +409,41 @@ class Fetcher:
         if not self.robots_ok(url):
             raise Refused(f"ROBOTS_DISALLOWED {urllib.parse.urlsplit(url).hostname}{urllib.parse.urlsplit(url).path}")
         key = sha256_bytes((url + "|" + (accept or "")).encode())
-        body = self._cache_load(key) if cache and self.cache else None
+        body, at = self._cache_load(key) if cache and self.cache else (None, None)
         if body is not None:
+            self.last_fetched_at = at
             self.cache_hits += 1
             self.log.append({"url": url, "cacheHit": True, "status": 200, "bytes": len(body), "sha256": sha256_bytes(body),
                              "cacheFile": key, "at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")})
             return 200, body
         status, body = self._raw(url, {"Accept": accept} if accept else {})
+        self.last_fetched_at = self.wall()
         if 300 <= status < 400:
             raise Refused(f"redirect {status} from {url} (redirects are never followed)")
         if cache and self.cache and status == 200:
             self._cache_store(key, url, body)
         return status, body
 
-    def _cache_load(self, key: str) -> bytes | None:
-        """The cached body, or None: absent, or (with cache_max_age) without a readable fetch time or older than the limit."""
+    def _cache_load(self, key: str) -> tuple[bytes | None, dt.datetime | None]:
+        """(body, fetch time) of a cached response; (None, None) when absent, or (with cache_max_age) without a readable fetch time
+        or older than the limit. Without a limit a body with no readable fetch time is replayed with time None (run 1)."""
         path = os.path.join(self.cache, key)
         if not os.path.exists(path):
-            return None
-        if self.cache_max_age is not None:
-            try:
-                at = dt.datetime.fromisoformat(json.load(open(path + ".meta.json", encoding="utf-8"))["fetchedAt"])
-            except (OSError, ValueError, KeyError, TypeError):
-                return None
-            if self.now() - at > self.cache_max_age:
-                return None
-        return open(path, "rb").read()
+            return None, None
+        try:
+            at = dt.datetime.fromisoformat(json.load(open(path + ".meta.json", encoding="utf-8"))["fetchedAt"])
+        except (OSError, ValueError, KeyError, TypeError):
+            at = None
+        if self.cache_max_age is not None and (at is None or self.wall() - at > self.cache_max_age):
+            return None, None
+        return open(path, "rb").read(), at
 
     def _cache_store(self, key: str, url: str, body: bytes):
         """Atomic (temp file, fsync, rename): a kill never leaves a truncated body that a later run would replay as a 200. The body is
         written before its fetch time, so a body without one is never replayed under cache_max_age."""
         path = os.path.join(self.cache, key)
         _atomic_write(path, body)
-        _atomic_write(path + ".meta.json", json.dumps({"fetchedAt": self.now().isoformat(timespec="seconds"), "url": url}).encode())
+        _atomic_write(path + ".meta.json", json.dumps({"fetchedAt": self.last_fetched_at.isoformat(timespec="seconds"), "url": url}).encode())
 
     def robots_report(self) -> dict:
         return {h: {"state": r["state"], "sha256": r["sha256"], "disallowedPaths": r["disallowed"],
@@ -735,6 +741,10 @@ def cadence_from(stamps: list[str]) -> int | None:
 class Census:
     def __init__(self, rules: dict, fetcher: Fetcher, now: dt.datetime, usgs_api: str = "auto", evidence: dict | None = None):
         self.r, self.f, self.now = rules, fetcher, now
+        #: Run 2 (lake_gauge_census_by_state.py, via run_census(per_state_mode=True)): each candidate is judged against the time its
+        #: response was really fetched (`fetchedAt`), never the run's fixed start; a failed later OGC page and a failed bound RISE item
+        #: are recorded as failures (retryable). False, the default, is run 1 unchanged.
+        self.per_state_mode = False
         self.params = set(rules["usgs"]["parameters"])
         self.usgs_api = usgs_api
         self.errors: list[dict] = []
@@ -753,6 +763,15 @@ class Census:
         self.incomplete: dict[str, list[str]] = {}
         for prov, rec in (rules.get("recordedDisabledProviders") or {}).items():  # disabled by rule before any request, never probed
             self.disabled[prov] = f"{rec['code']} {rec['host']}{rec['path']} (disabled by rule)"
+
+    def _t(self) -> dt.datetime:
+        """The reference time for what the last response says: its fetch time in per-state mode, else the run's `now`."""
+        return (self.f.last_fetched_at or self.now) if self.per_state_mode else self.now
+
+    def _stamp(self, cand: dict, at: dt.datetime) -> dict:
+        if self.per_state_mode:
+            cand["fetchedAt"] = at.isoformat(timespec="seconds")
+        return cand
 
     def mark(self, lake: dict, code: str):
         """Discovery for this lake is incomplete: it can never be counted as 'no candidate'."""
@@ -834,6 +853,7 @@ class Census:
                 self.mark(lake, "USGS_SITE_ERROR")
                 raise
         out = []
+        t_rows = self._t()
         for r in rows:
             if r["lat"] is None or r["lon"] is None:
                 self.mark(lake, "USGS_SITE_NO_COORDINATES")
@@ -841,7 +861,7 @@ class Census:
             pos = position(lake, r["lat"], r["lon"])
             latest = max((parse_time(x.get("end")) for x in r["dataTypes"].values() if x.get("end")), default=None)
             cls, why = classify(self.r, r["name"], pos, base_class="POOL" if r.get("siteType") in ("LK", "ES") or r["param"] in self.params else None,
-                                latest=latest.isoformat() if latest else None, now=self.now, date_granular=True)
+                                latest=latest.isoformat() if latest else None, now=t_rows, date_granular=True)
             begin = min((x.get("begin") for x in r["dataTypes"].values() if x.get("begin")), default=None)
             datum = self.r["usgs"]["parameterDatum"].get(r["param"])
             if datum == "SITE_DATUM":
@@ -852,6 +872,8 @@ class Census:
                         "begin": begin, "datum": datum, "ivAvailable": "uv" in r["dataTypes"] or "iv" in r["dataTypes"],
                         "host": "waterservices.usgs.gov" if r.get("dataTypes") and not r.get("ogc") else "api.waterdata.usgs.gov",
                         "capabilityIfBound": self.r["selection"]["S8_capability"]["usgs"], "origin": "USGS"})
+        for c in out:
+            self._stamp(c, t_rows)
         return out
 
     def _ogc_pages(self, url: str, params: dict, lake: dict) -> list[str]:
@@ -863,7 +885,8 @@ class Census:
             if st != 200:
                 if i == 0:
                     raise RuntimeError(f"usgs ogc HTTP {st}")
-                self.mark(lake, "USGS_OGC_TRUNCATED")
+                # run 1 codes a failed later page like the page cap; per-state mode keeps them apart (a failure is retryable)
+                self.mark(lake, f"USGS_OGC_PAGE_UNAVAILABLE:HTTP {st}" if self.per_state_mode else "USGS_OGC_TRUNCATED")
                 return pages
             text = body.decode()
             pages.append(text)
@@ -908,6 +931,7 @@ class Census:
                 if st != 200:
                     raise RuntimeError(f"HTTP {st}")
                 stamps = parse_iv_timestamps(body.decode())
+                t_iv = self._t()
                 del body
             except Exception as ex:
                 self.errors.append({"stage": "usgs-iv", "error": str(ex)[:300], "sites": [c["station"] for c in chunk]})
@@ -918,6 +942,7 @@ class Census:
                     c["cadenceMin"] = cadence_from(s)
                     c["latest"] = max(parse_time(x) for x in s).isoformat()
                     c["latestBasis"] = "IV time stamps, last 12 h (values discarded)"
+                    self._stamp(c, t_iv)
 
     def usgs_coords(self, sites: list[str]) -> dict:
         need = sorted({s for s in sites if s and s not in self._usgs_coords})
@@ -950,6 +975,8 @@ class Census:
                         self.rise_collectors[it] = rise_item_collector(data.get("attributes", {}))
                         ids = _jsonapi_rel_ids(data, r"^location$")
                         loc = by_id.get(ids[0]) if ids else None
+                    elif self.per_state_mode:   # run 1 drops this silently
+                        self.errors.append({"stage": "bound-rise-coords", "item": it, "error": f"HTTP {st}"})
                 except Exception as ex:
                     self.errors.append({"stage": "bound-rise-coords", "item": it, "error": str(ex)[:300]})
             if loc and loc["lat"] is not None:
@@ -1020,6 +1047,7 @@ class Census:
                         page = None
                         break
                     rows, page = parse_cwms_ts(body.decode())
+                    t_page, n_page = self._t(), len(out)
                     for t in rows:
                         cp = cwms_parts(t["tsid"])
                         if cp["baseParam"] != "Elev" or cp["location"] != loc["name"]:
@@ -1027,7 +1055,7 @@ class Census:
                         name = " ".join(filter(None, [loc["name"].replace("-", " "), loc.get("publicName"), loc.get("longName"), cp["subLocation"]]))
                         base = "POOL" if (loc.get("kind") or "").upper() in ("PROJECT", "EMBANKMENT", "LOCK") and not cp["subLocation"] else None
                         cls, why = classify(self.r, name, pos, version=cp["version"], subparam=cp["subParam"], base_class=base,
-                                            sublocation=cp["subLocation"], latest=t["latest"], now=self.now)
+                                            sublocation=cp["subLocation"], latest=t["latest"], now=t_page)
                         origin = self.cwms_origin(cp["version"])
                         out.append({"provider": "cwms", "agency": "USACE", "station": office, "series": t["tsid"], "location": loc["name"],
                                     "name": loc.get("publicName") or loc.get("longName") or loc["name"], "lat": loc["lat"], "lon": loc["lon"],
@@ -1035,6 +1063,8 @@ class Census:
                                     "latest": t["latest"], "latestBasis": "CDA catalog extent latest-time", "begin": t["earliest"],
                                     "datum": loc.get("verticalDatum"), "aliases": loc.get("aliases"), "host": "cwms-data.usace.army.mil",
                                     "capabilityIfBound": self.r["selection"]["S8_capability"]["cwms"], "origin": origin})
+                    for c in out[n_page:]:
+                        self._stamp(c, t_page)
                     if not page or not rows:
                         page = None
                         break
@@ -1127,13 +1157,15 @@ class Census:
                 base = "POOL" if re.search(r"lake/reservoir elevation|reservoir elevation|lake elevation|pool elevation", text, re.I) else None
                 own = set(_words(loc["name"]))
                 title_cues = " ".join(w for w in _words(it["title"]) if w not in own)  # a lake named "Upper ..." is not a plan cue
-                cls, why = classify(self.r, f"{loc['name']} {text}", pos, version=title_cues, base_class=base, latest=it["end"], now=self.now)
+                t_item = self._t()
+                cls, why = classify(self.r, f"{loc['name']} {text}", pos, version=title_cues, base_class=base, latest=it["end"], now=t_item)
                 out.append({"provider": "rise", "agency": "USBR", "station": iid, "series": iid, "location": loc["id"], "name": it["title"] or loc["name"],
                             "lat": loc["lat"], "lon": loc["lon"], "position": pos, "class": cls, "classWhy": why,
                             "cadenceMin": rise_minutes(it["timestep"]), "latest": it["end"], "latestBasis": "RISE catalog temporalEndDate",
                             "begin": it["begin"], "datum": it["verticalDatum"] or loc["verticalDatum"], "host": "data.usbr.gov",
                             "capabilityIfBound": self.r["selection"]["S8_capability"]["rise"], "collector": it["collector"],
                             "origin": rise_origin(it["collector"])})
+                self._stamp(out[-1], t_item)
         return out
 
     # ---- per lake
@@ -1209,6 +1241,12 @@ def bound_origin(rules: dict, ref: dict, evidence: dict | None = None, rise_coll
             return "USBR"
         return rise_origin((rise_collectors or {}).get(str(ref.get("series") or ref.get("station"))))
     return {"usgs": "USGS", "tva": "TVA", "nwps": "NWS_REDISTRIBUTION", "hads": "NWS_REDISTRIBUTION"}.get(p, p.upper())
+
+
+def ref_time(c: dict, now: dt.datetime) -> dt.datetime:
+    """What a candidate's age is measured from: the time its response was fetched (`fetchedAt`, per-state mode only), else `now`."""
+    t = parse_time(c.get("fetchedAt")) if c.get("fetchedAt") else None
+    return t or now
 
 
 def age_hours(c: dict, now: dt.datetime) -> float | None:
@@ -1362,14 +1400,15 @@ def finalize(rules: dict, targets: list[dict], found: dict[str, list[dict]], coo
         rows = []
         for c in found.get(lid, []):
             k = series_key(c["provider"], c["station"], c["series"])
-            c = dict(c, ageHours=age_hours(c, now), liveByS4=live_ok(rules, c, now))
+            ref = ref_time(c, now)
+            c = dict(c, ageHours=age_hours(c, ref), liveByS4=live_ok(rules, c, ref))
             if k in bound_keys:
                 c["boundToThisLake"] = True
                 rows.append(c)
                 continue
             robots_ok = c["host"] not in robots or not robots[c["host"]]["disallowedPaths"]
             if "BINDING" in t["purposes"]:
-                v, why = selection(rules, c, now, robots_ok)
+                v, why = selection(rules, c, ref, robots_ok)
                 other = claimed.get(k)
                 if other and other != lid:
                     v, why = "REJECT", [f"S7 bound by reviewed lake {other}"]
@@ -1554,16 +1593,20 @@ def structural_cap(targets: list[dict]) -> dict:
 
 def run_census(rules: dict, digest: str, fetcher: Fetcher, now: dt.datetime, registry: str | None, only: list[str] | None = None,
                usgs_api: str = "auto", skip_controls: bool = False, targets_table: dict | None = None,
-               evidence: dict | None = None, disabled: dict | None = None, claims_from_table: bool = False) -> dict:
+               evidence: dict | None = None, disabled: dict | None = None, claims_from_table: bool = False,
+               per_state_mode: bool = False) -> dict:
     """`disabled`: providers already disabled by an earlier controls step of the same run (lake_gauge_census_by_state.py runs the
     controls once and every state after them with skip_controls=True). None, the default, changes nothing.
     `claims_from_table`: S7 reviewed-lake claims come from the whole targets table, not only the `only` lakes (False, the default,
-    changes nothing)."""
+    changes nothing).
+    `per_state_mode`: Census.per_state_mode (each candidate judged at its response's fetch time; failed later pages and bound RISE
+    items recorded as failures). False, the default, changes nothing."""
     if now < not_before(rules):
         raise SystemExit(f"REFUSED: the census may not run before {rules['notBefore']} ({rules['notBeforeReason']})")
     tt = targets_table or load_targets()
     targets = [dict(t) for t in tt["lakes"] if not only or t["lakeId"] in only]
     census = Census(rules, fetcher, now, usgs_api, evidence)
+    census.per_state_mode = per_state_mode
     census.disabled.update(disabled or {})
 
     def geometry(lakes):

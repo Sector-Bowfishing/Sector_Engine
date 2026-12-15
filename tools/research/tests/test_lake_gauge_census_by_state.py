@@ -32,7 +32,12 @@ def reg(tmp_path):
     return str(tmp_path / "registry") if (tmp_path / "registry").exists() else T.registry_dir(tmp_path)
 
 
+def clock():
+    return T.NOW
+
+
 def go(tmp_path, world, per_state=10_000, **kw):
+    kw.setdefault("clock", clock)
     return S.run_by_state(rules(per_state), T.DIGEST, str(tmp_path / "out"), T.NOW, registry=reg(tmp_path), transport=world,
                           sleep=lambda s: None, targets_table=two_states(), skip_controls=True, **kw)
 
@@ -171,7 +176,7 @@ def test_controls_run_once_and_their_disabled_providers_apply_to_every_state(tmp
     out.mkdir()
     (out / "controls.json").write_text(json.dumps({"disabledByControls": {"cwms": "positive control not rediscovered"}}))
     doc = S.run_by_state(rules(), T.DIGEST, str(out), T.NOW, registry=reg(tmp_path), transport=T.World(),
-                         sleep=lambda s: None, targets_table=two_states())
+                         sleep=lambda s: None, targets_table=two_states(), clock=clock)
     assert seen == [{"cwms": "positive control not rediscovered"}] * 2
     aa = json.loads((out / "states" / "AA" / "attempt-1" / "census.json").read_text())
     assert "cwms" in aa["disabledProviders"] and doc["totals"]["states"] == 2
@@ -192,16 +197,23 @@ def dead(url, headers):
     raise OSError("network down")
 
 
-def test_an_outage_never_marks_a_state_done_and_the_next_invocation_retries_it(tmp_path):
-    doc = go(tmp_path, dead)                                     # every request fails: every provider is PROVIDER_FAILED
-    assert doc["totals"]["byStatus"] == {"INCOMPLETE": 2} and not doc["complete"]
-    for st in ("AA", "BB"):
-        assert not (tmp_path / "out" / "states" / st / S.DONE).exists()
-        rec = json.loads((tmp_path / "out" / "states" / st / "attempt-1" / "attempt.json").read_text())
-        assert rec["status"] == "INCOMPLETE" and rec["gapCount"] > 0 and any("PROVIDER_FAILED" in g for g in rec["gaps"])
+def test_an_outage_never_marks_a_state_done_stops_the_invocation_and_the_next_one_retries(tmp_path):
+    doc = go(tmp_path, dead)                                     # every request fails: AA gets no answer at all
+    assert doc["states"]["AA"]["status"] == "INCOMPLETE" and doc["states"]["BB"]["status"] == "NOT_STARTED" and not doc["complete"]
+    assert "outage" in doc["stopped"]
+    rec = json.loads((tmp_path / "out" / "states" / "AA" / "attempt-1" / "attempt.json").read_text())
+    assert rec["responsesOk"] == 0 and any("PROVIDER_FAILED" in g for g in rec["gaps"])
+    assert not (tmp_path / "out" / "states" / "AA" / S.DONE).exists()
     w = T.World()
     again = go(tmp_path, w)                                      # the outage is over: the states are run again and finish
-    assert len(w.calls) > 0 and again["totals"]["byStatus"] == {"DONE": 2} and again["complete"]
+    assert len(w.calls) > 0 and again["totals"]["byStatus"] == {"DONE": 2} and again["complete"] and again["stopped"] is None
+
+
+def test_outage_attempts_never_count_toward_the_cap(tmp_path):
+    for _ in range(4):
+        go(tmp_path, dead)
+    assert S.failed_attempts(str(tmp_path / "out"), "AA") == 0
+    assert go(tmp_path, T.World())["totals"]["byStatus"] == {"DONE": 2}
 
 
 def test_a_partial_outage_cwms_office_down_keeps_the_state_incomplete(tmp_path):
@@ -213,7 +225,7 @@ def test_a_partial_outage_cwms_office_down_keeps_the_state_incomplete(tmp_path):
 
 def test_retries_of_a_state_that_keeps_failing_are_capped(tmp_path):
     for _ in range(3):
-        go(tmp_path, dead)
+        go(tmp_path, T.World(locations_fail=-1))                 # the CWMS office stays down; the other providers answer
     w = T.World()
     doc = go(tmp_path, w)                                        # cap 3 (default): the fourth invocation gives the states up
     assert w.calls == [] and doc["totals"]["byStatus"] == {"GAVE_UP": 2}
@@ -226,6 +238,27 @@ def test_structural_gaps_do_not_block_done_but_retryable_ones_do():
     assert S.gaps({"lakes": lakes, "errors": [{"stage": "cwms-locations", "error": "pagination cap reached (truncated)"}]}) == []
     assert S.gaps({"lakes": [{"lakeId": "b", "discoveryIncomplete": ["CWMS_TS_UNAVAILABLE:X"]}], "errors": []}) == ["b: CWMS_TS_UNAVAILABLE:X"]
     assert S.gaps({"lakes": [], "errors": [{"stage": "usgs-iv", "error": "HTTP 503"}]}) == ["stage usgs-iv: HTTP 503"]
+    assert S.gaps({"lakes": [], "errors": [{"lakeId": "c", "stage": "bound-cwms-coords", "error": "HTTP 503"}]}) == \
+        ["c: stage bound-cwms-coords: HTTP 503"]
+    assert S.gaps({"lakes": [{"lakeId": "d", "discoveryIncomplete": ["USGS_OGC_PAGE_UNAVAILABLE:HTTP 503"]}], "errors": []}) == \
+        ["d: USGS_OGC_PAGE_UNAVAILABLE:HTTP 503"]
+
+
+def _attempt(out, st, n, **rec):
+    d = out / "states" / st / f"attempt-{n}"
+    d.mkdir(parents=True)
+    (d / "attempt.json").write_text(json.dumps(dict({"state": st, "attempt": n, "responsesOk": 5}, **rec)))
+
+
+def test_budget_exhausted_attempts_count_only_when_they_make_no_progress(tmp_path):
+    out = tmp_path / "out"
+    _attempt(out, "AA", 1, status="BUDGET_EXHAUSTED", lakesDiscovered=3)
+    _attempt(out, "AA", 2, status="BUDGET_EXHAUSTED", lakesDiscovered=7)          # progress: not counted
+    assert S.failed_attempts(str(out), "AA") == 0
+    _attempt(out, "AA", 3, status="BUDGET_EXHAUSTED", lakesDiscovered=7)          # no progress: counted
+    _attempt(out, "AA", 4, status="INCOMPLETE", responsesOk=0)                     # an outage: not counted
+    (out / "states" / "AA" / "attempt-5").mkdir()                                  # killed: counted
+    assert S.failed_attempts(str(out), "AA") == 2
 
 
 def test_a_state_whose_lakes_were_not_all_discovered_is_not_done(tmp_path, monkeypatch):
@@ -242,7 +275,7 @@ def test_a_state_whose_lakes_were_not_all_discovered_is_not_done(tmp_path, monke
 
 def test_failed_controls_are_never_saved_and_no_state_runs(tmp_path, monkeypatch):
     out = tmp_path / "out"
-    kw = dict(registry=reg(tmp_path), transport=T.World(), sleep=lambda s: None, targets_table=two_states())
+    kw = dict(registry=reg(tmp_path), transport=T.World(), sleep=lambda s: None, targets_table=two_states(), clock=clock)
     with pytest.raises(S.ControlsFailed):                          # the synthetic directory has no control lakes: controls fail
         S.run_by_state(rules(), T.DIGEST, str(out), T.NOW, **kw)
     assert not (out / "controls.json").exists() and (out / "controls-failed-1.json").exists() and not (out / "states").exists()
@@ -315,21 +348,48 @@ def test_every_manifest_carries_the_cross_state_s7_file(tmp_path):
     assert doc["crossStateS7"]["statesCompared"] == ["AA", "BB"] and s7["final"] is True and isinstance(s7["rejected"], list)
 
 
-def test_a_cached_response_older_than_the_limit_is_fetched_again(tmp_path):
+def test_a_cached_response_records_its_real_fetch_time_and_expires_after_the_limit(tmp_path):
     w = T.World()
     r = rules()
     url = "https://waterservices.usgs.gov/nwis/site/?format=rdb&sites=1"
-    f1 = G.Fetcher(r, out=str(tmp_path / "o"), transport=w, sleep=lambda s: None, now=lambda: T.NOW, cache_max_age=S.cache_max_age(r))
+    start = T.NOW                                                                  # the invocation's fixed start
+    f1 = S.fetcher(r, str(tmp_path / "o"), start, w, lambda s: None, clock=lambda: start + dt.timedelta(hours=10))
     f1.get(url)
-    n = len(w.calls)
-    f2 = S.fetcher(r, str(tmp_path / "o"), T.NOW + dt.timedelta(hours=1), w, lambda s: None)
-    f2.get(url)
-    assert f2.cache_hits == 1 and len(w.calls) == n + 1                          # replayed (only robots.txt was fetched)
-    f3 = S.fetcher(r, str(tmp_path / "o"), T.NOW + dt.timedelta(days=5), w, lambda s: None)
-    f3.get(url)
-    assert f3.cache_hits == 0 and f3.count == 2                                  # five days later: robots.txt and the page again
     meta = [p for p in (tmp_path / "o" / "cache").iterdir() if p.name.endswith(".meta.json")]
-    assert meta and json.loads(meta[0].read_text())["fetchedAt"]
+    assert json.loads(meta[0].read_text())["fetchedAt"] == (start + dt.timedelta(hours=10)).isoformat(timespec="seconds")
+    n = len(w.calls)
+    f2 = S.fetcher(r, str(tmp_path / "o"), start, w, lambda s: None, clock=lambda: start + dt.timedelta(days=2))
+    f2.get(url)                                                                    # next night: replayed, with its own fetch time
+    assert f2.cache_hits == 1 and len(w.calls) == n + 1 and f2.last_fetched_at == start + dt.timedelta(hours=10)
+    f3 = S.fetcher(r, str(tmp_path / "o"), start, w, lambda s: None, clock=lambda: start + dt.timedelta(days=9))
+    f3.get(url)                                                                    # past the week's limit: fetched again
+    assert f3.cache_hits == 0 and f3.count == 2 and f3.last_fetched_at == start + dt.timedelta(days=9)
+
+
+def test_each_candidate_is_judged_at_its_own_fetch_time_not_the_frozen_start(tmp_path):
+    early = dict(T.RULES_RISE, notBefore="2026-11-29T00:00:00Z")
+    start = T.NOW - dt.timedelta(hours=17)          # the invocation started 17 h before the gauge's latest reading (05:00Z)
+    series = "TestA.Elev.Inst.1Hour.0.Raw-DCP"
+
+    def census(mode):
+        f = G.Fetcher(early, out=str(tmp_path / mode), transport=T.World(), sleep=lambda s: None, now=lambda: start,
+                      wall=lambda: T.NOW)               # ...and this state was read at T.NOW, 7 h after that reading
+        res = G.run_census(early, T.DIGEST, f, start, reg(tmp_path), skip_controls=True, targets_table=T.targets(),
+                           per_state_mode=(mode == "run2"))
+        return T.cand(T.lake(res, "Testa Reservoir|ZZ"), "cwms", series)
+    frozen, run2 = census("run1"), census("run2")
+    assert frozen["class"] == "RULE_CURVE" and "fetchedAt" not in frozen          # run 1: a "future" latest, so a plan series
+    assert run2["class"] != "RULE_CURVE" and run2["fetchedAt"] == T.NOW.isoformat(timespec="seconds")
+    assert run2["liveByS4"] is True and run2["ageHours"] == 7.0
+
+
+def test_with_an_advancing_clock_every_candidate_carries_its_fetch_time(tmp_path):
+    ticks = iter(T.NOW + dt.timedelta(minutes=i) for i in range(100_000))
+    doc = go(tmp_path, T.World(), clock=lambda: next(ticks))
+    assert doc["totals"]["byStatus"] == {"DONE": 2}
+    res = json.loads((tmp_path / "out" / "states" / "BB" / "attempt-1" / "census.json").read_text())
+    stamps = [c["fetchedAt"] for l in res["lakes"] for c in l["candidates"] if not c.get("boundToThisLake")]
+    assert stamps and len(set(stamps)) > 1
 
 
 def test_a_cached_body_without_a_fetch_time_is_replayed_by_run_1_but_not_under_an_age_limit(tmp_path):
@@ -341,7 +401,7 @@ def test_a_cached_body_without_a_fetch_time_is_replayed_by_run_1_but_not_under_a
     f = T.fetcher(tmp_path, w)
     f.get(url)
     assert f.cache_hits == 1                                                       # run 1 (no limit): unchanged
-    g = S.fetcher(rules(), str(tmp_path / "out"), T.NOW, w, lambda s: None)
+    g = S.fetcher(rules(), str(tmp_path / "out"), T.NOW, w, lambda s: None, clock=clock)
     g.get(url)
     assert g.cache_hits == 0
 
@@ -363,6 +423,17 @@ def test_cache_writes_are_atomic(tmp_path, monkeypatch):
     monkeypatch.setattr(G.os, "replace", real)
     key = G.sha256_bytes((url2 + "|").encode())
     assert not (cache / key).exists()                                              # never a partial body under the real name
+
+
+def test_the_manifest_uses_the_cross_state_pass_and_numbers_never_collide(tmp_path, monkeypatch):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "s7-cross-state-1.json").write_text("{}")                               # left by a kill before manifest-1
+    row = {"state": "AA", "lakeId": "x", "was": "SHORTLIST", "now": "REJECT"}
+    monkeypatch.setattr(S, "cross_state_s7", lambda docs: [row] if docs else [])
+    doc = go(tmp_path, T.World())
+    assert doc["invocation"] == 2 and (out / "manifest-2.json").exists() and doc["crossStateS7"]["rejected"] == 1
+    assert json.loads((out / "s7-cross-state-2.json").read_text())["rejected"] == [row]
 
 
 def test_a_truncated_done_record_is_set_aside_and_the_state_runs_again(tmp_path):
@@ -396,7 +467,9 @@ def test_an_out_folder_is_bound_to_one_run(tmp_path):
     other["inputs"] = {"synthetic": "y"}
     with pytest.raises(S.Refusal, match="belongs to another run"):
         S.run_by_state(rules(), T.DIGEST, str(tmp_path / "out"), T.NOW, registry=reg(tmp_path), transport=T.World(),
-                       sleep=lambda s: None, targets_table=other, skip_controls=True)
+                       sleep=lambda s: None, targets_table=other, skip_controls=True, clock=clock)
+    with pytest.raises(S.Refusal, match="belongs to another run"):
+        go(tmp_path, T.World(), usgs_api="ogc")                                    # another USGS API
     assert not (tmp_path / "out" / ".lock").exists()
 
 
