@@ -425,3 +425,100 @@ def test_replay_through_the_real_cycle_latches_and_pauses_after_killed_cycles(wo
     latch = WD.read_latch(store)
     assert WD.is_halted(latch) and latch["trips"][0]["kind"] == "CYCLES_FAILING"
     assert RL.read(RL.orchestrator_view(store), "wind")[0] is None
+
+
+
+# ------------------------------------------------- a transient listing failure of the cycle job (#295 review LOW): retry, then fail closed
+class FlakyList:
+    """gcp.list_executions that fails `fails` times, then returns `rows`."""
+
+    def __init__(self, fails, rows):
+        self.fails, self.rows, self.calls = fails, rows, []
+
+    def __call__(self, tokens, job, limit=20):
+        self.calls.append(job)
+        if len(self.calls) <= self.fails:
+            raise OR.gcp.GcpError("503 Service Unavailable")
+        return self.rows
+
+
+def unlisted():
+    return {k: v for k, v in dec11_executions(running=19).items() if k != "brain-orchestrator"}
+
+
+def test_a_transient_listing_failure_is_retried_and_the_check_runs(monkeypatch, capsys):
+    flaky, slept = FlakyList(1, dec11_executions(running=19)["brain-orchestrator"]), []
+    monkeypatch.setattr(OR.gcp, "list_executions", flaky)
+    ex = OR.cycle_executions_listed(CYCLE_POLICY, unlisted(), tokens=None, sleep=slept.append)
+    assert flaky.calls == ["brain-orchestrator", "brain-orchestrator"] and slept == [1.0, 3.0]
+    assert "[watchdog] executions of brain-orchestrator listed on retry 2" in capsys.readouterr().out
+    res = WD.evaluate(CYCLE_POLICY, store=healthy(), executions=ex, control=CTL, now=DEC11)
+    assert not res.unreadable and "CYCLES_FAILING" in {t.kind for t in res.trips}       # the real check ran on the retried listing
+
+
+def test_a_persistent_listing_failure_still_holds_the_cycle(monkeypatch, capsys):
+    flaky, slept = FlakyList(99, []), []
+    monkeypatch.setattr(OR.gcp, "list_executions", flaky)
+    before = unlisted()
+    ex = OR.cycle_executions_listed(CYCLE_POLICY, before, tokens=None, sleep=slept.append)
+    assert ex == before and len(flaky.calls) == len(OR.CYCLE_LIST_RETRY_SECONDS) == 2 and slept == [1.0, 3.0]
+    assert "still unreadable after 2 retries (GcpError)" in capsys.readouterr().out
+    res = WD.evaluate(CYCLE_POLICY, store=healthy(), executions=ex, control=CTL, now=DEC11)
+    assert res.unreadable and not res.tripped                                         # fail-closed: CHECK_FAILED, as before
+
+
+def test_no_retry_when_the_check_is_off_or_the_listing_is_there(monkeypatch):
+    flaky = FlakyList(0, [])
+    monkeypatch.setattr(OR.gcp, "list_executions", flaky)
+    ex = unlisted()
+    assert OR.cycle_executions_listed(POLICY, ex, tokens=None, sleep=lambda s: None) is ex               # no threshold: check off
+    full = dec11_executions()
+    assert OR.cycle_executions_listed(CYCLE_POLICY, full, tokens=None, sleep=lambda s: None) is full     # already listed
+    assert flaky.calls == []
+
+
+@pytest.mark.parametrize("rows, me, why", [([], None, "empty listing"), ([], "brain-orchestrator-me", "empty listing"),
+                                           (dec11_executions()["brain-orchestrator"], "brain-orchestrator-me", "listing without this execution")])
+def test_an_empty_listing_or_one_without_this_execution_is_a_failed_attempt(monkeypatch, capsys, rows, me, why):
+    flaky = FlakyList(0, rows)
+    monkeypatch.setattr(OR.gcp, "list_executions", flaky)
+    ex = OR.cycle_executions_listed(CYCLE_POLICY, unlisted(), tokens=None, me=me, sleep=lambda s: None)
+    assert "brain-orchestrator" not in ex and len(flaky.calls) == 2
+    assert f"still unreadable after 2 retries ({why})" in capsys.readouterr().out
+    assert WD.evaluate(CYCLE_POLICY, store=healthy(), executions=ex, control=CTL, now=DEC11).unreadable
+
+
+ME = {"metadata": {"name": "brain-orchestrator-me"}, "status": {"startTime": "2026-10-23T03:00:00Z"}}
+OTHER = {"metadata": {"name": "brain-orchestrator-other"}, "status": {"startTime": "2026-10-23T02:59:00Z"}}
+
+
+@pytest.mark.parametrize("lister, granted, line", [
+    (lambda: FlakyList(1, [ME]), True, "[watchdog] OK"),                                  # transient: the retry works and the cycle goes on
+    (lambda: FlakyList(1, [ME, OTHER]), False, "overlap guard: another orchestrator cycle is running (brain-orchestrator-other)"),
+    (lambda: FlakyList(99, []), False, "still unreadable after 2 retries"),               # dead: holds as before
+    (lambda: FlakyList(0, []), False, "still unreadable after 2 retries (empty listing)"),
+])
+def test_through_the_real_cycle_the_retried_listing_also_feeds_the_overlap_guard(world, monkeypatch, capsys, lister, granted, line):
+    store, flaky = MemoryObjectStore(), lister()
+    monkeypatch.setenv("CLOUD_RUN_EXECUTION", "brain-orchestrator-me")
+    monkeypatch.setattr(OR.gcp, "list_executions", flaky)
+    monkeypatch.setattr(OR.time, "sleep", lambda s: None)
+    calls, paused = cycle(world, monkeypatch, store, {**wind_policy(), "maxConsecutiveFailedCycles": 4})
+    out = capsys.readouterr().out
+    assert flaky.calls and line in out and paused == []
+    assert (RL.read(RL.orchestrator_view(store), "wind")[0] is not None) is granted
+    if not granted:
+        assert calls["start"] == [] and calls["inproc"] == []
+
+
+def test_an_unreadable_watchdog_policy_relists_nothing_and_still_holds(world, monkeypatch, capsys):
+    flaky = FlakyList(0, [ME])
+    monkeypatch.setattr(OR.gcp, "list_executions", flaky)
+    monkeypatch.setattr(WD, "load_policy", lambda path=None: (_ for _ in ()).throw(ValueError("bad")))
+    assert OR._watchdog_policy_or_empty() == {} and flaky.calls == []
+    assert OR.watchdog_stage(_stage_args(), unlisted(), CTL, None, DEC11, write=False) == {"hold": True, "why": "watchdog policy unreadable"}
+
+
+def _stage_args():
+    import types
+    return types.SimpleNamespace(local_mode=False, health_only=False, artifact_store_dir="x", artifact_bucket=None, dry_run=True)
