@@ -11,8 +11,17 @@ in the same write set). Gates, all fail closed:
   4. observed    kind `measured` AND observationType `OBSERVED`, with a lake-sensor source (usgsLakeSensor / cwmsLakeSensor) in its
                  provenance and a source observation time (lastObservationAt). Anything else (modeled, estimate, proxy, satellite,
                  unavailable) gets no copy: NOT_OBSERVED
+  4b. own sensor the reading is the lake's OWN sensor: the lake has a verified entry in customer_water_temp_own_sensors.json, a
+                 lake-sensor source in the provenance has exactly that entry's sourceId, and the Brain did not flag the reading as
+                 `measurementFromNearbyGauge`. Anything else (a nearby lake gauge, a river or tailwater site, another lake's sensor, an
+                 unverified or missing entry) gets no copy: NOT_OWN_SENSOR
   5. value       currentTempF is a finite number and `unit` is exactly "degF" (a missing or other unit is refused, never converted)
   6. not expired lastObservationAt is not more than 10 minutes in the future, and observedAt + staleAfterHours (the Brain's own rule) is not before now; that sum is the copy's freshUntil
+
+Own sensor only (owner approval, Michael, 2026-12-15, Sector_Ops #51 comment 7750480813): "observed" means the lake's own sensor. A
+nearby lake gauge, or any river or tailwater reading, does not count as observed, so that lake stays model-only (no customer copy). The
+own-sensor list starts with every directory-configured sensor UNVERIFIED: no lake passes 4b until its site is checked and a reviewed PR
+sets verified=true. The switch (gate 0) and readiness (gate 1) are unchanged and stay off / below BETA.
 
 Observed only (owner direction, Michael, 2026-11-29): customer copies carry real values only. A lake with no fresh observed value
 shows nothing and is never filled. The modeled "Estimate" copy of owner P4 (Sector_Ops #51, 2026-11-15) is no longer written; a stored
@@ -22,6 +31,8 @@ writer only emits AVAILABLE or UNKNOWN.
 from __future__ import annotations
 
 import datetime as dt
+import json
+import os
 
 from ..keys import lake_key
 from . import customer_copies as CC
@@ -34,6 +45,33 @@ UNIT = "degF"
 #: Provenance source types that are a real in-lake reading (the Engine's WaterTemperatureState.SourceKind sensor cases).
 OBSERVED_SOURCE_TYPES = frozenset({"usgsLakeSensor", "cwmsLakeSensor"})
 NOT_OBSERVED = "NOT_OBSERVED"
+NOT_OWN_SENSOR = "NOT_OWN_SENSOR"
+#: The Brain's flag for a reading taken from a nearby USGS lake gauge rather than the lake's configured sensor.
+NEARBY_FLAG = "measurementFromNearbyGauge"
+OWN_SENSORS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "customer_water_temp_own_sensors.json")
+
+
+def own_sensors(path: str = OWN_SENSORS_FILE) -> dict:
+    """{lakeId: sourceId} for the VERIFIED own sensors only (an unverified or rejected entry is not a lake's own sensor)."""
+    doc = json.load(open(path, encoding="utf-8"))
+    return {e["lakeId"]: e["sourceId"] for e in doc.get("sensors") or []
+            if isinstance(e, dict) and e.get("verified") is True and isinstance(e.get("lakeId"), str) and isinstance(e.get("sourceId"), str)}
+
+
+def _own_sensor(state, lake_id: str, own: dict) -> bool:
+    """True only when the reading came from this lake's verified own sensor (see gate 4b)."""
+    sid = own.get(lake_id)
+    if not sid:
+        return False
+    prov = state.get("provenance")
+    if not isinstance(prov, dict):
+        return False
+    flags = prov.get("qualityFlags")
+    if flags is not None and (not isinstance(flags, list) or NEARBY_FLAG in flags):
+        return False
+    sources = prov.get("sources")
+    return isinstance(sources, list) and any(isinstance(x, dict) and x.get("sourceType") in OBSERVED_SOURCE_TYPES and x.get("sourceId") == sid
+                                             for x in sources)
 
 
 def copy_path(lake_id: str) -> str:
@@ -52,7 +90,8 @@ def _observed_source(state) -> bool:
     return isinstance(sources, list) and any(isinstance(s, dict) and s.get("sourceType") in OBSERVED_SOURCE_TYPES for s in sources)
 
 
-def copy_for(state, lake_id: str, *, readiness: str | None, stale_hours, runner: str, publish_id: str, now: dt.datetime) -> tuple[dict | None, str]:
+def copy_for(state, lake_id: str, *, readiness: str | None, stale_hours, runner: str, publish_id: str, now: dt.datetime,
+             own: dict | None = None) -> tuple[dict | None, str]:
     if not lake_id:
         return None, "NO_PUBLICATION"
     if not CC.ready(readiness):
@@ -63,6 +102,8 @@ def copy_for(state, lake_id: str, *, readiness: str | None, stale_hours, runner:
         return None, "STALE"
     if state.get("kind") != "measured" or state.get("observationType") != "OBSERVED" or not _observed_source(state):
         return None, NOT_OBSERVED
+    if not _own_sensor(state, lake_id, own_sensors() if own is None else own):
+        return None, NOT_OWN_SENSOR
     observed = CC.utc(state.get("lastObservationAt"))
     if observed is None:
         return None, "NO_OBSERVATION_TIME"
@@ -85,14 +126,15 @@ def unknown_copy(lake_id: str, *, runner: str, publish_id: str) -> dict:
 
 
 def plan(updates: dict, previous: dict, *, readiness: str | None, runner: str, publish_id: str, now: dt.datetime, env,
-         stored_stale_hours=None) -> tuple[dict, dict]:
+         stored_stale_hours=None, own: dict | None = None) -> tuple[dict, dict]:
     states = CC.states_at(updates, SLOT)
     if not CC.enabled(COPY, env):
         return CC.withdraw(previous, lambda lid: unknown_copy(lid, runner=runner, publish_id=publish_id))
     hours = stale_after_hours(updates)
     if CC._num(hours) is None:                   # not in this write set (an unchanged registry section is not re-sent): the stored value
         hours = stored_stale_hours
+    own = own_sensors() if own is None else own
     return CC.plan_lakes(states, previous, path_for=copy_path,
                          copy_for=lambda lid: copy_for(states.get(lid), lid, readiness=readiness, stale_hours=hours, runner=runner,
-                                                       publish_id=publish_id, now=now),
+                                                       publish_id=publish_id, now=now, own=own),
                          unknown_for=lambda lid: unknown_copy(lid, runner=runner, publish_id=publish_id))

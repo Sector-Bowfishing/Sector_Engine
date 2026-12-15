@@ -207,8 +207,12 @@ def test_clarity_that_stops_passing_gets_unknown_once():
 WT_NOW = dt.datetime(2026, 7, 15, 3, 0, tzinfo=dt.timezone.utc)
 
 
-def wt_plan(u=WT_GOLDEN, previous=None, readiness="BETA", now=WT_NOW):
-    return WT.plan(u, previous or {}, readiness=readiness, now=now, env=ON, **RUN)
+#: The fixture's Guntersville sensor, as a verified own sensor (the real list verifies none yet).
+OWN = {"Guntersville|AL": "USGS:03573500"}
+
+
+def wt_plan(u=WT_GOLDEN, previous=None, readiness="BETA", now=WT_NOW, own=OWN):
+    return WT.plan(u, previous or {}, readiness=readiness, now=now, env=ON, own=own, **RUN)
 
 
 def test_water_temp_measured_is_available_with_the_brains_own_freshness():
@@ -305,7 +309,65 @@ def test_water_temp_cwms_sensor_is_an_observed_source():
     u = copy.deepcopy(WT_GOLDEN)
     u["lakes/Guntersville_AL/states/waterTemp"]["provenance"]["sources"] = [{"sourceType": "cwmsLakeSensor", "sourceId": "CWMS:X",
                                                                              "lastObservationAt": "2026-07-15T01:00:00Z"}]
-    assert wt_plan(u)[1]["Guntersville|AL"] == "AVAILABLE"
+    assert wt_plan(u)[1]["Guntersville|AL"] == "NOT_OWN_SENSOR"                        # not the lake's own sensor id
+    assert wt_plan(u, own={"Guntersville|AL": "CWMS:X"})[1]["Guntersville|AL"] == "AVAILABLE"
+
+
+# ---------- water temp: own sensor only (owner approval, Michael, 2026-12-15, Sector_Ops #51 comment 7750480813) ----------
+SENSOR = {"sourceType": "usgsLakeSensor", "sourceId": "USGS:03573500", "lastObservationAt": "2026-07-15T01:00:00Z"}
+
+
+@pytest.mark.parametrize("change,own,reason", [
+    ({"provenance": {"qualityFlags": ["measurementFromNearbyGauge"], "sources": [SENSOR]}}, OWN, "NOT_OWN_SENSOR"),    # a nearby lake gauge
+    ({"provenance": {"sources": [dict(SENSOR, sourceId="USGS:03575100")]}}, OWN, "NOT_OWN_SENSOR"),      # another site: river, tailwater, other lake
+    ({}, {}, "NOT_OWN_SENSOR"),                                                                           # no verified own sensor for the lake
+    ({}, {"Wheeler|AL": "USGS:03573500"}, "NOT_OWN_SENSOR"),                                              # another lake's entry
+    ({"provenance": {"qualityFlags": "measurementFromNearbyGauge", "sources": [SENSOR]}}, OWN, "NOT_OWN_SENSOR"),  # flags not a list
+    ({"provenance": {"sources": [dict(SENSOR, sourceType="usgsRiverGauge")]}}, OWN, "NOT_OBSERVED"),     # right id, not a lake-sensor type
+])
+def test_water_temp_only_the_lakes_own_sensor_is_observed(change, own, reason):
+    u = copy.deepcopy(WT_GOLDEN)
+    u["lakes/Guntersville_AL/states/waterTemp"].update(change)
+    writes, why = wt_plan(u, own=own)
+    assert WT.copy_path("Guntersville|AL") not in writes and why["Guntersville|AL"] == reason
+    withdrawn, _ = wt_plan(u, previous=wt_plan()[0], own=own)                              # a stored AVAILABLE copy is withdrawn once
+    assert withdrawn[WT.copy_path("Guntersville|AL")]["status"] == "UNKNOWN"
+    assert why["Wheeler|AL"] == why["Lake Hartwell|SC"] == "NOT_OBSERVED"                  # every other lake stays model-only
+
+
+def test_water_temp_own_sensor_with_the_right_id_and_no_nearby_flag_is_available():
+    writes, why = wt_plan()
+    assert why["Guntersville|AL"] == "AVAILABLE" and writes[WT.copy_path("Guntersville|AL")]["kind"] == "measured"
+
+
+def test_the_shipped_own_sensor_list_verifies_no_lake_yet_so_every_lake_stays_model_only():
+    """Prepared, not enabled: the real list has every directory sensor UNVERIFIED, so with the switch on and BETA every lake would still
+    get no copy. Verifying a lake is a reviewed change to customer_water_temp_own_sensors.json (update this pin in that PR)."""
+    assert WT.own_sensors() == {}
+    writes, why = WT.plan(WT_GOLDEN, {}, readiness="BETA", now=WT_NOW, env=ON, **RUN)
+    assert writes == {} and why["Guntersville|AL"] == "NOT_OWN_SENSOR"
+
+
+def test_the_own_sensor_list_is_exactly_the_directorys_configured_sensors(tmp_path):
+    doc = json.load(open(WT.OWN_SENSORS_FILE))
+    assert doc["schema"] == "sector-water-temp-own-sensors-v1" and "own sensor only" in doc["rule"].lower()
+    swift = open(os.path.join(ROOT, "Sources", "SectorEngine", "Support", "LakeDirectory.swift")).read()
+    configured = {}
+    for m in re.finditer(r'\{"name":"([^"]+)","state":"(\w+)".*?"tempSensor":("[^"]+"|null)\}', swift):
+        if m.group(3) != "null":
+            sensor = json.loads(m.group(3))
+            parts = sensor.split(":", 2)
+            configured[f"{m.group(1)}|{m.group(2)}"] = (sensor, f"USGS:{parts[1]}" if parts[0] == "usgs" else f"CWMS:{parts[2]}")
+    listed = {e["lakeId"]: (e["directorySensor"], e["sourceId"]) for e in doc["sensors"]}
+    assert len(configured) > 0 and listed == configured
+    assert all(isinstance(e["verified"], bool) and e["siteCheck"] for e in doc["sensors"])
+    # The loader takes verified entries only.
+    p = tmp_path / "own.json"
+    p.write_text(json.dumps({"sensors": [{"lakeId": "A|AL", "sourceId": "USGS:1", "verified": True},
+                                         {"lakeId": "B|AL", "sourceId": "USGS:2", "verified": False},
+                                         {"lakeId": "C|AL", "sourceId": "USGS:3", "verified": "true"},
+                                         {"lakeId": "D|AL", "verified": True}]}))
+    assert WT.own_sensors(str(p)) == {"A|AL": "USGS:1"}
 
 
 def test_water_temp_without_the_brains_stale_rule_writes_nothing_and_below_beta_clears():
