@@ -477,21 +477,48 @@ def test_no_retry_when_the_check_is_off_or_the_listing_is_there(monkeypatch):
     assert flaky.calls == []
 
 
+@pytest.mark.parametrize("rows, me, why", [([], None, "empty listing"), ([], "brain-orchestrator-me", "empty listing"),
+                                           (dec11_executions()["brain-orchestrator"], "brain-orchestrator-me", "listing without this execution")])
+def test_an_empty_listing_or_one_without_this_execution_is_a_failed_attempt(monkeypatch, capsys, rows, me, why):
+    flaky = FlakyList(0, rows)
+    monkeypatch.setattr(OR.gcp, "list_executions", flaky)
+    ex = OR.cycle_executions_listed(CYCLE_POLICY, unlisted(), tokens=None, me=me, sleep=lambda s: None)
+    assert "brain-orchestrator" not in ex and len(flaky.calls) == 2
+    assert f"still unreadable after 2 retries ({why})" in capsys.readouterr().out
+    assert WD.evaluate(CYCLE_POLICY, store=healthy(), executions=ex, control=CTL, now=DEC11).unreadable
+
+
+ME = {"metadata": {"name": "brain-orchestrator-me"}, "status": {"startTime": "2026-10-23T03:00:00Z"}}
+OTHER = {"metadata": {"name": "brain-orchestrator-other"}, "status": {"startTime": "2026-10-23T02:59:00Z"}}
+
+
+@pytest.mark.parametrize("lister, granted, line", [
+    (lambda: FlakyList(1, [ME]), True, "[watchdog] OK"),                                  # transient: the retry works and the cycle goes on
+    (lambda: FlakyList(1, [ME, OTHER]), False, "overlap guard: another orchestrator cycle is running (brain-orchestrator-other)"),
+    (lambda: FlakyList(99, []), False, "still unreadable after 2 retries"),               # dead: holds as before
+    (lambda: FlakyList(0, []), False, "still unreadable after 2 retries (empty listing)"),
+])
+def test_through_the_real_cycle_the_retried_listing_also_feeds_the_overlap_guard(world, monkeypatch, capsys, lister, granted, line):
+    store, flaky = MemoryObjectStore(), lister()
+    monkeypatch.setenv("CLOUD_RUN_EXECUTION", "brain-orchestrator-me")
+    monkeypatch.setattr(OR.gcp, "list_executions", flaky)
+    monkeypatch.setattr(OR.time, "sleep", lambda s: None)
+    calls, paused = cycle(world, monkeypatch, store, {**wind_policy(), "maxConsecutiveFailedCycles": 4})
+    out = capsys.readouterr().out
+    assert flaky.calls and line in out and paused == []
+    assert (RL.read(RL.orchestrator_view(store), "wind")[0] is not None) is granted
+    if not granted:
+        assert calls["start"] == [] and calls["inproc"] == []
+
+
+def test_an_unreadable_watchdog_policy_relists_nothing_and_still_holds(world, monkeypatch, capsys):
+    flaky = FlakyList(0, [ME])
+    monkeypatch.setattr(OR.gcp, "list_executions", flaky)
+    monkeypatch.setattr(WD, "load_policy", lambda path=None: (_ for _ in ()).throw(ValueError("bad")))
+    assert OR._watchdog_policy_or_empty() == {} and flaky.calls == []
+    assert OR.watchdog_stage(_stage_args(), unlisted(), CTL, None, DEC11, write=False) == {"hold": True, "why": "watchdog policy unreadable"}
+
+
 def _stage_args():
     import types
     return types.SimpleNamespace(local_mode=False, health_only=False, artifact_store_dir="x", artifact_bucket=None, dry_run=True)
-
-
-def test_through_the_watchdog_stage_a_retried_listing_trips_and_a_dead_one_holds(monkeypatch, capsys):
-    store = MemoryObjectStore()
-    monkeypatch.setattr(OR, "build_publication_store", lambda d, b=None: store)
-    monkeypatch.setattr(WD, "load_policy", lambda path=None: CYCLE_POLICY)
-    monkeypatch.setattr(OR.time, "sleep", lambda s: None)
-    monkeypatch.setattr(OR.gcp, "list_executions", FlakyList(1, dec11_executions(running=19)["brain-orchestrator"]))
-    out = OR.watchdog_stage(_stage_args(), unlisted(), CTL, None, DEC11, write=False)
-    assert out["hold"] and out["why"] == "watchdog tripped: CYCLES_FAILING"
-    monkeypatch.setattr(OR.gcp, "list_executions", FlakyList(99, []))
-    out = OR.watchdog_stage(_stage_args(), unlisted(), CTL, None, DEC11, write=False)
-    assert out == {"hold": True, "why": "watchdog could not read every check"}
-    log = capsys.readouterr().out
-    assert "listed on retry 2" in log and "still unreadable after 2 retries" in log

@@ -35,6 +35,7 @@ from sector_brain_platform import orchestration as O  # noqa: E402
 SCORING_MD = os.path.join(ROOT, "docs", "brains", "scoring", "SCORING.md")
 NODES = ("brains", "jobs", "scores", "validation", "control/orchestratorV1/executions", "control/orchestrator/publication",
          "control/conditionsSourcesV1")
+READ_ERRORS = "_readErrors"          # {node: exception type} for nodes a live read could not get (absent from a saved snapshot read)
 MARK = {1.0: "✓", 0.5: "½", 0.0: "✗"}
 GATES = (
     ("codeLive", "Code live in prod: the Brain's Cloud Run job (or, for an in-process Brain, the orchestrator job) has a /jobs record that ran"),
@@ -83,7 +84,16 @@ def read_evidence(src) -> dict:
                 cur = cur[part]
             return cur
         return {n: pick(n) for n in NODES}
-    return {n: src.get(n) for n in NODES}
+    ev, errors = {}, {}
+    for n in NODES:
+        try:
+            ev[n] = src.get(n)
+        except Exception as e:  # noqa: BLE001 - one unreadable node must not abort the run: it is read as absent, so its gates are UNVERIFIED
+            ev[n], errors[n] = None, type(e).__name__          # the type only: a message could carry a URL or a header
+            print(f"[readiness] read error on {n}: {type(e).__name__}; its gates count as UNVERIFIED", file=sys.stderr, flush=True)
+    if errors:
+        ev[READ_ERRORS] = errors
+    return ev
 
 
 def frozen_scores(path: str = SCORING_MD) -> dict:
@@ -139,6 +149,11 @@ def _tiles_for(bid, ev):
     return {t: v for t, v in doc["tiles"].items() if isinstance(v, dict) and v.get("brainId") == bid}
 
 
+# conditions_sources.build() writes a document entry for every tile in its TILES on every probe, so when the probe document exists and no
+# tile names this Brain, the Brain has no app tile: that is a fact (✗), not missing evidence.
+NO_TILE = "the /conditions probe has no tile for this Brain (conditions_sources.TILES)"
+
+
 def _covered(tile, kinds):
     """conditions_sources.build() tiles carry sourcePath "<path>:<source>" and coverage counts, not a status: ok = AVAILABLE/ESTIMATE points."""
     cov = tile.get("coverage")
@@ -150,12 +165,15 @@ def gate_real_values(bid, brain, ev):
     if tiles is None:
         return _gate(0.0, "no /control/conditionsSourcesV1 probe", unverified=True)
     if not tiles:
-        return _gate(0.0, "no /conditions tile names this Brain", unverified=True)
-    good = [t for t, v in tiles.items() if _covered(v, ("ok",)) and v.get("contractOk") is True]
+        return _gate(0.0, NO_TILE)
     if any(v.get("contractOk") is False for v in tiles.values()):
         return _gate(0.0, f"contract check failed on {sorted(t for t, v in tiles.items() if v.get('contractOk') is False)}")
-    if not good:
-        return _gate(0.0, f"tiles {sorted(tiles)} not contract-checked as served", unverified=True)
+    checked = [t for t, v in tiles.items() if v.get("contractOk") is True]
+    if not checked:
+        return _gate(0.0, f"tiles {sorted(tiles)} not contract-checked", unverified=True)
+    good = [t for t in checked if _covered(tiles[t], ("ok",))]
+    if not good:   # the probe checked the contract and saw no AVAILABLE/ESTIMATE value: a fact, not missing evidence
+        return _gate(0.0, f"tiles {sorted(checked)} contract-checked but no AVAILABLE/ESTIMATE value served")
     return _gate(1.0 if len(good) == len(tiles) else 0.5, f"{len(good)}/{len(tiles)} tiles served and contract-checked")
 
 
@@ -176,7 +194,7 @@ def gate_reaches_app(bid, brain, ev):
     if tiles is None:
         return _gate(0.0, "no /control/conditionsSourcesV1 probe", unverified=True)
     if not tiles:
-        return _gate(0.0, "no /conditions tile names this Brain", unverified=True)
+        return _gate(0.0, NO_TILE)
     from_brain = [t for t, v in tiles.items() if str(v.get("sourcePath", "")).split(":", 1)[0] == "brain" and _covered(v, ("ok", "fallback"))]
     return _gate(1.0 if len(from_brain) == len(tiles) else (0.5 if from_brain else 0.0),
                  f"{len(from_brain)}/{len(tiles)} tiles served from the Brain copy")
@@ -233,6 +251,8 @@ def main(argv=None) -> int:
     doc = {"schema": "brain-readiness-gates-v1", "generatedAt": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
            "gates": [{"id": k, "definition": d} for k, d in GATES], "marks": {"✓": 1, "½": 0.5, "✗": 0, "?": "unverified, counts 0"},
            "brains": assess(ev, now)}
+    if ev.get(READ_ERRORS):
+        doc["readErrors"] = ev[READ_ERRORS]
     text = json.dumps(doc, indent=1, ensure_ascii=False)
     if a.out:
         with open(a.out, "w", encoding="utf-8") as fh:
