@@ -239,8 +239,11 @@ values. Nothing in this section may be changed after any training value has been
   a failed or crashed fit ends this attempt (any retry is a new pre-registration, Michael, #51 comment 7723525726). The one
   exception is the start date of a `FITTED` fit whose values are committed late (next item).
 - **A FITTED fit committed late.** If the fit ends `FITTED` but its values are not committed by the deadline (2026-12-23
-  23:59Z), they are committed late, unchanged, and scoring starts on the next Thursday after the commit; the fit is not redone
-  (choice, for Michael's sign-off at freeze). "The scheduled fit (2026-12-22)" means the one fit, run on that date unless the
+  23:59Z), they are committed late, unchanged, and scoring starts on the next Thursday: the first Thursday strictly after the
+  commit's UTC date (a commit on a Thursday starts the following Thursday); the fit is not redone (choice, for Michael's
+  sign-off at freeze). As under the slip rule, the read-outs keep their dates, and if that start is after 2027-01-14 the
+  Dec-Feb bar (pass rule 2) is scored on fewer than 7 weeks: that is reported, and the bar still applies (choice, for
+  Michael's sign-off at freeze). "The scheduled fit (2026-12-22)" means the one fit, run on that date unless the
   slip rule moved it before any fit started (choice, for Michael's sign-off at freeze).
 - The training backfill must not read any night on or after the scoring start.
 
@@ -269,8 +272,8 @@ Still needed:
   proxy, NASA day D as the solar date, every other job option at its default, `possibleIce` readings used like any other,
   newest-by-view-time, the truth details (3 values, USGS qualifiers, CWMS versions), the `tau` grid, the pair-weighted reading
   of "fleet-wide", the fit minimums, `FIT_CRASHED` (including a start with no final) as a terminal status, and posting the
-  `FIT_STARTED.json` sha256 on #51 before any result is read, a `FITTED` fit committed late moving only the start (not redone),
-  and "the scheduled fit (2026-12-22)".
+  `FIT_STARTED.json` sha256 on #51 before any result is read, a `FITTED` fit committed late moving only the start to the
+  first Thursday strictly after the commit (not redone, with the under-7-weeks clause), and "the scheduled fit (2026-12-22)".
 - The manual look at the 5 CWMS-sourced lakes (rule details above), pending Michael: Caesar Creek (Wellman), Barren River
   (Finney, 4 series), Monroe (Harrodsburg), Lake Barkley (Cumberland River at Dover TN) and Old Hickory (Cumberland River at
   Hunters Point TN). The last two are river-channel sensors within 1 km of the lake outline, allowed by rule ABCD; Michael to
