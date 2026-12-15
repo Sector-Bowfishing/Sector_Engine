@@ -207,6 +207,13 @@ values. Nothing in this section may be changed after any training value has been
   `tools/research/wt_sat_1_fit.py fit`, on the backfill as it stands on 2026-12-22 (tied to the 2026-12-24 start), and that fit
   is final. It computes the offset and `tau` whatever the backfill's completeness, and records it (`backfillComplete`, and
   night coverage per product and per lake). A second fit is refused, so nobody can refit after seeing training numbers.
+  (Documentation clarification, not a rule change.) `backfillComplete` is always false here: VJ221A1N (NOAA-21) has no
+  granules before 2023-02-10, so no night before then can have every product complete. The backfill job searches each such
+  night once; a product that recorded 0 granules before its first CMR date (VJ221A1N 2023-02-10, VJ121A1N 2018-01-05) is not
+  searched again, while other incomplete nights are retried every hour. A night with some needed tiles missing still gives
+  readings for the lakes whose tiles loaded (each lake uses the cells it has; each of the 5 training lakes lies in one tile,
+  so a lake whose tile is missing has no reading from that product that night). The job's run summary reports
+  `nightsWithDownloadsLeft` (the done signal) and `nightsNeverCompletable`.
 - **The fit's terminal status** is written once, to `FIT_FINAL.json` in the fixed folder `water-temperature/wt-sat-1/fit/`, and
   each is final: `FITTED` (values frozen), `FIT_FAILED` (a minimum not met, above), or `FIT_CRASHED` (the fit stopped with an
   error after it started, or an input folder changed during the fit). `FIT_CRASHED` ends this attempt like `FIT_FAILED`. A

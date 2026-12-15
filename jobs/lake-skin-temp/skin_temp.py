@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fcntl
 import gzip
 import json
 import math
@@ -62,6 +63,10 @@ POLYGONS = os.path.normpath(os.path.join(HERE, "..", "lake-surface", "polygons.g
 
 CMR = "https://cmr.earthdata.nasa.gov/search/granules.json"
 DEFAULT_PRODUCTS = ("VNP21A1N", "VJ121A1N", "VJ221A1N")
+# First date each product has granules in CMR (collection 002; checked 2026-12-15). A night before it that already recorded
+# 0 granules is not searched again (it can never have any). VNP21A1N covers the whole 2018- range.
+PRODUCT_FIRST_DATE = {"VJ121A1N": dt.date(2018, 1, 5), "VJ221A1N": dt.date(2023, 2, 10)}
+DOWNLOAD_MARGIN = dt.timedelta(minutes=3)        # with --stop-at-minute: no download starts in the last 3 minutes
 VERSION = "002"
 # Continental US, Alaska and Hawaii: the directory's extent (CMR bounding box west,south,east,north).
 SEARCH_BOX = "-180,15,-60,72"
@@ -529,6 +534,17 @@ def clean_scratch(archive: str, cache: str, keep: bool) -> list[str]:
     return gone
 
 
+def full_fsync(fd: int) -> None:
+    """fsync; on macOS F_FULLFSYNC (plain fsync there does not flush the drive's cache), falling back to fsync."""
+    if hasattr(fcntl, "F_FULLFSYNC"):
+        try:
+            fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
+            return
+        except OSError:
+            pass
+    os.fsync(fd)
+
+
 def write_day_atomic(path: str, doc: dict) -> None:
     """Hidden .part, fsync, rename, fsync the folder: after a kill or power loss the night's file is the old one or the new
     one, never a partial one."""
@@ -537,11 +553,11 @@ def write_day_atomic(path: str, doc: dict) -> None:
     with open(tmp, "w") as f:
         json.dump(doc, f, separators=(",", ":"))
         f.flush()
-        os.fsync(f.fileno())
+        full_fsync(f.fileno())
     os.replace(tmp, path)
     fd = os.open(d, os.O_RDONLY)
     try:
-        os.fsync(fd)
+        full_fsync(fd)
     finally:
         os.close(fd)
 
@@ -570,7 +586,7 @@ def run_day(day: dt.date, products: list[str], lake_windows_map: dict[str, list[
             continue
         loaded: dict[str, dict] = {}
         for g in granules:
-            if deadline is not None and utcnow() >= deadline:
+            if deadline is not None and utcnow() >= deadline - DOWNLOAD_MARGIN:
                 raise DeadlineReached(day.isoformat())
             path = os.path.join(cache, g["name"])
             try:
@@ -628,6 +644,28 @@ def _day_complete(path: str) -> bool:
 
 def _complete_products(doc: dict | None) -> set[str]:
     return {p for p, v in ((doc or {}).get("products") or {}).items() if v.get("complete")}
+
+
+def _settled_products(doc: dict | None, day: dt.date) -> set[str]:
+    """Products a re-run leaves alone: complete ones, and ones that recorded 0 granules on a night before the product's first
+    CMR date (they can never have any). No reading rule changes: such a product simply is not searched again."""
+    out = _complete_products(doc)
+    for p, v in ((doc or {}).get("products") or {}).items():
+        first = PRODUCT_FIRST_DATE.get(p)
+        if first and day < first and v.get("granules") == 0 and not v.get("searchFailed"):
+            out.add(p)
+    return out
+
+
+def night_status(doc: dict | None, products: list[str]) -> dict:
+    """downloadsLeft: never tried, or some product not yet searched, whose search failed, or with granules not yet loaded.
+    neverCompletable: some product recorded 0 granules in CMR (e.g. VJ221A1N before 2023-02-10), so `complete` stays False."""
+    infos = [((doc or {}).get("products") or {}).get(p) for p in products]
+    left = doc is None or any(i is None or i.get("searchFailed") or i.get("tilesLoaded", 0) < i.get("granules", 0)
+                              for i in infos)
+    never = any(i is not None and not i.get("complete") and i.get("granules") == 0 and not i.get("searchFailed")
+                for i in infos)
+    return {"downloadsLeft": bool(left), "neverCompletable": bool(never), "complete": bool(doc and doc.get("complete"))}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -689,8 +727,15 @@ def main(argv: list[str] | None = None) -> int:
         days = [d0 + dt.timedelta(days=k) for k in range((d1 - d0).days + 1)]
     else:
         days = [today - dt.timedelta(days=k) for k in range(a.days_back, 0, -1)]
+    products = [p.strip() for p in a.products.split(",") if p.strip()]
+    all_days = list(days)
+
+    def day_path(d: dt.date) -> str:
+        return os.path.join(a.archive, str(d.year), f"{d.isoformat()}.json")
     if not a.date:
-        days = [d for d in days if not _day_complete(os.path.join(a.archive, str(d.year), f"{d.isoformat()}.json"))]
+        docs = {d: _load_day(day_path(d)) for d in days}
+        todo = [d for d in days if docs[d] is None or not set(products) <= _settled_products(docs[d], d)]
+        days = [d for d in todo if docs[d] is None] + [d for d in todo if docs[d] is not None]   # never-tried nights first
     for d in (a.out, a.archive, a.cache):
         os.makedirs(d, exist_ok=True)
     cleaned = [] if a.search_only else clean_scratch(a.archive, a.cache, a.keep_downloads)
@@ -699,7 +744,6 @@ def main(argv: list[str] | None = None) -> int:
     summary = {"schema": SCHEMA, "startedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
                "lakes": len(lake_windows_map), "lakesWithoutWaterCells": no_cells, "days": [],
                "scratchRemovedAtStart": len(cleaned)}
-    products = [p.strip() for p in a.products.split(",") if p.strip()]
     for day in days:
         if deadline is not None and utcnow() >= deadline:
             summary["stoppedAt"] = {"minute": a.stop_at_minute, "beforeNight": day.isoformat()}
@@ -708,14 +752,16 @@ def main(argv: list[str] | None = None) -> int:
         old = _load_day(path)
         try:
             res = run_day(day, products, lake_windows_map, a.cache, token, a.cloud_buffer_px, a.min_pixels,
-                          a.keep_downloads, a.search_only, skip=_complete_products(old), deadline=deadline)
+                          a.keep_downloads, a.search_only, skip=_settled_products(old, day), deadline=deadline)
         except DeadlineReached:
             summary["stoppedAt"] = {"minute": a.stop_at_minute, "duringNight": day.isoformat(), "nightWritten": False}
             break
         merged = merge_day(old, res)
         lakes_ok = len({r["lakeId"] for r in merged["readings"] if r["status"] == "OK"})
         summary["days"].append({"date": res["date"], "products": res["products"], "lakesWithReading": lakes_ok})
-        if not a.search_only and any(v.get("tilesLoaded") for v in merged["products"].values()):
+        searched_all = all(p in merged["products"] and not merged["products"][p].get("searchFailed") for p in products)
+        if not a.search_only and (any(v.get("tilesLoaded") for v in merged["products"].values()) or searched_all):
+            # a night every product searched, even with no tile at all, is recorded: it is not "never tried" any more
             os.makedirs(os.path.dirname(path), exist_ok=True)
             complete = all(merged["products"].get(p, {}).get("complete") for p in products)
             doc = {"schema": SCHEMA, "date": merged["date"], "complete": complete, "products": merged["products"],
@@ -728,6 +774,12 @@ def main(argv: list[str] | None = None) -> int:
               f"({', '.join(f'{p}:{v.get('tilesLoaded', 0)}/{v.get('tilesNeeded', 0)}' for p, v in res['products'].items())} tiles)")
     if not a.search_only and not a.keep_downloads:
         clean_scratch(a.archive, a.cache, keep=False)
+    if a.start and a.end:                         # the done signal for a backfill, over the whole range
+        st = [night_status(_load_day(day_path(d)), products) for d in all_days]
+        summary["nights"] = len(st)
+        summary["nightsComplete"] = sum(x["complete"] for x in st)
+        summary["nightsWithDownloadsLeft"] = sum(x["downloadsLeft"] for x in st)
+        summary["nightsNeverCompletable"] = sum(x["neverCompletable"] for x in st)
     summary["seconds"] = round(time.time() - started, 1)
     with open(os.path.join(a.out, "lake-skin-temp.json"), "w") as f:
         json.dump(summary, f, indent=1)
