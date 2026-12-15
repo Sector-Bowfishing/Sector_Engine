@@ -553,6 +553,35 @@ def start_publisher_if_needed(handoff: dict, executions: dict, tokens: TokenProv
     return {"started": True, "execution": (op.get("metadata") or {}).get("name"), "at": iso(dt.datetime.now(dt.timezone.utc))}
 
 
+CYCLE_LIST_RETRY_SECONDS = (1.0, 3.0)        # re-list the cycle job's executions up to twice before the watchdog holds (#295 review LOW)
+
+
+def cycle_executions_listed(pol: dict, executions: dict, tokens: TokenProvider, sleep=None) -> dict:
+    """The failed-cycle check needs this job's own executions. sync_jobs lists them once and only warns when that fails, so a single
+    transient error would hold the whole cycle (CHECK_FAILED). Re-list up to len(CYCLE_LIST_RETRY_SECONDS) times with a short backoff
+    first. Still fail-closed: when every retry fails the executions stay unlisted and the watchdog holds the cycle as before. Prints which
+    case happened. Does nothing when the check is off or the listing is already there."""
+    if not pol.get("maxConsecutiveFailedCycles"):
+        return executions
+    job = pol.get("cycleJob") or pol.get("pauseSchedulerJob") or JOB_NAME          # the same job cycle_watchdog.cycles_check counts
+    if job in (executions or {}):
+        return executions
+    sleep = time.sleep if sleep is None else sleep
+    last = "not listed"
+    for attempt, delay in enumerate(CYCLE_LIST_RETRY_SECONDS, 1):
+        sleep(delay)
+        try:
+            rows = gcp.list_executions(tokens, job, limit=20)
+        except Exception as e:                                   # noqa: BLE001 - retried, then fail-closed below
+            last = type(e).__name__
+            continue
+        print(f"[watchdog] executions of {job} listed on retry {attempt} after the cycle's own listing failed", flush=True)
+        return {**(executions or {}), job: rows}
+    print(f"[watchdog] executions of {job} still unreadable after {len(CYCLE_LIST_RETRY_SECONDS)} retries ({last}): "
+          "the failed-cycle check cannot run, so this cycle holds (CHECK_FAILED)", flush=True)
+    return executions
+
+
 def watchdog_stage(a, executions: dict, ctl: dict, tokens: TokenProvider, now: dt.datetime, write: bool) -> dict:
     """Sector_Ops #51: the O6.3 halt conditions, checked by the cycle itself. -> {hold, why}. A trip latches HALTED in the bucket and tries to
     pause this job's own Cloud Scheduler trigger; the latch holds every later cycle until the owner clears it (tools/ops/watchdog.py). Prints
@@ -580,6 +609,7 @@ def watchdog_stage(a, executions: dict, ctl: dict, tokens: TokenProvider, now: d
         kinds = sorted({t.get("kind") for t in latch.get("trips") or []})
         print(f"[watchdog] HALTED since {latch.get('at')} ({', '.join(kinds)}); only the owner clears it (tools/ops/watchdog.py clear)", flush=True)
         return {"hold": True, "why": f"watchdog HALTED since {latch.get('at')}"}
+    executions = cycle_executions_listed(pol, executions, tokens)
     res = WD.evaluate(pol, store=store, executions=executions, control=ctl, now=now, latch=latch)
     print(WD.log_line(res), flush=True)
     if res.tripped:
