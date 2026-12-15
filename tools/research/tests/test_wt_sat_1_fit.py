@@ -183,14 +183,14 @@ def test_fit_tie_takes_smaller_tau():
 
 # ---------------------------------------------------------------- archive refusals
 def _archive(tmp_path, day="2020-01-10", min_pixels=1, readings=None, buffer_px=2, products=None,
-             date_field=None):
+             date_field=None, rules=None, complete=None):
     a = tmp_path / "archive" / day[:4]
     a.mkdir(parents=True, exist_ok=True)
     doc = {"date": date_field or day, "complete": True,
-           "products": {p: {"complete": True} for p in (products or F.REQUIRED_PRODUCTS)},
+           "products": {p: {"complete": (complete or {}).get(p, True)} for p in (products or F.REQUIRED_PRODUCTS)},
            "readings": readings if readings is not None else
            [{"lakeId": "T1|XX", "status": "OK", "skinTempK": 283.15, "viewTimeLocalSolarH": 1.5, "product": "VNP21A1N"}],
-           "rules": {"minPixels": min_pixels, "cloudBufferPx": buffer_px}}
+           "rules": {**F.skin_temp_defaults()["rules"], "minPixels": min_pixels, "cloudBufferPx": buffer_px, **(rules or {})}}
     (a / f"{day}.json").write_text(json.dumps(doc))
     return str(tmp_path / "archive")
 
@@ -235,6 +235,41 @@ def test_archive_reports_expected_present_and_missing_nights(tmp_path):
     (tmp_path / "archive" / "copy" / "2020-01-12.json").write_text((tmp_path / "archive" / "2020" / "2020-01-12.json").read_text())
     with pytest.raises(SystemExit, match="second archive file"):
         F.load_archive(arch, {"T1|XX"}, {"T1|XX": -86.0}, {"T1|XX": "America/Chicago"})
+
+
+def test_skin_temp_defaults_read_from_source():
+    want = F.skin_temp_defaults()
+    assert want["rules"]["cloudBufferPx"] == F.REQUIRED_CLOUD_BUFFER_PX and want["rules"]["minPixels"] == 1
+    assert want["rules"]["validRawMin"] == 7500
+    assert set(want["rules"]) == {"qa", "validRawMin", "shore", "cloudBufferPx", "minPixels", "statistic"}
+    assert set(want["products"]) == F.REQUIRED_PRODUCTS
+
+
+@pytest.mark.parametrize("rules", [{"statistic": "mean"}, {"validRawMin": 7000}, {"qa": "x"}, {"extra": 1}])
+def test_archive_refuses_rules_other_than_skin_temp_defaults(tmp_path, rules):
+    arch = _archive(tmp_path, rules=rules)
+    with pytest.raises(SystemExit, match="not skin_temp.py's defaults"):
+        F.load_archive(arch, {"T1|XX"}, {"T1|XX": -86.0}, {"T1|XX": "America/Chicago"})
+
+
+def test_archive_coverage_per_product_and_lake_and_backfill_complete(tmp_path, monkeypatch):
+    monkeypatch.setattr(F, "FIT_FIRST", d(2020, 1, 10))
+    monkeypatch.setattr(F, "FIT_LAST", d(2020, 1, 11))
+    args = ({"T1|XX", "T2|XX"}, {"T1|XX": -86.0, "T2|XX": -86.0}, {"T1|XX": "America/Chicago", "T2|XX": "America/Chicago"})
+    arch = _archive(tmp_path, day="2020-01-10", readings=[
+        {"lakeId": "T1|XX", "status": "OK", "skinTempK": 283.15, "viewTimeLocalSolarH": 1.5, "product": "VNP21A1N"},
+        {"lakeId": "T2|XX", "status": "CLOUDY"}])
+    _, cov = F.load_archive(arch, *args)
+    assert cov["backfillComplete"] is False
+    assert cov["perProduct"]["VNP21A1N"] == {"datesComplete": 1, "datesArchivedNotComplete": 0, "datesMissing": 1}
+    assert cov["perLake"] == {"T1|XX": {"datesWithAnyRecord": 1, "nightsWithChosenReading": 1},
+                              "T2|XX": {"datesWithAnyRecord": 1, "nightsWithChosenReading": 0}}
+    _archive(tmp_path, day="2020-01-11", readings=[], complete={"VJ221A1N": False})
+    _, cov = F.load_archive(arch, *args)
+    assert cov["backfillComplete"] is False and cov["perProduct"]["VJ221A1N"]["datesArchivedNotComplete"] == 1
+    _archive(tmp_path, day="2020-01-11", readings=[])
+    _, cov = F.load_archive(arch, *args)
+    assert cov["backfillComplete"] is True and cov["perProduct"]["VJ221A1N"]["datesComplete"] == 2
 
 
 def test_archive_refuses_scored_lake_reading(tmp_path):
@@ -485,11 +520,10 @@ def test_cwms_empty_page_with_a_next_page_is_followed():
         F.cwms_values("LRL", "n", lambda url: b'{"units": "C"}', [])
 
 
-def test_fit_without_a_declared_backfill_shows_counts_only():
-    truth, m, sat = _synthetic()
-    rec = F.fit(truth, m, sat, lakes=TRAIN + ["T4|XX"], backfill_complete=False)
-    assert rec["status"] == "INCOMPLETE_INPUT" and rec["counts"]["passPairs"] > 200
-    assert rec["offsetC"] is None and rec["tau"] is None and rec["maeByTauC"] is None and "maeOfMOnTauPairsC" not in rec
+def test_fit_computes_on_any_backfill_and_lists_every_lake():
+    truth, m, sat = _synthetic()                                             # one fit, final: no counts-only mode
+    rec = F.fit(truth, m, sat, lakes=TRAIN + ["T4|XX"])
+    assert rec["status"] == "OK" and rec["offsetC"] is not None and rec["tau"] is not None
     assert rec["counts"]["perLake"]["T4|XX"] == {"truthNights": 0, "mNights": 0, "satelliteNights": 0, "passPairs": 0,
                                                  "tauPairs": 0}
 
@@ -498,7 +532,23 @@ def test_fit_output_is_write_once(tmp_path):
     out = tmp_path / "fit.json"
     out.write_text("{}")
     with pytest.raises(SystemExit, match="write-once"):
-        F.cmd_fit([], "x", "l", "t", "f", "a", str(out))
+        F.cmd_fit([], "x", "l", "fz", "t", "f", "a", str(out))
+
+
+def _draft(tmp_path, sha):
+    p = tmp_path / "draft.md"
+    p.write_text(f"- `sha256: {sha}` (of `lakes.canonical.tsv`)\n" if sha else "`lakes: <to fill>`, `sha256: <to fill>`\n")
+    return str(p)
+
+
+def test_draft_list_sha_must_be_filled_and_match(tmp_path):
+    with pytest.raises(SystemExit, match="no frozen list sha256"):
+        F.require_draft_list_sha("a" * 64, _draft(tmp_path, None))
+    good = _draft(tmp_path, "a" * 64)
+    assert F.draft_list_sha256(good) == "a" * 64
+    F.require_draft_list_sha("a" * 64, good)
+    with pytest.raises(SystemExit, match="is not the draft's frozen list sha256"):
+        F.require_draft_list_sha("b" * 64, good)
 
 
 # ---------------------------------------------------------------- end to end on synthetic folders
@@ -515,39 +565,100 @@ def _forcing_doc():
                       "wind_speed_10m_mean": [3.0] * n, "relative_humidity_2m_mean": [70.0] * n}}
 
 
-def test_fit_end_to_end_on_synthetic_folders(tmp_path):
+def _freeze(tmp_path, lst):
+    import wt_sat_1_alternatives as A
+    fz = tmp_path / "water-temperature" / "wt-sat-1" / "freeze-list"
+    fz.mkdir(parents=True)
+    (fz / "lakes.canonical.tsv").write_bytes(open(lst, "rb").read())
+    (fz / "alternatives.json").write_text(json.dumps({"seriesNearOrInsideLakes": []}))
+    A.write_manifest(str(fz))
+    return str(fz)
+
+
+def _fit_inputs(tmp_path, sat_readings=None, extra_truth_nights=()):
     lst, sha = write_list(tmp_path, [(REAL_T, "training", "USGS-1"), (REAL_S, "scored", "USGS-2")])
     rows = F.load_list(lst, sha)
-    vals = [[f"2020-01-10T0{h}:{m:02d}:00Z", 8.0] for h in (5, 6) for m in (0, 15, 30, 45)]   # 00:00-01:45 EST
+    fz = _freeze(tmp_path, lst)
+    vals = [[f"{day}T0{h}:{m:02d}:00Z", 8.0] for day in ("2020-01-10", *extra_truth_nights)
+            for h in (5, 6) for m in (0, 15, 30, 45)]                                            # 00:00-01:45 EST
     truth = _truth_dir(tmp_path / "truth", [("a.json", {"lakeId": REAL_T, "source": "usgs", "seriesId": "x", "sensor": "USGS-1",
                                                         "tz": "America/New_York", "unit": "C", "values": vals})], sha)
     body = json.dumps(_forcing_doc()).encode()
     forcing = _forcing_dir(tmp_path / "forcing", [{"lakeId": REAL_T, "file": "f.json",
                                                    "sha256": hashlib.sha256(body).hexdigest()}], sha, body)
-    arch = _archive(tmp_path, readings=[{"lakeId": REAL_T, "status": "OK", "skinTempK": 283.15,
-                                         "viewTimeLocalSolarH": 1.5, "product": "VNP21A1N"}])
+    arch = _archive(tmp_path, readings=sat_readings if sat_readings is not None else
+                    [{"lakeId": REAL_T, "status": "OK", "skinTempK": 283.15, "viewTimeLocalSolarH": 1.5, "product": "VNP21A1N"}])
+    return rows, sha, lst, fz, truth, forcing, arch, _draft(tmp_path, sha)
+
+
+def test_fit_end_to_end_on_synthetic_folders(tmp_path, monkeypatch):
+    rows, sha, lst, fz, truth, forcing, arch, draft = _fit_inputs(tmp_path)
     out = tmp_path / "fit.json"
-    with pytest.raises(SystemExit, match="not a Sector_Ops #51 comment"):
-        F.cmd_fit(rows, sha, lst, truth, forcing, arch, str(out), "yes")
-    ref = "https://github.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-1"
-    args = ["fit", "--list", lst, "--list-sha256", sha, "--truth", truth, "--forcing", forcing, "--archive", arch]
-    assert F.main(args + ["--out", str(tmp_path / "counts.json")]) == 3
-    counts = json.loads((tmp_path / "counts.json").read_text())
-    assert counts["status"] == "INCOMPLETE_INPUT" and counts["backfillCompleteRef"] is None
+    monkeypatch.setattr(F, "DRAFT", draft)
+    args = ["fit", "--list", lst, "--list-sha256", sha, "--freeze-dir", fz, "--truth", truth, "--forcing", forcing,
+            "--archive", arch]
+    assert F.main(args + ["--out", str(out)]) == 3                               # a minimum is not met: final, exit 3
+    doc = json.loads(out.read_text())
+    assert doc["status"] == "MINIMUM_NOT_MET" and doc["offsetC"] is None and doc["oneFitFinal"]["finalStatus"] == "FIT_FAILED"
+    assert doc["backfillComplete"] is False and doc["satelliteCoverage"]["nightsPresent"] == 1
+    assert doc["satelliteCoverage"]["perLake"][REAL_T] == {"datesWithAnyRecord": 1, "nightsWithChosenReading": 1}
+    assert doc["trainingLakes"] == [REAL_T] and REAL_S not in json.dumps(doc["counts"])
+    assert doc["counts"]["perLake"][REAL_T]["passPairs"] == 1                     # 10.0 skin vs 8.0 truth, same night
+    assert set(doc["hashes"]) >= {"list", "draft", "fitCode", "m0Source", "truthTree", "forcingTree", "archiveTree",
+                                  "freeze", "alternativesCode", "eligibilityCode", "skinTempCode"}
+    for key, name in (("alternativesJson", "alternatives.json"), ("manifest", "MANIFEST.sha256")):
+        assert doc["hashes"]["freeze"][key] == hashlib.sha256(open(os.path.join(fz, name), "rb").read()).hexdigest()
+    assert doc["hashes"]["list"]["sha256"] == sha
+    final = json.loads((tmp_path / "water-temperature" / "wt-sat-1" / "fit" / "FIT_FINAL.json").read_text())
+    assert final["status"] == "FIT_FAILED" and final["failedMinimums"] and final["backfillComplete"] is False
+    assert final["outSha256"] == hashlib.sha256(out.read_bytes()).hexdigest()
+    with pytest.raises(SystemExit, match="write-once"):
+        F.cmd_fit(rows, sha, lst, fz, truth, forcing, arch, str(out), draft=draft)
+
+
+def test_one_fit_final(tmp_path):
+    rows, sha, lst, fz, truth, forcing, arch, draft = _fit_inputs(tmp_path)
+    reg = tmp_path / "water-temperature" / "wt-sat-1" / "fit"
+    assert F.fit_dir(fz) == str(reg) and F.fit_dir(fz + "/") == str(reg)
+    doc = F.cmd_fit(rows, sha, lst, fz, truth, forcing, arch, str(tmp_path / "fit-a.json"), draft=draft)
+    assert sorted(os.listdir(reg)) == ["FIT_FINAL.json", "FIT_STARTED.json", "fit.json"]
+    assert (reg / "fit.json").read_text() == (tmp_path / "fit-a.json").read_text()
+    started = json.loads((reg / "FIT_STARTED.json").read_text())
+    assert started["out"] == str(tmp_path / "fit-a.json") and doc["oneFitFinal"]["startedAt"] == started["startedAt"]
+    with pytest.raises(SystemExit, match="one fit, final"):                  # a failed fit is final too
+        F.cmd_fit(rows, sha, lst, fz, truth, forcing, arch, str(tmp_path / "fit-b.json"), draft=draft)
+    assert not (tmp_path / "fit-b.json").exists()
+    for f in ("fit.json", "FIT_FINAL.json"):
+        os.chmod(reg / f, 0o644)
+        (reg / f).unlink()                                                   # even a started-only fit blocks a second one
+    with pytest.raises(SystemExit, match="one fit, final"):
+        F.cmd_fit(rows, sha, lst, fz, truth, forcing, arch, str(tmp_path / "fit-c.json"), draft=draft)
+
+
+def test_claim_is_exclusive(tmp_path):
+    reg = tmp_path / "fit"
+    F.claim_fit(str(reg), {"x": 1})
+    with pytest.raises(SystemExit, match="one fit, final"):
+        F.claim_fit(str(reg), {"x": 2})
+    with pytest.raises(SystemExit, match="one fit, final"):
+        F.write_exclusive(str(reg / "FIT_STARTED.json"), {"x": 3})
+
+
+def test_fit_refuses_before_claiming(tmp_path):
+    rows, sha, lst, fz, truth, forcing, arch, draft = _fit_inputs(tmp_path)
+    with pytest.raises(SystemExit, match="no frozen list sha256"):
+        F.cmd_fit(rows, sha, lst, fz, truth, forcing, arch, str(tmp_path / "o1.json"), draft=_draft(tmp_path, None))
+    with pytest.raises(SystemExit, match="is not the draft's frozen"):
+        F.cmd_fit(rows, sha, lst, fz, truth, forcing, arch, str(tmp_path / "o2.json"), draft=_draft(tmp_path, "c" * 64))
+    draft = _draft(tmp_path, sha)
     empty = _archive(tmp_path / "other", readings=[])
     with pytest.raises(SystemExit, match="no record at all"):
-        F.cmd_fit(rows, sha, lst, truth, forcing, empty, str(out), ref)
-    assert F.main(args + ["--out", str(tmp_path / "min.json"), "--backfill-complete-ref", ref]) == 3
-    assert json.loads((tmp_path / "min.json").read_text())["status"] == "MINIMUM_NOT_MET"
-    doc = F.cmd_fit(rows, sha, lst, truth, forcing, arch, str(out), ref)
-    assert doc["backfillCompleteRef"] == ref and doc["satelliteCoverage"]["nightsPresent"] == 1
-    assert doc["trainingLakes"] == [REAL_T] and REAL_S not in json.dumps(doc["counts"])
-    assert doc["status"] == "MINIMUM_NOT_MET" and doc["offsetC"] is None
-    assert doc["counts"]["perLake"][REAL_T]["passPairs"] == 1                     # 10.0 skin vs 8.0 truth, same night
-    assert set(doc["hashes"]) >= {"list", "draft", "fitCode", "m0Source", "truthTree", "forcingTree", "archiveTree"}
-    assert json.loads(out.read_text())["hashes"]["list"]["sha256"] == sha
-    with pytest.raises(SystemExit, match="write-once"):
-        F.cmd_fit(rows, sha, lst, truth, forcing, arch, str(out), ref)
+        F.cmd_fit(rows, sha, lst, fz, truth, forcing, empty, str(tmp_path / "o3.json"), draft=draft)
+    with open(os.path.join(fz, "lakes.canonical.tsv"), "ab") as fh:
+        fh.write(b"\n")
+    with pytest.raises(SystemExit, match="byte-for-byte"):
+        F.cmd_fit(rows, sha, lst, fz, truth, forcing, arch, str(tmp_path / "o4.json"), draft=draft)
+    assert not os.path.exists(F.fit_dir(fz))
 
 
 def test_training_series_from_freeze_folder(tmp_path):
@@ -582,3 +693,166 @@ def test_fetch_truth_folder_is_accepted_by_fit_loader(tmp_path):
                    "usgsYearsWithoutValues": [f"s1: {y}" for y in (2018, 2019, 2021, 2022, 2023, 2024, 2025)]}
     truth, tz, empty = F.load_truth_dir(out, {REAL_T}, sha)
     assert truth == {REAL_T: {d(2020, 1, 10): 8.0}} and tz == {REAL_T: "America/New_York"} and empty == []
+
+
+def test_fetch_truth_checks_freeze_list_and_reports_failure(tmp_path, capsys):
+    import wt_sat_1_alternatives as A
+    lst, sha = write_list(tmp_path, [(REAL_T, "training", "USGS-1")])
+    rows = F.load_list(lst, sha)
+    other = tmp_path / "other.tsv"
+    other.write_text("0\tX|XX\ttraining\tUSGS-9\n")
+    fz = _freeze(tmp_path, str(other))
+    with pytest.raises(SystemExit, match="byte-for-byte"):
+        F.cmd_fetch_truth(rows, sha, fz, str(tmp_path / "t0"), fetch=lambda u: b"", list_path=lst)
+    series = [{"source": "usgs", "surface": True, "tz": "America/New_York", "nights": 151, "nearCells": 5, "strictCells": 5,
+               "sensor": "USGS-1", "seriesId": "s1", "near": REAL_T, "strict": REAL_T}]
+    fz2 = tmp_path / "fz2"
+    fz2.mkdir()
+    (fz2 / "lakes.canonical.tsv").write_bytes(open(lst, "rb").read())
+    (fz2 / "alternatives.json").write_text(json.dumps({"seriesNearOrInsideLakes": series}))
+    A.write_manifest(str(fz2))
+
+    def boom(url):
+        raise OSError("network down")
+    out = tmp_path / "t1"
+    with pytest.raises(OSError):
+        F.cmd_fetch_truth(rows, sha, str(fz2), str(out), fetch=boom, list_path=lst)
+    err = capsys.readouterr().err
+    assert "fetch-truth FAILED" in err and "NEW --out" in err and "Nothing was deleted" in err and str(out) in err
+
+
+# ---------------------------------------------------------------- one fit, final: review fixes (crash, paths, inputs, race)
+def _small_minimums(monkeypatch):
+    for name in ("MIN_PASS_PAIRS", "MIN_PASS_LAKES", "MIN_PASS_PER_LAKE", "MIN_TAU_PAIRS"):
+        monkeypatch.setattr(F, name, 1)
+
+
+def _fit_args(sha, lst, fz, truth, forcing, arch, out):
+    return ["fit", "--list", lst, "--list-sha256", sha, "--freeze-dir", fz, "--truth", truth, "--forcing", forcing,
+            "--archive", arch, "--out", str(out)]
+
+
+def test_cmd_fit_happy_path_is_fitted_exit_0(tmp_path, monkeypatch):
+    _small_minimums(monkeypatch)                                             # 1 pass pair (01-10), 1 tau pair (01-25, P = 01-10)
+    rows, sha, lst, fz, truth, forcing, arch, draft = _fit_inputs(tmp_path, extra_truth_nights=("2020-01-25",))
+    monkeypatch.setattr(F, "DRAFT", draft)
+    out = tmp_path / "fit.json"
+    assert F.main(_fit_args(sha, lst, fz, truth, forcing, arch, out)) == 0
+    doc = json.loads(out.read_text())
+    assert doc["status"] == "OK" and doc["oneFitFinal"]["finalStatus"] == "FITTED"
+    assert doc["offsetC"] == 2.0 and doc["tau"] is not None
+    reg = tmp_path / "water-temperature" / "wt-sat-1" / "fit"
+    final = json.loads((reg / "FIT_FINAL.json").read_text())
+    assert final["status"] == "FITTED" and final["failedMinimums"] == []
+    assert final["fitSha256"] == final["outSha256"] == hashlib.sha256(out.read_bytes()).hexdigest()
+    assert (reg / "fit.json").read_bytes() == out.read_bytes()
+    assert doc["hashes"]["archiveTree"] == F.LEDGER.sha256_tree(arch)
+
+
+@pytest.mark.parametrize("exc", [RuntimeError("boom"), KeyboardInterrupt()])
+def test_crash_after_claim_is_final(tmp_path, monkeypatch, exc):
+    rows, sha, lst, fz, truth, forcing, arch, draft = _fit_inputs(tmp_path)
+
+    def crash(*a, **k):
+        raise exc
+    monkeypatch.setattr(F, "fit", crash)
+    with pytest.raises(type(exc)):
+        F.cmd_fit(rows, sha, lst, fz, truth, forcing, arch, str(tmp_path / "a.json"), draft=draft)
+    reg = tmp_path / "water-temperature" / "wt-sat-1" / "fit"
+    final = json.loads((reg / "FIT_FINAL.json").read_text())
+    assert final["status"] == "FIT_CRASHED" and final["exceptionType"] == type(exc).__name__
+    assert len(final["tracebackSha256"]) == 64 and final["fitJsonWritten"] is False
+    assert sorted(os.listdir(reg)) == ["FIT_FINAL.json", "FIT_STARTED.json"] and not (tmp_path / "a.json").exists()
+    monkeypatch.undo()
+    with pytest.raises(SystemExit, match="one fit, final"):                  # the crashed attempt is terminal
+        F.cmd_fit(rows, sha, lst, fz, truth, forcing, arch, str(tmp_path / "b.json"), draft=draft)
+
+
+def test_input_folder_changed_during_the_fit_is_crashed(tmp_path, monkeypatch):
+    rows, sha, lst, fz, truth, forcing, arch, draft = _fit_inputs(tmp_path)
+    real_fit = F.fit
+
+    def fit_and_touch(*a, **k):
+        with open(os.path.join(arch, "late.json"), "w") as fh:
+            fh.write("{}")
+        return real_fit(*a, **k)
+    monkeypatch.setattr(F, "fit", fit_and_touch)
+    with pytest.raises(F.InputsChanged, match="archiveTree"):
+        F.cmd_fit(rows, sha, lst, fz, truth, forcing, arch, str(tmp_path / "a.json"), draft=draft)
+    final = json.loads((tmp_path / "water-temperature" / "wt-sat-1" / "fit" / "FIT_FINAL.json").read_text())
+    assert final["status"] == "FIT_CRASHED" and final["exceptionType"] == "InputsChanged"
+    assert not (tmp_path / "a.json").exists()
+
+
+def test_freeze_folder_location_is_resolved_and_checked(tmp_path):
+    rows, sha, lst, fz, truth, forcing, arch, draft = _fit_inputs(tmp_path)
+    reg = os.path.realpath(tmp_path / "water-temperature" / "wt-sat-1" / "fit")
+    link = tmp_path / "elsewhere"
+    link.mkdir()
+    os.symlink(fz, link / "freeze-list")
+    assert F.fit_dir(str(link / "freeze-list")) == reg                      # a symlink resolves to the one fit folder
+    with pytest.raises(SystemExit, match="must sit in"):
+        F.fit_dir(str(tmp_path / "other" / "wt-sat-1" / "freeze-list"))
+    fake = tmp_path / "x" / "water-temperature" / "wt-sat-1"
+    fake.mkdir(parents=True)
+    copy = tmp_path / "copy" / "freeze-list"
+    copy.mkdir(parents=True)
+    os.symlink(copy, fake / "freeze-list")                                 # named right, resolves elsewhere
+    with pytest.raises(SystemExit, match="must sit in"):
+        F.fit_dir(str(fake / "freeze-list"))
+
+
+def test_out_inside_the_fit_folder_is_refused_before_claiming(tmp_path):
+    rows, sha, lst, fz, truth, forcing, arch, draft = _fit_inputs(tmp_path)
+    reg = tmp_path / "water-temperature" / "wt-sat-1" / "fit"
+    for out in (reg / "fit-out.json", reg, reg / "sub" / "o.json"):
+        with pytest.raises(SystemExit, match="inside the fit folder"):
+            F.cmd_fit(rows, sha, lst, fz, truth, forcing, arch, str(out), draft=draft)
+    assert not reg.exists()
+
+
+def test_write_json_is_exclusive(tmp_path):
+    F.write_json(str(tmp_path / "a.json"), {"x": 1})
+    with pytest.raises(SystemExit, match="write-once"):
+        F.write_json(str(tmp_path / "a.json"), {"x": 2})
+
+
+def _race(args, barrier, q):
+    barrier.wait()
+    try:
+        q.put(("exit", F.main(args)))
+    except SystemExit as e:
+        q.put(("refused", str(e)))
+
+
+def test_two_processes_race_and_exactly_one_fits(tmp_path, monkeypatch):
+    import multiprocessing as mp
+    if "fork" not in mp.get_all_start_methods():
+        pytest.skip("needs fork")
+    _small_minimums(monkeypatch)
+    rows, sha, lst, fz, truth, forcing, arch, draft = _fit_inputs(tmp_path, extra_truth_nights=("2020-01-25",))
+    monkeypatch.setattr(F, "DRAFT", draft)
+    ctx = mp.get_context("fork")
+    barrier, q = ctx.Barrier(2), ctx.Queue()
+    procs = [ctx.Process(target=_race, args=(_fit_args(sha, lst, fz, truth, forcing, arch, tmp_path / f"o{i}.json"), barrier, q))
+             for i in range(2)]
+    for p in procs:
+        p.start()
+    for p in procs:
+        p.join(120)
+    results = sorted(q.get(timeout=5) for _ in procs)
+    assert [r[0] for r in results] == ["exit", "refused"], results
+    assert results[0][1] == 0 and "one fit, final" in results[1][1]
+    assert sum((tmp_path / f"o{i}.json").exists() for i in range(2)) == 1
+    final = json.loads((tmp_path / "water-temperature" / "wt-sat-1" / "fit" / "FIT_FINAL.json").read_text())
+    assert final["status"] == "FITTED"
+
+
+def test_tool_regex_reads_the_real_draft():
+    """The real draft at HEAD: its frozen-list line must match DRAFT_LIST_SHA exactly once (passes once #302's freeze is on
+    the same branch; skips while the draft still says `sha256: <to fill>`)."""
+    text = open(F.DRAFT, encoding="utf-8").read()
+    found = F.DRAFT_LIST_SHA.findall(text)
+    if not found and "sha256: <to fill>" in text:
+        pytest.skip("the draft's frozen list sha256 is not filled in on this branch yet (#302)")
+    assert len(found) == 1 and F.draft_list_sha256() == found[0]
