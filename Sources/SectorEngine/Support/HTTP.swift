@@ -93,7 +93,8 @@ package enum HTTP {
     }
 
     /// POST `body` to `url`. Same bounds, headers and call log as `get`. Any HTTP status is returned.
-    package static func post(_ url: URL,
+    /// Internal to the customer library (not `package`): only the option C sign-in uses it.
+    static func post(_ url: URL,
                      headers: [String: String] = [:],
                      body: Data,
                      timeout: TimeInterval = maxTimeout) async throws -> HTTPResult {
