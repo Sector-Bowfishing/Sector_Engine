@@ -1,0 +1,211 @@
+{
+ "schema": "sector-water-temp-own-sensors-v1",
+ "rule": "Water Temp 'observed' = the lake's OWN sensor only (owner approval, Michael, 2026-12-15, Sector_Ops #51 comment 7750480813). A nearby lake gauge, or any river or tailwater reading, is never observed. Only an entry with verified=true lets that lake's customer copy carry an observed value; every other lake stays model-only (no customer copy).",
+ "howToVerify": "siteCheck must say what the site is, from the provider's own site record: a USGS site of type LK (lake/reservoir) inside this lake, or a CWMS pool/forebay series of this lake's own project. Record the evidence in siteCheck, set verified=true, and land it as a reviewed PR. A river, tailwater, outflow or other lake's site is REJECTED (keep the entry with verified=false).",
+ "source": "Sources/SectorEngine/Support/LakeDirectory.swift tempSensor (the directory's configured in-lake sensor); a test keeps this list equal to it.",
+ "sensors": [
+  {
+   "lakeId": "Assawompset Pond|MA",
+   "directorySensor": "usgs:415026070563603",
+   "sourceId": "USGS:415026070563603",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Calcasieu Lake|LA",
+   "directorySensor": "usgs:08017095",
+   "sourceId": "USGS:08017095",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Cheney Reservoir|KS",
+   "directorySensor": "usgs:07144790",
+   "sourceId": "USGS:07144790",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Clarks Hill / J.S. Thurmond|GA",
+   "directorySensor": "usgs:02193900",
+   "sourceId": "USGS:02193900",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Deep Creek Lake|MD",
+   "directorySensor": "usgs:03075871",
+   "sourceId": "USGS:03075871",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Detroit Lake|OR",
+   "directorySensor": "usgs:444306122144600",
+   "sourceId": "USGS:444306122144600",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Dworshak Reservoir|ID",
+   "directorySensor": "cwms:NWDP:DWR_S1-D0,5m.Temp-Water.Inst.1Hour.0.Best",
+   "sourceId": "CWMS:DWR_S1-D0,5m.Temp-Water.Inst.1Hour.0.Best",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Falls Lake|NC",
+   "directorySensor": "usgs:02087182",
+   "sourceId": "USGS:02087182",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Great Salt Lake|UT",
+   "directorySensor": "usgs:405356112205601",
+   "sourceId": "USGS:405356112205601",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Hoover Reservoir|OH",
+   "directorySensor": "usgs:03228400",
+   "sourceId": "USGS:03228400",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Indian Lake|OH",
+   "directorySensor": "usgs:03260500",
+   "sourceId": "USGS:03260500",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Lake Champlain|VT",
+   "directorySensor": "usgs:04294413",
+   "sourceId": "USGS:04294413",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Lake Darling|ND",
+   "directorySensor": "usgs:05115500",
+   "sourceId": "USGS:05115500",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Lake Gogebic|MI",
+   "directorySensor": "usgs:04035995",
+   "sourceId": "USGS:04035995",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Lake Mattamuskeet|NC",
+   "directorySensor": "usgs:0208458893",
+   "sourceId": "USGS:0208458893",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Lake Monona|WI",
+   "directorySensor": "usgs:05429000",
+   "sourceId": "USGS:05429000",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Lake Pend Oreille|ID",
+   "directorySensor": "cwms:NWDP:BYVI.Temp-Water.Inst.1Hour.0.NWSRADIO-REV",
+   "sourceId": "CWMS:BYVI.Temp-Water.Inst.1Hour.0.NWSRADIO-REV",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Lake Russell (R.B. Russell)|GA",
+   "directorySensor": "usgs:02188100",
+   "sourceId": "USGS:02188100",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Lake Strom Thurmond (Clarks Hill)|SC",
+   "directorySensor": "usgs:02193900",
+   "sourceId": "USGS:02193900",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Lake Union|WA",
+   "directorySensor": "cwms:NWDP:GWLW_S1-D3,0ft.Temp-Water.Inst.1Hour.0.NWSRADIO-REV",
+   "sourceId": "CWMS:GWLW_S1-D3,0ft.Temp-Water.Inst.1Hour.0.NWSRADIO-REV",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Malheur Lake|OR",
+   "directorySensor": "usgs:432004118453400",
+   "sourceId": "USGS:432004118453400",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Milford Lake|KS",
+   "directorySensor": "usgs:391259097001800",
+   "sourceId": "USGS:391259097001800",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Okatibbee Lake|MS",
+   "directorySensor": "cwms:SAM:Okatibbee.Temp-Water.Inst.15Minutes.0.Raw-LRIT",
+   "sourceId": "CWMS:Okatibbee.Temp-Water.Inst.15Minutes.0.Raw-LRIT",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Rend Lake|IL",
+   "directorySensor": "cwms:MVS:Sesser-Jackie Branch.Temp-Water.Inst.30Minutes.0.lrgsShef-raw-D1",
+   "sourceId": "CWMS:Sesser-Jackie Branch.Temp-Water.Inst.30Minutes.0.lrgsShef-raw-D1",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Storm Lake|IA",
+   "directorySensor": "usgs:05482140",
+   "sourceId": "USGS:05482140",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Upper Klamath Lake|OR",
+   "directorySensor": "usgs:422719121571400",
+   "sourceId": "USGS:422719121571400",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Walker Lake|NV",
+   "directorySensor": "usgs:384506118433001",
+   "sourceId": "USGS:384506118433001",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "Wappapello Lake|MO",
+   "directorySensor": "cwms:MVS:Wappapello Lk-St Francis.Temp-Water.Inst.30Minutes.0.lrgsShef-raw-D1",
+   "sourceId": "CWMS:Wappapello Lk-St Francis.Temp-Water.Inst.30Minutes.0.lrgsShef-raw-D1",
+   "verified": false,
+   "siteCheck": "PENDING"
+  },
+  {
+   "lakeId": "West Grand Lake|ME",
+   "directorySensor": "usgs:01018900",
+   "sourceId": "USGS:01018900",
+   "verified": false,
+   "siteCheck": "PENDING"
+  }
+ ]
+}

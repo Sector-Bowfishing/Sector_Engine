@@ -43,6 +43,8 @@ Stop when more work no longer changes the temperature context a bowfisher gets, 
 ## 11. EVIDENCE HIERARCHY
 Highest to lowest: (1) an in-lake surface sensor reading ≤ 6 h old; (2) a nearby USGS lake gauge; (3) the validated-globally surface-energy-balance model; (4) research candidates (never published as production). `OBSERVED_MODEL_CORRECTED` is not emitted (no assimilation). There is **no confidence value**: none is calibrated, and none is invented.
 
+**What counts as "observed" for customers** (owner approval, Michael, 2026-12-15, Sector_Ops #51 comment 7750480813): only the lake's **own** sensor, rung (1). A nearby USGS lake gauge (rung 2, flagged `measurementFromNearbyGauge`), or any river or tailwater reading, is never observed: the Brain may still publish it as its state, but the Publisher's customer copy treats that lake as model-only. The Publisher enforces this against a reviewed own-sensor list (`jobs/brain_platform/sector_brain_platform/publisher_live/customer_water_temp_own_sensors.json`), every entry unverified until its site is checked.
+
 ## 12. CANONICALIZATION
 The production model and selection rule are canonical in the customer Engine code; the Brain restates them. The registry lists versions (`CURRENT` production model, `RESEARCH` V2 candidate, `RETIRED` k = 0.20). Promotion of a candidate is a separate decision (Michael) and deployment; no code here promotes anything.
 
