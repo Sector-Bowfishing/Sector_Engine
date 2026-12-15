@@ -13,6 +13,19 @@ The owner's "Do not" list was followed: no Orchestrator deploy, no score or rubr
 | 3. Watchdog did not trip on Dec 11 | #295 | `fix/watchdog-killed-cycles-2026-12-14` | Cause: no check counted failed cycles. New `CYCLES_FAILING` check reads Cloud Run's own execution records, which exist even for signal 9 kills; policy threshold 4. Replay test included. Remaining gap: a cycle that dies before step 1b needs an external alert, which is an owner IAM/cost decision. |
 | 4. Read-only readiness script | #296 | `tools/brain-readiness-gates-2026-12-14` | `tools/ops/brain_readiness.py`: six gates; unverified scores 0 and is flagged; output in the page's shape; GET-only reader. |
 
-Independent review: still pending. Local review agents are barred by the owner rule (no workloads on the MacBook Pro), so the reviews need a cloud session or the approved-work runner. Merges wait for a clean review and green CI.
+When this record was first written, independent review was still pending: local review agents are barred by the owner rule (no workloads on the MacBook Pro), so the reviews needed a cloud session or the approved-work runner.
+
+## Outcome (added 2026-12-15 by the approved-work runner)
+
+Separate review agents reviewed each PR on 2026-12-14, and all four items are merged to main. Merging deployed nothing. #294 and #295 take effect at the next Orchestrator deploy, and #293 at the next Engine deploy.
+
+| Item | Review | Merge commit |
+|---|---|---|
+| 1. #293 | CLEAN, LOW notes only | `8cca6a48` |
+| 2. #294 | CLEAN, LOW notes only | `c455b3d6` |
+| 3. #295 | CLEAN, LOW notes only. A failed read of the Cloud Run executions list now holds that cycle (fails closed), and manual `--run-now` failures count toward the 4-in-a-row streak. | `0d697815` |
+| 4. #296, replaced by #298 | First review: CHANGES NEEDED (HIGH: it read tile fields that the live document does not have, so "reaches the app" was always ✗). Fixed in #298; re-review CLEAN. | `edf3d950` (#298) |
+
+#296 was replaced because its `tools/…` branch name failed the Ops path-leak check. GitHub shows #296 as merged because #298 contains its commits. Its branch was kept.
 
 Cortex gaps: none new.
