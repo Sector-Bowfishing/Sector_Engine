@@ -127,7 +127,7 @@ so a new run cannot make an old evaluation look fresh; a generation binding is `
 | Copy | Schema | Publisher writer (switch) | Source | Engine reader |
 |---|---|---|---|---|
 | `/customer/lakes/{k}/clarity` | `sector-customer-clarity-v1` | `customer_clarity.py` (`PUBLISHER_CUSTOMER_CLARITY=1`) | Water Clarity state; observed only (owner rule, applied 2026-12-08): observed → AVAILABLE, modeled/fallback/unavailable → no copy, a stored ESTIMATE withdrawn once with UNKNOWN; `observedAt` = the state's `evaluationTime` | `ClarityBrainOutputAPI` → `clarityBrain` |
-| `/customer/lakes/{k}/waterTemp` | `sector-customer-water-temp-v1` | `customer_water_temp.py` (`PUBLISHER_CUSTOMER_WATER_TEMP=1`) | Water Temp state; observed only (owner direction, 2026-11-29): `measured`/`OBSERVED` from a lake sensor, in `degF` → AVAILABLE, `freshUntil` = `lastObservationAt` + the Brain's `staleAfterHours`; anything else (modeled, estimate, proxy, satellite, stale, no value, missing or other unit) → no copy, a stored copy withdrawn with UNKNOWN | `WaterTempBrainOutputAPI` → `waterTempBrain` |
+| `/customer/lakes/{k}/waterTemp` | `sector-customer-water-temp-v1` | `customer_water_temp.py` (`PUBLISHER_CUSTOMER_WATER_TEMP=1`) | Water Temp state; observed only (owner direction, 2026-11-29) and own sensor only (owner approval 2026-12-15): `measured`/`OBSERVED` from the lake's own verified sensor, in `degF` → AVAILABLE, `freshUntil` = `lastObservationAt` + the Brain's `staleAfterHours`; anything else (modeled, estimate, proxy, satellite, stale, no value, missing or other unit) → no copy, a stored copy withdrawn with UNKNOWN | `WaterTempBrainOutputAPI` → `waterTempBrain` |
 | `/customer/lakes/{k}/generationBinding` | `sector-customer-generation-binding-v1` | `customer_generation_binding.py` (`PUBLISHER_CUSTOMER_GENERATION_BINDING=1`) | Lake reviewed bindings contract, proposed `damBinding` per record | `GenerationBindingOutputAPI` |
 | `/customer/wind/outlookModel` | `sector-customer-wind-outlook-model-v1` | `customer_wind_outlook_model.py` (`PUBLISHER_CUSTOMER_WIND_MODEL=1`) | Wind `activeProductionModel.outlookModel` (proposed); stale after 14 days | `WindOutlookModelOutputAPI` |
 
@@ -138,6 +138,13 @@ Gaps (each needs the owning Brain, then the owner):
   refused, never converted). A lake with no such value shows nothing and is never filled; a modeled, estimated, proxy or satellite value
   gets reason `NOT_OBSERVED`, and a stored copy, including an `ESTIMATE` written under P4, is withdrawn once with `status: UNKNOWN`.
   The schema `sector-customer-water-temp-v1` is unchanged (it still allows `ESTIMATE`); only the writer's output changed.
+- **Water Temp "observed" = the lake's own sensor only** (owner approval, Michael, 2026-12-15, Sector_Ops #51 comment 7750480813).
+  A nearby lake gauge, or any river or tailwater reading, is never observed. Gate 4b in `customer_water_temp.py`: the lake needs a
+  **verified** entry in `customer_water_temp_own_sensors.json`, a lake-sensor source in the provenance with exactly that `sourceId`,
+  and no `measurementFromNearbyGauge` flag; otherwise reason `NOT_OWN_SENSOR`, no copy, and every other lake stays model-only. The list
+  is the directory's configured `tempSensor` set (a test keeps them equal) and starts with **every entry unverified**: verifying one
+  (provider site record shows an in-lake site: USGS type LK, or this project's own CWMS pool/forebay series) is a reviewed PR. The
+  switch `PUBLISHER_CUSTOMER_WATER_TEMP` stays off and Water Temp stays below BETA; neither is changed by this rule.
 - **Lake dam bindings** are not published. `reviewed-lake-bindings-v1` binds lakes to pool-level sources, not to a generating dam,
   so every lake gets `NO_DAM_BINDING` and the Engine keeps `TailwaterRegistry`.
 - **Wind outlook decision** is not published, so the writer writes nothing (`NO_PUBLICATION`) and the Engine keeps the env path.

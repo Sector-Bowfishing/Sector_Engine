@@ -44,6 +44,12 @@ class FakeDb:
             node[parts[-1]] = copy.deepcopy(v)
 
 
+@pytest.fixture(autouse=True)
+def _fixture_own_sensor(monkeypatch):
+    """The fixture's Guntersville sensor as a verified own sensor (the shipped list verifies none yet)."""
+    monkeypatch.setattr(WT, "own_sensors", lambda path=WT.OWN_SENSORS_FILE: {"Guntersville|AL": "USGS:03573500"})
+
+
 def wt_beta():
     u = copy.deepcopy(WT_GOLDEN)
     u["brains/water-temp"]["status"] = "BETA"
