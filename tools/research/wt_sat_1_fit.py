@@ -21,12 +21,17 @@ Steps (separate subcommands, so each can be reviewed and run on its own; every o
                     (46 days of model spin-up before the first night, as the protected-truth protocols use).
   4. fit            offset (median of satellite - truth on pass nights), then tau on the grid 0.5 .. 60 d by pair-weighted
                     MAE with the 10-night publication delay; minimums; status; hashes of every input.
+                    Without --backfill-complete-ref it reports counts only (status INCOMPLETE_INPUT) and computes no offset or
+                    tau: the draft does not define when the backfill is complete, so that is declared on Sector_Ops #51, and
+                    the declaring comment's URL is given here and recorded (the tool cannot check what the comment says).
+                    Exit code 3 for any status other than OK.
 
 usage:
     wt_sat_1_fit.py fetch-truth   --list L --list-sha256 H --freeze-dir F --out <dir>/truth
     wt_sat_1_fit.py fetch-forcing --list L --list-sha256 H --out <dir>/forcing
     wt_sat_1_fit.py fit           --list L --list-sha256 H --truth <dir>/truth --forcing <dir>/forcing \\
-                                  --archive <dir>/skin-archive --out <dir>/fit.json
+                                  --archive <dir>/skin-archive --out <dir>/fit.json \\
+                                  [--backfill-complete-ref https://github.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-N]
 """
 from __future__ import annotations
 
@@ -37,7 +42,9 @@ import gzip
 import hashlib
 import inspect
 import json
+import math
 import os
+import re
 import statistics
 import sys
 import time
@@ -58,6 +65,8 @@ DRAFT = E.DRAFT
 FIT_FIRST, FIT_LAST = dt.date(2018, 1, 1), dt.date(2025, 12, 31)
 READ_FROM_UTC, READ_TO_UTC = "2018-01-01T00:00:00Z", "2025-12-31T23:59:59Z"
 READ_LIMIT_UTC = dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)
+# The USGS continuous API answers at most 3 years per request: one request per UTC calendar year, together exactly 2018-2025.
+USGS_WINDOWS = [(f"{y}-01-01T00:00:00Z", f"{y}-12-31T23:59:59Z") for y in range(FIT_FIRST.year, FIT_LAST.year + 1)]
 SPIN_UP_DAYS = 46
 FORCING_START, FORCING_END = FIT_FIRST - dt.timedelta(days=SPIN_UP_DAYS), FIT_LAST
 FORCING_DAILY = "temperature_2m_mean,shortwave_radiation_sum,wind_speed_10m_mean,relative_humidity_2m_mean"
@@ -67,14 +76,16 @@ PUBLICATION_DELAY_NIGHTS = 10
 TAU_GRID = [round(0.5 * k, 1) for k in range(1, 121)]          # 0.5, 1.0, ..., 60.0 days
 MIN_PASS_PAIRS, MIN_PASS_LAKES, MIN_PASS_PER_LAKE, MIN_TAU_PAIRS = 200, 3, 20, 1000
 REQUIRED_MIN_PIXELS = 1
+REQUIRED_CLOUD_BUFFER_PX = 2                                    # skin_temp.py's default ("every other option at its default")
 USGS_ACCEPTED_APPROVAL = {"provisional", "approved"}
 CWMS_BAD_QUALITY_BITS = 4 | 16                                  # MISSING, REJECTED
 
 OPEN_METEO = "https://archive-api.open-meteo.com/v1/archive"
 USGS_CONTINUOUS = "https://api.waterdata.usgs.gov/ogcapi/v0/collections/continuous/items"
 CWMS_TIMESERIES = "https://cwms-data.usace.army.mil/cwms-data/timeseries"
-ALLOWED = {"api.waterdata.usgs.gov": "/ogcapi/v0/collections/continuous/", "cwms-data.usace.army.mil": "/cwms-data/timeseries",
-           "archive-api.open-meteo.com": "/v1/archive"}
+ALLOWED = {"api.waterdata.usgs.gov": ("/ogcapi/v0/collections/continuous/", "/ogcapi/v1/collections/continuous/"),
+           "cwms-data.usace.army.mil": ("/cwms-data/timeseries",), "archive-api.open-meteo.com": ("/v1/archive",)}
+BACKFILL_REF = re.compile(r"https://github\.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-[0-9]+", re.IGNORECASE)
 USER_AGENT = "sector-research-readonly/1.0"
 
 
@@ -141,10 +152,11 @@ def manifest_sha(freeze_dir: str, rel: str) -> str:
     return entries[rel]
 
 
-def training_series(freeze_dir: str, rows: list[dict]) -> dict[str, list[dict]]:
+def training_series(freeze_dir: str, rows: list[dict], list_sha: str) -> dict[str, list[dict]]:
     """Training lake -> the sensor series that passed the frozen rule, re-derived from the freeze folder's alternatives.json
     with the same select() and checked against the list's sensor ids (the list names sites; truth needs series)."""
-    manifest_sha(freeze_dir, "lakes.canonical.tsv")
+    if manifest_sha(freeze_dir, "lakes.canonical.tsv") != list_sha:
+        refuse(f"the list in {freeze_dir} is not the frozen list {list_sha}")
     manifest_sha(freeze_dir, "alternatives.json")
     doc = json.load(open(os.path.join(freeze_dir, "alternatives.json"), encoding="utf-8"))
     lakes, _ = A.select(doc["seriesNearOrInsideLakes"], A.SCENARIOS[A.FROZEN_RULE], len(E.window_nights()))
@@ -216,9 +228,12 @@ def lake_truth(series: list[dict]) -> dict[dt.date, float]:
 # ------------------------------------------------------------------------------------------------ satellite
 def load_archive(archive: str, training: set, lon: dict, tz: dict) -> tuple[dict, dict]:
     """skin_temp archive -> {lake: {night: (civil datetime or None, skin C)}} after the product choice, plus coverage.
-    Refuses: a file dated outside 2018-2025, rules.minPixels != 1, any reading of a lake that is not a training lake."""
+    Refuses: a file dated outside 2018-2025, rules.minPixels != 1, rules.cloudBufferPx != 2, two files for one
+    date, any reading of a lake that is not a training lake."""
     raw: dict[str, dict[dt.date, list]] = {}
-    cov = {"files": 0, "productsComplete": {}, "productsIncomplete": {}, "readingsOk": 0, "readingsNightOutsideWindow": 0,
+    present: set[dt.date] = set()
+    cov = {"files": 0, "productsComplete": {}, "productsIncomplete": {}, "productsSearchFailed": {},
+           "productsWithFailedTiles": {}, "readingsOk": 0, "readingsNightOutsideWindow": 0,
            "readingsNoViewTime": 0}
     for dirpath, dirnames, filenames in os.walk(archive):
         dirnames.sort()
@@ -236,12 +251,22 @@ def load_archive(archive: str, training: set, lon: dict, tz: dict) -> tuple[dict
             mp = (doc.get("rules") or {}).get("minPixels")
             if mp != REQUIRED_MIN_PIXELS:
                 refuse(f"{path}: rules.minPixels is {mp!r}, WT-SAT-1 needs {REQUIRED_MIN_PIXELS}")
+            cb = (doc.get("rules") or {}).get("cloudBufferPx")
+            if cb != REQUIRED_CLOUD_BUFFER_PX:
+                refuse(f"{path}: rules.cloudBufferPx is {cb!r}, WT-SAT-1 needs the default {REQUIRED_CLOUD_BUFFER_PX}")
             if doc.get("date") != day.isoformat():
                 refuse(f"{path}: its date field {doc.get('date')!r} does not match the file name")
+            if day in present:
+                refuse(f"{path}: a second archive file for {day}")
+            present.add(day)
             cov["files"] += 1
             for p, info in (doc.get("products") or {}).items():
                 k = "productsComplete" if info.get("complete") else "productsIncomplete"
                 cov[k][p] = cov[k].get(p, 0) + 1
+                if info.get("searchFailed"):
+                    cov["productsSearchFailed"][p] = cov["productsSearchFailed"].get(p, 0) + 1
+                if info.get("failedTiles"):
+                    cov["productsWithFailedTiles"][p] = cov["productsWithFailedTiles"].get(p, 0) + 1
             for r in doc.get("readings") or []:
                 require_training(r.get("lakeId"), training, f"{path}")
                 if r.get("status") != "OK":
@@ -257,6 +282,11 @@ def load_archive(archive: str, training: set, lon: dict, tz: dict) -> tuple[dict
                 civil = reading_civil_time(day, vh, lon[lake], tz[lake]) if (vh is not None and lake in tz) else None
                 raw.setdefault(lake, {}).setdefault(night, []).append((civil, float(r["skinTempK"]) - 273.15))
                 cov["readingsOk"] += 1
+    # skin_temp writes no file for a night on which no tile loaded, so a missing night is either not attempted or had no data.
+    expected = [FIT_FIRST + dt.timedelta(days=k) for k in range((FIT_LAST - FIT_FIRST).days + 1)]
+    missing = [n.isoformat() for n in expected if n not in present]
+    cov.update({"nightsExpected": len(expected), "nightsPresent": len(present), "nightsMissing": len(missing),
+                "missingNights": missing})
     return {lake: {n: choose_reading(rs) for n, rs in nights.items()} for lake, nights in raw.items()}, cov
 
 
@@ -307,10 +337,11 @@ def newest_published(sat_nights: list[dt.date], d: dt.date) -> dt.date | None:
     return None
 
 
-def fit(truth: dict, m: dict, sat: dict) -> dict:
-    """truth, m: {lake: {night: C}}; sat: {lake: {night: skin C}} (training lakes only). Returns the fit record."""
+def fit(truth: dict, m: dict, sat: dict, lakes=(), backfill_complete: bool = True) -> dict:
+    """truth, m: {lake: {night: C}}; sat: {lake: {night: skin C}} (training lakes only). Returns the fit record. Every lake in
+    `lakes` is listed, also with zero counts. backfill_complete=False: counts only, so no value is seen on partial data."""
     pass_err, per_lake = [], {}
-    for lake in sorted(set(truth) | set(sat) | set(m)):
+    for lake in sorted(set(truth) | set(sat) | set(m) | set(lakes)):
         t, s = truth.get(lake, {}), sat.get(lake, {})
         pairs = [(n, s[n] - t[n]) for n in sorted(set(t) & set(s))]
         per_lake[lake] = {"truthNights": len(t), "mNights": len(m.get(lake, {})), "satelliteNights": len(s),
@@ -332,10 +363,11 @@ def fit(truth: dict, m: dict, sat: dict) -> dict:
         failed.append(f"FEWER_THAN_{MIN_PASS_LAKES}_LAKES_WITH_{MIN_PASS_PER_LAKE}_PASS_PAIRS")
     if len(tau_pairs) < MIN_TAU_PAIRS:
         failed.append(f"TAU_PAIRS_BELOW_{MIN_TAU_PAIRS}")
-    rec = {"status": "OK" if not failed else "MINIMUM_NOT_MET", "failedMinimums": failed,
+    rec = {"status": ("INCOMPLETE_INPUT" if not backfill_complete else "MINIMUM_NOT_MET" if failed else "OK"),
+           "failedMinimums": failed,
            "counts": {"passPairs": len(pass_err), "tauPairs": len(tau_pairs), "perLake": per_lake},
            "offsetC": None, "tau": None, "tauAtGridEdge": None, "maeByTauC": None}
-    if failed:
+    if rec["status"] != "OK":
         return rec                                   # draft: nothing is frozen when a minimum is not met
     offset = round(statistics.median(pass_err), 2)
     curve = {}
@@ -351,17 +383,27 @@ def fit(truth: dict, m: dict, sat: dict) -> dict:
 # ------------------------------------------------------------------------------------------------ network (fetch steps)
 def check_url(url: str) -> None:
     u = urllib.parse.urlparse(url)
-    prefix = ALLOWED.get(u.hostname or "")
-    if u.scheme != "https" or not prefix or not u.path.startswith(prefix):
+    prefixes = ALLOWED.get(u.hostname or "")
+    if u.scheme != "https" or not prefixes or not u.path.startswith(prefixes):
         refuse(f"{u.scheme}://{u.hostname}{u.path} is not allowlisted")
     q = urllib.parse.parse_qs(u.query)
-    if u.hostname == "api.waterdata.usgs.gov" and q.get("datetime") != [f"{READ_FROM_UTC}/{READ_TO_UTC}"]:
-        refuse(f"USGS request outside 2018-2025: {q.get('datetime')}")
+    if u.hostname == "api.waterdata.usgs.gov" and q.get("datetime") not in [[f"{a}/{b}"] for a, b in USGS_WINDOWS]:
+        refuse(f"USGS request is not one calendar year of 2018-2025: {q.get('datetime')}")
     if u.hostname == "cwms-data.usace.army.mil" and (q.get("begin") != [READ_FROM_UTC] or q.get("end") != [READ_TO_UTC]):
         refuse(f"CWMS request outside 2018-2025: {q.get('begin')} {q.get('end')}")
     if u.hostname == "archive-api.open-meteo.com" and (q.get("start_date") != [FORCING_START.isoformat()]
                                                        or q.get("end_date") != [FORCING_END.isoformat()]):
         refuse(f"forcing request outside {FORCING_START}..{FORCING_END}")
+
+
+class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect target is checked before it is requested (USGS is moving v0 to v1)."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        check_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER = urllib.request.build_opener(_CheckedRedirect)
 
 
 def http_get(url: str, headers: dict | None = None, tries: int = 6) -> bytes:   # pragma: no cover (network)
@@ -370,7 +412,7 @@ def http_get(url: str, headers: dict | None = None, tries: int = 6) -> bytes:   
         time.sleep(0.5)
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "gzip", **(headers or {})})
         try:
-            with urllib.request.urlopen(req, timeout=300) as r:
+            with _OPENER.open(req, timeout=300) as r:
                 check_url(r.geturl())
                 body = r.read()
             return gzip.decompress(body) if body[:2] == b"\x1f\x8b" else body
@@ -385,32 +427,44 @@ def http_get(url: str, headers: dict | None = None, tries: int = 6) -> bytes:   
     raise AssertionError("unreachable")
 
 
-def usgs_values(series_id: str, fetch, prov: list) -> list[tuple[dt.datetime, float]]:
-    params = {"f": "json", "limit": 10000, "time_series_id": series_id, "datetime": f"{READ_FROM_UTC}/{READ_TO_UTC}",
-              "properties": "time,value,approval_status", "skipGeometry": "true"}
-    url, out = USGS_CONTINUOUS + "?" + urllib.parse.urlencode(params), []
-    while url:
-        body = fetch(url)
-        prov.append({"url": url, "sha256": sha256_bytes(body), "bytes": len(body)})
-        d = json.loads(body)
-        for f in d.get("features") or []:
-            p = f.get("properties") or {}
-            t = parse_utc(p["time"])
-            if t >= READ_LIMIT_UTC:
-                refuse(f"USGS returned a value after 2025 for {series_id}")
-            if "approval_status" not in p:
-                refuse(f"USGS response for {series_id} has no approval_status field")
-            v = p.get("value")
-            if v is None or str(v).strip() == "" or str(p["approval_status"]).lower() not in USGS_ACCEPTED_APPROVAL:
-                continue
-            out.append((t, float(v)))
-        nxt = [l["href"] for l in d.get("links", []) if l.get("rel") == "next"]
-        url = nxt[0] if nxt else None
+def usgs_values(series_id: str, fetch, prov: list, windows: list | None = None) -> list[tuple[dt.datetime, float]]:
+    """One request (plus its pages) per calendar year. windows gets one record per year: values served, used, first, last."""
+    out = []
+    for start, end in USGS_WINDOWS:
+        lo, hi = parse_utc(start), parse_utc(end)
+        params = {"f": "json", "limit": 10000, "time_series_id": series_id, "datetime": f"{start}/{end}",
+                  "properties": "time,value,approval_status", "skipGeometry": "true"}
+        url, seen, used = USGS_CONTINUOUS + "?" + urllib.parse.urlencode(params), [], 0
+        while url:
+            body = fetch(url)
+            prov.append({"url": url, "sha256": sha256_bytes(body), "bytes": len(body)})
+            d = json.loads(body)
+            if not isinstance(d, dict) or not isinstance(d.get("features"), list):
+                refuse(f"USGS response for {series_id} {start[:4]} has no features list")
+            for f in d["features"]:
+                p = f.get("properties") or {}
+                t = parse_utc(p["time"])
+                if not lo <= t <= hi:
+                    refuse(f"USGS returned {p['time']} for {series_id}, outside the requested {start}/{end}")
+                if "approval_status" not in p:
+                    refuse(f"USGS response for {series_id} has no approval_status field")
+                seen.append(t)
+                v = p.get("value")
+                if v is None or str(v).strip() == "" or str(p["approval_status"]).lower() not in USGS_ACCEPTED_APPROVAL:
+                    continue
+                if math.isfinite(float(v)):
+                    out.append((t, float(v)))
+                    used += 1
+            nxt = [l["href"] for l in d.get("links") or [] if l.get("rel") == "next"]
+            url = nxt[0] if nxt else None
+        if windows is not None:
+            windows.append({"seriesId": series_id, "window": f"{start}/{end}", "valuesServed": len(seen), "valuesUsed": used,
+                            "first": min(seen).isoformat() if seen else None, "last": max(seen).isoformat() if seen else None})
     return out
 
 
 def cwms_values(office: str, name: str, fetch, prov: list) -> list[tuple[dt.datetime, float]]:
-    out, page = [], None
+    out, page, pages = [], None, set()
     while True:
         q = {"name": name, "office": office, "begin": READ_FROM_UTC, "end": READ_TO_UTC, "unit": "SI", "page-size": 50000}
         if page:
@@ -421,16 +475,21 @@ def cwms_values(office: str, name: str, fetch, prov: list) -> list[tuple[dt.date
         d = json.loads(body)
         if str(d.get("units", "")).replace("deg", "") != "C":
             refuse(f"CWMS {office} {name} answered in units {d.get('units')!r}, not °C")
-        for row in d.get("values") or []:
+        if not isinstance(d.get("values"), list):
+            refuse(f"CWMS response for {office} {name} has no values list")
+        for row in d["values"]:
             t = dt.datetime.fromtimestamp(row[0] / 1000, tz=dt.timezone.utc)
             if t >= READ_LIMIT_UTC:
                 refuse(f"CWMS returned a value after 2025 for {office} {name}")
             qc = int(row[2]) if len(row) > 2 and row[2] is not None else 0
-            if row[1] is not None and not (qc & CWMS_BAD_QUALITY_BITS):
+            if row[1] is not None and math.isfinite(float(row[1])) and not (qc & CWMS_BAD_QUALITY_BITS):
                 out.append((t, float(row[1])))
         page = d.get("next-page")
-        if not page or not d.get("values"):
-            return out
+        if not page:
+            return out                               # an empty page that names a next page is followed, not taken as the end
+        if page in pages:
+            refuse(f"CWMS {office} {name} repeats page {page!r}")
+        pages.add(page)
 
 
 def fresh_dir(path: str) -> None:
@@ -439,33 +498,39 @@ def fresh_dir(path: str) -> None:
     os.makedirs(path, exist_ok=True)
 
 
-def write_json(path: str, doc) -> None:
+def write_json(path: str, doc) -> str:
+    """Write once; returns the sha256 of the file."""
     if os.path.exists(path):
         refuse(f"{path} exists (outputs are write-once)")
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(doc, fh, indent=1, ensure_ascii=False, sort_keys=True)
         fh.write("\n")
+    return sha256_file(path)
 
 
 def cmd_fetch_truth(rows: list[dict], list_sha: str, freeze_dir: str, out: str, fetch=None) -> dict:
     fetch = fetch or (lambda u: http_get(u, {"Accept": "application/json;version=2"} if "cwms" in u else None))
-    series = training_series(freeze_dir, rows)
+    series = training_series(freeze_dir, rows, list_sha)
     fresh_dir(out)
-    prov, files = [], []
+    prov, files, windows = [], [], []
     for lake, ss in sorted(series.items()):
         for s in ss:
             if s["source"] == "usgs":
-                vals = usgs_values(s["seriesId"], fetch, prov)
+                vals = usgs_values(s["seriesId"], fetch, prov, windows)
             else:
                 vals = cwms_values(s["office"], s["name"], fetch, prov)
             kept = [(t, v) for t, v in vals if (n := local_night(t, s["tz"])) is not None and in_fit_window(n)]
             name = key_file(f"{lake}|{s['seriesId']}")
-            write_json(os.path.join(out, name), {"lakeId": lake, **s, "unit": "C", "valuesFetched": len(vals),
-                                                 "values": [[t.isoformat().replace("+00:00", "Z"), v] for t, v in kept]})
-            files.append(name)
+            sha = write_json(os.path.join(out, name),
+                             {"lakeId": lake, **s, "unit": "C", "valuesFetched": len(vals),
+                              "values": [[t.isoformat().replace("+00:00", "Z"), v] for t, v in kept]})
+            files.append({"file": name, "lakeId": lake, "seriesId": s["seriesId"], "sha256": sha, "nightValues": len(kept)})
+    # Written last: a folder without it is an interrupted fetch, and fit refuses it.
     write_json(os.path.join(out, "truth.provenance.json"),
-               {"schema": SCHEMA, "step": "fetch-truth", "listSha256": list_sha, "files": files, "requests": prov})
-    return {"series": len(files), "requests": len(prov)}
+               {"schema": SCHEMA, "step": "fetch-truth", "listSha256": list_sha, "files": files, "usgsWindows": windows,
+                "requests": prov})
+    return {"series": len(files), "requests": len(prov),
+            "seriesWithoutValues": [f"{f['lakeId']}: {f['seriesId']}" for f in files if not f["nightValues"]]}
 
 
 def cmd_fetch_forcing(rows: list[dict], list_sha: str, out: str, fetch=None) -> dict:
@@ -492,13 +557,40 @@ def cmd_fetch_forcing(rows: list[dict], list_sha: str, out: str, fetch=None) -> 
 
 
 # ------------------------------------------------------------------------------------------------ fit command
-def load_truth_dir(truth_dir: str, training: set) -> tuple[dict, dict]:
+def load_provenance(folder: str, name: str, step: str, list_sha: str) -> dict:
+    path = os.path.join(folder, name)
+    if not os.path.exists(path):
+        refuse(f"{path} is missing: the {step} step did not finish")
+    prov = json.load(open(path, encoding="utf-8"))
+    if prov.get("schema") != SCHEMA or prov.get("step") != step:
+        refuse(f"{path} is not a {SCHEMA} {step} provenance")
+    if prov.get("listSha256") != list_sha:
+        refuse(f"{path} was fetched for list {prov.get('listSha256')!r}, not the frozen {list_sha}")
+    return prov
+
+
+def require_every_lake(found, training: set, what: str) -> None:
+    missing = sorted(training - set(found))
+    if missing:
+        refuse(f"{what} has no data file for training lakes {missing}")
+
+
+def load_truth_dir(truth_dir: str, training: set, list_sha: str) -> tuple[dict, dict, list]:
+    """Only a finished, unaltered fetch-truth folder: its provenance, exactly the files it names, each with its sha256, and
+    every training lake. Returns (truth, time zones, series without any night value)."""
+    prov = load_provenance(truth_dir, "truth.provenance.json", "fetch-truth", list_sha)
+    items = {i["file"]: i for i in prov["files"]}
+    on_disk = {f for f in os.listdir(truth_dir) if f.endswith(".json") and not f.startswith(".")} - {"truth.provenance.json"}
+    if len(items) != len(prov["files"]) or on_disk != set(items):
+        refuse(f"{truth_dir} does not hold exactly the files in its provenance: {sorted(on_disk ^ set(items))}")
     by_lake: dict[str, list] = {}
     tz: dict[str, str] = {}
-    for f in sorted(os.listdir(truth_dir)):
-        if not f.endswith(".json") or f == "truth.provenance.json":
-            continue
-        d = json.load(open(os.path.join(truth_dir, f), encoding="utf-8"))
+    empty = []
+    for f in sorted(items):
+        body = open(os.path.join(truth_dir, f), "rb").read()
+        if sha256_bytes(body) != items[f]["sha256"]:
+            refuse(f"truth file {f} does not match its provenance")
+        d = json.loads(body)
         require_training(d.get("lakeId"), training, f"truth file {f}")
         if d.get("unit") != "C":
             refuse(f"truth file {f} is not in °C")
@@ -506,43 +598,56 @@ def load_truth_dir(truth_dir: str, training: set) -> tuple[dict, dict]:
         for t, v in d["values"]:
             u = parse_utc(t)
             n = local_night(u, d["tz"])
+            if not math.isfinite(float(v)):
+                refuse(f"truth file {f} holds a value that is not a number")
             if n is None or not in_fit_window(n):
                 refuse(f"truth file {f} holds a value outside the 2018-2025 nights")
             vals.append((u, float(v)))
+        if not vals:
+            empty.append(f"{d['lakeId']}: {d['seriesId']}")
         by_lake.setdefault(d["lakeId"], []).append({**d, "values": vals})
         if tz.setdefault(d["lakeId"], d["tz"]) != d["tz"] and not A.same_zone(tz[d["lakeId"]], d["tz"]):
             refuse(f"{d['lakeId']}: truth series in different time zones")
-    return {lake: lake_truth(ss) for lake, ss in by_lake.items()}, tz
+    require_every_lake(by_lake, training, "the truth folder")
+    return {lake: lake_truth(ss) for lake, ss in by_lake.items()}, tz, empty
 
 
-def load_forcing_dir(forcing_dir: str, training: set) -> dict:
-    prov = json.load(open(os.path.join(forcing_dir, "forcing.provenance.json"), encoding="utf-8"))
+def load_forcing_dir(forcing_dir: str, training: set, list_sha: str) -> dict:
+    prov = load_provenance(forcing_dir, "forcing.provenance.json", "fetch-forcing", list_sha)
     out = {}
     for item in prov["items"]:
         require_training(item["lakeId"], training, "forcing provenance")
         body = open(os.path.join(forcing_dir, item["file"]), "rb").read()
         if sha256_bytes(body) != item["sha256"]:
             refuse(f"forcing file {item['file']} does not match its provenance")
+        if item["lakeId"] in out:
+            refuse(f"forcing provenance names {item['lakeId']} twice")
         out[item["lakeId"]] = lake_m0(json.loads(body))
+    require_every_lake(out, training, "the forcing folder")
     return out
 
 
-def cmd_fit(rows: list[dict], list_sha: str, list_path: str, truth_dir: str, forcing_dir: str, archive: str, out: str) -> dict:
+def cmd_fit(rows: list[dict], list_sha: str, list_path: str, truth_dir: str, forcing_dir: str, archive: str, out: str,
+            backfill_ref: str | None = None) -> dict:
     if os.path.exists(out):
         refuse(f"{out} exists (outputs are write-once)")
+    if backfill_ref is not None and not BACKFILL_REF.fullmatch(backfill_ref):
+        refuse(f"--backfill-complete-ref {backfill_ref!r} is not a Sector_Ops #51 comment URL")
     training = set(training_lakes(rows))
     directory = E.parse_directory(open(E.DIRECTORY, encoding="utf-8").read())
     lon = {lake: directory[lake]["lon"] for lake in training}
-    truth, tz = load_truth_dir(truth_dir, training)
-    m = load_forcing_dir(forcing_dir, training)
+    truth, tz, empty = load_truth_dir(truth_dir, training, list_sha)
+    m = load_forcing_dir(forcing_dir, training, list_sha)
     sat, coverage = load_archive(archive, training, lon, tz)
-    rec = fit(truth, m, sat)
+    rec = fit(truth, m, sat, lakes=training, backfill_complete=backfill_ref is not None)
     doc = {"schema": SCHEMA, "generatedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
            "trainingLakes": sorted(training), "nights": [FIT_FIRST.isoformat(), FIT_LAST.isoformat()],
            "rules": {"publicationDelayNights": PUBLICATION_DELAY_NIGHTS, "tauGrid": [TAU_GRID[0], TAU_GRID[-1], 0.5],
                      "minValuesPerSeriesNight": MIN_VALUES_PER_SERIES_NIGHT, "mae": "pair-weighted",
                      "minimums": {"passPairs": MIN_PASS_PAIRS, "lakes": MIN_PASS_LAKES, "perLake": MIN_PASS_PER_LAKE,
-                                  "tauPairs": MIN_TAU_PAIRS}, "requiredMinPixels": REQUIRED_MIN_PIXELS},
+                                  "tauPairs": MIN_TAU_PAIRS}, "requiredMinPixels": REQUIRED_MIN_PIXELS,
+                     "requiredCloudBufferPx": REQUIRED_CLOUD_BUFFER_PX},
+           "backfillCompleteRef": backfill_ref, "truthSeriesWithoutValues": empty,
            **rec, "satelliteCoverage": coverage,
            "hashes": {"list": {"path": os.path.abspath(list_path), "sha256": list_sha},
                       "draft": sha256_file(DRAFT), "fitCode": sha256_file(os.path.abspath(__file__)),
@@ -568,6 +673,8 @@ def main(argv=None) -> int:
             p.add_argument("--truth", required=True)
             p.add_argument("--forcing", required=True)
             p.add_argument("--archive", required=True, help="the WT-SAT-1-only skin_temp archive (--min-pixels 1)")
+            p.add_argument("--backfill-complete-ref", help="URL of the Sector_Ops #51 comment declaring the satellite backfill "
+                           "complete; without it only counts are reported")
     a = ap.parse_args(argv)
     rows = load_list(a.list, a.list_sha256)
     if a.cmd == "fetch-truth":
@@ -575,8 +682,9 @@ def main(argv=None) -> int:
     elif a.cmd == "fetch-forcing":
         print(json.dumps(cmd_fetch_forcing(rows, a.list_sha256, a.out)))
     else:
-        doc = cmd_fit(rows, a.list_sha256, a.list, a.truth, a.forcing, a.archive, a.out)
+        doc = cmd_fit(rows, a.list_sha256, a.list, a.truth, a.forcing, a.archive, a.out, a.backfill_complete_ref)
         print(json.dumps({k: doc[k] for k in ("status", "failedMinimums", "offsetC", "tau", "tauAtGridEdge")}))
+        return 0 if doc["status"] == "OK" else 3
     return 0
 
 
