@@ -210,7 +210,8 @@ def test_draft_states_the_frozen_rule_and_minimum():
                    "--min-pixels 1", "7714624468", "Scoring starts 2026-12-24", "2026-12-23 23:59Z", "CWMS_NON_SURFACE",
                    "63.3°N", "reported as missed", "7719534068", "modelCurrentF", "published by night D",
                    "night P + 10", "pair-weighted", "mean of the middle two", "At least 3 values", "ends in `-rev`",
-                   "against this M0 hindcast", "pending Michael's confirmation", "nearby gauge",
+                   "against this M0 hindcast", "confirmed by Michael", "7722552548", "One fit, final", "as it stands on 2026-12-22", "7722633909", "7723525726", "There is no later fit", "7724213844", "WaterTempBrainJob dry run", "FIT_CRASHED",
+                   "FIT_STARTED.json", "tools/research/wt_sat_1_fit.py", "nearby gauge",
                    "That date filter is a proxy", "This conversion formula is a", "does not apply to it (choice"):
         assert needle in text, needle
     assert "items A-C" not in text and "or every reading from its pass night on" not in text      # A-C are decided
@@ -327,3 +328,51 @@ def test_manifest_covers_every_file_but_itself(tmp_path):
     text = (tmp_path / "MANIFEST.sha256").read_text()
     assert sha == hashlib.sha256(text.encode()).hexdigest()
     assert sorted(l.split("  ")[1] for l in text.splitlines()) == ["lakes.canonical.tsv", "raw/a.json"]
+
+
+FROZEN_LIST_SHA256 = "00095502d6a908bc91c472b2738ad863d1c931c10bb70400beda7af26cbf4d10"
+
+
+def test_draft_frozen_list_table_reproduces_the_frozen_hash():
+    """The draft's Frozen values table, read back into lakes.canonical.tsv form, must hash to the committed list sha256."""
+    import re
+    text = open(E.DRAFT, encoding="utf-8").read()
+    assert f"sha256: {FROZEN_LIST_SHA256}" in text
+    rows = []
+    for line in text.splitlines():
+        m = re.match(r"^\| (\d+) \| (.+?) \| (training|scored) \| (.+) \|$", line)
+        if m:
+            sensors = [x.strip().strip("`") for x in m.group(4).split(",")]
+            rows.append(f"{m.group(1)}\t{m.group(2).replace(chr(92) + '|', '|')}\t{m.group(3)}\t{','.join(sensors)}\n")
+    assert len(rows) == 15
+    assert hashlib.sha256("".join(rows).encode("utf-8")).hexdigest() == FROZEN_LIST_SHA256
+    assert sum("\ttraining\t" in r for r in rows) == 5
+    assert "offset: <to fill by 2026-12-23 23:59Z>" in text and "tau: <to fill by 2026-12-23 23:59Z>" in text
+
+
+def test_fit_tool_reads_the_frozen_list_sha_from_this_draft():
+    """The fit tool parses the frozen list sha256 out of the draft with its own regex (one fit, final): the draft's line must match it.
+    Skips until the fit tool with that regex (Sector_Engine #304) is on the same branch."""
+    import re
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    try:
+        import wt_sat_1_fit as F
+    except ImportError:
+        pytest.skip("the fit tool is not on this branch yet")
+    rx = getattr(F, "DRAFT_LIST_SHA", None)
+    if rx is None:
+        pytest.skip("the fit tool on this branch does not parse the draft yet (#304)")
+    assert F.draft_list_sha256(E.DRAFT) == FROZEN_LIST_SHA256
+    assert rx.findall(open(E.DRAFT, encoding="utf-8").read()) == [FROZEN_LIST_SHA256]
+
+
+def test_slip_rule_stops_once_the_fit_has_started():
+    """One fit, final vs the slip rule: the slip paragraph itself must limit slipping to before FIT_STARTED.json exists."""
+    text = open(E.DRAFT, encoding="utf-8").read()
+    para = text[text.index("- **Slip rule"):]
+    para = para[:para.index("\n- ")]
+    flat = " ".join(para.split())
+    assert "applies only before FIT_STARTED.json exists" in flat
+    assert "only if no fit has started" in flat and "nothing slips" in flat and "7723525726" in flat
+    for status in ("FITTED", "FIT_FAILED", "FIT_CRASHED"):
+        assert status in flat
