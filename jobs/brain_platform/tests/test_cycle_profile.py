@@ -77,3 +77,41 @@ def test_the_real_snapshot_has_self_and_child_peaks_and_never_fails(tmp_path):
     s = tmp_path / "status"
     s.write_text("Name:\tpython\nVmRSS:\t  204800 kB\n")
     assert P._proc_rss_mib(str(s)) == 200.0
+
+
+def _boom():
+    raise OSError("getrusage failed")
+
+
+def test_a_failing_snapshot_never_replaces_the_wrapped_result():
+    lines = []
+    prof = P.CycleProfile(clock=Clock(), snapshot=_boom, emit=lambda s, flush=True: lines.append(s))
+    assert prof.timed("run:x", lambda a, b=0: a + b, 2, b=3) == 5
+    assert parsed(lines, "call") == [{"call": "run:x", "seconds": 0.0, "snapshotError": "OSError"}]
+
+
+def test_a_failing_snapshot_never_masks_the_wrapped_exception():
+    prof = P.CycleProfile(clock=Clock(), snapshot=_boom, emit=lambda s, flush=True: None)
+
+    def fails():
+        raise ValueError("the real failure")
+    try:
+        prof.timed("run:x", fails)
+    except ValueError as e:
+        assert str(e) == "the real failure"
+    else:
+        raise AssertionError("the wrapped exception was swallowed")
+
+
+def test_a_failing_emit_never_replaces_the_wrapped_result():
+    def bad_emit(s, flush=True):
+        raise BrokenPipeError()
+    prof = P.CycleProfile(clock=Clock(), snapshot=lambda: {"selfPeakMiB": 1.0}, emit=bad_emit)
+    assert prof.timed("plan:x", lambda: "plan") == "plan"
+
+
+def test_mark_and_summary_survive_a_failing_snapshot():
+    lines = []
+    prof = P.CycleProfile(clock=Clock(), snapshot=_boom, emit=lambda s, flush=True: lines.append(s))
+    assert prof.mark("jobsSync")["snapshotError"] == "OSError"
+    assert prof.summary()["snapshotError"] == "OSError"
