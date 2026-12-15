@@ -286,7 +286,7 @@ def test_several_reports_merge_by_execution_name_and_a_completed_row_wins():
 def test_every_source_with_evidence_adds_up():
     ev = BR.read_evidence(full_evidence())          # water-temp: orchestrator executions 1 ok, 1 failed
     g = runs_clean("water-temp", ev=ev, hist=history(**{"water-temp": (2, 0)}))
-    assert g["mark"] == "½" and "orchestrator executions: 1 ok, 1 failed" in g["value"] and "Pulse" in g["value"]
+    assert g["mark"] == "½" and g["value"].startswith("1 ok, 1 failed in 24 h; ") and "Pulse" in g["value"]
     assert runs_clean("depth", hist=history(depth=(5, 0)))["mark"] == "✗"         # no executor: never scheduled, whatever else says
 
 

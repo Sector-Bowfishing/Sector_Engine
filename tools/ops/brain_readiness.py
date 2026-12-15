@@ -186,7 +186,7 @@ def _orchestrator_executions(bid, ev, now):
     if not done:
         return None
     bad = sum(1 for x in done if x in ("FAILED", "DEGRADED"))
-    return len(done) - bad, bad, f"orchestrator executions: {len(done) - bad} ok, {bad} failed"
+    return len(done) - bad, bad, f"{len(done) - bad} ok, {bad} failed in 24 h"   # the original wording (orchestrator executions)
 
 
 def _ops_cycles(cycles, now):
