@@ -17,12 +17,24 @@ Evidence (all reads; this tool never writes anywhere but stdout or --out):
 Sources: --evidence FILE (a JSON object keyed by those RTDB paths, e.g. a saved read) or --rtdb URL (live GETs through a read-only wrapper
 that has no write method at all). The gate definitions are in GATES below; they say what counts, and every mark carries the value it read.
 
-  python3 tools/ops/brain_readiness.py --evidence snapshot.json [--now 2026-12-14T20:00:00Z] [--out readiness.json]
+Box 2 ("runs clean") also takes two saved, read-only evidence files (Sector_Ops #51, Engine afternoon 2026-12-15):
+  --run-history FILE   a `pulse-run-history-v1` file (the Mac mini's Pulse runs, last 24 h; posted on #51 under "Pulse run history for
+                       readiness"). Only the Brain's CENTRAL jobs count (research and shadow jobs never do). Used only when its window
+                       ended no more than 6 h before the assessment time and not after it.
+  --ops-status FILE..  saved `tools/deploy/ops_status.py report` outputs (the ops-status workflow's step summary or log). Their
+                       brain-orchestrator executions table gives the orchestrator's own cycles; only `real` (scheduled, not dry-run)
+                       completed cycles started in the last 24 h count, and only for Brains that run IN the orchestrator (in-process).
+                       Several reports merge by execution name, so hourly runs together cover the day.
+Every source that has evidence for a Brain is added up; a Brain with none of them keeps "?".
+
+  python3 tools/ops/brain_readiness.py --evidence snapshot.json [--run-history pulse.json] [--ops-status a.md b.md] \
+      [--now 2026-12-14T20:00:00Z] [--out readiness.json]
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -39,7 +51,8 @@ READ_ERRORS = "_readErrors"          # {node: exception type} for nodes a live r
 MARK = {1.0: "✓", 0.5: "½", 0.0: "✗"}
 GATES = (
     ("codeLive", "Code live in prod: the Brain's Cloud Run job (or, for an in-process Brain, the orchestrator job) has a /jobs record that ran"),
-    ("runsClean", "Runs clean on schedule: last 24 h of executions; all ok ✓, some failed ½, all failed ✗; a Brain with no executor ✗"),
+    ("runsClean", "Runs clean on schedule: last 24 h of runs (orchestrator executions; for in-process Brains, the orchestrator's real cycles "
+                  "from ops-status; Pulse central-job runs from the run-history file); all ok ✓, some failed ½, all failed ✗; no executor ✗"),
     ("realValuesOnly", "Real values only: the Engine serves the Brain's tile with status AVAILABLE/ESTIMATE and its contract check passed"),
     ("customerCopyPublishing", "Customer copy publishing: published this cycle, or lastSuccessfulRun within staleAfterHours"),
     ("reachesApp", "Reaches the app: /conditions serves this Brain's tile from the Brain copy (path brain); Engine/app path ✗"),
@@ -129,17 +142,85 @@ def gate_code_live(bid, brain, ev):
     return _gate(1.0, f"/jobs/{job} last ran {last}")
 
 
-def gate_runs_clean(bid, brain, ev, now):
-    if ((brain.get("executionTarget") or {}).get("kind")) in (None, "none"):
-        return _gate(0.0, "not scheduled: no executor")
+RUN_HISTORY_SCHEMA = "pulse-run-history-v1"
+RUN_HISTORY_MAX_AGE_HOURS = 6
+OPS_ROW = re.compile(r"^\|\s*(brain-orchestrator-[A-Za-z0-9-]+)\s*\|\s*([a-z-]+)\s*\|\s*([^|]*?)\s*\|\s*([^|]*?)\s*\|\s*(\d+)\s*\|"
+                     r"\s*(\d+)\s*\|\s*(\d+)\s*\|\s*$")
+
+
+def usable_run_history(doc, now) -> tuple[dict | None, str]:
+    """(the file, '') when it is a pulse-run-history-v1 whose window ended within RUN_HISTORY_MAX_AGE_HOURS before `now`; else (None, why)."""
+    if not isinstance(doc, dict) or doc.get("schema") != RUN_HISTORY_SCHEMA or not isinstance(doc.get("brains"), dict):
+        return None, f"run history is not {RUN_HISTORY_SCHEMA}"
+    end = parse_time(doc.get("windowEnd"))
+    if end is None:
+        return None, "run history has no windowEnd"
+    if end > now + dt.timedelta(minutes=10):
+        return None, f"run history window ends {doc.get('windowEnd')}, after the assessment time"
+    if now - end > dt.timedelta(hours=RUN_HISTORY_MAX_AGE_HOURS):
+        return None, f"run history window ended {doc.get('windowEnd')}, more than {RUN_HISTORY_MAX_AGE_HOURS} h before the assessment time"
+    return doc, ""
+
+
+def parse_ops_status(texts) -> list[dict]:
+    """brain-orchestrator execution rows from saved ops_status.py reports, merged by execution name (a later report's completed row wins)."""
+    rows: dict[str, dict] = {}
+    for text in texts or []:
+        for line in str(text).splitlines():
+            # GitHub log lines carry a timestamp prefix; the table row starts at the first "|".
+            m = OPS_ROW.match(line[line.find("|"):].strip()) if "|" in line else None
+            if not m:
+                continue
+            name, kind, created, completed, ok, failed, running = m.groups()
+            row = {"name": name, "kind": kind, "created": parse_time(created), "completed": parse_time(completed),
+                   "succeeded": int(ok), "failed": int(failed), "running": int(running)}
+            if name not in rows or (row["completed"] and not rows[name]["completed"]):
+                rows[name] = row
+    return sorted(rows.values(), key=lambda r: r["created"] or dt.datetime.min.replace(tzinfo=dt.timezone.utc), reverse=True)
+
+
+def _orchestrator_executions(bid, ev, now):
     rows = [e for e in (ev["control/orchestratorV1/executions"] or {}).values() if isinstance(e, dict) and e.get("brainId") == bid]
     rows = [e for e in rows if (parse_time(e.get("startedAt")) or now - dt.timedelta(days=9)) > now - dt.timedelta(hours=24)]
     done = [e.get("status") for e in rows if e.get("status") in ("SUCCEEDED", "SKIPPED", "FAILED", "DEGRADED")]
     if not done:
-        return _gate(0.0, "no finished execution in the last 24 h", unverified=True)
-    bad = sum(1 for s in done if s in ("FAILED", "DEGRADED"))
-    val = f"{len(done) - bad} ok, {bad} failed in 24 h"
-    return _gate(1.0 if bad == 0 else (0.0 if bad == len(done) else 0.5), val)
+        return None
+    bad = sum(1 for x in done if x in ("FAILED", "DEGRADED"))
+    return len(done) - bad, bad, f"orchestrator executions: {len(done) - bad} ok, {bad} failed"
+
+
+def _ops_cycles(cycles, now):
+    """The orchestrator's own real, completed cycles started in the last 24 h (cycle-level evidence for in-process Brains)."""
+    real = [c for c in cycles or [] if c["kind"] == "real" and c["completed"] and c["running"] == 0 and c["created"]
+            and now - dt.timedelta(hours=24) < c["created"] <= now]
+    if not real:
+        return None
+    bad = sum(1 for c in real if c["failed"] > 0 or c["succeeded"] == 0)
+    earliest = min(c["created"] for c in real).strftime("%Y-%m-%dT%H:%MZ")
+    return len(real) - bad, bad, f"orchestrator cycles (ops-status): {len(real) - bad} ok, {bad} failed, earliest {earliest}"
+
+
+def _pulse_runs(bid, hist):
+    b = (hist or {}).get("brains", {}).get(bid) if hist else None
+    if not isinstance(b, dict) or not b.get("centralJobs"):
+        return None
+    ok, bad = b.get("succeeded24h"), b.get("failed24h")
+    if not isinstance(ok, int) or not isinstance(bad, int) or ok + bad == 0:
+        return None
+    return ok, bad, f"Pulse {', '.join(b['centralJobs'])}: {ok} ok, {bad} failed (window to {hist.get('windowEnd')})"
+
+
+def gate_runs_clean(bid, brain, ev, now, run_history=None, ops_cycles=None):
+    kind = (brain.get("executionTarget") or {}).get("kind")
+    if kind in (None, "none"):
+        return _gate(0.0, "not scheduled: no executor")
+    found = [x for x in (_orchestrator_executions(bid, ev, now),
+                         _ops_cycles(ops_cycles, now) if kind == "in-process" else None,
+                         _pulse_runs(bid, run_history)) if x]
+    if not found:
+        return _gate(0.0, "no finished run in the last 24 h in any evidence given", unverified=True)
+    ok, bad = sum(x[0] for x in found), sum(x[1] for x in found)
+    return _gate(1.0 if bad == 0 else (0.0 if ok == 0 else 0.5), "; ".join(x[2] for x in found))
 
 
 def _tiles_for(bid, ev):
@@ -219,14 +300,15 @@ def strength(bid, ev, frozen):
     return None, "no published or frozen score"
 
 
-def assess(ev: dict, now: dt.datetime, manifest: dict | None = None, frozen: dict | None = None) -> list[dict]:
+def assess(ev: dict, now: dt.datetime, manifest: dict | None = None, frozen: dict | None = None, run_history: dict | None = None,
+           ops_cycles: list | None = None) -> list[dict]:
     manifest = manifest or O.load_manifest()
     frozen = frozen_scores() if frozen is None else frozen
     rows = []
     for bid, brain in sorted(manifest["brains"].items()):
         reg = (ev["brains"] or {}).get(bid) or {}
         reg = reg if isinstance(reg, dict) else {}
-        g = {"codeLive": gate_code_live(bid, brain, ev), "runsClean": gate_runs_clean(bid, brain, ev, now),
+        g = {"codeLive": gate_code_live(bid, brain, ev), "runsClean": gate_runs_clean(bid, brain, ev, now, run_history, ops_cycles),
              "realValuesOnly": gate_real_values(bid, brain, ev), "customerCopyPublishing": gate_customer_copy(bid, brain, ev, now, reg),
              "reachesApp": gate_reaches_app(bid, brain, ev), "validatedAgainstBar": gate_validated(bid, brain, ev)}
         total = sum(x["score"] for x in g.values())
@@ -243,14 +325,32 @@ def main(argv=None) -> int:
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--evidence", help="saved JSON snapshot keyed by RTDB path")
     src.add_argument("--rtdb", help="live RTDB URL (GET only)")
+    ap.add_argument("--run-history", help="a pulse-run-history-v1 file (box 2: Pulse central-job runs)")
+    ap.add_argument("--ops-status", nargs="+", help="saved ops_status.py report outputs (box 2: orchestrator cycles, in-process Brains)")
     ap.add_argument("--now", help="assessment time (ISO); default now")
     ap.add_argument("--out", help="write the JSON here instead of stdout (a local file, never a database path)")
     a = ap.parse_args(argv)
     now = parse_time(a.now) if a.now else dt.datetime.now(dt.timezone.utc)
     ev = read_evidence(json.load(open(a.evidence)) if a.evidence else ReadOnlyRtdb(a.rtdb))
+    sources = {}
+    hist = None
+    if a.run_history:
+        raw = open(a.run_history, "rb").read()
+        parsed = json.loads(raw)
+        hist, why = usable_run_history(parsed, now)
+        sources["runHistory"] = {"sha256": hashlib.sha256(raw).hexdigest(), "used": hist is not None,
+                                 "windowEnd": parsed.get("windowEnd") if isinstance(parsed, dict) else None, **({"why": why} if why else {})}
+        if why:
+            print(f"[readiness] run history not used: {why}", file=sys.stderr, flush=True)
+    cycles = None
+    if a.ops_status:
+        cycles = parse_ops_status(open(f, encoding="utf-8").read() for f in a.ops_status)
+        sources["opsStatus"] = {"files": len(a.ops_status), "cycles": len(cycles)}
     doc = {"schema": "brain-readiness-gates-v1", "generatedAt": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
            "gates": [{"id": k, "definition": d} for k, d in GATES], "marks": {"✓": 1, "½": 0.5, "✗": 0, "?": "unverified, counts 0"},
-           "brains": assess(ev, now)}
+           "brains": assess(ev, now, run_history=hist, ops_cycles=cycles)}
+    if sources:
+        doc["evidenceSources"] = sources
     if ev.get(READ_ERRORS):
         doc["readErrors"] = ev[READ_ERRORS]
     text = json.dumps(doc, indent=1, ensure_ascii=False)
