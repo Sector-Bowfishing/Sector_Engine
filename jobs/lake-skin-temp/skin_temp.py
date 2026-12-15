@@ -28,7 +28,15 @@ Granule search (NASA CMR) is public and gets no credential.
 usage:
   skin_temp.py --out DIR --archive DIR --cache DIR [--date YYYY-MM-DD | --start YYYY-MM-DD --end YYYY-MM-DD | --days-back N] [--products VNP21A1N,VJ121A1N]
                [--lakes "Guntersville|AL,..."] [--polygons FILE] [--cloud-buffer-px 2] [--min-pixels 3] [--keep-downloads]
-               [--search-only]
+               [--search-only] [--stop-at-minute M]
+
+Interrupted runs (a kill, a timeout, --stop-at-minute): a night's archive file is written only after the whole night ran, to a
+hidden .part file that is fsynced and renamed into place, so a killed run leaves the night's previous file (or none), never a
+half-written one; the next run redoes the night. Leftover .part files and downloads are removed at the start of every
+downloading run (and the cache again at the end, unless --keep-downloads).
+--stop-at-minute M (operational; changes no reading or archive rule): downloads only before minute M of the hour the run
+started (UTC). A run started at or after minute M does nothing; a run reaching it stops before the next night or download and
+does not write the night it was on. Used by the WT-SAT-1 backfill job (Sector Pulse `wt-sat-1-viirs-backfill`, :00-:35 UTC).
 """
 from __future__ import annotations
 
@@ -495,9 +503,52 @@ def cmr_granules(product: str, day: dt.date, tiles: set[str], fetch=http_get) ->
 
 
 # ----------------------------------------------------------------------------------------------- run
+class DeadlineReached(Exception):
+    """--stop-at-minute reached: the night in progress is dropped (not written) and the run stops."""
+
+
+def utcnow() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def clean_scratch(archive: str, cache: str, keep: bool) -> list[str]:
+    """Remove what an interrupted run can leave: hidden .part night files in the archive, .part downloads in the cache, and
+    (unless keep) every other download in the cache. Returns the removed paths."""
+    gone = []
+    for dirpath, _dirs, files in os.walk(archive):
+        for f in files:
+            if f.startswith(".") and f.endswith(".json.part"):
+                gone.append(os.path.join(dirpath, f))
+    if os.path.isdir(cache):
+        for f in os.listdir(cache):
+            path = os.path.join(cache, f)
+            if os.path.isfile(path) and (f.endswith(".part") or not keep):
+                gone.append(path)
+    for path in gone:
+        os.remove(path)
+    return gone
+
+
+def write_day_atomic(path: str, doc: dict) -> None:
+    """Hidden .part, fsync, rename, fsync the folder: after a kill or power loss the night's file is the old one or the new
+    one, never a partial one."""
+    d = os.path.dirname(path)
+    tmp = os.path.join(d, f".{os.path.basename(path)}.part")
+    with open(tmp, "w") as f:
+        json.dump(doc, f, separators=(",", ":"))
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    fd = os.open(d, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def run_day(day: dt.date, products: list[str], lake_windows_map: dict[str, list[dict]], cache: str, token: str | None,
             cloud_buffer_px: int, min_pixels: int, keep: bool, search_only: bool, fetch=http_get, reader=read_granule,
-            skip: set[str] | None = None) -> dict:
+            skip: set[str] | None = None, deadline: dt.datetime | None = None) -> dict:
     """One night. Per product: search, download the needed tiles, extract every lake. A product in `skip` (already complete in
     the archive) is not touched. A failed search or tile marks that product incomplete; the night carries on."""
     tiles_needed = {w["tile"] for ws in lake_windows_map.values() for w in ws}
@@ -519,6 +570,8 @@ def run_day(day: dt.date, products: list[str], lake_windows_map: dict[str, list[
             continue
         loaded: dict[str, dict] = {}
         for g in granules:
+            if deadline is not None and utcnow() >= deadline:
+                raise DeadlineReached(day.isoformat())
             path = os.path.join(cache, g["name"])
             try:
                 if not os.path.exists(path):
@@ -593,8 +646,20 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--min-pixels", type=int, default=3)
     ap.add_argument("--keep-downloads", action="store_true")
     ap.add_argument("--search-only", action="store_true", help="CMR search only: count granules, download nothing")
+    ap.add_argument("--stop-at-minute", type=int, help="download only before this minute of the hour the run started (UTC)")
     ap.add_argument("--today", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
+
+    deadline = None
+    if a.stop_at_minute is not None:
+        if not 1 <= a.stop_at_minute <= 59:
+            print("--stop-at-minute must be 1..59", file=sys.stderr)
+            return 2
+        now = utcnow()
+        if now.minute >= a.stop_at_minute:
+            print(f"[skin-temp] outside the download window (minute {now.minute} >= {a.stop_at_minute}): nothing to do")
+            return 0
+        deadline = now.replace(minute=a.stop_at_minute, second=0, microsecond=0)
 
     token = None
     if not a.search_only:
@@ -628,16 +693,25 @@ def main(argv: list[str] | None = None) -> int:
         days = [d for d in days if not _day_complete(os.path.join(a.archive, str(d.year), f"{d.isoformat()}.json"))]
     for d in (a.out, a.archive, a.cache):
         os.makedirs(d, exist_ok=True)
+    cleaned = [] if a.search_only else clean_scratch(a.archive, a.cache, a.keep_downloads)
 
     started = time.time()
     summary = {"schema": SCHEMA, "startedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-               "lakes": len(lake_windows_map), "lakesWithoutWaterCells": no_cells, "days": []}
+               "lakes": len(lake_windows_map), "lakesWithoutWaterCells": no_cells, "days": [],
+               "scratchRemovedAtStart": len(cleaned)}
     products = [p.strip() for p in a.products.split(",") if p.strip()]
     for day in days:
+        if deadline is not None and utcnow() >= deadline:
+            summary["stoppedAt"] = {"minute": a.stop_at_minute, "beforeNight": day.isoformat()}
+            break
         path = os.path.join(a.archive, str(day.year), f"{day.isoformat()}.json")
         old = _load_day(path)
-        res = run_day(day, products, lake_windows_map, a.cache, token, a.cloud_buffer_px, a.min_pixels,
-                      a.keep_downloads, a.search_only, skip=_complete_products(old))
+        try:
+            res = run_day(day, products, lake_windows_map, a.cache, token, a.cloud_buffer_px, a.min_pixels,
+                          a.keep_downloads, a.search_only, skip=_complete_products(old), deadline=deadline)
+        except DeadlineReached:
+            summary["stoppedAt"] = {"minute": a.stop_at_minute, "duringNight": day.isoformat(), "nightWritten": False}
+            break
         merged = merge_day(old, res)
         lakes_ok = len({r["lakeId"] for r in merged["readings"] if r["status"] == "OK"})
         summary["days"].append({"date": res["date"], "products": res["products"], "lakesWithReading": lakes_ok})
@@ -649,12 +723,11 @@ def main(argv: list[str] | None = None) -> int:
                    "rules": {"qa": "mandatory QA 00 and cloud flag 00 only", "validRawMin": LST_VALID_MIN,
                              "shore": "whole 1 km footprint inside the outline", "cloudBufferPx": a.cloud_buffer_px,
                              "minPixels": a.min_pixels, "statistic": "median"}}
-            tmp = os.path.join(os.path.dirname(path), f".{merged['date']}.json.part")
-            with open(tmp, "w") as f:
-                json.dump(doc, f, separators=(",", ":"))
-            os.replace(tmp, path)
+            write_day_atomic(path, doc)
         print(f"[skin-temp] {res['date']}: {lakes_ok} lakes with a reading "
               f"({', '.join(f'{p}:{v.get('tilesLoaded', 0)}/{v.get('tilesNeeded', 0)}' for p, v in res['products'].items())} tiles)")
+    if not a.search_only and not a.keep_downloads:
+        clean_scratch(a.archive, a.cache, keep=False)
     summary["seconds"] = round(time.time() - started, 1)
     with open(os.path.join(a.out, "lake-skin-temp.json"), "w") as f:
         json.dump(summary, f, indent=1)

@@ -868,3 +868,74 @@ def test_out_parent_must_exist_and_freeze_dir_is_recorded_resolved(tmp_path):
     os.symlink(fz, link / "freeze-list")
     doc = F.cmd_fit(rows, sha, lst, str(link / "freeze-list"), truth, forcing, arch, str(tmp_path / "o.json"), draft=draft)
     assert doc["hashes"]["freeze"]["freezeDir"] == os.path.realpath(fz)
+
+
+# ---------------------------------------------------------------- snapshot of the backfill job's archive
+def _job_archive(tmp_path):
+    src = _archive(tmp_path / "job", day="2020-01-10")
+    _archive(tmp_path / "job", day="2021-03-04")
+    (tmp_path / "job" / "archive" / "2020" / ".2020-01-11.json.part").write_text("{")    # an interrupted run's leftover
+    lst, sha = write_list(tmp_path, [(t, "training", "USGS-1") for t in TRAIN] + [(SCORED, "scored", "USGS-2")])
+    return src, F.load_list(lst, sha), sha
+
+
+def test_snapshot_copies_night_files_read_only_with_a_manifest(tmp_path):
+    src, rows, sha = _job_archive(tmp_path)
+    out = tmp_path / "research" / "skin-archive"
+    res = F.cmd_snapshot_archive(rows, sha, src, str(out))
+    assert res["files"] == 2 and res["skippedSourceFiles"] == 1
+    for rel in ("2020/2020-01-10.json", "2021/2021-03-04.json"):
+        assert (out / rel).read_bytes() == open(os.path.join(src, rel), "rb").read()
+        assert not os.stat(out / rel).st_mode & 0o222
+    lines = (out / "MANIFEST.sha256").read_text().splitlines()
+    assert lines == [f"{hashlib.sha256((out / r).read_bytes()).hexdigest()}  {r}" for r in
+                     ("2020/2020-01-10.json", "2021/2021-03-04.json")]
+    prov = json.loads((out / "PROVENANCE").read_text())
+    assert prov["skippedSourceFiles"] == ["2020/.2020-01-11.json.part"] and prov["source"] == os.path.realpath(src)
+    assert res["archiveTree"] == F.LEDGER.sha256_tree(str(out))
+    sat, cov = F.load_archive(str(out), set(TRAIN), {t: -80.0 for t in TRAIN}, {t: "America/New_York" for t in TRAIN})
+    assert cov["files"] == 2                                                  # MANIFEST/PROVENANCE are not read as nights
+    with pytest.raises(SystemExit, match="write-once"):
+        F.cmd_snapshot_archive(rows, sha, src, str(out))
+
+
+def test_snapshot_refuses_a_scored_lake_and_a_night_outside_the_window(tmp_path):
+    src, rows, sha = _job_archive(tmp_path)
+    _archive(tmp_path / "job", day="2022-05-05", readings=[{"lakeId": SCORED, "status": "OK", "product": "VNP21A1N"}])
+    with pytest.raises(SystemExit, match="S1"):
+        F.cmd_snapshot_archive(rows, sha, src, str(tmp_path / "o1"))
+    os.remove(os.path.join(src, "2022", "2022-05-05.json"))
+    _archive(tmp_path / "job", day="2026-01-02")
+    with pytest.raises(SystemExit, match="outside 2018-01-01"):
+        F.cmd_snapshot_archive(rows, sha, src, str(tmp_path / "o2"))
+
+
+def test_snapshot_refuses_a_source_that_changes_during_the_copy(tmp_path, monkeypatch):
+    src, rows, sha = _job_archive(tmp_path)
+    real = F.archive_files
+    calls = []
+
+    def changes_after_first(path):
+        calls.append(path)
+        if len(calls) == 2:                                                   # a backfill run wrote a night meanwhile
+            _archive(tmp_path / "job", day="2023-07-07")
+        return real(path)
+    monkeypatch.setattr(F, "archive_files", changes_after_first)
+    with pytest.raises(SystemExit, match="changed during the snapshot"):
+        F.cmd_snapshot_archive(rows, sha, src, str(tmp_path / "o"))
+
+
+def test_snapshot_refuses_overlapping_folders_and_an_empty_source(tmp_path):
+    src, rows, sha = _job_archive(tmp_path)
+    with pytest.raises(SystemExit, match="contain each other"):
+        F.cmd_snapshot_archive(rows, sha, src, os.path.join(src, "snap"))
+    (tmp_path / "empty").mkdir()
+    with pytest.raises(SystemExit, match="no night files"):
+        F.cmd_snapshot_archive(rows, sha, str(tmp_path / "empty"), str(tmp_path / "o"))
+
+
+def test_snapshot_cli(tmp_path, capsys):
+    src, rows, sha = _job_archive(tmp_path)
+    assert F.main(["snapshot-archive", "--list", str(tmp_path / "lakes.canonical.tsv"), "--list-sha256", sha, "--from", src,
+                   "--out", str(tmp_path / "snap")]) == 0
+    assert json.loads(capsys.readouterr().out)["files"] == 2

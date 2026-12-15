@@ -165,13 +165,17 @@ values. Nothing in this section may be changed after any training value has been
 
 - **Lakes and nights.** The 5 **training** lakes of the frozen list only (never a scored lake), nights D from 2018-01-01 to
   2025-12-31 (local dates). Nothing on or after the scoring start is read.
-- **Satellite.** The job's backfill, with the WT-SAT-1 setting:
-  `skin_temp.py --start 2018-01-01 --end 2025-12-31 --lakes "<the 5 training lake ids>" --min-pixels 1 --out ... --archive ... --cache ...`
-  (it skips nights already complete, so it can run in pieces), into an archive folder used only for WT-SAT-1; the fit refuses
+- **Satellite.** The job's backfill, with the WT-SAT-1 setting, run as the one-off Sector Pulse job `wt-sat-1-viirs-backfill`
+  on the Mac mini with Michael's Earthdata login (Michael, chat 2026-12-15):
+  `skin_temp.py --start 2018-01-01 --end 2025-12-31 --lakes "<the 5 training lake ids>" --min-pixels 1 --stop-at-minute 35 --out ... --archive ... --cache ...`
+  hourly, downloading only in :00-:35 UTC (`--stop-at-minute` is operational and changes no reading or rule). It redoes only
+  nights not yet complete, so it resumes every hour; a run cut short never leaves a half-written night (atomic write). The
+  archive is in the job's own folder, used only for WT-SAT-1. Before the fit it is copied read-only into the research folder
+  with `wt_sat_1_fit.py snapshot-archive` (sha256 per file, refusing any non-training lake and a source that changed during the
+  copy), and the fit reads that snapshot, so an hourly run cannot change the fit's input during the fit. The fit refuses
   any archive file whose `rules` differ from `skin_temp.py`'s defaults in anything but `minPixels` 1 (every rule is checked:
-  `qa`, `validRawMin`, `shore`, `cloudBufferPx`, `minPixels`, `statistic`), or whose products are not the default three.
-  No change to `skin_temp.py` is needed. A reading's night, the choice between products and the published-by-D rule
-  (night P + 10) are exactly as under Arms, S.
+  `qa`, `validRawMin`, `shore`, `cloudBufferPx`, `minPixels`, `statistic`), or whose products are not the default three. A
+  reading's night, the choice between products and the published-by-D rule (night P + 10) are exactly as under Arms, S.
 - **Truth.** Exactly as under Truth.
 - **M (fit only).** The production model M0 as re-implemented for research in `tools/research/discovery.py` (`m0_daily`,
   `m0_for_date`: 45-day window, 7-day seed, k = 0.09), driven by Open-Meteo archive daily forcing (`temperature_2m_mean`,
