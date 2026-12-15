@@ -92,6 +92,34 @@ package enum HTTP {
         }
     }
 
+    /// POST `body` to `url`. Same bounds, headers and call log as `get`. Any HTTP status is returned.
+    package static func post(_ url: URL,
+                     headers: [String: String] = [:],
+                     body: Data,
+                     timeout: TimeInterval = maxTimeout) async throws -> HTTPResult {
+        var request = HTTPClientRequest(url: url.absoluteString)
+        request.method = .POST
+        request.headers.add(name: "User-Agent", value: defaultUserAgent)
+        request.headers.add(name: "Accept-Encoding", value: "gzip, deflate")
+        for (name, value) in headers {
+            request.headers.replaceOrAdd(name: name, value: value)
+        }
+        request.body = .bytes(ByteBuffer(bytes: body))
+
+        let ms = Int64(min(timeout, maxTimeout) * 1000)
+        let started = Date()
+        do {
+            let response = try await client.execute(request, timeout: .milliseconds(ms))
+            let buffer = try await response.body.collect(upTo: maxBodyBytes)
+            let result = HTTPResult(status: Int(response.status.code), body: Data(buffer.readableBytesView))
+            print(logLine(url: url, outcome: String(result.status), bytes: result.body.count, started: started))
+            return result
+        } catch {
+            print(logLine(url: url, outcome: errorLabel(error), bytes: 0, started: started))
+            throw error
+        }
+    }
+
     // MARK: Upstream call log (Sector_Ops #51 F1)
 
     /// One line per upstream call: start time, host, path, status (or why it
