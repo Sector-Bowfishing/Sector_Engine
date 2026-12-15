@@ -26,11 +26,20 @@ Steps (separate subcommands, so each can be reviewed and run on its own; every o
 One fit, final (Michael, chat 2026-12-15, Sector_Ops #51 comment 7722633909; a failed fit is final too, 7723525726): `fit`
 runs once, on the backfill as it stands on 2026-12-22, and computes values whatever its completeness (which it records).
 It refuses unless the draft's frozen list sha256 is filled in and equals --list-sha256, the freeze folder's
-lakes.canonical.tsv is --list byte for byte, and the fixed fit folder next to the freeze folder (<freeze-dir>/../fit, i.e.
-water-temperature/wt-sat-1/fit) is absent or empty. Right before computing it creates FIT_STARTED.json there exclusively;
-afterwards it writes FIT_FINAL.json (status FITTED, or FIT_FAILED when a minimum is not met: final, "fit failed") and a copy
-of the result as fit.json. A second fit, for any --out, is refused. (A local tool can be bypassed by copying the freeze
-folder elsewhere; the marker makes a second fit visible, it does not make one impossible.)
+lakes.canonical.tsv is --list byte for byte, the freeze folder (symlinks resolved) sits in .../water-temperature/wt-sat-1,
+--out is outside the fit folder, and the fixed fit folder next to the freeze folder (water-temperature/wt-sat-1/fit) is
+absent or empty. It hashes the truth, forcing and archive folders before reading them. Right before computing it creates
+FIT_STARTED.json there exclusively. Then, in this order: fit.json (the result) in the fit folder, FIT_FINAL.json, and the
+--out copy last, each created exclusively. FIT_FINAL.json's status is terminal:
+  FITTED       values frozen;
+  FIT_FAILED   a minimum is not met (final, "fit failed", 7723525726);
+  FIT_CRASHED  anything raised after the claim (an error, a refusal, KeyboardInterrupt), or an input folder's hash changed
+               during the fit. Final like FIT_FAILED; the exception is re-raised.
+A second fit, for any --out, is refused while the fit folder holds anything.
+
+What the tool does not enforce (a convention backed by the Sector_Ops #51 record): deleting the fit folder, or copying the
+freeze folder elsewhere, would let the tool run again. The procedure is that FIT_STARTED.json's sha256 is posted on #51 before
+any result is read, so a deleted or replaced start is visible against that post.
 
 usage:
     wt_sat_1_fit.py fetch-truth   --list L --list-sha256 H --freeze-dir F --out <dir>/truth
@@ -602,10 +611,12 @@ def fresh_dir(path: str) -> None:
 
 
 def write_json(path: str, doc) -> str:
-    """Write once; returns the sha256 of the file."""
-    if os.path.exists(path):
+    """Write once (created exclusively: a concurrent writer cannot create it too); returns the sha256 of the file."""
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    except FileExistsError:
         refuse(f"{path} exists (outputs are write-once)")
-    with open(path, "w", encoding="utf-8") as fh:
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
         json.dump(doc, fh, indent=1, ensure_ascii=False, sort_keys=True)
         fh.write("\n")
     return sha256_file(path)
@@ -744,9 +755,46 @@ def load_forcing_dir(forcing_dir: str, training: set, list_sha: str) -> dict:
     return out
 
 
+FIT_PARENT = ("water-temperature", "wt-sat-1")
+
+
 def fit_dir(freeze_dir: str) -> str:
-    """The one fixed fit folder: <the folder holding the freeze folder>/fit (water-temperature/wt-sat-1/fit)."""
-    return os.path.join(os.path.dirname(os.path.abspath(freeze_dir.rstrip(os.sep))), FIT_DIR_NAME)
+    """The one fixed fit folder: <the folder holding the freeze folder>/fit (water-temperature/wt-sat-1/fit), symlinks
+    resolved. Refuses a freeze folder that does not resolve into .../water-temperature/wt-sat-1."""
+    real = os.path.realpath(freeze_dir.rstrip(os.sep) or os.sep)
+    parent = os.path.dirname(real)
+    if (os.path.basename(os.path.dirname(parent)), os.path.basename(parent)) != FIT_PARENT:
+        refuse(f"the freeze folder must sit in .../{'/'.join(FIT_PARENT)} (it resolves to {real})")
+    return os.path.join(parent, FIT_DIR_NAME)
+
+
+def require_out_outside(out: str, registry: str) -> None:
+    real_out, real_reg = os.path.realpath(out), os.path.realpath(registry)
+    if real_out == real_reg or real_out.startswith(real_reg + os.sep):
+        refuse(f"--out {out} is inside the fit folder {registry}")
+
+
+def input_trees(truth_dir: str, forcing_dir: str, archive: str) -> dict:
+    return {"truthTree": LEDGER.sha256_tree(truth_dir), "forcingTree": LEDGER.sha256_tree(forcing_dir),
+            "archiveTree": LEDGER.sha256_tree(archive)}
+
+
+class InputsChanged(RuntimeError):
+    """An input folder's sha256-tree-v1 changed between the start and the end of the fit."""
+
+
+def write_crashed(registry: str, started: str, exc: BaseException) -> None:
+    """FIT_CRASHED: terminal, like FIT_FAILED. Never masks the original exception."""
+    import traceback
+    tb = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    try:
+        write_exclusive(os.path.join(registry, FIT_FINAL),
+                        {"status": "FIT_CRASHED", "exceptionType": type(exc).__name__, "message": str(exc)[:2000],
+                         "tracebackSha256": sha256_bytes(tb.encode("utf-8")), "startedAt": started,
+                         "crashedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                         "fitJsonWritten": os.path.exists(os.path.join(registry, FIT_COPY))})
+    except BaseException as e2:  # noqa: BLE001  (report, then let the original exception propagate)
+        print(f"wt_sat_1_fit: could not write FIT_CRASHED ({type(e2).__name__}: {e2})", file=sys.stderr)
 
 
 def require_no_prior_fit(registry: str) -> None:
@@ -782,7 +830,9 @@ def cmd_fit(rows: list[dict], list_sha: str, list_path: str, freeze_dir: str, tr
     if manifest_sha(freeze_dir, "lakes.canonical.tsv") != list_sha:
         refuse(f"the list in {freeze_dir} is not the frozen list {list_sha}")
     registry = fit_dir(freeze_dir)
+    require_out_outside(out, registry)
     require_no_prior_fit(registry)
+    trees = input_trees(truth_dir, forcing_dir, archive)              # before anything is read, and before the claim
     freeze_hashes = {"freezeDir": os.path.abspath(freeze_dir),
                      "alternativesJson": manifest_sha(freeze_dir, "alternatives.json"),
                      "manifest": sha256_file(os.path.join(freeze_dir, "MANIFEST.sha256"))}
@@ -799,33 +849,43 @@ def cmd_fit(rows: list[dict], list_sha: str, list_path: str, freeze_dir: str, tr
     marker = claim_fit(registry, {"schema": SCHEMA, "startedAt": started, "out": os.path.abspath(out), "listSha256": list_sha,
                                   "fitCode": sha256_file(os.path.abspath(__file__)),
                                   "rule": "one fit, final (Sector_Ops #51 7722633909, 7723525726)"})
-    rec = fit(truth, m, sat, lakes=training)
-    final_status = "FITTED" if rec["status"] == "OK" else "FIT_FAILED"
-    doc = {"schema": SCHEMA, "generatedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-           "oneFitFinal": {"fitDir": registry, "startedMarker": marker, "startedAt": started, "finalStatus": final_status},
-           "backfillComplete": coverage["backfillComplete"],
-           "trainingLakes": sorted(training), "nights": [FIT_FIRST.isoformat(), FIT_LAST.isoformat()],
-           "rules": {"publicationDelayNights": PUBLICATION_DELAY_NIGHTS, "tauGrid": [TAU_GRID[0], TAU_GRID[-1], 0.5],
-                     "minValuesPerSeriesNight": MIN_VALUES_PER_SERIES_NIGHT, "mae": "pair-weighted",
-                     "minimums": {"passPairs": MIN_PASS_PAIRS, "lakes": MIN_PASS_LAKES, "perLake": MIN_PASS_PER_LAKE,
-                                  "tauPairs": MIN_TAU_PAIRS}, "requiredMinPixels": REQUIRED_MIN_PIXELS,
-                     "requiredCloudBufferPx": REQUIRED_CLOUD_BUFFER_PX},
-           "truthSeriesWithoutValues": empty,
-           **rec, "satelliteCoverage": coverage,
-           "hashes": {"list": {"path": os.path.abspath(list_path), "sha256": list_sha},
-                      "draft": sha256_file(draft or DRAFT), "fitCode": sha256_file(os.path.abspath(__file__)),
-                      "freeze": freeze_hashes, "alternativesCode": sha256_file(os.path.abspath(A.__file__)),
-                      "eligibilityCode": sha256_file(os.path.abspath(E.__file__)), "skinTempCode": sha256_file(SKIN_TEMP),
-                      "m0Source": m0_source_sha(), "discoveryCode": sha256_file(os.path.join(HERE, "discovery.py")),
-                      "lakeDirectory": sha256_file(E.DIRECTORY),
-                      "truthTree": LEDGER.sha256_tree(truth_dir), "forcingTree": LEDGER.sha256_tree(forcing_dir),
-                      "archiveTree": LEDGER.sha256_tree(archive), "treeRecipe": LEDGER.TREE_HASH}}
-    out_sha = write_json(out, doc)
-    write_json(os.path.join(registry, FIT_COPY), doc)
-    write_exclusive(os.path.join(registry, FIT_FINAL),
-                    {"status": final_status, "failedMinimums": rec["failedMinimums"], "out": os.path.abspath(out),
-                     "outSha256": out_sha, "backfillComplete": coverage["backfillComplete"], "startedAt": started,
-                     "finishedAt": doc["generatedAt"]})
+    final_written = False
+    try:
+        rec = fit(truth, m, sat, lakes=training)
+        final_status = "FITTED" if rec["status"] == "OK" else "FIT_FAILED"
+        doc = {"schema": SCHEMA, "generatedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+               "oneFitFinal": {"fitDir": registry, "startedMarker": marker, "startedAt": started, "finalStatus": final_status},
+               "backfillComplete": coverage["backfillComplete"],
+               "trainingLakes": sorted(training), "nights": [FIT_FIRST.isoformat(), FIT_LAST.isoformat()],
+               "rules": {"publicationDelayNights": PUBLICATION_DELAY_NIGHTS, "tauGrid": [TAU_GRID[0], TAU_GRID[-1], 0.5],
+                         "minValuesPerSeriesNight": MIN_VALUES_PER_SERIES_NIGHT, "mae": "pair-weighted",
+                         "minimums": {"passPairs": MIN_PASS_PAIRS, "lakes": MIN_PASS_LAKES, "perLake": MIN_PASS_PER_LAKE,
+                                      "tauPairs": MIN_TAU_PAIRS}, "requiredMinPixels": REQUIRED_MIN_PIXELS,
+                         "requiredCloudBufferPx": REQUIRED_CLOUD_BUFFER_PX},
+               "truthSeriesWithoutValues": empty,
+               **rec, "satelliteCoverage": coverage,
+               "hashes": {"list": {"path": os.path.abspath(list_path), "sha256": list_sha},
+                          "draft": sha256_file(draft or DRAFT), "fitCode": sha256_file(os.path.abspath(__file__)),
+                          "freeze": freeze_hashes, "alternativesCode": sha256_file(os.path.abspath(A.__file__)),
+                          "eligibilityCode": sha256_file(os.path.abspath(E.__file__)), "skinTempCode": sha256_file(SKIN_TEMP),
+                          "m0Source": m0_source_sha(), "discoveryCode": sha256_file(os.path.join(HERE, "discovery.py")),
+                          "lakeDirectory": sha256_file(E.DIRECTORY),
+                          **trees, "treeRecipe": LEDGER.TREE_HASH}}
+        after = input_trees(truth_dir, forcing_dir, archive)
+        if after != trees:
+            raise InputsChanged(f"input folders changed during the fit: {sorted(k for k in trees if trees[k] != after[k])}")
+        fit_sha = write_json(os.path.join(registry, FIT_COPY), doc)
+        write_exclusive(os.path.join(registry, FIT_FINAL),
+                        {"status": final_status, "failedMinimums": rec["failedMinimums"], "out": os.path.abspath(out),
+                         "fitSha256": fit_sha, "outSha256": fit_sha, "backfillComplete": coverage["backfillComplete"],
+                         "startedAt": started, "finishedAt": doc["generatedAt"]})
+        final_written = True
+        if write_json(out, doc) != fit_sha:
+            refuse(f"{out} does not match the fit folder's fit.json")
+    except BaseException as exc:
+        if not final_written:
+            write_crashed(registry, started, exc)
+        raise
     return doc
 
 

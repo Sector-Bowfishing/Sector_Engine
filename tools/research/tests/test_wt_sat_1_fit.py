@@ -567,7 +567,7 @@ def _forcing_doc():
 
 def _freeze(tmp_path, lst):
     import wt_sat_1_alternatives as A
-    fz = tmp_path / "wt-sat-1" / "freeze-list"
+    fz = tmp_path / "water-temperature" / "wt-sat-1" / "freeze-list"
     fz.mkdir(parents=True)
     (fz / "lakes.canonical.tsv").write_bytes(open(lst, "rb").read())
     (fz / "alternatives.json").write_text(json.dumps({"seriesNearOrInsideLakes": []}))
@@ -575,11 +575,12 @@ def _freeze(tmp_path, lst):
     return str(fz)
 
 
-def _fit_inputs(tmp_path, sat_readings=None):
+def _fit_inputs(tmp_path, sat_readings=None, extra_truth_nights=()):
     lst, sha = write_list(tmp_path, [(REAL_T, "training", "USGS-1"), (REAL_S, "scored", "USGS-2")])
     rows = F.load_list(lst, sha)
     fz = _freeze(tmp_path, lst)
-    vals = [[f"2020-01-10T0{h}:{m:02d}:00Z", 8.0] for h in (5, 6) for m in (0, 15, 30, 45)]   # 00:00-01:45 EST
+    vals = [[f"{day}T0{h}:{m:02d}:00Z", 8.0] for day in ("2020-01-10", *extra_truth_nights)
+            for h in (5, 6) for m in (0, 15, 30, 45)]                                            # 00:00-01:45 EST
     truth = _truth_dir(tmp_path / "truth", [("a.json", {"lakeId": REAL_T, "source": "usgs", "seriesId": "x", "sensor": "USGS-1",
                                                         "tz": "America/New_York", "unit": "C", "values": vals})], sha)
     body = json.dumps(_forcing_doc()).encode()
@@ -608,7 +609,7 @@ def test_fit_end_to_end_on_synthetic_folders(tmp_path, monkeypatch):
     for key, name in (("alternativesJson", "alternatives.json"), ("manifest", "MANIFEST.sha256")):
         assert doc["hashes"]["freeze"][key] == hashlib.sha256(open(os.path.join(fz, name), "rb").read()).hexdigest()
     assert doc["hashes"]["list"]["sha256"] == sha
-    final = json.loads((tmp_path / "wt-sat-1" / "fit" / "FIT_FINAL.json").read_text())
+    final = json.loads((tmp_path / "water-temperature" / "wt-sat-1" / "fit" / "FIT_FINAL.json").read_text())
     assert final["status"] == "FIT_FAILED" and final["failedMinimums"] and final["backfillComplete"] is False
     assert final["outSha256"] == hashlib.sha256(out.read_bytes()).hexdigest()
     with pytest.raises(SystemExit, match="write-once"):
@@ -617,7 +618,7 @@ def test_fit_end_to_end_on_synthetic_folders(tmp_path, monkeypatch):
 
 def test_one_fit_final(tmp_path):
     rows, sha, lst, fz, truth, forcing, arch, draft = _fit_inputs(tmp_path)
-    reg = tmp_path / "wt-sat-1" / "fit"
+    reg = tmp_path / "water-temperature" / "wt-sat-1" / "fit"
     assert F.fit_dir(fz) == str(reg) and F.fit_dir(fz + "/") == str(reg)
     doc = F.cmd_fit(rows, sha, lst, fz, truth, forcing, arch, str(tmp_path / "fit-a.json"), draft=draft)
     assert sorted(os.listdir(reg)) == ["FIT_FINAL.json", "FIT_STARTED.json", "fit.json"]
@@ -718,3 +719,140 @@ def test_fetch_truth_checks_freeze_list_and_reports_failure(tmp_path, capsys):
         F.cmd_fetch_truth(rows, sha, str(fz2), str(out), fetch=boom, list_path=lst)
     err = capsys.readouterr().err
     assert "fetch-truth FAILED" in err and "NEW --out" in err and "Nothing was deleted" in err and str(out) in err
+
+
+# ---------------------------------------------------------------- one fit, final: review fixes (crash, paths, inputs, race)
+def _small_minimums(monkeypatch):
+    for name in ("MIN_PASS_PAIRS", "MIN_PASS_LAKES", "MIN_PASS_PER_LAKE", "MIN_TAU_PAIRS"):
+        monkeypatch.setattr(F, name, 1)
+
+
+def _fit_args(sha, lst, fz, truth, forcing, arch, out):
+    return ["fit", "--list", lst, "--list-sha256", sha, "--freeze-dir", fz, "--truth", truth, "--forcing", forcing,
+            "--archive", arch, "--out", str(out)]
+
+
+def test_cmd_fit_happy_path_is_fitted_exit_0(tmp_path, monkeypatch):
+    _small_minimums(monkeypatch)                                             # 1 pass pair (01-10), 1 tau pair (01-25, P = 01-10)
+    rows, sha, lst, fz, truth, forcing, arch, draft = _fit_inputs(tmp_path, extra_truth_nights=("2020-01-25",))
+    monkeypatch.setattr(F, "DRAFT", draft)
+    out = tmp_path / "fit.json"
+    assert F.main(_fit_args(sha, lst, fz, truth, forcing, arch, out)) == 0
+    doc = json.loads(out.read_text())
+    assert doc["status"] == "OK" and doc["oneFitFinal"]["finalStatus"] == "FITTED"
+    assert doc["offsetC"] == 2.0 and doc["tau"] is not None
+    reg = tmp_path / "water-temperature" / "wt-sat-1" / "fit"
+    final = json.loads((reg / "FIT_FINAL.json").read_text())
+    assert final["status"] == "FITTED" and final["failedMinimums"] == []
+    assert final["fitSha256"] == final["outSha256"] == hashlib.sha256(out.read_bytes()).hexdigest()
+    assert (reg / "fit.json").read_bytes() == out.read_bytes()
+    assert doc["hashes"]["archiveTree"] == F.LEDGER.sha256_tree(arch)
+
+
+@pytest.mark.parametrize("exc", [RuntimeError("boom"), KeyboardInterrupt()])
+def test_crash_after_claim_is_final(tmp_path, monkeypatch, exc):
+    rows, sha, lst, fz, truth, forcing, arch, draft = _fit_inputs(tmp_path)
+
+    def crash(*a, **k):
+        raise exc
+    monkeypatch.setattr(F, "fit", crash)
+    with pytest.raises(type(exc)):
+        F.cmd_fit(rows, sha, lst, fz, truth, forcing, arch, str(tmp_path / "a.json"), draft=draft)
+    reg = tmp_path / "water-temperature" / "wt-sat-1" / "fit"
+    final = json.loads((reg / "FIT_FINAL.json").read_text())
+    assert final["status"] == "FIT_CRASHED" and final["exceptionType"] == type(exc).__name__
+    assert len(final["tracebackSha256"]) == 64 and final["fitJsonWritten"] is False
+    assert sorted(os.listdir(reg)) == ["FIT_FINAL.json", "FIT_STARTED.json"] and not (tmp_path / "a.json").exists()
+    monkeypatch.undo()
+    with pytest.raises(SystemExit, match="one fit, final"):                  # the crashed attempt is terminal
+        F.cmd_fit(rows, sha, lst, fz, truth, forcing, arch, str(tmp_path / "b.json"), draft=draft)
+
+
+def test_input_folder_changed_during_the_fit_is_crashed(tmp_path, monkeypatch):
+    rows, sha, lst, fz, truth, forcing, arch, draft = _fit_inputs(tmp_path)
+    real_fit = F.fit
+
+    def fit_and_touch(*a, **k):
+        with open(os.path.join(arch, "late.json"), "w") as fh:
+            fh.write("{}")
+        return real_fit(*a, **k)
+    monkeypatch.setattr(F, "fit", fit_and_touch)
+    with pytest.raises(F.InputsChanged, match="archiveTree"):
+        F.cmd_fit(rows, sha, lst, fz, truth, forcing, arch, str(tmp_path / "a.json"), draft=draft)
+    final = json.loads((tmp_path / "water-temperature" / "wt-sat-1" / "fit" / "FIT_FINAL.json").read_text())
+    assert final["status"] == "FIT_CRASHED" and final["exceptionType"] == "InputsChanged"
+    assert not (tmp_path / "a.json").exists()
+
+
+def test_freeze_folder_location_is_resolved_and_checked(tmp_path):
+    rows, sha, lst, fz, truth, forcing, arch, draft = _fit_inputs(tmp_path)
+    reg = os.path.realpath(tmp_path / "water-temperature" / "wt-sat-1" / "fit")
+    link = tmp_path / "elsewhere"
+    link.mkdir()
+    os.symlink(fz, link / "freeze-list")
+    assert F.fit_dir(str(link / "freeze-list")) == reg                      # a symlink resolves to the one fit folder
+    with pytest.raises(SystemExit, match="must sit in"):
+        F.fit_dir(str(tmp_path / "other" / "wt-sat-1" / "freeze-list"))
+    fake = tmp_path / "x" / "water-temperature" / "wt-sat-1"
+    fake.mkdir(parents=True)
+    copy = tmp_path / "copy" / "freeze-list"
+    copy.mkdir(parents=True)
+    os.symlink(copy, fake / "freeze-list")                                 # named right, resolves elsewhere
+    with pytest.raises(SystemExit, match="must sit in"):
+        F.fit_dir(str(fake / "freeze-list"))
+
+
+def test_out_inside_the_fit_folder_is_refused_before_claiming(tmp_path):
+    rows, sha, lst, fz, truth, forcing, arch, draft = _fit_inputs(tmp_path)
+    reg = tmp_path / "water-temperature" / "wt-sat-1" / "fit"
+    for out in (reg / "fit-out.json", reg, reg / "sub" / "o.json"):
+        with pytest.raises(SystemExit, match="inside the fit folder"):
+            F.cmd_fit(rows, sha, lst, fz, truth, forcing, arch, str(out), draft=draft)
+    assert not reg.exists()
+
+
+def test_write_json_is_exclusive(tmp_path):
+    F.write_json(str(tmp_path / "a.json"), {"x": 1})
+    with pytest.raises(SystemExit, match="write-once"):
+        F.write_json(str(tmp_path / "a.json"), {"x": 2})
+
+
+def _race(args, barrier, q):
+    barrier.wait()
+    try:
+        q.put(("exit", F.main(args)))
+    except SystemExit as e:
+        q.put(("refused", str(e)))
+
+
+def test_two_processes_race_and_exactly_one_fits(tmp_path, monkeypatch):
+    import multiprocessing as mp
+    if "fork" not in mp.get_all_start_methods():
+        pytest.skip("needs fork")
+    _small_minimums(monkeypatch)
+    rows, sha, lst, fz, truth, forcing, arch, draft = _fit_inputs(tmp_path, extra_truth_nights=("2020-01-25",))
+    monkeypatch.setattr(F, "DRAFT", draft)
+    ctx = mp.get_context("fork")
+    barrier, q = ctx.Barrier(2), ctx.Queue()
+    procs = [ctx.Process(target=_race, args=(_fit_args(sha, lst, fz, truth, forcing, arch, tmp_path / f"o{i}.json"), barrier, q))
+             for i in range(2)]
+    for p in procs:
+        p.start()
+    for p in procs:
+        p.join(120)
+    results = sorted(q.get(timeout=5) for _ in procs)
+    assert [r[0] for r in results] == ["exit", "refused"], results
+    assert results[0][1] == 0 and "one fit, final" in results[1][1]
+    assert sum((tmp_path / f"o{i}.json").exists() for i in range(2)) == 1
+    final = json.loads((tmp_path / "water-temperature" / "wt-sat-1" / "fit" / "FIT_FINAL.json").read_text())
+    assert final["status"] == "FITTED"
+
+
+def test_tool_regex_reads_the_real_draft():
+    """The real draft at HEAD: its frozen-list line must match DRAFT_LIST_SHA exactly once (passes once #302's freeze is on
+    the same branch; skips while the draft still says `sha256: <to fill>`)."""
+    text = open(F.DRAFT, encoding="utf-8").read()
+    found = F.DRAFT_LIST_SHA.findall(text)
+    if not found and "sha256: <to fill>" in text:
+        pytest.skip("the draft's frozen list sha256 is not filled in on this branch yet (#302)")
+    assert len(found) == 1 and F.draft_list_sha256() == found[0]
