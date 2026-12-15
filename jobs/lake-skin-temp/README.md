@@ -61,10 +61,23 @@ redone. Each downloading run removes leftover `.part` files and downloads at its
 (unless `--keep-downloads`). `--stop-at-minute M` downloads only before minute M of the hour the run started (UTC): a run
 started later does nothing, and a run reaching M stops before its next night or download without writing the night it was on.
 
+Backfill progress (`--start`/`--end`): the run summary counts, over the whole range, `nights`, `nightsComplete`,
+`nightsWithDownloadsLeft` (never tried, a product not yet searched or whose search failed, or granules not yet loaded: the
+done signal, finished at 0) and `nightsNeverCompletable` (a product recorded 0 granules in CMR, e.g. VJ221A1N before
+2023-02-10). Never-tried nights run before retries. A product that recorded 0 granules on a night before its first CMR date
+(`PRODUCT_FIRST_DATE`: VJ121A1N 2018-01-05, VJ221A1N 2023-02-10) is not searched again; a night where every product's
+search succeeded is recorded even with no tile, so it is not "never tried". With `--stop-at-minute`, no download starts in
+the last 3 minutes. Night files are flushed with F_FULLFSYNC on macOS.
+
+Documentation clarification (not a rule change): for WT-SAT-1, `complete` (and so the fit's `backfillComplete`) is always
+false before 2023-02-10, because VJ221A1N has no granules then; such nights are searched once and not again. A night with
+some needed tiles missing still gives readings for the lakes whose tiles loaded, from the cells they have (each WT-SAT-1
+training lake lies in one tile, so a lake whose tile is missing has no reading from that product that night).
+
 WT-SAT-1 backfill (Sector Pulse job `wt-sat-1-viirs-backfill`, hourly, `--stop-at-minute 35`): the 5 training lakes need
 3 tiles (h10v05, h11v05, h13v04), about 5 MB per product per night (public CMR `granule_size`, sampled 2018-2025), so
 about 10 MB a night before 2023-02-10 (VJ221A1N starts then) and about 15 MB after: roughly 35 GB over 2018-2025, deleted
-after extraction. A CMR search takes about 0.1 s.
+after extraction. A CMR search takes about 0.1 s. Disable the job when the summary's `nightsWithDownloadsLeft` is 0.
 
 ## Expected run time (estimate, to be measured in the one-week dry run)
 

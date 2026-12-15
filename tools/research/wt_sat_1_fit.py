@@ -918,6 +918,18 @@ def archive_files(src: str) -> tuple[dict, list]:
     return files, skipped
 
 
+def full_fsync(fd: int) -> None:
+    """fsync; on macOS F_FULLFSYNC (plain fsync there does not flush the drive's cache), falling back to fsync."""
+    import fcntl
+    if hasattr(fcntl, "F_FULLFSYNC"):
+        try:
+            fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
+            return
+        except OSError:
+            pass
+    os.fsync(fd)
+
+
 def cmd_snapshot_archive(rows: list[dict], list_sha: str, src: str, out: str) -> dict:
     """Copy the backfill job's archive into a new folder, read-only, with a MANIFEST.sha256 and a PROVENANCE record. Refuses a
     reading of a non-training lake, a night outside 2018-2025, a file that changed between hashing and copying, and a source
@@ -945,6 +957,8 @@ def cmd_snapshot_archive(rows: list[dict], list_sha: str, src: str, out: str) ->
         fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o444)
         with os.fdopen(fd, "wb") as fh:
             fh.write(body)
+            fh.flush()
+            full_fsync(fh.fileno())
         if sha256_file(dest) != sha:
             refuse(f"{rel}: the copy does not match the source")
     after, _ = archive_files(src)
@@ -961,6 +975,15 @@ def cmd_snapshot_archive(rows: list[dict], list_sha: str, src: str, out: str) ->
     with open(os.path.join(out, SNAPSHOT_PROVENANCE), "x", encoding="utf-8") as fh:
         json.dump(prov, fh, indent=1, sort_keys=True)
         fh.write("\n")
+    for name in (SNAPSHOT_MANIFEST, SNAPSHOT_PROVENANCE):
+        os.chmod(os.path.join(out, name), 0o444)
+    for dirpath, dirnames, _files in sorted(os.walk(out), reverse=True):     # read-only folders, deepest first
+        fd = os.open(dirpath, os.O_RDONLY)
+        try:
+            full_fsync(fd)
+        finally:
+            os.close(fd)
+        os.chmod(dirpath, 0o555)
     return {k: prov[k] for k in ("files", "manifestSha256")} | {"skippedSourceFiles": len(skipped),
                                                                  "archiveTree": LEDGER.sha256_tree(out)}
 
