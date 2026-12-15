@@ -860,8 +860,9 @@ class Census:
                 continue
             pos = position(lake, r["lat"], r["lon"])
             latest = max((parse_time(x.get("end")) for x in r["dataTypes"].values() if x.get("end")), default=None)
+            t_r = r.get("_fetchedAt") or t_rows   # OGC: the site's own metadata response; WaterServices: the one catalog response
             cls, why = classify(self.r, r["name"], pos, base_class="POOL" if r.get("siteType") in ("LK", "ES") or r["param"] in self.params else None,
-                                latest=latest.isoformat() if latest else None, now=t_rows, date_granular=True)
+                                latest=latest.isoformat() if latest else None, now=t_r, date_granular=True)
             begin = min((x.get("begin") for x in r["dataTypes"].values() if x.get("begin")), default=None)
             datum = self.r["usgs"]["parameterDatum"].get(r["param"])
             if datum == "SITE_DATUM":
@@ -872,8 +873,7 @@ class Census:
                         "begin": begin, "datum": datum, "ivAvailable": "uv" in r["dataTypes"] or "iv" in r["dataTypes"],
                         "host": "waterservices.usgs.gov" if r.get("dataTypes") and not r.get("ogc") else "api.waterdata.usgs.gov",
                         "capabilityIfBound": self.r["selection"]["S8_capability"]["usgs"], "origin": "USGS"})
-        for c in out:
-            self._stamp(c, t_rows)
+            self._stamp(out[-1], t_r)
         return out
 
     def _ogc_pages(self, url: str, params: dict, lake: dict) -> list[str]:
@@ -910,11 +910,14 @@ class Census:
                 self.errors.append({"lakeId": lake["lakeId"], "stage": "usgs-tsmeta", "site": loc["site"], "error": str(ex)})
                 self.mark(lake, "USGS_TSMETA_UNAVAILABLE")
                 continue
+            t_site = self._t()   # per-state mode: each site's rows are judged at its own metadata fetch (fresh or replayed)
             for m in [m for page in pages for m in parse_ogc_tsmeta(page, self.params)]:
                 key = "uv" if (m.get("period") or "").lower() in ("points", "instantaneous") else "dv"
                 ex = next((r for r in rows if r["site"] == loc["site"] and r["param"] == m["param"]), None)
                 if not ex:
                     ex = dict(loc, param=m["param"], dataTypes={}, ogc=True)
+                    if self.per_state_mode:
+                        ex["_fetchedAt"] = t_site
                     rows.append(ex)
                 ex["dataTypes"][key] = {"begin": m["begin"], "end": m["end"], "count": None}
         return rows

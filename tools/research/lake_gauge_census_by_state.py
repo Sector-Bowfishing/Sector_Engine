@@ -27,10 +27,12 @@ notBefore, write-once outputs; the discovery, classification and summary code is
     coordinates, a provider disabled by rule) do not block DONE: a retry would find the same. Then <out>/states/<ST>/state.done.json is
     written once. Every attempt writes attempt.started.json when it starts and attempt.json (status, requests, gaps) when it ends, so
     an ERROR or a killed attempt still leaves its folder.
-  * A later invocation skips DONE states and re-runs the others. Capped at fetch.maxAttemptsPerState (default 3): INCOMPLETE, ERROR
-    and killed attempts, and a BUDGET_EXHAUSTED attempt that discovered no more lakes than the BUDGET_EXHAUSTED attempt before it (no
-    progress). A BUDGET_EXHAUSTED attempt that got further is progress and is not counted. An attempt that got no response at all
-    (every request failed: an outage) is not counted, and it stops the invocation: the remaining states are left for the next one.
+  * A later invocation skips DONE states and re-runs the others. Capped at fetch.maxAttemptsPerState (default 3): INCOMPLETE and
+    ERROR attempts, and a BUDGET_EXHAUSTED attempt that discovered no more lakes than the BUDGET_EXHAUSTED attempt before it (no
+    progress). A BUDGET_EXHAUSTED attempt that got further is progress and is not counted. A killed attempt (an interrupt) is not
+    counted. An attempt that got no answer from any data provider (USGS, CWMS, RISE: an outage) is not counted, and it stops the
+    invocation: the remaining states are left for the next one. A lake whose failures are all permanent 4xx answers does not block
+    DONE (a retry would get the same).
     A state that reaches the cap is written once as state.final.json, status GAVE_UP, and is not run again.
   * Resume from where it stopped: all attempts share one response cache (<out>/cache, lake_gauge_census.Fetcher's cache). A cached
     response is replayed without a request and does not count against the budget, so a re-run of a state that ran out replays what it
@@ -84,6 +86,8 @@ RETRYABLE = frozenset({"GEOMETRY_UNAVAILABLE", "USGS_SITE_ERROR", "USGS_TSMETA_U
 #: run-level stages (errors with no lakeId) whose failure leaves the state's result short.
 RUN_STAGES = frozenset({"geometry", "usgs-iv", "bound-coords", "bound-usgs-coords", "bound-rise-coords", "bound-cwms-coords",
                         "cwms-locations", "rise-locations"})
+#: the providers whose answers make an attempt "not an outage" (the Lake Registry host is not one).
+DATA_PROVIDERS = frozenset({"usgs", "cwms", "rise"})
 #: per-lake stages whose errors carry a lakeId but mark no discoveryIncomplete code.
 LAKE_RETRY_STAGES = frozenset({"bound-cwms-coords"})
 
@@ -149,8 +153,15 @@ def fetcher(rules: dict, out: str, now: dt.datetime, transport=None, sleep=time.
 
 
 def responses_ok(f: LGC.Fetcher) -> int:
-    """Answers a provider actually gave (a cache replay, or any HTTP status but 429/5xx/no answer)."""
-    return sum(1 for r in f.log if r.get("cacheHit") or (0 < (r.get("status") or 0) < 500 and r.get("status") != 429))
+    """Answers a data provider actually gave (a cache replay, or any HTTP status but 429/5xx/no answer). Only provider hosts
+    (USGS, CWMS, RISE: rules.hosts entries with a `provider`) count: the Lake Registry answering does not make an outage a run."""
+    hosts = {h for h, v in (f.rules.get("hosts") or {}).items() if isinstance(v, dict) and v.get("provider") in DATA_PROVIDERS}
+
+    def ok(r):
+        if LGC.urllib.parse.urlsplit(r.get("url") or "").hostname not in hosts:
+            return False
+        return bool(r.get("cacheHit")) or (0 < (r.get("status") or 0) < 500 and r.get("status") != 429)
+    return sum(1 for r in f.log if ok(r))
 
 
 # ------------------------------------------------------------------------------------------------------------------ files
@@ -230,14 +241,15 @@ def attempt_record(out: str, st: str, n: int) -> dict:
 
 
 def failed_attempts(out: str, st: str) -> int:
-    """Attempts that count toward maxAttemptsPerState: INCOMPLETE, ERROR and KILLED, and a BUDGET_EXHAUSTED attempt that discovered
-    no more lakes than the BUDGET_EXHAUSTED attempt before it. An attempt with no response at all (an outage) never counts."""
+    """Attempts that count toward maxAttemptsPerState: INCOMPLETE and ERROR, and a BUDGET_EXHAUSTED attempt that discovered no more
+    lakes than the BUDGET_EXHAUSTED attempt before it. An attempt with no provider response (an outage) and a killed attempt (an
+    interrupt: it never wrote attempt.json) never count."""
     n_failed, last_exhausted = 0, None
     for n in attempts(out, st):
         r = attempt_record(out, st, n)
         if r.get("responsesOk") == 0:
             continue
-        if r.get("status") in ("INCOMPLETE", "ERROR", "KILLED"):
+        if r.get("status") in ("INCOMPLETE", "ERROR"):
             n_failed += 1
         elif r.get("status") == "BUDGET_EXHAUSTED":
             got = r.get("lakesDiscovered") or 0
@@ -259,7 +271,7 @@ def tool_hashes() -> dict:
 def binding(rules: dict, digest: str, tt: dict, registry: str | None = None, usgs_api: str | None = None,
             evidence: dict | None = None) -> dict:
     return {"registry": registry, "usgsApi": usgs_api,
-            "evidenceSha256": _sha(json.dumps(evidence or {}, sort_keys=True, default=str).encode()),"schema": SCHEMA + "/run", "rulesId": rules.get("rulesId"), "rulesSha256": digest,
+            "evidenceSha256": _sha(json.dumps(sorted((repr(k), v) for k, v in (evidence or {}).items()), default=str).encode()),"schema": SCHEMA + "/run", "rulesId": rules.get("rulesId"), "rulesSha256": digest,
             "rulesContentSha256": _sha(json.dumps(rules, sort_keys=True, default=str).encode()),
             "inputsSha256": _sha(json.dumps(tt.get("inputs"), sort_keys=True, default=str).encode()), "inputs": tt.get("inputs"),
             "lakesSha256": _sha(json.dumps(sorted(l["lakeId"] for l in tt["lakes"])).encode()), "tools": tool_hashes()}
@@ -334,10 +346,26 @@ def controls(rules: dict, out: str, now: dt.datetime, registry: str | None, usgs
     return res
 
 
+_HTTP = re.compile(r"HTTP (\d{3})")
+
+
+def _permanent(errors: list[dict]) -> bool:
+    """Every recorded failure is a permanent HTTP 4xx (not 408/429): a retry would get the same answer."""
+    codes = [int(m.group(1)) for e in errors if (m := _HTTP.search(str(e.get("error"))))]
+    return bool(errors) and len(codes) == len(errors) and all(400 <= c < 500 and c not in (408, 429) for c in codes)
+
+
 def gaps(result: dict) -> list[str]:
-    """What keeps a finished state attempt from DONE: retryable per-lake codes and failed run-level stages."""
+    """What keeps a finished state attempt from DONE: retryable per-lake codes and failed run-level stages. A lake whose recorded
+    failures are all permanent 4xx answers is not retried (it would never reach DONE)."""
     out = []
+    lake_errors: dict[str, list[dict]] = {}
+    for e in result.get("errors") or []:
+        if "lakeId" in e:
+            lake_errors.setdefault(e["lakeId"], []).append(e)
     for l in result.get("lakes") or []:
+        if _permanent(lake_errors.get(l["lakeId"], [])):
+            continue
         for code in l.get("discoveryIncomplete") or []:
             if code.split(":")[0] in RETRYABLE:
                 out.append(f"{l['lakeId']}: {code}")

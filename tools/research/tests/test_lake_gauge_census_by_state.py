@@ -257,7 +257,8 @@ def test_budget_exhausted_attempts_count_only_when_they_make_no_progress(tmp_pat
     assert S.failed_attempts(str(out), "AA") == 0
     _attempt(out, "AA", 3, status="BUDGET_EXHAUSTED", lakesDiscovered=7)          # no progress: counted
     _attempt(out, "AA", 4, status="INCOMPLETE", responsesOk=0)                     # an outage: not counted
-    (out / "states" / "AA" / "attempt-5").mkdir()                                  # killed: counted
+    (out / "states" / "AA" / "attempt-5").mkdir()                                  # killed (an interrupt): not counted
+    _attempt(out, "AA", 6, status="ERROR")                                         # an error: counted
     assert S.failed_attempts(str(out), "AA") == 2
 
 
@@ -366,6 +367,89 @@ def test_a_cached_response_records_its_real_fetch_time_and_expires_after_the_lim
     assert f3.cache_hits == 0 and f3.count == 2 and f3.last_fetched_at == start + dt.timedelta(days=9)
 
 
+def test_an_outage_of_every_data_provider_stops_even_when_the_registry_answers():
+    f = G.Fetcher(rules(), transport=dead, sleep=lambda s: None, now=lambda: T.NOW)
+    f.log = [{"url": "https://storage.googleapis.com/sector-lake-registry/registry/lakes.v1.json", "status": 200},
+             {"url": "https://waterservices.usgs.gov/robots.txt", "status": 503},
+             {"url": "https://cwms-data.usace.army.mil/robots.txt", "status": -1}]
+    assert S.responses_ok(f) == 0
+    f.log.append({"url": "https://waterservices.usgs.gov/nwis/site/?x", "status": 404})
+    assert S.responses_ok(f) == 1
+
+
+def test_a_lake_whose_failures_are_permanent_4xx_does_not_block_done():
+    lakes = [{"lakeId": "a", "discoveryIncomplete": ["CWMS_TS_UNAVAILABLE:X"]}]
+    assert S.gaps({"lakes": lakes, "errors": [{"lakeId": "a", "stage": "cwms-ts", "error": "HTTP 404"}]}) == []
+    assert S.gaps({"lakes": lakes, "errors": [{"lakeId": "a", "stage": "cwms-ts", "error": "HTTP 429"}]}) == ["a: CWMS_TS_UNAVAILABLE:X"]
+    assert S.gaps({"lakes": lakes, "errors": [{"lakeId": "a", "stage": "cwms-ts", "error": "HTTP 404"},
+                                              {"lakeId": "a", "stage": "cwms", "error": "timed out"}]}) == ["a: CWMS_TS_UNAVAILABLE:X"]
+
+
+def test_the_run_binding_covers_registry_api_and_evidence_and_accepts_tuple_keys():
+    tt = two_states()
+    base = S.binding(rules(), T.DIGEST, tt, "reg-a", "auto", None)
+    assert S.binding(rules(), T.DIGEST, tt, "reg-b", "auto", None) != base
+    ev = {G.series_key("cwms", "LRP", "S.Elev.Inst.1Hour.0.OBS"): {"provider": "cwms", "series": "S.Elev.Inst.1Hour.0.OBS"}}
+    assert S.binding(rules(), T.DIGEST, tt, "reg-a", "auto", ev)["evidenceSha256"] != base["evidenceSha256"]
+
+
+def test_the_controls_use_the_injected_clock(tmp_path, monkeypatch):
+    seen = []
+    real = S.fetcher
+
+    def spy(*a, **kw):
+        seen.append(a[5] if len(a) > 5 else kw.get("clock"))
+        return real(*a, **kw)
+    monkeypatch.setattr(S, "fetcher", spy)
+    monkeypatch.setattr(G, "run_controls", lambda census, targets: {"results": {}, "disabledByControls": {}})
+    S.run_by_state(rules(), T.DIGEST, str(tmp_path / "out"), T.NOW, registry=reg(tmp_path), transport=T.World(),
+                   sleep=lambda s: None, targets_table=two_states(), clock=clock)
+    assert seen and all(c is clock for c in seen)                                  # controls and both states
+
+
+def test_selection_measures_s4_from_the_fetch_time_of_a_replayed_response():
+    tg = [{"lakeId": "U|ZZ", "purposes": ["BINDING"], "reviewed": False, "bound": [], "_polys": None}]
+    c = {"provider": "usgs", "station": "1", "series": "62615", "class": "POOL", "host": "waterservices.usgs.gov", "lat": 0, "lon": 0,
+         "position": {"basis": "OUTLINE", "inside": True, "distanceToOutlineM": 0, "distanceToPointM": 0},
+         "latest": (T.NOW - dt.timedelta(hours=7)).isoformat(), "cadenceMin": 15, "datum": "NAVD88",
+         "capabilityIfBound": "DIRECT_LAKE_GAUGE", "origin": "USGS"}
+    later = T.NOW + dt.timedelta(days=5)                                           # judged five days after the response was read
+    frozen = G.finalize(T.RULES, tg, {"U|ZZ": [dict(c)]}, {}, later, {})[0]["candidates"][0]
+    stamped = G.finalize(T.RULES, tg, {"U|ZZ": [dict(c, fetchedAt=T.NOW.isoformat())]}, {}, later, {})[0]["candidates"][0]
+    assert frozen["selection"]["verdict"] == "REJECT" and any("S4 not live" in w for w in frozen["selection"]["reasons"])
+    assert stamped["liveByS4"] is True and not any("S4" in w for w in stamped["selection"]["reasons"])
+
+
+class _Pages:
+    """A fetcher stub for _ogc_pages: page 1 answers with a next link, page 2 with `status`."""
+
+    def __init__(self, status):
+        self.status, self.n, self.last_fetched_at = status, 0, T.NOW
+
+    def get(self, url, params=None, **kw):
+        self.n += 1
+        if self.n == 1:
+            return 200, json.dumps({"features": [], "links": [{"rel": "next", "href": "https://api.waterdata.usgs.gov/p2"}]}).encode()
+        return self.status, b""
+
+
+def test_a_failed_later_ogc_page_is_a_retryable_code_in_per_state_mode_only():
+    lake = {"lakeId": "a"}
+    for mode, code in ((False, "USGS_OGC_TRUNCATED"), (True, "USGS_OGC_PAGE_UNAVAILABLE:HTTP 503")):
+        c = G.Census(T.RULES_RISE, _Pages(503), T.NOW, "auto")
+        c.per_state_mode = mode
+        c._ogc_pages("https://api.waterdata.usgs.gov/x", {}, lake)
+        assert c.incomplete == {"a": [code]}
+
+
+def test_cross_state_best_counts_a_station_bound_to_another_states_lake():
+    bound = dict(_cand("HAND_REVIEW", True, 0), boundToThisLake=True)
+    bound.pop("selection")
+    docs = {"GA": {"lakes": [{"lakeId": "A|GA", "candidates": [_cand("SHORTLIST", False, 900)]}]},
+            "SC": {"lakes": [{"lakeId": "B|SC", "candidates": [bound]}]}}
+    assert [r["lakeId"] for r in S.cross_state_s7(docs)] == ["A|GA"]
+
+
 def test_each_candidate_is_judged_at_its_own_fetch_time_not_the_frozen_start(tmp_path):
     early = dict(T.RULES_RISE, notBefore="2026-11-29T00:00:00Z")
     start = T.NOW - dt.timedelta(hours=17)          # the invocation started 17 h before the gauge's latest reading (05:00Z)
@@ -388,8 +472,14 @@ def test_with_an_advancing_clock_every_candidate_carries_its_fetch_time(tmp_path
     doc = go(tmp_path, T.World(), clock=lambda: next(ticks))
     assert doc["totals"]["byStatus"] == {"DONE": 2}
     res = json.loads((tmp_path / "out" / "states" / "BB" / "attempt-1" / "census.json").read_text())
-    stamps = [c["fetchedAt"] for l in res["lakes"] for c in l["candidates"] if not c.get("boundToThisLake")]
-    assert stamps and len(set(stamps)) > 1
+    cands = [c for l in res["lakes"] for c in l["candidates"]]
+    assert cands and all(c.get("fetchedAt") for c in cands)                       # every provider's candidates are stamped
+    stamps = [c["fetchedAt"] for c in cands]
+    assert len(set(stamps)) > 1
+    iv = [c for c in cands if str(c.get("latestBasis", "")).startswith("IV time stamps")]
+    rest = [c for c in cands if c not in iv]
+    if iv and rest:                                                               # IV is read after discovery: a later stamp
+        assert min(c["fetchedAt"] for c in iv) > max(c["fetchedAt"] for c in rest)
 
 
 def test_a_cached_body_without_a_fetch_time_is_replayed_by_run_1_but_not_under_an_age_limit(tmp_path):
