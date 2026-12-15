@@ -1,21 +1,23 @@
-"""WT-SAT-1 recorder: the published Water Temp state of the 10 scored lakes, read every hour and kept write-once.
+"""WT-SAT-1 recorder: the Water Temp Brain's own value for the 10 scored lakes, computed every hour by a dry run and kept write-once.
 
-Why: in WT-SAT-1 scoring (from 2026-12-24) M is the published Brain value, `modelCurrentF` of
-lakes/{lakeKey}/states/waterTemp in the sector-brain RTDB (docs/brains/WATER_TEMP_SAT_1_PREREGISTRATION_DRAFT.md, Arms M;
-Michael, Sector_Ops #51 comments 7719534068 and 7722552548). The RTDB keeps only the latest state, so this job keeps a copy.
-Michael (chat 2026-12-15, #51 7722552548): a local Pulse/launchd job on the Mac mini, read-only, no cloud job.
+Why: in WT-SAT-1 scoring (from 2026-12-24) M is the WaterTempBrainJob dry-run `modelCurrentF` (Michael, chat 2026-12-15, Sector_Ops #51
+research record 7724213844: "Brain job, dry run"). The published RTDB state of these lakes is not refreshed (water-temp-central runs the
+five pilot lakes only), so this job runs the Brain itself. Michael (#51 7722552548): a local Pulse/launchd job, no cloud job.
 
 What it does, each run (Pulse runs it hourly):
-  1. Seals every finished UTC day: writes YYYY-MM-DD.jsonl.sha256 (created exclusively), makes the day file read-only, and
-     appends the day to chain.sha256 (each line: date, the day's sha256, and sha256(previous chain value + date + day sha)).
-  2. Unless the window has ended (--until), reads lakes/{lakeKey}/states/waterTemp once for each of the 10 scored lakes and
-     appends one JSON line per lake to YYYY/YYYY-MM-DD.jsonl (UTC date of the read). A failed read is a line too, so a gap
-     shows. It never rewrites a line and refuses to append to a sealed day.
+  1. Seals every finished UTC day: writes YYYY-MM-DD.jsonl.sha256 (created exclusively), makes the day file read-only, and appends the
+     day to chain.sha256 (each line: date, the day's sha256, and sha256(previous chain value + date + day sha)).
+  2. Unless the window has ended (--until), runs brains/water-temperature/runtime/artifact_entry.py with the given WaterTempBrainJob
+     build, in dry-run artifact mode, for the 10 scored lakes: `--job BIN --lake ... --artifact-dir WORK/store --emit WORK/brain-artifact.json`.
+     No --read-rtdb (the per-lake value does not depend on the previous state, see README), so no token and no database access at all.
+     The artifact goes to a local folder only; it is never handed off, published or uploaded, and it is not named {out}/artifact.json, so
+     Pulse does not make a candidate of it.
+  3. Appends one JSON line per lake to YYYY/YYYY-MM-DD.jsonl (UTC date of the run): `modelCurrentF`, `lakeLocalDate`, the whole state,
+     the artifact's sha256 and id, the job binary's sha256 and the Engine commit. A failed run or a missing lake is a line too.
 
-Read-only: GET with the short-lived Brain database READ token Pulse passes as BRAIN_ACCESS_TOKEN. It writes only under --data.
-
-usage: record.py record --data DIR [--until 2027-05-01T12:00:00Z]
+usage: record.py record --data DIR --job /path/WaterTempBrainJob --work DIR [--until 2027-05-01T12:00:00Z]
        record.py verify --data DIR          # re-check every sealed day and the chain
+env:   SECTOR_ENGINE_COMMIT (recorded; Pulse passes the snapshot's commit)
 """
 from __future__ import annotations
 
@@ -26,19 +28,19 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
-import time
-import urllib.error
-import urllib.request
 
-SCHEMA = "wt-sat-1-recorder-v1"
-RTDB_URL = "https://sector-brain.firebaseio.com"
+SCHEMA = "wt-sat-1-recorder-v2"
+SOURCE = "WaterTempBrainJob dry run (artifact_entry.py, artifact mode, no --read-rtdb)"
 DEFAULT_UNTIL = "2027-05-01T12:00:00Z"
+HERE = os.path.dirname(os.path.abspath(__file__))
+ARTIFACT_ENTRY = os.path.normpath(os.path.join(HERE, "..", "..", "brains", "water-temperature", "runtime", "artifact_entry.py"))
+RUN_TIMEOUT_S = 240
 # The frozen WT-SAT-1 lake list (draft, Frozen values): lakes.canonical.tsv sha256 and its 10 scored lakes, in list order.
 LIST_SHA256 = "00095502d6a908bc91c472b2738ad863d1c931c10bb70400beda7af26cbf4d10"
 SCORED_LAKES = ("Caesar Creek Lake|OH", "Cheney Reservoir|KS", "Falls Lake|NC", "Walker Lake|NV", "Monroe Lake|IN",
                 "Lake Champlain|VT", "Storm Lake|IA", "Assawompset Pond|MA", "Calcasieu Lake|LA", "Old Hickory Lake|TN")
-UA = "SectorPulse/1.0 (wt-sat-1-recorder; read-only)"
 _SLUG = re.compile(r"[^A-Za-z0-9]+")
 DAY_FILE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.jsonl$")
 
@@ -58,66 +60,86 @@ def parse_utc(s: str) -> dt.datetime:
 
 
 def sha256_file(path: str) -> str:
+    h = hashlib.sha256()
     with open(path, "rb") as fh:
-        return hashlib.sha256(fh.read()).hexdigest()
+        for b in iter(lambda: fh.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
 
 
 def day_path(data: str, day: str) -> str:
     return os.path.join(data, day[:4], f"{day}.jsonl")
 
 
-# ------------------------------------------------------------------------------------------------ reading
-def _get(url: str, token: str, timeout: int = 30) -> tuple[int, bytes]:   # pragma: no cover (network)
-    if not url.startswith(RTDB_URL + "/lakes/") or not url.endswith("/states/waterTemp.json"):
-        raise ValueError(f"not a waterTemp state URL: {url}")
-    last = None
-    for attempt in range(3):
-        try:
-            req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "User-Agent": UA})
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                return r.status, r.read()
-        except urllib.error.HTTPError as e:
-            if e.code not in (429, 500, 502, 503, 504):
-                return e.code, b""
-            last = e
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-            last = e
-        time.sleep(5 * (attempt + 1))
-    raise RuntimeError(f"{type(last).__name__}: {str(last)[:160]}")
+# ------------------------------------------------------------------------------------------------ the Brain dry run
+def entry_command(job: str, work: str) -> list[str]:
+    cmd = [sys.executable, "-B", ARTIFACT_ENTRY, "--job", job]
+    for lake in SCORED_LAKES:
+        cmd += ["--lake", lake]
+    return cmd + ["--artifact-dir", os.path.join(work, "store"), "--emit", os.path.join(work, "brain-artifact.json")]
 
 
-def read_lake(lake_id: str, now: dt.datetime, token: str, get=_get) -> dict:
+def run_entry(cmd: list[str]) -> tuple[int, str]:
+    try:
+        r = subprocess.run(cmd, cwd=os.path.dirname(ARTIFACT_ENTRY), capture_output=True, text=True, timeout=RUN_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        return 124, f"artifact_entry timed out after {RUN_TIMEOUT_S} s"
+    return r.returncode, (r.stderr or r.stdout)[-300:]
+
+
+def states_from_artifact(art: dict) -> dict[str, dict]:
+    """lakeKey -> the SET value of /lakes/{key}/states/waterTemp in a sealed water-temp-publication-v1 artifact."""
+    out = {}
+    for s in art.get("sections") or []:
+        for m in s.get("mutations") or []:
+            p = m.get("path", "")
+            if m.get("op") == "SET" and p.startswith("/lakes/") and p.endswith("/states/waterTemp") and isinstance(m.get("value"), dict):
+                out[p.split("/")[2]] = m["value"]
+    return out
+
+
+def dry_run(job: str, work: str, run=run_entry) -> dict:
+    """Run the Brain once for the 10 lakes. Returns {error, artifactSha256, artifactId, generatedAt, states}."""
+    res = {"error": None, "artifactSha256": None, "artifactId": None, "generatedAt": None, "states": {}}
+    if os.path.exists(work) and os.listdir(work):
+        res["error"] = f"work folder {work} is not empty"
+        return res
+    os.makedirs(work, exist_ok=True)
+    code, tail = run(entry_command(job, work))
+    art_path = os.path.join(work, "brain-artifact.json")
+    if code != 0 or not os.path.exists(art_path):
+        res["error"] = f"artifact_entry exit {code}: {tail.strip()[-200:]}"
+        return res
+    res["artifactSha256"] = sha256_file(art_path)
+    art = json.load(open(art_path, encoding="utf-8"))
+    lin = art.get("lineage") or {}
+    res["artifactId"], res["generatedAt"] = lin.get("artifactId"), lin.get("generatedAt")
+    res["states"] = states_from_artifact(art)
+    return res
+
+
+def lake_line(lake_id: str, now: dt.datetime, run: dict, binary_sha: str | None, engine: str | None) -> dict:
     key = lake_key(lake_id)
-    line = {"schema": SCHEMA, "readAtUtc": iso(now), "lakeId": lake_id, "lakeKey": key, "listSha256": LIST_SHA256,
-            "httpStatus": None, "error": None, "state": None, "stateSha256": None, "modelCurrentF": None,
-            "lakeLocalDate": None, "lakeTimeZone": None, "kind": None}
-    try:
-        status, body = get(f"{RTDB_URL}/lakes/{key}/states/waterTemp.json", token)
-    except Exception as e:                       # one lake's failure must not stop the others
-        line["error"] = f"{type(e).__name__}: {str(e)[:160]}"
+    st = run["states"].get(key)
+    line = {"schema": SCHEMA, "source": SOURCE, "readAtUtc": iso(now), "lakeId": lake_id, "lakeKey": key, "listSha256": LIST_SHA256,
+            "engineCommit": engine, "jobBinarySha256": binary_sha, "artifactSha256": run["artifactSha256"],
+            "artifactId": run["artifactId"], "artifactGeneratedAt": run["generatedAt"], "error": run["error"], "state": None,
+            "stateSha256": None, "modelCurrentF": None, "lakeLocalDate": None, "lakeTimeZone": None, "kind": None}
+    if run["error"]:
         return line
-    line["httpStatus"] = status
-    if status != 200:
-        line["error"] = f"HTTP {status}"
+    if st is None:
+        line["error"] = "the artifact has no state for this lake"
         return line
-    try:
-        state = json.loads(body)
-    except ValueError:
-        line["error"] = "body is not JSON"
-        return line
-    if not isinstance(state, dict):
-        line["error"] = "no state at this path"
-        return line
-    line["state"] = state
-    line["stateSha256"] = hashlib.sha256(json.dumps(state, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    line["state"] = st
+    line["stateSha256"] = hashlib.sha256(json.dumps(st, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     for k in ("lakeLocalDate", "lakeTimeZone", "kind"):
-        line[k] = state.get(k)
-    m = state.get("modelCurrentF")
+        line[k] = st.get(k)
+    m = st.get("modelCurrentF")
     line["modelCurrentF"] = float(m) if isinstance(m, (int, float)) and not isinstance(m, bool) else None
     if line["modelCurrentF"] is None:
         line["error"] = "state has no numeric modelCurrentF"
-    elif state.get("lakeId") not in (None, lake_id):
-        line["error"] = f"state names lakeId {state.get('lakeId')!r}"
+    elif st.get("lakeId") not in (None, lake_id):
+        line["error"] = f"state names lakeId {st.get('lakeId')!r}"
     return line
 
 
@@ -197,19 +219,23 @@ def verify(data: str) -> dict:
 
 
 # ------------------------------------------------------------------------------------------------ run
-def record(data: str, until: dt.datetime, token: str | None, now: dt.datetime | None = None, get=_get) -> dict:
+def record(data: str, until: dt.datetime, job: str, work: str, now: dt.datetime | None = None, run=run_entry,
+           engine: str | None = None) -> dict:
     now = now or dt.datetime.now(dt.timezone.utc)
     today = now.strftime("%Y-%m-%d")
     os.makedirs(data, exist_ok=True)
     sealed = seal_finished_days(data, today)
     if now >= until:
         return {"status": "WINDOW_ENDED", "until": iso(until), "sealed": sealed, "recorded": 0}
-    if not token:
-        return {"status": "NO_TOKEN", "sealed": sealed, "recorded": 0}
     path = day_path(data, today)
     if os.path.exists(path + ".sha256"):
         raise RuntimeError(f"{today} is already sealed; refusing to append")
-    lines = [read_lake(lake, now, token, get) for lake in SCORED_LAKES]
+    binary_sha = sha256_file(job) if os.path.isfile(job) else None
+    if binary_sha is None:
+        res = {"error": f"job binary {job} not found", "artifactSha256": None, "artifactId": None, "generatedAt": None, "states": {}}
+    else:
+        res = dry_run(job, work, run)
+    lines = [lake_line(lake, now, res, binary_sha, engine) for lake in SCORED_LAKES]
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "a", encoding="utf-8") as fh:
         for ln in lines:
@@ -217,8 +243,8 @@ def record(data: str, until: dt.datetime, token: str | None, now: dt.datetime | 
         fh.flush()
         os.fsync(fh.fileno())
     ok = [ln["lakeId"] for ln in lines if ln["error"] is None]
-    return {"status": "OK" if len(ok) == len(lines) else "PARTIAL" if ok else "FAILED", "sealed": sealed,
-            "recorded": len(lines), "withModelCurrentF": len(ok),
+    return {"status": "OK" if len(ok) == len(lines) else "PARTIAL" if ok else "FAILED", "sealed": sealed, "recorded": len(lines),
+            "withModelCurrentF": len(ok), "artifactSha256": res["artifactSha256"],
             "errors": {ln["lakeId"]: ln["error"] for ln in lines if ln["error"]}}
 
 
@@ -227,6 +253,8 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("record")
     r.add_argument("--data", required=True)
+    r.add_argument("--job", required=True, help="the WaterTempBrainJob release build")
+    r.add_argument("--work", required=True, help="a new or empty folder for this run's dry run (Pulse: under {out})")
     r.add_argument("--until", default=DEFAULT_UNTIL, help=f"ISO UTC end of the window (default {DEFAULT_UNTIL})")
     v = sub.add_parser("verify")
     v.add_argument("--data", required=True)
@@ -235,7 +263,7 @@ def main(argv=None) -> int:
         res = verify(a.data)
         print(json.dumps(res))
         return 0 if res["status"] == "OK" else 1
-    res = record(a.data, parse_utc(a.until), os.environ.get("BRAIN_ACCESS_TOKEN"))
+    res = record(a.data, parse_utc(a.until), a.job, a.work, engine=os.environ.get("SECTOR_ENGINE_COMMIT"))
     print(json.dumps(res))
     return 0 if res["status"] in ("OK", "PARTIAL", "WINDOW_ENDED") else 1
 
