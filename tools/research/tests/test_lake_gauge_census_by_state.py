@@ -256,7 +256,7 @@ def test_budget_exhausted_attempts_count_only_when_they_make_no_progress(tmp_pat
     _attempt(out, "AA", 2, status="BUDGET_EXHAUSTED", lakesDiscovered=7)          # progress: not counted
     assert S.failed_attempts(str(out), "AA") == 0
     _attempt(out, "AA", 3, status="BUDGET_EXHAUSTED", lakesDiscovered=7)          # no progress: counted
-    _attempt(out, "AA", 4, status="INCOMPLETE", failedRequests=3, dataAnswers=0)   # an outage: not counted
+    _attempt(out, "AA", 4, status="INCOMPLETE", failedRequests=3, dataAnswers=0, dataCached=0)   # an outage: not counted
     _attempt(out, "AA", 7, status="INTERRUPTED")                                   # Ctrl-C: not counted
     (out / "states" / "AA" / "attempt-5").mkdir()                                  # killed (an interrupt): not counted
     _attempt(out, "AA", 6, status="ERROR")                                         # an error: counted
@@ -374,13 +374,15 @@ def test_an_outage_is_failures_with_no_data_answer_robots_and_registry_answers_d
              {"url": "https://waterservices.usgs.gov/robots.txt", "status": 404},              # robots answers
              {"url": "https://waterservices.usgs.gov/nwis/site/?x", "status": 503},            # ...the data path doesn't
              {"url": "https://cwms-data.usace.army.mil/cwms-data/catalog/x", "cacheHit": True, "status": 200}]
-    assert S.data_answers(f) == (1, 0) and S.outage({"failedRequests": 1, "dataAnswers": 0})
+    assert S.data_answers(f) == (1, 0, 1)
+    assert S.outage({"failedRequests": 1, "dataAnswers": 0, "dataCached": 0})
+    assert not S.outage({"failedRequests": 1, "dataAnswers": 0, "dataCached": 1})   # cached data: counted, not an outage
     f.log.append({"url": "https://waterservices.usgs.gov/nwis/site/?y", "status": 404})
-    assert S.data_answers(f) == (1, 1)
+    assert S.data_answers(f) == (1, 1, 1)
     cached = G.Fetcher(rules(), transport=dead, sleep=lambda s: None, now=lambda: T.NOW)
     cached.log = [{"url": "https://waterservices.usgs.gov/robots.txt", "status": 200},
                   {"url": "https://waterservices.usgs.gov/nwis/site/?x", "cacheHit": True, "status": 200}]
-    assert S.data_answers(cached) == (0, 0) and not S.outage({"failedRequests": 0, "dataAnswers": 0})   # all from cache
+    assert S.data_answers(cached) == (0, 0, 1) and not S.outage({"failedRequests": 0, "dataAnswers": 0, "dataCached": 1})
 
 
 def test_a_data_wide_503_with_robots_answering_stops_the_invocation(tmp_path):

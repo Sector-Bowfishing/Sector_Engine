@@ -152,26 +152,32 @@ def fetcher(rules: dict, out: str, now: dt.datetime, transport=None, sleep=time.
                        wall=clock)
 
 
-def data_answers(f: LGC.Fetcher) -> tuple[int, int]:
-    """(failed, answers) for USGS, CWMS and RISE in this attempt, fresh requests only (the Lake Registry and cache replays are left
-    out). failed: requests, robots.txt included, that got 429, 5xx or no answer. answers: data-path requests (not robots.txt) that
-    got any other status. An outage is failures with no data answer at all; a state served entirely from the cache is not one."""
+def data_answers(f: LGC.Fetcher) -> tuple[int, int, int]:
+    """(failed, answers, cached) for USGS, CWMS and RISE in this attempt (the Lake Registry is left out). failed: fresh requests,
+    robots.txt included, that got 429, 5xx or no answer. answers: fresh data-path requests (not robots.txt) with any other status.
+    cached: data-path responses replayed from the cache."""
     hosts = {h for h, v in (f.rules.get("hosts") or {}).items() if isinstance(v, dict) and v.get("provider") in DATA_PROVIDERS}
-    failed = ok = 0
+    failed = ok = cached = 0
     for r in f.log:
         u = LGC.urllib.parse.urlsplit(r.get("url") or "")
-        if r.get("cacheHit") or u.hostname not in hosts:
+        if u.hostname not in hosts:
+            continue
+        if r.get("cacheHit"):
+            cached += 1
             continue
         good = 0 < (r.get("status") or 0) < 500 and r.get("status") != 429
         if not good:
             failed += 1
         elif u.path != "/robots.txt":
             ok += 1
-    return failed, ok
+    return failed, ok, cached
 
 
 def outage(rec: dict) -> bool:
-    return (rec.get("failedRequests") or 0) > 0 and rec.get("dataAnswers") == 0
+    """Failed requests and no provider data at all, fresh or from the cache. Robots.txt answers never count as data. An attempt
+    that had cached data but no fresh answer is not an outage: it counts toward the cap (a data-wide outage during a resume ends
+    as a visible GAVE_UP rather than blocking every state after it)."""
+    return (rec.get("failedRequests") or 0) > 0 and rec.get("dataAnswers") == 0 and not rec.get("dataCached")
 
 
 # ------------------------------------------------------------------------------------------------------------------ files
@@ -414,7 +420,7 @@ def run_state(rules: dict, digest: str, st: str, lake_ids: list[str], out: str, 
         return rec
     finally:
         rec.setdefault("status", "ERROR")
-        rec["failedRequests"], rec["dataAnswers"] = data_answers(f)
+        rec["failedRequests"], rec["dataAnswers"], rec["dataCached"] = data_answers(f)
         _write_json_once(os.path.join(adir, "attempt.json"), rec)
 
 
