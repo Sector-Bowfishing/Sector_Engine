@@ -208,8 +208,11 @@ def test_draft_states_the_frozen_rule_and_minimum():
     for needle in ("at least 10 lakes", "7711238344", "7712213680", "rule ABCD", "50% of nights",
                    "within 1 km", "at least 1 pure-water", "CWMS", "wt_sat_1_alternatives.py",
                    "--min-pixels 1", "7714624468", "Scoring starts 2026-12-24", "2026-12-23 23:59Z", "CWMS_NON_SURFACE",
-                   "63.3°N", "reported as missed"):
+                   "63.3°N", "reported as missed", "7719534068", "modelCurrentF", "published by night D",
+                   "night P + 10", "pair-weighted", "mean of the middle two", "At least 3 values", "ends in `-rev`",
+                   "against this M0 hindcast"):
         assert needle in text, needle
+    assert "items A-C" not in text and "or every reading from its pass night on" not in text      # A-C are decided
 
 
 # ---------------------------------------------------------------- place(): the lake assignment that decides the list

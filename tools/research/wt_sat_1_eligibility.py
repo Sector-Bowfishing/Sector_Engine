@@ -87,7 +87,7 @@ RULE_TEXT = (
 
 CHOICES = [
     "C1 Night: the night labelled D is local clock time [00:00, 04:00) on calendar date D (the draft's first scored night is "
-    "'2026-12-17 00:00-04:00 local'); 04:00 itself is excluded (the narrower window). Nights in window = every D from 2025-12-01 "
+    "'2026-12-24 00:00-04:00 local'); 04:00 itself is excluded (the narrower window). Nights in window = every D from 2025-12-01 "
     "to 2026-04-30 inclusive = 151, the same denominator for every sensor, even one that started or stopped inside the window.",
     "C2 Reported on a night = at least one non-null 00010 value of that time series timestamped inside the night. Approval status "
     "and qualifiers are not used (only presence is read).",
