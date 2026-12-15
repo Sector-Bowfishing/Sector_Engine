@@ -1526,12 +1526,15 @@ def structural_cap(targets: list[dict]) -> dict:
 
 def run_census(rules: dict, digest: str, fetcher: Fetcher, now: dt.datetime, registry: str | None, only: list[str] | None = None,
                usgs_api: str = "auto", skip_controls: bool = False, targets_table: dict | None = None,
-               evidence: dict | None = None) -> dict:
+               evidence: dict | None = None, disabled: dict | None = None) -> dict:
+    """`disabled`: providers already disabled by an earlier controls step of the same run (lake_gauge_census_by_state.py runs the
+    controls once and every state after them with skip_controls=True). None, the default, changes nothing."""
     if now < not_before(rules):
         raise SystemExit(f"REFUSED: the census may not run before {rules['notBefore']} ({rules['notBeforeReason']})")
     tt = targets_table or load_targets()
     targets = [dict(t) for t in tt["lakes"] if not only or t["lakeId"] in only]
     census = Census(rules, fetcher, now, usgs_api, evidence)
+    census.disabled.update(disabled or {})
 
     def geometry(lakes):
         try:
