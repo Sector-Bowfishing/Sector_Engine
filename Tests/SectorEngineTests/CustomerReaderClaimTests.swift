@@ -36,7 +36,8 @@ final class CustomerReaderClaimTests: XCTestCase {
     }
 
     /// A fake Google: metadata, signJwt and signInWithCustomToken. `idToken` is what sign-in returns.
-    static func fakes(_ calls: Calls, idToken: String = goodIDToken, signStatus: Int = 200)
+    static func fakes(_ calls: Calls, idToken: String = goodIDToken, signStatus: Int = 200, exchangeStatus: Int = 200,
+                      broken: Broken? = nil)
         -> (CustomerReaderSignIn.Get, CustomerReaderSignIn.Post) {
         let get: CustomerReaderSignIn.Get = { url, headers in
             calls.add("GET \(url.host ?? "")\(url.path)")
@@ -48,13 +49,23 @@ final class CustomerReaderClaimTests: XCTestCase {
             calls.add("POST \(url.host ?? "")\(url.path)", body)
             if url.host == "iamcredentials.googleapis.com" {
                 XCTAssertEqual(headers["Authorization"], "Bearer oauth")
-                return (signStatus, Data(#"{"keyId":"k","signedJwt":"custom.token.sig"}"#.utf8))
+                return (broken?.on == true ? 503 : signStatus, Data(#"{"keyId":"k","signedJwt":"custom.token.sig"}"#.utf8))
             }
             XCTAssertNil(headers["Authorization"], "the exchange sends no Google credential")
             let ex = try! JSONSerialization.data(withJSONObject: ["idToken": idToken, "expiresIn": "3600", "refreshToken": "r"])
-            return (200, ex)
+            return (exchangeStatus, ex)
         }
         return (get, post)
+    }
+
+    /// Turns signJwt into a 503 while `on`.
+    final class Broken: @unchecked Sendable {
+        private let lock = NSLock()
+        private var v = false
+        var on: Bool {
+            get { lock.lock(); defer { lock.unlock() }; return v }
+            set { lock.lock(); v = newValue; lock.unlock() }
+        }
     }
 
     // MARK: - Setting off does nothing
@@ -203,6 +214,41 @@ final class CustomerReaderClaimTests: XCTestCase {
         clock.now = Self.now.addingTimeInterval(31)
         _ = await signIn.token()
         XCTAssertEqual(calls.all.count, 6, "tries again after it")
+    }
+
+    func testAFailedRefreshKeepsTheTokenUntilItExpires() async {
+        let calls = Calls()
+        let broken = Broken()
+        let (get, post) = Self.fakes(calls, broken: broken)
+        let clock = Clock(Self.now)
+        let signIn = CustomerReaderSignIn(apiKey: "key", get: get, post: post, now: { clock.now })
+        let first = await signIn.token()
+        XCTAssertEqual(first, Self.goodIDToken)
+        broken.on = true
+        clock.now = Self.now.addingTimeInterval(3301)       // inside the refresh margin, still valid
+        let kept = await signIn.token()
+        XCTAssertEqual(kept, Self.goodIDToken, "a failed refresh keeps the still-valid token")
+        XCTAssertEqual(calls.all.count, 7, "the refresh was tried and stopped at signJwt")
+        clock.now = Self.now.addingTimeInterval(3310)       // inside the back-off
+        let backedOff = await signIn.token()
+        XCTAssertEqual(backedOff, Self.goodIDToken)
+        XCTAssertEqual(calls.all.count, 7, "no new sign-in inside the back-off")
+        clock.now = Self.now.addingTimeInterval(3601)       // expired, refresh still failing
+        let expired = await signIn.token()
+        XCTAssertNil(expired, "an expired token is never used")
+        broken.on = false
+        clock.now = Self.now.addingTimeInterval(3640)       // after the back-off, sign-in works again
+        let renewed = await signIn.token()
+        XCTAssertEqual(renewed, Self.goodIDToken)
+    }
+
+    func testAFailedTokenExchangeGivesNoToken() async {
+        let calls = Calls()
+        let (get, post) = Self.fakes(calls, exchangeStatus: 400)
+        let signIn = CustomerReaderSignIn(apiKey: "key", get: get, post: post, now: { Self.now })
+        let token = await signIn.token()
+        XCTAssertNil(token)
+        XCTAssertEqual(calls.all.count, 4, "it reached the exchange, which failed")
     }
 
     func testConcurrentCallersShareOneSignIn() async {

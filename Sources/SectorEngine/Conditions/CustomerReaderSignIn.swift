@@ -54,7 +54,8 @@ actor CustomerReaderSignIn {
     let post: Post
     let now: @Sendable () -> Date
 
-    private var cached: (token: String, until: Date)?
+    /// `refreshAt` is when a new sign-in starts; `expires` is when the token stops being valid.
+    private var cached: (token: String, refreshAt: Date, expires: Date)?
     private var failedAt: Date?
     private var inFlight: Task<String?, Never>?
 
@@ -92,8 +93,8 @@ actor CustomerReaderSignIn {
 
     /// A Firebase ID token carrying the claim, or nil (no read is made).
     func token() async -> String? {
-        if let c = cached, c.until > now() { return c.token }
-        if let f = failedAt, now().timeIntervalSince(f) < Self.failureBackoff { return nil }
+        if let c = cached, c.refreshAt > now() { return c.token }
+        if let f = failedAt, now().timeIntervalSince(f) < Self.failureBackoff { return stillValid() }
         if let t = inFlight { return await t.value }
         // Unstructured: a caller whose deadline cancels it does not cancel the sign-in the next caller will use.
         let t = Task { await self.signIn() }
@@ -106,12 +107,21 @@ actor CustomerReaderSignIn {
     private func signIn() async -> String? {
         guard let result = await Self.signIn(apiKey: apiKey, get: get, post: post, now: now()) else {
             failedAt = now()
-            print("[brain-reader] customer-reader sign-in failed; reads stay UNKNOWN for \(Int(Self.failureBackoff)) s")
-            return nil
+            let kept = stillValid()
+            print(kept == nil
+                  ? "[brain-reader] customer-reader sign-in failed; reads stay UNKNOWN for \(Int(Self.failureBackoff)) s"
+                  : "[brain-reader] customer-reader refresh failed; the current token is kept until it expires")
+            return kept
         }
         failedAt = nil
-        cached = (result.token, result.expires.addingTimeInterval(-Self.refreshMargin))
+        cached = (result.token, result.expires.addingTimeInterval(-Self.refreshMargin), result.expires)
         return result.token
+    }
+
+    /// A failed refresh keeps a token that has not expired yet.
+    private func stillValid() -> String? {
+        guard let c = cached, c.expires > now() else { return nil }
+        return c.token
     }
 
     /// Steps 1-4 above. Never logs a token.
