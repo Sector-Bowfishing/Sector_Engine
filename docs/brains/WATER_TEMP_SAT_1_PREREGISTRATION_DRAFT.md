@@ -1,7 +1,7 @@
 # WT-SAT-1 pre-registration (DRAFT, for Michael's sign-off)
 
-**Status: DRAFT. Not frozen.** It is frozen only when Michael signs off on Sector_Ops #51 and the lake-list hash below is filled
-in and committed before any scoring.
+**Status: DRAFT. Not frozen.** It freezes in two steps (see Dates): the lake list first, then the offset and `tau`. It is frozen
+only when both are committed here before any scoring and Michael signs off on Sector_Ops #51.
 
 ## Question
 
@@ -14,64 +14,193 @@ daytime readings was applied to other years (coverage 0.737, winter/spring bias 
 
 ## Lakes (frozen before scoring)
 
-- **Eligible:** every USGS continuous lake surface water-temperature sensor (parameter 00010, lake/reservoir sites) that
-  reported on at least 60% of nights in the **past** window 2025-12-01 to 2026-04-30 and lies in a directory lake with at least
-  3 pure-water 1 km cells. Eligibility uses only that past window, never the scored months.
+- **Eligible (rule ABCD):** every continuous surface water-temperature sensor, either a USGS parameter 00010 instantaneous
+  series at a site of type LK (lake/reservoir) or a USACE CWMS `Temp-Water` instantaneous series, that reported on at least
+  50% of nights (local 00:00-04:00; at least 76 of 151) in the **past** window 2025-12-01 to 2026-04-30 and belongs to exactly
+  one directory lake with at least 1 pure-water 1 km cell. A sensor belongs to a lake if it is inside exactly one lake outline
+  (the one `jobs/lake-skin-temp` reads), or else within 1 km of exactly one directory lake's outline; either way it must also be
+  inside, or within 1 km of, that lake's Lake Registry outline. Eligibility uses only that past window, never the scored months.
+- **Where the rule comes from.** As first drafted the rule was USGS sensors only, inside the outline, at least 3 pure-water
+  cells and at least 60% of nights. On 2026-12-11 that gave 6 eligible lakes (4 scored), fewer than the 10 that pass rule 1
+  needs. Michael chose all four relaxations together (chat, 2026-12-14, recorded on Sector_Ops #51 comment 7712213680); the
+  minimum of 10 is the Owner approval of 2026-12-14 (#51 comment 7711238344, item 3).
+- **Implementation (part of the rule):** `tools/research/wt_sat_1_eligibility.py run --out <dir>` then
+  `tools/research/wt_sat_1_alternatives.py --out <dir>` (rule ABCD; the written choices C1-C15 of the first and the scenario
+  choices of the second apply). They read metadata, and sensor values in the past window only to check each one for null (when a
+  sensor reported); no temperature is kept, converted or used, and no satellite value is read. The list is
+  `<dir>/lakes.canonical.tsv`, and its SHA-256 is the list hash. A freeze run starts from an empty `<dir>`;
+  `wt-sat-1-lakes.json` records the hashes of every input and `MANIFEST.sha256` pins the folder.
+- **Rule details that are part of it.** The 0.02° box used to shortlist lakes before the 1 km test is at least 1 km wide in
+  latitude everywhere and in longitude south of 63.3°N, so it is exact for every directory lake except Alaska lakes north of
+  that; no lake on the list is north of 46°N. CWMS series whose names say bottom, tailwater, outflow, outlet, release,
+  below, spillway, hypolimnion or penstock are not surface sensors (`CWMS_NON_SURFACE` in `wt_sat_1_alternatives.py`), and
+  every CWMS-sourced lake gets a manual look at its sensor's location before sign-off.
 - **Excluded:** the 4 lakes protected by earlier tests (as listed in the WT-NOW records).
 - **One split rule (training vs scored):** sort the eligible lakes by SHA-256 of their lake id; every third lake (positions
   0, 3, 6, ...) is **training**, all others are **scored**. Training lakes fit the offset and `tau` and are never scored.
-- The eligible list, the split and its SHA-256 are committed here **before scoring starts** (in a commit dated before the scoring
-  start below): `lakes: <to fill>`, `sha256: <to fill>`. No scoring, and no look at any scored-window satellite or sensor value, before that commit.
-- A scored lake whose sensor reports on fewer than 60% of scored nights is dropped from the result and listed as such.
+- The eligible list, the split and its SHA-256 are committed here first, right after this rule is merged, and in any case
+  **before scoring starts** (in a commit dated before the scoring start below): `lakes: <to fill>`, `sha256: <to fill>`. No
+  scoring, and no look at any scored-window satellite or sensor value, before that commit.
+- A scored lake whose sensor reports on fewer than 60% of scored nights is dropped from the result and listed as such. The list
+  has exactly 10 scored lakes, so if any is dropped, pass rule 1 is reported as missed (Michael accepted this risk, chat
+  2026-12-14, recorded on #51 comment 7714624468).
 
 ## Arms (fixed now)
 
-- **M:** the current Water Temp model only.
-- **S:** M nudged toward the newest clear VIIRS night reading: value = M + w(age) x (satellite - offset - M), w = 1 on the
-  night of the pass, halving every `tau` days (tau fitted on training data, then frozen).
+- **M:** the current Water Temp model only. In scoring (from 2026-12-24) M is the **published Brain value** (Michael, chat
+  2026-12-15, #51 comment 7719534068). Reading that as the `modelCurrentF` field of `lakes/{lakeKey}/states/waterTemp` in the
+  sector-brain RTDB (which the Water Temp Brain writes every 3 h and the app reads), converted to °C, is the builder's
+  **interpretation; pending Michael's confirmation**. That field is the model's own value. The served `currentTempF` is not
+  used, because on nights when a lake's sensor (or a nearby gauge the Brain's resolver uses) is fresh it is that measurement,
+  and S and M must not use the sensor (see Truth). The RTDB keeps only the latest state, so a read-only recorder reads each
+  scored lake's state every hour from 2026-12-24. M on night D = `modelCurrentF` of the last read taken between 00:00 and 04:00
+  local on D whose `lakeLocalDate` is D. That date filter is a proxy for "the model value for night D": for a measured state
+  `lakeLocalDate` is the sensor reading's date, which differs from D only for reads shortly after midnight. With no such read,
+  that lake-night has no M: it is not scored for either arm, is listed, and does not count toward the 60% sensor rule
+  (choice, for Michael's sign-off at freeze). (The recorder does not exist yet; see Owner decisions.)
+- **S:** M nudged toward the newest clear VIIRS night reading **published by night D**: value = M + w(age) x (satellite -
+  offset - M), halving every `tau` days (tau fitted on training data, then frozen), i.e. w = 2^(-age/tau) with age = D minus
+  the reading's night, in whole nights. Only a reading already available by night D may be used, as a live app would (no
+  hindsight; Michael, chat 2026-12-15, #51 comment 7719534068). With no published reading, S = M.
+  - **Published by D (operational rule).** Neither `skin_temp.py`'s archive nor its search keeps a time at which NASA made a
+    granule available, and the 2018-2025 granules have been reprocessed since, so their real first-availability times are
+    unknown. A reading of night P therefore counts as published from night P + 10, the top of the 6-10 day latency in
+    `jobs/lake-skin-temp/README.md` (VJ121A1N for 2026-11-10 produced 2026-11-16). The same rule applies in the fit and in
+    scoring, so `tau` is fitted under the latency it is scored with. The fixed 10 days is a proxy (choice, for Michael's
+    sign-off at freeze).
+  - **Satellite reading.** From `jobs/lake-skin-temp` run with **`--min-pixels 1`** for this test (Michael, #51 comment
+    7714624468; matching rule ABCD's 1-cell minimum); every other option at its default (choice, for Michael's sign-off at
+    freeze). A product reading with status `OK`, in °C (`skinTempK` - 273.15). Readings flagged `possibleIce` are used like any
+    other (choice, for Michael's sign-off at freeze). If more than one product is `OK` for the same night, the reading is the
+    one with the latest view time (the newest), and equal view times are averaged (choice, for Michael's sign-off at freeze).
+  - **Night of a reading.** `skin_temp.py` files a reading under archive date D = the day in the granule's name
+    (`.AYYYYDDD.`, `granule_day`), which is also the UTC day it searches CMR for (`cmr_granules`); its `viewTimeLocalSolarH` is
+    the tile's `View_Time` (local solar hours, scaled by 0.1 in `read_granule`), as a median over the lake's good cells. The
+    code does not show how NASA's day D relates to local time, so the rule takes D as the local solar date of the pass: the
+    reading's civil time = D + `viewTimeLocalSolarH` hours of local solar time, minus the lake's `LakeDirectory` longitude / 15
+    hours to UTC, then the lake's time zone (with DST, via zoneinfo); its night is that civil date. This conversion formula is a
+    choice, for Michael's sign-off at freeze. For the training lakes the
+    civil-minus-solar difference is -0.48 to +1.51 h (West Grand -0.48 h EST / +0.52 h EDT; Mattamuskeet +0.08 / +1.08;
+    Russell +0.51 / +1.51; Barren River -0.26 CST / +0.74 CDT; Barkley -0.14 / +0.86), so a pass at solar 00:00-00:29
+    can fall on civil date D-1, and the rule files it there. A reading with no view time is filed under night D. Taking D as the
+    solar date is an assumption about NASA's product, not shown in code (choice, for Michael's sign-off at freeze).
 - **S+G:** S plus GOES hourly readings, scored on tier-A lakes only (reported, not part of the pass/fail).
 
 ## Truth
 
 The sensor's median water temperature between 00:00 and 04:00 local time on the scored night. Satellite readings never use
-the sensor (sensor lakes are scored only on what S would show without the sensor).
+the sensor (sensor lakes are scored only on what S would show without the sensor). Built the same way for scoring and for the
+fit:
+- **Series (Michael, chat 2026-12-15, #51 comment 7719534068).** The lake's series in the frozen list. Per lake, the revised
+  or quality-controlled series are used when present, otherwise the raw ones: a CWMS series whose version (the text after the
+  last `.`) ends in `-rev` is revised; any other CWMS series is raw, and raw series are dropped when the lake has a revised one.
+  A USGS series is one series per site that USGS revises in place, so it counts as revised.
+- **Values.** USGS: every non-null value of the series, Provisional or Approved, in °C as served (parameter 00010);
+  qualifiers are not used. CWMS: values requested in SI units (°C), excluding any whose quality code has the MISSING (4) or
+  REJECTED (16) bit, as in eligibility.
+- **A series' night.** Values timestamped in [00:00, 04:00) local time on night D, in the series' time zone from the frozen
+  list. At least 3 values are needed, else the series has no value that night. Its value is the median.
+- **The lake's night.** The median across the series that have a value that night (one series: its value).
+- **Medians and rounding.** An even count takes the mean of the middle two. Nothing is rounded before the end; reported
+  values are rounded to 0.01 °C. The minimum of 3 values, ignoring USGS qualifiers, and treating a CWMS version not ending
+  in `-rev` as raw are choices, for Michael's sign-off at freeze.
 
 ## Pass (S against M, all must hold)
 
-1. Nightly mean absolute error improves by at least 0.3 °C fleet-wide, over at least 15 lakes.
+1. Nightly mean absolute error improves by at least 0.3 °C fleet-wide, over at least 10 lakes (lowered from 15:
+   Owner approval, Michael, 2026-12-14, Sector_Ops #51 comment 7711238344, item 3).
 2. S's mean bias is within ±1.0 °C in each of: Dec-Feb, Mar-Apr.
 3. S is worse than M by more than 0.5 °C mean absolute error on at most 20% of lakes.
 4. Reported, not gating: the same numbers for lakes north of 37°N alone, and for ice nights (`possibleIce`).
-   Nights before the scoring start are not scored (scoring starts 2026-12-17; see Dates).
+   Nights before the scoring start are not scored (scoring starts 2026-12-24; see Dates).
 
 A failed bar is a failed test: no re-tuning against the scored months. A fix is a new pre-registration with new months.
 
-## Training (before freezing)
+## Training (before freezing): the offset and `tau` fit (pre-registered 2026-12-14, completed 2026-12-15)
 
-- The fleet-wide skin-to-water offset and `tau` are fitted on 2018-2025 VIIRS night readings against the **training** lakes
-  only, then frozen and recorded here with their values.
-- The 2018-2025 readings come from the job's backfill mode:
-  `skin_temp.py --start 2018-01-01 --end 2025-12-31 --lakes <training lakes> ...` (it skips nights already complete, so it
-  can run in pieces).
+The fleet-wide skin-to-water offset and `tau` are fitted once, by the rules below, then frozen and recorded here with their
+values. Nothing in this section may be changed after any training value has been read.
 
-## Dates (re-dated 2026-12-08)
+- **Lakes and nights.** The 5 **training** lakes of the frozen list only (never a scored lake), nights D from 2018-01-01 to
+  2025-12-31 (local dates). Nothing on or after the scoring start is read.
+- **Satellite.** The job's backfill, with the WT-SAT-1 setting:
+  `skin_temp.py --start 2018-01-01 --end 2025-12-31 --lakes "<the 5 training lake ids>" --min-pixels 1 --out ... --archive ... --cache ...`
+  (it skips nights already complete, so it can run in pieces), into an archive folder used only for WT-SAT-1; the fit refuses
+  any archive file whose `rules.minPixels` is not 1. No change to `skin_temp.py` is needed. A reading's night, the choice
+  between products and the published-by-D rule (night P + 10) are exactly as under Arms, S.
+- **Truth.** Exactly as under Truth.
+- **M (fit only).** The production model M0 as re-implemented for research in `tools/research/discovery.py` (`m0_daily`,
+  `m0_for_date`: 45-day window, 7-day seed, k = 0.09), driven by Open-Meteo archive daily forcing (`temperature_2m_mean`,
+  `shortwave_radiation_sum`, `wind_speed_10m_mean`, `relative_humidity_2m_mean`, `timezone=auto`) at the lake's
+  `LakeDirectory` point; M on night D = `m0_for_date(D)`. The sha256 of that code is recorded with the fit. **`tau` is fitted
+  against this M0 hindcast, while scoring uses the published Brain value** (Arms, M): there is no published history for
+  2018-2025 (Michael, chat 2026-12-15, #51 comment 7719534068).
+- **Offset (fitted first).** Pass pairs = (training lake, night N) with a satellite reading of night N and a truth value on
+  night N. The offset is the median over all pass pairs of (satellite - truth), in °C, rounded to 0.01. It describes the reading
+  itself (skin against water on the same night), so the publication delay does not apply to it (choice, for Michael's sign-off
+  at freeze). The median is the value that minimises the mean absolute error of (satellite - offset) against truth, the test's
+  own measure.
+- **`tau` (fitted second, with the offset fixed).** Scored-like pairs = (training lake, night D) with truth and M on D and at
+  least one satellite reading published by D (its night P <= D - 10) within the fit period. S(D) uses the newest such reading
+  (the latest P; ties as under Arms, S), with age = D - P. `tau` is the value in {0.5, 1.0, 1.5, ..., 60.0} days that gives
+  the lowest mean absolute error of S against truth; a tie takes the smaller `tau`. A `tau` at either end of the grid is
+  frozen as found and reported. The grid reaches 60 days because with ages of at least 10 days a short `tau` makes S almost
+  equal to M; the grid is a (choice, for Michael's sign-off at freeze).
+- **Weighting.** Every MAE here is **pair-weighted**: the mean over all (lake, night) pairs pooled, each pair counting once, so
+  lakes with more nights count more. That is how this draft reads pass rule 1's "fleet-wide" nightly MAE, and the scored MAE in
+  pass rule 1 is computed the same way; pass rule 3 stays per lake. The reading of "fleet-wide" is a (choice, for Michael's
+  sign-off at freeze).
+- **Minimum data.** At least 200 pass pairs, from at least 3 training lakes with at least 20 each; and at least 1,000
+  scored-like pairs. The counts per lake are recorded. These minimums are a (choice, for Michael's sign-off at freeze).
+- **If the fit fails** (a minimum is not met, or the data cannot be read by the freeze deadline): nothing is frozen and the slip
+  rule applies; if a minimum is still not met once the backfill is complete, WT-SAT-1 is not run and is reported as "fit
+  failed: <which minimum>". A fix is a new pre-registration.
+- **Recorded with the values:** offset, `tau`, all pair counts per lake, the MAE at each grid `tau`, and the sha256 of the fit
+  code, the M0 code, every forcing, sensor and skin-temp archive file used (one sha256-tree-v1 per input folder).
 
-- **Scoring starts 2026-12-17** (the first scored night is 2026-12-17 00:00-04:00 local). It was 2026-12-01.
-- **Why this date.** The offset and `tau` must be fitted and frozen before scoring starts, and they need the 2018-2025 training
-  backfill. That is 8 years, about 2,900 nights. The README puts a caught-up night at a few minutes (up to 17 tiles, 0.5-1.5 GB
-  each, deleted after extraction), so it is roughly 4-8 days of continuous running on the Mac mini, less when only the training
-  lakes' tiles are needed. The mini has been down since 2026-12-03 ("STOP: DevSSD not mounted", Sector_Ops #51, 2026-12-08 05:54Z).
-  If it is back by 2026-12-09, a backfill started then can finish, with a day left for the fit and the freeze, before 2026-12-17.
-  A later date wastes winter nights. The Dec-Feb bias bar needs as many of them as possible.
-- **Freeze deadline: 2026-12-16 23:59Z.** The lake list, split, SHA-256, offset and `tau` are committed by then.
-- **Slip rule (fixed now, no peeking).** If anything required for the freeze is not committed by the deadline, the scoring start moves
-  to the next Thursday (2026-12-24, then 2026-12-31, ...), and the deadline moves with it. Nothing else changes. The first and final
-  read-outs keep their dates. If the start slips past 2027-01-14, the Dec-Feb bar (pass rule 2) is scored on fewer than 7 weeks:
-  that is reported, and the bar still applies.
+## Dates (re-dated 2026-12-14)
+
+- **Scoring starts 2026-12-24** (the first scored night is 2026-12-24 00:00-04:00 local), under the slip rule below: the
+  offset and `tau` could not be frozen by 2026-12-16 (no fit method yet, and the backfill needs Michael's Earthdata login).
+  Michael chose this in chat on 2026-12-14 (recorded on #51 comment 7714624468). It was 2026-12-17, and before that 2026-12-01.
+- **Freeze in two steps.** (1) The lake list, split and list SHA-256: committed as soon as this rule is merged. (2) The offset,
+  `tau` and the hashes of their inputs and outputs: committed by the deadline.
+- **Freeze deadline: 2026-12-23 23:59Z** for everything.
+- **Why the first date (2026-12-08 text, kept).** The offset and `tau` must be fitted and frozen before scoring starts, and they
+  need the 2018-2025 training backfill. That is 8 years, about 2,900 nights. The README puts a caught-up night at a few minutes
+  (up to 17 tiles, 0.5-1.5 GB each, deleted after extraction), so it is roughly 4-8 days of continuous running on the Mac mini,
+  less when only the training lakes' tiles are needed. The mini has been down since 2026-12-03 ("STOP: DevSSD not mounted",
+  Sector_Ops #51, 2026-12-08 05:54Z). If it is back by 2026-12-09, a backfill started then can finish, with a day left for the
+  fit and the freeze, before 2026-12-17. A later date wastes winter nights. The Dec-Feb bias bar needs as many of them as
+  possible.
+- **Slip rule (fixed now, no peeking).** If anything required for the freeze is not committed by the deadline, the scoring start
+  moves to the next Thursday (2026-12-31, then 2027-01-07, ...), and the deadline moves with it. Nothing else changes. The first
+  and final read-outs keep their dates. If the start slips past 2027-01-14, the Dec-Feb bar (pass rule 2) is scored on fewer
+  than 7 weeks: that is reported, and the bar still applies.
 - The training backfill must not read any night on or after the scoring start.
 
-## Owner decisions needed
+## Owner decisions
 
-- Sign-off on the bars above.
-- Who scores it (a Claude session on the Mac mini) and when: scoring starts 2026-12-17 (slip rule above); first read-out
-  2027-02-05 on December-January, final 2027-05-07 on December-April.
+Made (by Michael; the comments record his words, the first is an Owner approval, the others are research records of his chat
+answers):
+- 2026-12-14, #51 comment 7711238344 (Owner approval, item 3): pass rule 1 needs at least 10 lakes, not 15.
+- 2026-12-14, #51 comment 7712213680: eligibility uses rule ABCD.
+- 2026-12-14, #51 comment 7714624468: the start slips to 2026-12-24 with the freeze by 2026-12-23 23:59Z; the satellite job
+  runs with `--min-pixels 1` for this test; the 60% scored-night rule stays and a missed minimum is reported as missed.
+- 2026-12-15, #51 comment 7719534068: (A) S uses only readings published by night D, in the fit and in scoring; (B) truth
+  uses the revised series when present, otherwise raw, with the nightly median across series; (C) scoring uses the published
+  Brain value as M, while the fit uses the M0 hindcast.
+
+Still needed:
+- Sign-off at freeze on the builder's choices marked "(choice, for Michael's sign-off at freeze)": the 10-day publication
+  proxy, NASA day D as the solar date, every other job option at its default, `possibleIce` readings used like any other,
+  newest-by-view-time, the truth details (3 values, USGS qualifiers, CWMS versions), the `tau` grid, the pair-weighted reading
+  of "fleet-wide", and the fit minimums.
+- Confirmation of the interpretation that "published Brain value" means the published `modelCurrentF`, not the served
+  `currentTempF` (see Arms, M).
+- A read-only recorder of the published state for the 10 scored lakes, hourly from 2026-12-24 (it does not exist yet), and
+  the offset/`tau` fit tool; neither exists in the repo.
+- Sign-off on the bars above as a whole (only rule 1's minimum has been decided).
+- Sign-off on the frozen lake list hash, offset and `tau` on Sector_Ops #51 (see Status at the top).
+- Who scores it (a Claude session on the Mac mini). First read-out 2027-02-05 on December-January, final 2027-05-07 on
+  December-April.
