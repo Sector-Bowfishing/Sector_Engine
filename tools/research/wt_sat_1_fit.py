@@ -20,22 +20,28 @@ Steps (separate subcommands, so each can be reviewed and run on its own; every o
   3. fetch-forcing  Open-Meteo archive daily forcing at each training lake's LakeDirectory point, 2017-11-16 .. 2025-12-31
                     (46 days of model spin-up before the first night, as the protected-truth protocols use).
   4. fit            offset (median of satellite - truth on pass nights), then tau on the grid 0.5 .. 60 d by pair-weighted
-                    MAE with the 10-night publication delay; minimums; status; hashes of every input.
-                    Without --backfill-complete-ref it reports counts only (status INCOMPLETE_INPUT) and computes no offset or
-                    tau: the draft does not define when the backfill is complete, so that is declared on Sector_Ops #51, and
-                    the declaring comment's URL is given here and recorded (the tool cannot check what the comment says).
-                    Exit code 3 for any status other than OK.
+                    MAE with the 10-night publication delay; minimums; status; hashes of every input; how complete the
+                    satellite backfill was (backfillComplete, per-product and per-lake coverage). Exit code 3 unless OK.
+
+One fit, final (Michael, chat 2026-12-15, Sector_Ops #51 comment 7722633909; a failed fit is final too, 7723525726): `fit`
+runs once, on the backfill as it stands on 2026-12-22, and computes values whatever its completeness (which it records).
+It refuses unless the draft's frozen list sha256 is filled in and equals --list-sha256, the freeze folder's
+lakes.canonical.tsv is --list byte for byte, and the fixed fit folder next to the freeze folder (<freeze-dir>/../fit, i.e.
+water-temperature/wt-sat-1/fit) is absent or empty. Right before computing it creates FIT_STARTED.json there exclusively;
+afterwards it writes FIT_FINAL.json (status FITTED, or FIT_FAILED when a minimum is not met: final, "fit failed") and a copy
+of the result as fit.json. A second fit, for any --out, is refused. (A local tool can be bypassed by copying the freeze
+folder elsewhere; the marker makes a second fit visible, it does not make one impossible.)
 
 usage:
     wt_sat_1_fit.py fetch-truth   --list L --list-sha256 H --freeze-dir F --out <dir>/truth
     wt_sat_1_fit.py fetch-forcing --list L --list-sha256 H --out <dir>/forcing
-    wt_sat_1_fit.py fit           --list L --list-sha256 H --truth <dir>/truth --forcing <dir>/forcing \\
-                                  --archive <dir>/skin-archive --out <dir>/fit.json \\
-                                  [--backfill-complete-ref https://github.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-N]
+    wt_sat_1_fit.py fit           --list L --list-sha256 H --freeze-dir F --truth <dir>/truth --forcing <dir>/forcing \\
+                                  --archive <dir>/skin-archive --out <dir>/fit.json
 """
 from __future__ import annotations
 
 import argparse
+import ast
 import bisect
 import datetime as dt
 import gzip
@@ -87,7 +93,9 @@ USGS_CONTINUOUS = "https://api.waterdata.usgs.gov/ogcapi/v0/collections/continuo
 CWMS_TIMESERIES = "https://cwms-data.usace.army.mil/cwms-data/timeseries"
 ALLOWED = {"api.waterdata.usgs.gov": ("/ogcapi/v0/collections/continuous/", "/ogcapi/v1/collections/continuous/"),
            "cwms-data.usace.army.mil": ("/cwms-data/timeseries",), "archive-api.open-meteo.com": ("/v1/archive",)}
-BACKFILL_REF = re.compile(r"https://github\.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-[0-9]+", re.IGNORECASE)
+SKIN_TEMP = os.path.join(E.SKIN_DIR, "skin_temp.py")
+FIT_DIR_NAME, FIT_STARTED, FIT_FINAL, FIT_COPY = "fit", "FIT_STARTED.json", "FIT_FINAL.json", "fit.json"
+DRAFT_LIST_SHA = re.compile(r"`sha256: ([0-9a-f]{64})` \(of `lakes\.canonical\.tsv`\)")
 USER_AGENT = "sector-research-readonly/1.0"
 
 
@@ -129,6 +137,27 @@ def load_list(path: str, expected_sha256: str) -> list[dict]:
             refuse(f"bad split {split!r} in {path}")
         rows.append({"position": int(pos), "lakeId": lake, "split": split, "sensors": sensors.split(",") if sensors else []})
     return rows
+
+
+def draft_list_sha256(draft: str | None = None) -> str:
+    """The frozen list sha256 committed in the draft's Frozen values. Refuses while it is still a placeholder."""
+    found = DRAFT_LIST_SHA.findall(open(draft or DRAFT, encoding="utf-8").read())
+    if len(found) != 1:
+        refuse("the draft has no frozen list sha256 (`sha256: <hex>` (of `lakes.canonical.tsv`)) yet; the fit waits for it")
+    return found[0]
+
+
+def require_draft_list_sha(list_sha: str, draft: str | None = None) -> None:
+    frozen = draft_list_sha256(draft)
+    if list_sha != frozen:
+        refuse(f"--list-sha256 {list_sha} is not the draft's frozen list sha256 {frozen}")
+
+
+def require_freeze_list(freeze_dir: str, list_path: str) -> None:
+    """The freeze folder's lakes.canonical.tsv must be the --list file, byte for byte."""
+    frozen = os.path.join(freeze_dir, "lakes.canonical.tsv")
+    if not os.path.isfile(frozen) or open(frozen, "rb").read() != open(list_path, "rb").read():
+        refuse(f"{frozen} is not byte-for-byte the --list file {list_path}")
 
 
 def training_lakes(rows: list[dict]) -> list[str]:
@@ -228,11 +257,61 @@ def lake_truth(series: list[dict]) -> dict[dt.date, float]:
 
 
 # ------------------------------------------------------------------------------------------------ satellite
+def skin_temp_defaults(path: str = SKIN_TEMP) -> dict:
+    """The archive `rules` skin_temp.py writes when run with --min-pixels 1 and every other option at its default, and its
+    default products, read from its source (skin_temp imports numpy, which CI does not have)."""
+    tree = ast.parse(open(path, encoding="utf-8").read())
+    consts, defaults, rules = {}, {}, None
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            t, v = node.targets[0], node.value
+            pairs = ([(t, v)] if isinstance(t, ast.Name) else
+                     list(zip(t.elts, v.elts)) if isinstance(t, ast.Tuple) and isinstance(v, ast.Tuple) else [])
+            for name, val in pairs:
+                try:
+                    if isinstance(name, ast.Name):
+                        consts[name.id] = ast.literal_eval(val)
+                except ValueError:
+                    pass
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add_argument"
+                and node.args and isinstance(node.args[0], ast.Constant)):
+            for kw in node.keywords:
+                if kw.arg == "default":
+                    try:
+                        defaults[node.args[0].value] = ast.literal_eval(kw.value)
+                    except ValueError:
+                        pass
+        if isinstance(node, ast.Dict):
+            for k, v in zip(node.keys, node.values):
+                if isinstance(k, ast.Constant) and k.value == "rules" and isinstance(v, ast.Dict):
+                    rules = v
+    if rules is None or "LST_VALID_MIN" not in consts or "DEFAULT_PRODUCTS" not in consts:
+        refuse(f"{path}: cannot read its archive rules")
+    expected = {}
+    args = {"cloud_buffer_px": "--cloud-buffer-px", "min_pixels": "--min-pixels"}
+    for k, v in zip(rules.keys, rules.values):
+        if isinstance(v, ast.Constant):
+            expected[k.value] = v.value
+        elif isinstance(v, ast.Name):
+            expected[k.value] = consts[v.id]
+        elif isinstance(v, ast.Attribute) and v.attr in args and args[v.attr] in defaults:
+            expected[k.value] = defaults[args[v.attr]]
+        else:
+            refuse(f"{path}: archive rule {k.value!r} is not a constant or a default option")
+    expected["minPixels"] = REQUIRED_MIN_PIXELS
+    return {"rules": expected, "products": list(consts["DEFAULT_PRODUCTS"])}
+
+
 def load_archive(archive: str, training: set, lon: dict, tz: dict) -> tuple[dict, dict]:
     """skin_temp archive -> {lake: {night: (civil datetime or None, skin C)}} after the product choice, plus coverage.
-    Refuses: a file dated outside 2018-2025, rules.minPixels != 1, rules.cloudBufferPx != 2, two files for one
-    date, any reading of a lake that is not a training lake."""
+    Refuses: a file dated outside 2018-2025, rules.minPixels != 1, rules.cloudBufferPx != 2, any other archive rule that is
+    not skin_temp.py's default, two files for one date, any reading of a lake that is not a training lake.
+    Coverage: per product the dates archived complete / archived not complete / missing; per lake the dates with any record
+    and the nights with a chosen reading; backfillComplete = every 2018-2025 date archived with every product complete."""
+    want = skin_temp_defaults()
     raw: dict[str, dict[dt.date, list]] = {}
+    complete_dates: dict[str, set] = {p: set() for p in sorted(REQUIRED_PRODUCTS)}
+    lake_dates: dict[str, set] = {lake: set() for lake in training}
     present: set[dt.date] = set()
     recorded: set[str] = set()                       # lakes with a record of any status (a cloudy night has one too)
     cov = {"files": 0, "productsComplete": {}, "productsIncomplete": {}, "productsSearchFailed": {},
@@ -257,6 +336,11 @@ def load_archive(archive: str, training: set, lon: dict, tz: dict) -> tuple[dict
             cb = (doc.get("rules") or {}).get("cloudBufferPx")
             if cb != REQUIRED_CLOUD_BUFFER_PX:
                 refuse(f"{path}: rules.cloudBufferPx is {cb!r}, WT-SAT-1 needs the default {REQUIRED_CLOUD_BUFFER_PX}")
+            rules = doc.get("rules") or {}
+            if rules != want["rules"]:
+                bad = sorted(k for k in set(rules) | set(want["rules"]) if rules.get(k) != want["rules"].get(k))
+                refuse(f"{path}: archive rules {bad} are not skin_temp.py's defaults (WT-SAT-1: every option at its default "
+                       f"except --min-pixels 1)")
             if set(doc.get("products") or {}) != REQUIRED_PRODUCTS:
                 refuse(f"{path}: products are {sorted(doc.get('products') or {})}, WT-SAT-1 needs {sorted(REQUIRED_PRODUCTS)}")
             if doc.get("date") != day.isoformat():
@@ -268,6 +352,8 @@ def load_archive(archive: str, training: set, lon: dict, tz: dict) -> tuple[dict
             for p, info in (doc.get("products") or {}).items():
                 k = "productsComplete" if info.get("complete") else "productsIncomplete"
                 cov[k][p] = cov[k].get(p, 0) + 1
+                if info.get("complete"):
+                    complete_dates[p].add(day)
                 if info.get("searchFailed"):
                     cov["productsSearchFailed"][p] = cov["productsSearchFailed"].get(p, 0) + 1
                 if info.get("failedTiles"):
@@ -275,6 +361,7 @@ def load_archive(archive: str, training: set, lon: dict, tz: dict) -> tuple[dict
             for r in doc.get("readings") or []:
                 require_training(r.get("lakeId"), training, f"{path}")
                 recorded.add(r["lakeId"])
+                lake_dates[r["lakeId"]].add(day)
                 if r.get("status") != "OK":
                     continue
                 lake = r["lakeId"]
@@ -291,9 +378,15 @@ def load_archive(archive: str, training: set, lon: dict, tz: dict) -> tuple[dict
     # skin_temp writes no file for a night on which no tile loaded, so a missing night is either not attempted or had no data.
     expected = [FIT_FIRST + dt.timedelta(days=k) for k in range((FIT_LAST - FIT_FIRST).days + 1)]
     missing = [n.isoformat() for n in expected if n not in present]
+    sat = {lake: {n: choose_reading(rs) for n, rs in nights.items()} for lake, nights in raw.items()}
     cov.update({"nightsExpected": len(expected), "nightsPresent": len(present), "nightsMissing": len(missing),
-                "missingNights": missing, "lakesWithoutRecords": sorted(training - recorded)})
-    return {lake: {n: choose_reading(rs) for n, rs in nights.items()} for lake, nights in raw.items()}, cov
+                "missingNights": missing, "lakesWithoutRecords": sorted(training - recorded),
+                "perProduct": {p: {"datesComplete": len(ds), "datesArchivedNotComplete": len(present - ds),
+                                   "datesMissing": len(missing)} for p, ds in complete_dates.items()},
+                "perLake": {lake: {"datesWithAnyRecord": len(lake_dates[lake]),
+                                   "nightsWithChosenReading": len(sat.get(lake, {}))} for lake in sorted(training)},
+                "backfillComplete": not missing and all(len(ds) == len(expected) for ds in complete_dates.values())})
+    return sat, cov
 
 
 def choose_reading(readings: list[tuple]) -> float:
@@ -343,9 +436,9 @@ def newest_published(sat_nights: list[dt.date], d: dt.date) -> dt.date | None:
     return None
 
 
-def fit(truth: dict, m: dict, sat: dict, lakes=(), backfill_complete: bool = True) -> dict:
+def fit(truth: dict, m: dict, sat: dict, lakes=()) -> dict:
     """truth, m: {lake: {night: C}}; sat: {lake: {night: skin C}} (training lakes only). Returns the fit record. Every lake in
-    `lakes` is listed, also with zero counts. backfill_complete=False: counts only, so no value is seen on partial data."""
+    `lakes` is listed, also with zero counts."""
     pass_err, per_lake = [], {}
     for lake in sorted(set(truth) | set(sat) | set(m) | set(lakes)):
         t, s = truth.get(lake, {}), sat.get(lake, {})
@@ -369,12 +462,12 @@ def fit(truth: dict, m: dict, sat: dict, lakes=(), backfill_complete: bool = Tru
         failed.append(f"FEWER_THAN_{MIN_PASS_LAKES}_LAKES_WITH_{MIN_PASS_PER_LAKE}_PASS_PAIRS")
     if len(tau_pairs) < MIN_TAU_PAIRS:
         failed.append(f"TAU_PAIRS_BELOW_{MIN_TAU_PAIRS}")
-    rec = {"status": ("INCOMPLETE_INPUT" if not backfill_complete else "MINIMUM_NOT_MET" if failed else "OK"),
+    rec = {"status": "MINIMUM_NOT_MET" if failed else "OK",
            "failedMinimums": failed,
            "counts": {"passPairs": len(pass_err), "tauPairs": len(tau_pairs), "perLake": per_lake},
            "offsetC": None, "tau": None, "tauAtGridEdge": None, "maeByTauC": None}
     if rec["status"] != "OK":
-        return rec                                   # draft: nothing is frozen when a minimum is not met
+        return rec                                   # draft: final, "fit failed"; nothing is frozen
     offset = round(statistics.median(pass_err), 2)
     curve = {}
     for tau in TAU_GRID:
@@ -518,23 +611,32 @@ def write_json(path: str, doc) -> str:
     return sha256_file(path)
 
 
-def cmd_fetch_truth(rows: list[dict], list_sha: str, freeze_dir: str, out: str, fetch=None) -> dict:
+def cmd_fetch_truth(rows: list[dict], list_sha: str, freeze_dir: str, out: str, fetch=None, list_path: str | None = None) -> dict:
     fetch = fetch or (lambda u: http_get(u, {"Accept": "application/json;version=2"} if "cwms" in u else None))
+    if list_path is not None:
+        require_freeze_list(freeze_dir, list_path)
     series = training_series(freeze_dir, rows, list_sha)
     fresh_dir(out)
     prov, files, windows = [], [], []
-    for lake, ss in sorted(series.items()):
-        for s in ss:
-            if s["source"] == "usgs":
-                vals = usgs_values(s["seriesId"], fetch, prov, windows)
-            else:
-                vals = cwms_values(s["office"], s["name"], fetch, prov)
-            kept = [(t, v) for t, v in vals if (n := local_night(t, s["tz"])) is not None and in_fit_window(n)]
-            name = key_file(f"{lake}|{s['seriesId']}")
-            sha = write_json(os.path.join(out, name),
-                             {"lakeId": lake, **s, "unit": "C", "valuesFetched": len(vals),
-                              "values": [[t.isoformat().replace("+00:00", "Z"), v] for t, v in kept]})
-            files.append({"file": name, "lakeId": lake, "seriesId": s["seriesId"], "sha256": sha, "nightValues": len(kept)})
+    try:
+        for lake, ss in sorted(series.items()):
+            for s in ss:
+                if s["source"] == "usgs":
+                    vals = usgs_values(s["seriesId"], fetch, prov, windows)
+                else:
+                    vals = cwms_values(s["office"], s["name"], fetch, prov)
+                kept = [(t, v) for t, v in vals if (n := local_night(t, s["tz"])) is not None and in_fit_window(n)]
+                name = key_file(f"{lake}|{s['seriesId']}")
+                sha = write_json(os.path.join(out, name),
+                                 {"lakeId": lake, **s, "unit": "C", "valuesFetched": len(vals),
+                                  "values": [[t.isoformat().replace("+00:00", "Z"), v] for t, v in kept]})
+                files.append({"file": name, "lakeId": lake, "seriesId": s["seriesId"], "sha256": sha,
+                              "nightValues": len(kept)})
+    except BaseException:
+        print(f"fetch-truth FAILED after writing {len(files)} series file(s) into {out}. That folder is now non-empty and has no "
+              f"truth.provenance.json, so fit refuses it: run fetch-truth again with a NEW --out. Nothing was deleted.",
+              file=sys.stderr)
+        raise
     # Written last: a folder without it is an interrupted fetch, and fit refuses it.
     write_json(os.path.join(out, "truth.provenance.json"),
                {"schema": SCHEMA, "step": "fetch-truth", "listSha256": list_sha, "files": files, "usgsWindows": windows,
@@ -642,38 +744,88 @@ def load_forcing_dir(forcing_dir: str, training: set, list_sha: str) -> dict:
     return out
 
 
-def cmd_fit(rows: list[dict], list_sha: str, list_path: str, truth_dir: str, forcing_dir: str, archive: str, out: str,
-            backfill_ref: str | None = None) -> dict:
+def fit_dir(freeze_dir: str) -> str:
+    """The one fixed fit folder: <the folder holding the freeze folder>/fit (water-temperature/wt-sat-1/fit)."""
+    return os.path.join(os.path.dirname(os.path.abspath(freeze_dir.rstrip(os.sep))), FIT_DIR_NAME)
+
+
+def require_no_prior_fit(registry: str) -> None:
+    if os.path.exists(registry) and (not os.path.isdir(registry) or os.listdir(registry)):
+        refuse(f"one fit, final: {registry} already holds a fit (or a started one); a second fit is refused")
+
+
+def write_exclusive(path: str, doc: dict) -> None:
+    """Created exclusively and read-only: a concurrent or later writer cannot create it again."""
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o444)
+    except FileExistsError:
+        refuse(f"one fit, final: {path} exists; a second fit is refused")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(doc, fh, indent=1, sort_keys=True)
+        fh.write("\n")
+
+
+def claim_fit(registry: str, doc: dict) -> str:
+    require_no_prior_fit(registry)
+    os.makedirs(registry, exist_ok=True)
+    marker = os.path.join(registry, FIT_STARTED)
+    write_exclusive(marker, doc)
+    return marker
+
+
+def cmd_fit(rows: list[dict], list_sha: str, list_path: str, freeze_dir: str, truth_dir: str, forcing_dir: str, archive: str,
+            out: str, draft: str | None = None) -> dict:
     if os.path.exists(out):
         refuse(f"{out} exists (outputs are write-once)")
-    if backfill_ref is not None and not BACKFILL_REF.fullmatch(backfill_ref):
-        refuse(f"--backfill-complete-ref {backfill_ref!r} is not a Sector_Ops #51 comment URL")
+    require_draft_list_sha(list_sha, draft)
+    require_freeze_list(freeze_dir, list_path)
+    if manifest_sha(freeze_dir, "lakes.canonical.tsv") != list_sha:
+        refuse(f"the list in {freeze_dir} is not the frozen list {list_sha}")
+    registry = fit_dir(freeze_dir)
+    require_no_prior_fit(registry)
+    freeze_hashes = {"freezeDir": os.path.abspath(freeze_dir),
+                     "alternativesJson": manifest_sha(freeze_dir, "alternatives.json"),
+                     "manifest": sha256_file(os.path.join(freeze_dir, "MANIFEST.sha256"))}
     training = set(training_lakes(rows))
     directory = E.parse_directory(open(E.DIRECTORY, encoding="utf-8").read())
     lon = {lake: directory[lake]["lon"] for lake in training}
     truth, tz, empty = load_truth_dir(truth_dir, training, list_sha)
     m = load_forcing_dir(forcing_dir, training, list_sha)
     sat, coverage = load_archive(archive, training, lon, tz)
-    if backfill_ref is not None and coverage["lakesWithoutRecords"]:
-        refuse(f"the satellite archive has no record at all for training lakes {coverage['lakesWithoutRecords']}: the backfill "
-               "is not complete (skin_temp.py ignores an unknown --lakes id without a warning)")
-    rec = fit(truth, m, sat, lakes=training, backfill_complete=backfill_ref is not None)
+    if coverage["lakesWithoutRecords"]:
+        refuse(f"the satellite archive has no record at all for training lakes {coverage['lakesWithoutRecords']}: check the "
+               "backfill's --lakes (skin_temp.py ignores an unknown --lakes id without a warning); nothing was fitted")
+    started = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    marker = claim_fit(registry, {"schema": SCHEMA, "startedAt": started, "out": os.path.abspath(out), "listSha256": list_sha,
+                                  "fitCode": sha256_file(os.path.abspath(__file__)),
+                                  "rule": "one fit, final (Sector_Ops #51 7722633909, 7723525726)"})
+    rec = fit(truth, m, sat, lakes=training)
+    final_status = "FITTED" if rec["status"] == "OK" else "FIT_FAILED"
     doc = {"schema": SCHEMA, "generatedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+           "oneFitFinal": {"fitDir": registry, "startedMarker": marker, "startedAt": started, "finalStatus": final_status},
+           "backfillComplete": coverage["backfillComplete"],
            "trainingLakes": sorted(training), "nights": [FIT_FIRST.isoformat(), FIT_LAST.isoformat()],
            "rules": {"publicationDelayNights": PUBLICATION_DELAY_NIGHTS, "tauGrid": [TAU_GRID[0], TAU_GRID[-1], 0.5],
                      "minValuesPerSeriesNight": MIN_VALUES_PER_SERIES_NIGHT, "mae": "pair-weighted",
                      "minimums": {"passPairs": MIN_PASS_PAIRS, "lakes": MIN_PASS_LAKES, "perLake": MIN_PASS_PER_LAKE,
                                   "tauPairs": MIN_TAU_PAIRS}, "requiredMinPixels": REQUIRED_MIN_PIXELS,
                      "requiredCloudBufferPx": REQUIRED_CLOUD_BUFFER_PX},
-           "backfillCompleteRef": backfill_ref, "truthSeriesWithoutValues": empty,
+           "truthSeriesWithoutValues": empty,
            **rec, "satelliteCoverage": coverage,
            "hashes": {"list": {"path": os.path.abspath(list_path), "sha256": list_sha},
-                      "draft": sha256_file(DRAFT), "fitCode": sha256_file(os.path.abspath(__file__)),
+                      "draft": sha256_file(draft or DRAFT), "fitCode": sha256_file(os.path.abspath(__file__)),
+                      "freeze": freeze_hashes, "alternativesCode": sha256_file(os.path.abspath(A.__file__)),
+                      "eligibilityCode": sha256_file(os.path.abspath(E.__file__)), "skinTempCode": sha256_file(SKIN_TEMP),
                       "m0Source": m0_source_sha(), "discoveryCode": sha256_file(os.path.join(HERE, "discovery.py")),
                       "lakeDirectory": sha256_file(E.DIRECTORY),
                       "truthTree": LEDGER.sha256_tree(truth_dir), "forcingTree": LEDGER.sha256_tree(forcing_dir),
                       "archiveTree": LEDGER.sha256_tree(archive), "treeRecipe": LEDGER.TREE_HASH}}
-    write_json(out, doc)
+    out_sha = write_json(out, doc)
+    write_json(os.path.join(registry, FIT_COPY), doc)
+    write_exclusive(os.path.join(registry, FIT_FINAL),
+                    {"status": final_status, "failedMinimums": rec["failedMinimums"], "out": os.path.abspath(out),
+                     "outSha256": out_sha, "backfillComplete": coverage["backfillComplete"], "startedAt": started,
+                     "finishedAt": doc["generatedAt"]})
     return doc
 
 
@@ -685,25 +837,25 @@ def main(argv=None) -> int:
         p.add_argument("--list", required=True, help="the frozen lakes.canonical.tsv")
         p.add_argument("--list-sha256", required=True, help="its frozen sha256 (from the draft)")
         p.add_argument("--out", required=True)
-        if name == "fetch-truth":
+        if name in ("fetch-truth", "fit"):
             p.add_argument("--freeze-dir", required=True, help="the lake-list freeze folder (alternatives.json, MANIFEST.sha256)")
         if name == "fit":
             p.add_argument("--truth", required=True)
             p.add_argument("--forcing", required=True)
             p.add_argument("--archive", required=True, help="the WT-SAT-1-only skin_temp archive (--min-pixels 1)")
-            p.add_argument("--backfill-complete-ref", help="URL of the Sector_Ops #51 comment declaring the satellite backfill "
-                           "complete; without it only counts are reported")
     a = ap.parse_args(argv)
     rows = load_list(a.list, a.list_sha256)
     if a.cmd == "fetch-truth":
-        print(json.dumps(cmd_fetch_truth(rows, a.list_sha256, a.freeze_dir, a.out)))
+        print(json.dumps(cmd_fetch_truth(rows, a.list_sha256, a.freeze_dir, a.out, list_path=a.list)))
     elif a.cmd == "fetch-forcing":
         print(json.dumps(cmd_fetch_forcing(rows, a.list_sha256, a.out)))
     else:
-        doc = cmd_fit(rows, a.list_sha256, a.list, a.truth, a.forcing, a.archive, a.out, a.backfill_complete_ref)
+        doc = cmd_fit(rows, a.list_sha256, a.list, a.freeze_dir, a.truth, a.forcing, a.archive, a.out)
         cov = {k: v for k, v in doc["satelliteCoverage"].items() if k != "missingNights"}
-        print(json.dumps({**{k: doc[k] for k in ("status", "failedMinimums", "offsetC", "tau", "tauAtGridEdge", "counts",
-                                                "truthSeriesWithoutValues")}, "satelliteCoverage": cov}))
+        keys = ("status", "failedMinimums", "offsetC", "tau", "tauAtGridEdge", "backfillComplete", "counts",
+                "truthSeriesWithoutValues")
+        print(json.dumps({**{k: doc[k] for k in keys}, "finalStatus": doc["oneFitFinal"]["finalStatus"],
+                          "satelliteCoverage": cov}))
         return 0 if doc["status"] == "OK" else 3
     return 0
 
