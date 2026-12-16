@@ -170,8 +170,10 @@ def load_plan(key: str) -> dict:
         path = BS3.DISCOVERED[key]
         if not os.path.exists(path):
             raise SystemExit(f"REFUSED: fetch key {key!r} has no admitted table yet (section 3.2); its plan is added with its adapter")
-        if not discovered_committed(path):
-            raise SystemExit(f"REFUSED: {os.path.basename(path)} is not committed (section 5: commit the mapping before reading values)")
+        for p in (path, BS3.__file__, os.path.join(HERE, "adapt_tables_v3.py")):
+            if not discovered_committed(p):
+                raise SystemExit(f"REFUSED: {os.path.basename(p)} is not committed (section 5: the mapping and its screens are committed "
+                                 "before values are read)")
         with open(path, encoding="utf-8") as fh:
             discovered = json.load(fh)
         return plan_discovered(key, discovered, BS2.load_generated(), BS2.load_accepted(), BS2.load_reviewed())

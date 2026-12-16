@@ -40,7 +40,9 @@ TABLES = {
     "t1": {"pr": "Sector-Bowfishing/Sector_Engine#327", "commit": "9cd5245fa5119b0615bb84f5156b87e8e9b0c7b0",
            "path": "docs/brains/lake-usgs-sites/LAKE_USGS_SITES_2026-12-16.csv",
            "sha256": "8779689e1355085c381e7f10be6c978437bc6c9f24928d2deaedaa995de65e12",
-           "catalogTime": "2026-12-16T23:15:09+00:00"},
+           "catalogTime": "2026-12-16T23:15:09+00:00",
+           "revisions": ["r2 (2026-12-17, independent review round 4, before any t1 value was opened): the stage gauge-datum altitude is "
+                         "recorded as stageDatumAltitudeFt, not as D4's cross-datum constant; robots status parsed strictly"]},
 }
 STAGE_PARAMS = {"00065", "30207"}          # gage height: value = stage above the gauge datum; elevation = stage + the site's alt_va
 FETCH_BEGIN, FETCH_END = dt.date(2026, 11, 19), dt.date(2026, 12, 16)   # section 4 fetch range (UTC dates; lake-local differs by < 1 day)
@@ -65,10 +67,12 @@ _PARAM = re.compile(r"^(\S+) \(parameter definition\)$")
 
 
 def datum_of(param: str, text: str) -> dict:
-    """{datum, datumConstantFt, datumConstantAccuracyFt, datumConstantSource}. Stage parameters read above the gauge datum, so the
-    site's published altitude (NWIS alt_va) is the agency-published constant. 00062 reads in the site datum (census rule
-    LGC-2026-12-01.1 parameterDatum SITE_DATUM), so no constant is added. Unknown text -> datum None (D4 fails, never guessed)."""
-    out = {"datum": None, "datumConstantFt": None, "datumConstantAccuracyFt": None, "datumConstantSource": None}
+    """{datum, datumConstantFt, stageDatumAltitudeFt, stageDatumAccuracyFt, stageDatumSource}. Stage parameters read above the gauge
+    datum; the site's published gauge-datum altitude (NWIS alt_va) converts stage to `datum` and is recorded as stageDatumAltitudeFt
+    (applied as the ref's offsetFt). It is NOT a constant between two vertical datums, so datumConstantFt (D4's cross-datum constant)
+    stays None: a NAVD88 row on an NGVD29 lake is a D4 mismatch (review round 4). 00062 reads in the site datum (census rule
+    LGC-2026-12-01.1 parameterDatum SITE_DATUM), so nothing is added. Unknown text -> datum None (D4 fails, never guessed)."""
+    out = {"datum": None, "datumConstantFt": None, "stageDatumAltitudeFt": None, "stageDatumAccuracyFt": None, "stageDatumSource": None}
     m = _PARAM.match(text or "")
     if m:
         out["datum"] = m.group(1)
@@ -79,8 +83,8 @@ def datum_of(param: str, text: str) -> dict:
     alt, base, acy = float(m.group(1)), m.group(2), (float(m.group(3)) if m.group(3) else None)
     out["datum"] = base
     if param in STAGE_PARAMS:
-        out.update(datumConstantFt=alt, datumConstantAccuracyFt=acy,
-                   datumConstantSource="USGS NWIS site inventory alt_va/alt_datum_cd/alt_acy_va (gauge datum altitude)")
+        out.update(stageDatumAltitudeFt=alt, stageDatumAccuracyFt=acy,
+                   stageDatumSource="USGS NWIS site inventory alt_va/alt_datum_cd/alt_acy_va (gauge datum altitude)")
     return out
 
 
@@ -130,6 +134,16 @@ def bound_coords(targets: list[dict], census: dict, usgs_sites: dict) -> dict:
 
 
 # ------------------------------------------------------------------------------------------------ t1: USGS sites table
+def robots_ok(status: str) -> bool | None:
+    """The table checked robots.txt for /nwis/site/; the reader fetches /nwis/iv/ and /nwis/dv/. Only a host-wide allow (robots.txt
+    404 = allow all) covers those paths; a disallow is False; anything else is unknown (None). The runner rechecks at fetch time."""
+    if not status:
+        return None
+    if "disallow" in status.lower():
+        return False
+    return True if "HTTP_404_ALLOW_ALL" in status else None
+
+
 def ref_of(r: dict) -> tuple[dict, bool]:
     site, param, cad = r["usgs_site_no"], r["param_cd"], r["cadence"]
     if cad == "SUB_DAILY":
@@ -166,8 +180,8 @@ def adapt_t1(body: bytes, spec: dict, targets: list[dict], frame: set, rules: di
         ind = LGC.independence(rules, cand, lake["bound"], coords)
         ref, readable = ref_of(r)
         d = datum_of(r["param_cd"], r["datum"])
-        if d["datumConstantFt"] is not None:
-            ref["offsetFt"] = d["datumConstantFt"]          # recorded, applied by the evaluation (the fetch stores raw readings)
+        if d["stageDatumAltitudeFt"] is not None:
+            ref["offsetFt"] = d["stageDatumAltitudeFt"]          # recorded, applied by the evaluation (the fetch stores raw readings)
         begin, end = r["period_begin"], r["period_end"]
         out.append({
             "lakeId": r["lake_id"], "table": "t1", "ref": ref,
@@ -182,7 +196,7 @@ def adapt_t1(body: bytes, spec: dict, targets: list[dict], frame: set, rules: di
             "cadence": r["cadence"] if r["cadence"] in ("SUB_DAILY", "DAILY") else None,
             "periodBegin": begin or None, "periodEnd": end or None,
             "historyCovers": bool(begin and end and begin <= FETCH_BEGIN.isoformat() and end >= FETCH_END.isoformat()),
-            "robotsOk": r["robots_status"].endswith("allowed") if r["robots_status"] else None,
+            "robotsOk": robots_ok(r["robots_status"]),
             "readerAvailable": readable,
             "sourceSeriesId": r["series_id"],
         })
@@ -212,6 +226,7 @@ def main(argv=None) -> int:
     ap.add_argument("key", choices=sorted(TABLES))
     ap.add_argument("--census-dir", required=True, help="the LGC-2026-12-01.1 census folder (census-run-1/census.json and cache/)")
     ap.add_argument("--check", action="store_true", help="rebuild and compare with the committed file")
+    ap.add_argument("--revise", action="store_true", help="replace the file; only with a new entry in the table's `revisions`")
     a = ap.parse_args(argv)
     text = BS3.dumps(build(a.key, a.census_dir))
     path = BS3.DISCOVERED[a.key]
@@ -219,10 +234,10 @@ def main(argv=None) -> int:
         same = os.path.exists(path) and open(path, encoding="utf-8").read() == text
         print("discovered table matches the adapter" if same else "DIFFERS")
         return 0 if same else 1
-    if os.path.exists(path):
+    if os.path.exists(path) and not a.revise:
         print(f"REFUSED: {path} exists (write-once before its fetch); use --check")
         return 2
-    with open(path, "x", encoding="utf-8") as fh:
+    with open(path, "w" if a.revise else "x", encoding="utf-8") as fh:
         fh.write(text)
     print(f"wrote {path} sha256={sha256_bytes(text.encode())}")
     return 0

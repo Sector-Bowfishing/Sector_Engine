@@ -88,7 +88,7 @@ class TestPlan(unittest.TestCase):
 
     def test_unknown_key_refused(self):
         with self.assertRaises(SystemExit):
-            R3.load_plan("t1")
+            R3.load_plan("t9")
 
 
 class TestTransport(unittest.TestCase):
@@ -234,13 +234,30 @@ class TestAdapterT1(unittest.TestCase):
         import adapt_tables_v3 as A
         self.A = A
 
-    def test_datum_stage_gets_site_constant(self):
+    def test_datum_stage_altitude_is_not_a_cross_datum_constant(self):
         d = self.A.datum_of("00065", "local gage datum = 660 ft above NAVD88, +/-4.6 ft")
-        self.assertEqual((d["datum"], d["datumConstantFt"], d["datumConstantAccuracyFt"]), ("NAVD88", 660.0, 4.6))
+        self.assertEqual((d["datum"], d["stageDatumAltitudeFt"], d["stageDatumAccuracyFt"], d["datumConstantFt"]), ("NAVD88", 660.0, 4.6, None))
 
     def test_datum_zero_gauge(self):
         d = self.A.datum_of("30207", "gage datum 0 ft above NGVD29, +/-0.01 ft (reads as NGVD29)")
-        self.assertEqual((d["datum"], d["datumConstantFt"]), ("NGVD29", 0.0))
+        self.assertEqual((d["datum"], d["stageDatumAltitudeFt"], d["datumConstantFt"]), ("NGVD29", 0.0, None))
+
+    def test_navd88_stage_on_ngvd29_lake_fails_d4(self):
+        import build_sample_v3 as BS3
+        row = {"lakeId": "L|XX", "ref": {"kind": "usgs", "key": ["1", "00065"]}, "sessionOnLake": "ON_LAKE", "sessionIndependence": "independent",
+               "censusClass": "POOL", "censusTier": "INDEPENDENT_AGENCY", "equalsBound": False, "cadence": "SUB_DAILY", "historyCovers": True,
+               "robotsOk": True, "readerAvailable": True, **self.A.datum_of("00065", "local gage datum = 660 ft above NAVD88, +/-0.01 ft")}
+        st, why = BS3.screen(row, "NGVD29", True, "CWMS")
+        self.assertEqual(st, "REPORT_ONLY")
+        self.assertTrue(any(w.startswith("D4 datum NAVD88 vs value NGVD29") for w in why))
+        self.assertEqual(BS3.screen(row, "NAVD88", True, "CWMS")[0], "VERDICT_CANDIDATE")
+
+    def test_robots_status_parsing(self):
+        ok = self.A.robots_ok
+        self.assertTrue(ok("waterservices.usgs.gov robots.txt HTTP_404_ALLOW_ALL at 2026-12-16T23:15:09+00:00: /nwis/site/ allowed"))
+        self.assertFalse(ok("waterservices.usgs.gov robots.txt PARSED: /nwis/site/ disallowed"))
+        self.assertIsNone(ok("waterservices.usgs.gov robots.txt PARSED: /nwis/site/ allowed"))   # site path only: iv/dv unknown
+        self.assertIsNone(ok(""))
 
     def test_datum_00062_reads_in_site_datum_without_constant(self):
         d = self.A.datum_of("00062", "local gage datum = 1400 ft above NGVD29, +/-10 ft")
@@ -266,10 +283,24 @@ class TestAdapterT1(unittest.TestCase):
             self.A.read_pinned(spec)
 
     def test_plan_refuses_uncommitted_mapping(self):
+        import subprocess
         with tempfile.TemporaryDirectory() as d:
+            git = lambda *a: subprocess.run(["git", "-C", d, *a], check=True, capture_output=True)
+            git("init", "-q")
             p = os.path.join(d, "discovered_t9.json")
             open(p, "w").write("{}")
-            self.assertFalse(R3.discovered_committed(p))
+            orig = R3.REPO
+            R3.REPO = d
+            try:
+                self.assertFalse(R3.discovered_committed(p))                       # untracked
+                git("add", p)
+                self.assertFalse(R3.discovered_committed(p))                       # staged, not committed
+                git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "m")
+                self.assertTrue(R3.discovered_committed(p))                        # committed and clean
+                open(p, "w").write("{\"x\": 1}")
+                self.assertFalse(R3.discovered_committed(p))                       # tracked, modified
+            finally:
+                R3.REPO = orig
 
     def test_plan_reads_only_report_or_verdict_rows(self):
         import build_sample_v3 as BS3
