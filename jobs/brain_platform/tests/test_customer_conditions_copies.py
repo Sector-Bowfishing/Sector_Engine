@@ -207,7 +207,7 @@ def test_clarity_that_stops_passing_gets_unknown_once():
 WT_NOW = dt.datetime(2026, 7, 15, 3, 0, tzinfo=dt.timezone.utc)
 
 
-#: The fixture's Guntersville sensor, as a verified own sensor (the real list verifies none yet).
+#: The fixture's Guntersville sensor, as a verified own sensor (the real list does not include Guntersville).
 OWN = {"Guntersville|AL": "USGS:03573500"}
 
 
