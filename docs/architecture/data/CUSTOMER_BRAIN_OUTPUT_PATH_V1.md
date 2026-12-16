@@ -140,8 +140,10 @@ Gaps (each needs the owning Brain, then the owner):
   The schema `sector-customer-water-temp-v1` is unchanged (it still allows `ESTIMATE`); only the writer's output changed.
 - **Water Temp "observed" = the lake's own sensor only** (owner approval, Michael, 2026-12-15, Sector_Ops #51 comment 7750480813).
   A nearby lake gauge, or any river or tailwater reading, is never observed. Gate 4b in `customer_water_temp.py`: the lake needs a
-  **verified** entry in `customer_water_temp_own_sensors.json`, a lake-sensor source in the provenance with exactly that `sourceId`,
-  and no `measurementFromNearbyGauge` flag; otherwise reason `NOT_OWN_SENSOR`, no copy, and every other lake stays model-only. The list
+  **verified** entry (with a recorded site check) in `customer_water_temp_own_sensors.json`, exactly one lake-sensor source in the
+  provenance, with that `sourceId` and the state's own `lastObservationAt`, and no `measurementFromNearbyGauge` flag; otherwise reason
+  `NOT_OWN_SENSOR`, no copy, and every other lake stays model-only. A missing or malformed list counts as empty (reason
+  `OWN_SENSOR_LIST_INVALID`), so stored copies are withdrawn. The list
   is the directory's configured `tempSensor` set (a test keeps them equal) and starts with **every entry unverified**: verifying one
   (provider site record shows an in-lake site: USGS type LK, or this project's own CWMS pool/forebay series) is a reviewed PR. The
   switch `PUBLISHER_CUSTOMER_WATER_TEMP` stays off and Water Temp stays below BETA; neither is changed by this rule.

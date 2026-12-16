@@ -324,20 +324,48 @@ SENSOR = {"sourceType": "usgsLakeSensor", "sourceId": "USGS:03573500", "lastObse
     ({}, {"Wheeler|AL": "USGS:03573500"}, "NOT_OWN_SENSOR"),                                              # another lake's entry
     ({"provenance": {"qualityFlags": "measurementFromNearbyGauge", "sources": [SENSOR]}}, OWN, "NOT_OWN_SENSOR"),  # flags not a list
     ({"provenance": {"sources": [dict(SENSOR, sourceType="usgsRiverGauge")]}}, OWN, "NOT_OBSERVED"),     # right id, not a lake-sensor type
+    ({"provenance": {"sources": [SENSOR, dict(SENSOR, sourceId="USGS:03575100")]}}, OWN, "NOT_OWN_SENSOR"),    # two lake sensors: whose value?
+    ({"provenance": {"sources": [dict(SENSOR, sourceId="USGS:03575100"), SENSOR]}}, OWN, "NOT_OWN_SENSOR"),    # in either order
+    ({"provenance": {"sources": [SENSOR, SENSOR]}}, OWN, "NOT_OWN_SENSOR"),                               # exactly one, even when both match
+    ({"provenance": {"sources": [dict(SENSOR, lastObservationAt="2026-07-15T00:00:00Z")]}}, OWN, "NOT_OWN_SENSOR"),  # another reading's time
+    ({"provenance": {"sources": [dict(SENSOR, lastObservationAt=None)]}}, OWN, "NOT_OWN_SENSOR"),         # no source time to tie the value to
 ])
 def test_water_temp_only_the_lakes_own_sensor_is_observed(change, own, reason):
     u = copy.deepcopy(WT_GOLDEN)
     u["lakes/Guntersville_AL/states/waterTemp"].update(change)
     writes, why = wt_plan(u, own=own)
     assert WT.copy_path("Guntersville|AL") not in writes and why["Guntersville|AL"] == reason
-    withdrawn, _ = wt_plan(u, previous=wt_plan()[0], own=own)                              # a stored AVAILABLE copy is withdrawn once
+    before = wt_plan()[0]
+    withdrawn, _ = wt_plan(u, previous=before, own=own)                                    # a stored AVAILABLE copy is withdrawn once
     assert withdrawn[WT.copy_path("Guntersville|AL")]["status"] == "UNKNOWN"
+    assert wt_plan(u, previous={**before, **withdrawn}, own=own)[0] == {}                  # the second pass writes nothing
     assert why["Wheeler|AL"] == why["Lake Hartwell|SC"] == "NOT_OBSERVED"                  # every other lake stays model-only
 
 
 def test_water_temp_own_sensor_with_the_right_id_and_no_nearby_flag_is_available():
     writes, why = wt_plan()
     assert why["Guntersville|AL"] == "AVAILABLE" and writes[WT.copy_path("Guntersville|AL")]["kind"] == "measured"
+    u = copy.deepcopy(WT_GOLDEN)                                                           # a model source beside the one sensor is normal
+    u["lakes/Guntersville_AL/states/waterTemp"]["provenance"] = {"sources": [SENSOR, {"sourceType": "energyBalanceModel", "sourceId": "m"}]}
+    assert wt_plan(u)[1]["Guntersville|AL"] == "AVAILABLE"
+
+
+@pytest.mark.parametrize("text", [None, "{not json", "[]", "{}", '{"sensors": {}}', '{"sensors": ["x"]}', '{"sensors": [{"verified": true}]}',
+                                  json.dumps({"sensors": [{"lakeId": "A|AL", "sourceId": "USGS:1", "verified": True, "siteCheck": "LK"},
+                                                          {"lakeId": "A|AL", "sourceId": "USGS:2", "verified": False, "siteCheck": "PENDING"}]})])
+def test_a_missing_or_malformed_own_sensor_list_withdraws_stored_copies_and_is_reported(text, tmp_path, monkeypatch):
+    p = tmp_path / "own.json"
+    if text is not None:
+        p.write_text(text)
+    with pytest.raises(WT.OwnSensorListError):
+        WT.own_sensors(str(p))
+    load = WT.own_sensors
+    monkeypatch.setattr(WT, "own_sensors", lambda: load(str(p)))
+    before = wt_plan()[0]
+    writes, why = wt_plan(previous=before, own=None)
+    assert {k: c["status"] for k, c in writes.items()} == {WT.copy_path("Guntersville|AL"): "UNKNOWN"}
+    assert why == {"Guntersville|AL": "OWN_SENSOR_LIST_INVALID", "Lake Hartwell|SC": "NOT_OBSERVED", "Wheeler|AL": "NOT_OBSERVED"}
+    assert wt_plan(previous={**before, **writes}, own=None)[0] == {}
 
 
 def test_the_shipped_own_sensor_list_verifies_no_lake_yet_so_every_lake_stays_model_only():
@@ -360,13 +388,19 @@ def test_the_own_sensor_list_is_exactly_the_directorys_configured_sensors(tmp_pa
             configured[f"{m.group(1)}|{m.group(2)}"] = (sensor, f"USGS:{parts[1]}" if parts[0] == "usgs" else f"CWMS:{parts[2]}")
     listed = {e["lakeId"]: (e["directorySensor"], e["sourceId"]) for e in doc["sensors"]}
     assert len(configured) > 0 and listed == configured
+    assert len(listed) == len(doc["sensors"])                                              # one entry per lake
     assert all(isinstance(e["verified"], bool) and e["siteCheck"] for e in doc["sensors"])
-    # The loader takes verified entries only.
+    assert all(WT._site_checked(e) for e in doc["sensors"] if e["verified"])               # verified only with recorded evidence
+    # The loader takes verified entries with a recorded site check only.
     p = tmp_path / "own.json"
-    p.write_text(json.dumps({"sensors": [{"lakeId": "A|AL", "sourceId": "USGS:1", "verified": True},
-                                         {"lakeId": "B|AL", "sourceId": "USGS:2", "verified": False},
-                                         {"lakeId": "C|AL", "sourceId": "USGS:3", "verified": "true"},
-                                         {"lakeId": "D|AL", "verified": True}]}))
+    p.write_text(json.dumps({"sensors": [{"lakeId": "A|AL", "sourceId": "USGS:1", "verified": True, "siteCheck": "USGS site type LK"},
+                                         {"lakeId": "B|AL", "sourceId": "USGS:2", "verified": False, "siteCheck": "USGS site type LK"},
+                                         {"lakeId": "C|AL", "sourceId": "USGS:3", "verified": "true", "siteCheck": "USGS site type LK"},
+                                         {"lakeId": "D|AL", "verified": True, "siteCheck": "USGS site type LK"},
+                                         {"lakeId": "E|AL", "sourceId": "USGS:5", "verified": True, "siteCheck": "PENDING"},
+                                         {"lakeId": "F|AL", "sourceId": "USGS:6", "verified": True, "siteCheck": " rejected: river"},
+                                         {"lakeId": "G|AL", "sourceId": "USGS:7", "verified": True, "siteCheck": "  "},
+                                         {"lakeId": "H|AL", "sourceId": "USGS:8", "verified": True}]}))
     assert WT.own_sensors(str(p)) == {"A|AL": "USGS:1"}
 
 
