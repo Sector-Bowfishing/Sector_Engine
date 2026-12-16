@@ -63,6 +63,18 @@ def compared_agencies() -> dict[str, str]:
     return out
 
 
+def datum_nameable(t: dict) -> bool:
+    """Draft rule 4.5, at best: a USGS value series must use a parameter that names its datum; every CWMS location is assumed to name one.
+    (The reviewed contract names a datum for too few lakes to change the count.)"""
+    p = primary(t)
+    return p["provider"] != "usgs" or p["series"] in ("62614", "62615")
+
+
+def fallback_locatable(t: dict) -> bool:
+    """Draft rule 4.6: a fallback with no known location (TVA, NWPS, HADS) might be the candidate itself, so the lake is report-only."""
+    return all(b["provider"] in LOCATABLE for b in t["bound"] if b["role"] == "fallback")
+
+
 def ideal(provider: str) -> dict:
     at = {"lat": 40.05, "lon": -100.0}
     if provider == "usgs":
@@ -106,6 +118,7 @@ def report() -> dict:
     lakes = [t for t in reviewed if primary(t)["provider"] in EVALUABLE and a1_ok(t)]
     rev_ok = copy.deepcopy(rules)
     rev_ok["classification"]["derivedVersionWords"] = [w for w in rules["classification"]["derivedVersionWords"] if w != "rev"]
+    strict = [t for t in lakes if datum_nameable(t) and fallback_locatable(t)]
     return {
         "inputsSha256": inputs_sha256(),
         "reviewedLakes": len(reviewed),
@@ -113,7 +126,9 @@ def report() -> dict:
         "A_censusTiers": ceiling(rules, lakes, value_only=False, evidence=False),
         "B_valueSeriesOnly": ceiling(rules, lakes, value_only=True, evidence=False),
         "C_valueSeriesOnlyPlusOriginEvidence": ceiling(rules, lakes, value_only=True, evidence=True),
+        "Cstrict_withDatumAndFallbackRules": ceiling(rules, strict, value_only=True, evidence=True),
         "D_asCAndRevResolvedByEvidence": ceiling(rev_ok, lakes, value_only=True, evidence=True),
+        "Dstrict_withDatumAndFallbackRules": ceiling(rev_ok, strict, value_only=True, evidence=True),
     }
 
 
