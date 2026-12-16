@@ -14,11 +14,14 @@
 //    2. The ID token must carry the claim and the uid, or it is refused and nothing is read.
 //  The owner creates the identity, its claim and the refresh token once, and stores the refresh token in Secret Manager. This
 //  code never creates a user, never signs a token and never writes the secret. Firebase keeps a refresh token valid until it
-//  is revoked or the user is disabled or deleted; then every refresh fails and reads go UNKNOWN.
+//  is revoked or the user is disabled or deleted. Then every refresh fails, but the ID token already held keeps working until it
+//  expires (up to 1 h); only after that do reads go UNKNOWN.
 //
 //  The ID token is renewed from 5 min before it expires, in the background: callers keep the held token and do not wait. Only a
 //  caller with no valid token waits, for at most the one call's `callTimeout`. A failed refresh is not retried for 30 s, so an
 //  outage or a revoked token cannot turn every tile request into a sign-in. Concurrent callers share one refresh in flight.
+//  Cloud Run can freeze a background refresh between requests. If it fails on waking, after the held token expired, that failure
+//  starts no back-off: the next request signs in at once.
 //
 
 import Foundation
@@ -53,6 +56,8 @@ actor CustomerReaderSignIn {
     private var cached: (token: String, refreshAt: Date, expires: Date)?
     private var failedAt: Date?
     private var inFlight: Task<String?, Never>?
+    /// Callers waiting for a refresh now. For tests.
+    private(set) var waiting = 0
 
     init(apiKey: String, refreshToken: String, post: Post? = nil, now: @escaping @Sendable () -> Date = { Date() }) {
         self.apiKey = apiKey
@@ -92,8 +97,10 @@ actor CustomerReaderSignIn {
         let held = stillValid()
         if let f = failedAt, now().timeIntervalSince(f) < Self.failureBackoff { return held }
         let task: Task<String?, Never>
-        if let running = inFlight { task = running } else { task = startRefresh() }
+        if let running = inFlight { task = running } else { task = startRefresh(background: held != nil) }
         if let held { return held }
+        waiting += 1
+        defer { waiting -= 1 }
         return await task.value
     }
 
@@ -101,18 +108,23 @@ actor CustomerReaderSignIn {
     func settle() async { _ = await inFlight?.value }
 
     /// Unstructured: a caller whose deadline cancels it does not cancel the refresh the next caller will use.
-    private func startRefresh() -> Task<String?, Never> {
-        let t = Task { await self.refresh() }
+    /// `background`: it started while a valid token was held, so no caller was waiting for it.
+    private func startRefresh(background: Bool) -> Task<String?, Never> {
+        let t = Task { await self.refresh(background: background) }
         inFlight = t
         return t
     }
 
-    private func refresh() async -> String? {
+    private func refresh(background: Bool) async -> String? {
         let result = await Self.exchange(apiKey: apiKey, refreshToken: refreshToken, post: post, now: now())
         inFlight = nil
         guard let result else {
-            failedAt = now()
             let kept = stillValid()
+            if background && kept == nil {
+                print("[brain-reader] customer-reader refresh failed after the token expired; the next request signs in")
+                return nil
+            }
+            failedAt = now()
             print(kept == nil
                   ? "[brain-reader] customer-reader sign-in failed; reads stay UNKNOWN for \(Int(Self.failureBackoff)) s"
                   : "[brain-reader] customer-reader refresh failed; the current token is kept until it expires")

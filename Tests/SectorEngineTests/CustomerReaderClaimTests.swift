@@ -259,16 +259,79 @@ final class CustomerReaderClaimTests: XCTestCase {
     }
 
     func testConcurrentCallersShareOneSignIn() async {
-        let calls = Calls()
-        let signIn = Self.signIn(Self.fake(calls))
+        let calls = Calls(), gate = Gate()
+        await gate.close()                                  // the sign-in hangs until all 20 callers wait for it
+        let signIn = Self.signIn(Self.fake(calls, gate: gate))
         let tokens = await withTaskGroup(of: String?.self) { g -> [String?] in
             for _ in 0..<20 { g.addTask { await signIn.token() } }
+            await Self.waitForCallers(20, of: signIn)
+            await gate.open()
             var out: [String?] = []
             for await t in g { out.append(t) }
             return out
         }
         XCTAssertEqual(tokens.compactMap { $0 }.count, 20)
         XCTAssertEqual(calls.all.count, 1)
+    }
+
+    /// Waits (at most 10 s) until `n` callers are waiting for a refresh.
+    static func waitForCallers(_ n: Int, of signIn: CustomerReaderSignIn) async {
+        for _ in 0..<10_000 {
+            if await signIn.waiting == n { return }
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        XCTFail("\(n) callers never waited at once")
+    }
+
+    func testACancelledCallerDoesNotCancelTheSignInOthersShare() async {
+        let calls = Calls(), gate = Gate()
+        await gate.close()
+        let fake = Self.fake(calls, gate: gate)
+        // Like URLSession: a call inside a cancelled task fails.
+        let signIn = Self.signIn({ url, headers, body in
+            let answer = await fake(url, headers, body)
+            return Task.isCancelled ? nil : answer
+        })
+        let cancelled = Task { await signIn.token() }       // starts the sign-in
+        await Self.waitForCallers(1, of: signIn)
+        let other = Task { await signIn.token() }           // shares it
+        await Self.waitForCallers(2, of: signIn)
+        cancelled.cancel()
+        await gate.open()
+        let shared = await other.value
+        XCTAssertEqual(shared, Self.goodIDToken)
+        _ = await cancelled.value
+        let next = await signIn.token()
+        XCTAssertEqual(next, Self.goodIDToken)
+        XCTAssertEqual(calls.all.count, 1, "the sign-in survived its first caller's cancellation, and is cached")
+    }
+
+    func testABackgroundRefreshThatFailsAfterExpiryStartsNoBackOff() async {
+        let calls = Calls(), gate = Gate()
+        let broken = Broken()
+        let clock = Clock(Self.now)
+        let signIn = Self.signIn(Self.fake(calls, broken: broken, gate: gate), clock: clock)
+        _ = await signIn.token()
+        await gate.close()                                  // the refresh is frozen between requests
+        broken.on = true
+        clock.now = Self.now.addingTimeInterval(3301)
+        let held = await signIn.token()
+        XCTAssertEqual(held, Self.goodIDToken)
+        clock.now = Self.now.addingTimeInterval(3601)       // it wakes after the token expired, and fails
+        await gate.open()
+        await signIn.settle()
+        XCTAssertEqual(calls.all.count, 2)
+        let failed = await signIn.token()                   // a waiting sign-in is tried at once; it fails and backs off
+        XCTAssertNil(failed)
+        XCTAssertEqual(calls.all.count, 3, "the late background failure started no back-off")
+        broken.on = false
+        clock.now = Self.now.addingTimeInterval(3610)
+        let backedOff = await signIn.token()
+        XCTAssertNil(backedOff)
+        XCTAssertEqual(calls.all.count, 3, "a failure a caller waited for still backs off for 30 s")
+        clock.now = Self.now.addingTimeInterval(3632)
+        let renewed = await signIn.token()
+        XCTAssertEqual(renewed, Self.goodIDToken)
     }
 
     final class Clock: @unchecked Sendable {
