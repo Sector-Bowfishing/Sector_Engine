@@ -21,7 +21,7 @@
 //  caller with no valid token waits, for at most the one call's `callTimeout`. A failed refresh is not retried for 30 s, so an
 //  outage or a revoked token cannot turn every tile request into a sign-in. Concurrent callers share one refresh in flight.
 //  Cloud Run can freeze a background refresh between requests. If it fails on waking, after the held token expired, that failure
-//  starts no back-off: the next request signs in at once.
+//  starts no back-off: a request that had joined it gets no token, and the first request after the failure signs in at once.
 //
 
 import Foundation
