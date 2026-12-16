@@ -4,8 +4,12 @@
 //
 //  Option C for the Engine's read of the CUSTOMER lane (Sector_Ops #51, read grant options 7727756324; owner approval
 //  7750480813). The Engine signs in to Firebase Auth as ONE fixed identity carrying ONE custom claim, and the sector-brain
-//  security rules decide what that identity may read: `customer/` and nothing else. The Engine holds no Realtime Database
-//  IAM role, so the database itself, not only this code, keeps it out of every other path and both app databases.
+//  security rules let that identity read `customer/` and nothing else. The Engine holds no Realtime Database IAM role.
+//
+//  SECURITY LIMIT, OPEN (owner decision, Sector_Ops #74 review): the rules bound the READER IDENTITY, not the Engine. The
+//  signing grant in step 2 lets the runtime account mint a token for ANY uid in sector-9393c, including a master user, so
+//  a compromised Engine could reach the app databases. Also, the reader itself is an ordinary signed-in user in both app
+//  databases. Do not make the grant on the strength of this file; see the safer variant (no signing right) in that review.
 //
 //  Sign-in, run only when `SECTOR_BRAIN_OUTPUT_READER=rtdb-claim` (off by default; see BrainOutputReaderConfig):
 //    1. The runtime account's own email and an OAuth token, from the GCP metadata server.
