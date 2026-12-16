@@ -37,7 +37,8 @@ other agencies and operators (`t2`), and the 194 no-source lakes (`t3`, outside 
   protocol's verdict will almost surely be `INCONCLUSIVE`. #323's rules (judged against the series under test, with CWMS ownership
   evidence, and future nights) reach 46–86 against the 45 needed. Recommendation: use #323's design for the verdict, under a new id. Keep this
   registration as the per-lake evidence run and its fetch, slot and disk plumbing. **The evaluation step here is held** until Michael chooses
-  (Core: a conflict stops the affected work only).
+  (Core: a conflict stops the affected work only). Update 22:43Z: #323 retitled itself **v3b**, so the two ids no longer collide; the
+  choice of design for the verdict is still Michael's.
 - **F2: the census's robots.txt check is not RFC 9309.** `lake_gauge_census.py` uses `urllib.robotparser`, which applies the *first* matching rule.
   CWMS's robots.txt begins `Allow: /cwms-data/` and then disallows `/cwms-data/catalog/` and `/cwms-data/timeseries/`. Under RFC 9309 longest
   match the catalog is disallowed, but the census treats it as allowed and requests `/cwms-data/catalog`. The query form `/cwms-data/timeseries?…`
@@ -73,8 +74,10 @@ not retried, and a SIGTERM would leave its attempt STARTED (terminal). The freez
 robots states are in the manifest's `robots` block and are checked before the freeze.
 
 ## Not done (and why)
-- No table from sessions 1–3 has landed yet (no PR other than #323 and #324 since 22:20Z). The `t1`/`t2` adapters, their fetches, the freeze
-  and the evaluation follow as they land, and the evaluation waits on F1.
+- **t3 admitted, NOT_IN_FRAME.** Session 3's table landed as #325 (head `7ad75eec`, `docs/brains/LAKE_BRAIN_NO_SOURCE_194_2026-12-16.md`,
+  sha256 `41a89fe4…0b40`). Its lakes have no runtime binding, so no Brain value to judge (§2): recorded in `ADMISSIONS_v3.json`, nothing fetched.
+- `t1` (USGS sessions) and `t2` (other agencies) have not landed. Their adapters, fetches, the freeze and the evaluation follow as they land
+  (admission deadline 2026-12-21T00:00Z), and the evaluation waits on F1.
 - Nothing deleted. No status, score, rubric, binding, accepted list, live setting or database changed. Nothing on the MacBook Pro.
 
 ## Closeout
