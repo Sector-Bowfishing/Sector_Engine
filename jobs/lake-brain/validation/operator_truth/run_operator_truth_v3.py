@@ -406,26 +406,35 @@ def cmd_fetch(key: str) -> int:
             if used >= FETCH_STEP_RETRIES + 1:
                 print(f"REFUSED: fetch {key} has used {used} attempts (section 5.2 allows {FETCH_STEP_RETRIES + 1}, across runs)")
                 break
-            with signals_blocked():
-                run = ledger.begin("fetch", key, args={"key": key}, inputs={"protocol": Path(PREREG_PATH)})
-            store = os.path.join(out, "raw", key, f"attempt-{run}")
+            run, completed = None, False
             try:
+                with signals_blocked():
+                    run = ledger.begin("fetch", key, args={"key": key}, inputs={"protocol": Path(PREREG_PATH)})
+                store = os.path.join(out, "raw", key, f"attempt-{run}")
                 manifest = run_fetch(plan, store, Transport(), ["/", root],
                                      on_lake=lambda i, n: set_status(out, key, status="RUNNING", slot=idx, attempt=run, done=i, of=n))
                 mpath = os.path.join(store, "MANIFEST.json")
                 write_once(mpath, manifest)
                 with signals_blocked():
                     ledger.complete("fetch", key, outputs={"manifest": Path(mpath)})
+                    completed = True
                 set_status(out, key, status="DONE", attempt=run, manifest=mpath, statusCounts=manifest["statusCounts"],
                            requests=manifest["requests"])
                 print(f"fetch {key}: DONE attempt {run}; {manifest['statusCounts']}; manifest {mpath}")
                 return 0
             except BaseException as e:                # noqa: BLE001 - Ctrl-C, SIGTERM and SIGHUP too (section 5.2: abort, then retry)
-                with signals_blocked():
-                    ledger.abort_before_result("fetch", key, f"{type(e).__name__}: {e}")
-                set_status(out, key, status="ABORTED", attempt=run, error=f"{type(e).__name__}: {e}")
+                if completed:                         # a signal after complete(): the step is recorded; just stop
+                    set_status(out, key, status="DONE", attempt=run, note=f"interrupted after completion: {type(e).__name__}")
+                    raise
+                if run is not None:                   # begun, not completed: close it so a later attempt may begin
+                    with signals_blocked():
+                        ledger.abort_before_result("fetch", key, f"{type(e).__name__}: {e}")
+                set_status(out, key, status="ABORTED" if run is not None else "REFUSED", attempt=run, error=f"{type(e).__name__}: {e}")
                 if not isinstance(e, Exception):
                     raise
+                if run is None:                       # the ledger refused to begin (e.g. the step already completed): never loop
+                    print(f"REFUSED: fetch {key}: {type(e).__name__}: {e}")
+                    return 2
                 print(f"fetch {key}: attempt {run} aborted: {type(e).__name__}: {e}")
         set_status(out, key, status="FAILED")
         return 3
