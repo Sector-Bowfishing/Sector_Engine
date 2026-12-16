@@ -1,0 +1,230 @@
+"""Offline tests for lake-operator-truth-v3's fetch stage and the Mac mini slots (no network, no water-level values)."""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "..", "tools", "research"))
+import mini_slots  # noqa: E402
+import run_operator_truth_v3 as R3  # noqa: E402
+
+ROBOTS_CWMS = (b"User-agent: *\nAllow: /cwms-data/\nDisallow: /cwms-data/auth/\nDisallow: /cwms-data/catalog/\n"
+               b"Disallow: /cwms-data/timeseries/\n")
+ROBOTS_USBR = b"User-agent: *\nDisallow: /rise/api\n"
+
+
+class FakeNet:
+    def __init__(self, responses):
+        self.responses = responses          # url-prefix -> list of (status, body) served in order (last one repeats)
+        self.calls = []
+
+    def __call__(self, url, accept):
+        self.calls.append(url)
+        for prefix, seq in self.responses.items():
+            if url.startswith(prefix):
+                return seq.pop(0) if len(seq) > 1 else seq[0]
+        return 404, b""
+
+
+def transport(net):
+    t = [0.0]
+    slept = []
+
+    def sleep(s):
+        slept.append(s)
+        t[0] += s
+    tr = R3.Transport(raw_get=net, sleep=sleep, clock=lambda: t[0])
+    return tr, slept
+
+
+class TestProtocolConstants(unittest.TestCase):
+    def test_lock_verifies(self):
+        self.assertEqual(R3.verify_lock(), [])
+
+    def test_lock_refuses_a_changed_protocol(self):
+        with tempfile.TemporaryDirectory() as d:
+            p, lk = os.path.join(d, "p.md"), os.path.join(d, "p.sha256")
+            open(p, "w").write("x")
+            open(lk, "w").write("0" * 64 + "  p.md\n")
+            self.assertTrue(R3.verify_lock(p, lk))
+
+    def test_window_is_the_registered_one(self):
+        self.assertEqual((R3.NIGHTS[0], R3.NIGHTS[-1], len(R3.NIGHTS)), (dt.date(2026, 11, 25), dt.date(2026, 12, 15), 21))
+        b, e = R3.fetch_range("America/Chicago")
+        self.assertEqual((b.date(), e.date()), (dt.date(2026, 11, 19), dt.date(2026, 12, 16)))
+
+    def test_result_steps_and_keys(self):
+        self.assertEqual(R3.RESULT_STEPS, frozenset({"evaluate"}))
+        self.assertEqual(R3.FETCH_KEYS, ("bound", "t1", "t2"))
+
+
+class TestPlan(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.plan = R3.load_plan("bound")
+
+    def test_no_same_series_and_value_first(self):
+        for lake in self.plan["lakes"]:
+            self.assertEqual(lake["series"][0]["role"], "value")
+            for s in lake["series"][1:]:
+                self.assertNotEqual(s["ref"].get("independence"), "SAME_SERIES")
+
+    def test_frame_is_the_accepted_set(self):
+        import build_sample_v2 as BS2
+        n = len(self.plan["lakes"]) + len(self.plan["skipped"])
+        self.assertEqual(n, len(BS2.load_accepted()))
+
+    def test_unreadable_kinds_are_skipped_not_fetched(self):
+        for lake in self.plan["lakes"]:
+            for s in lake["series"]:
+                if s["ref"]["kind"] not in R3.READABLE:
+                    self.assertEqual(s.get("skip"), "NOT_EVALUABLE_READER")
+
+    def test_unknown_key_refused(self):
+        with self.assertRaises(SystemExit):
+            R3.load_plan("t1")
+
+
+class TestTransport(unittest.TestCase):
+    def test_robots_disallow_means_no_request(self):
+        net = FakeNet({"https://data.usbr.gov/robots.txt": [(200, ROBOTS_USBR)]})
+        tr, _ = transport(net)
+        with self.assertRaises(R3.RobotsDisallowed):
+            tr.get("https://data.usbr.gov/rise/api/result?itemId=1")
+        self.assertEqual(net.calls, ["https://data.usbr.gov/robots.txt"])
+
+    def test_cwms_query_form_is_allowed_by_rfc9309_matching(self):
+        net = FakeNet({"https://cwms-data.usace.army.mil/robots.txt": [(200, ROBOTS_CWMS)],
+                       "https://cwms-data.usace.army.mil/cwms-data/timeseries?": [(200, b"{}")]})
+        tr, _ = transport(net)
+        self.assertEqual(tr.get("https://cwms-data.usace.army.mil/cwms-data/timeseries?office=LRH&name=x")[0], 200)
+        with self.assertRaises(R3.RobotsDisallowed):
+            tr.get("https://cwms-data.usace.army.mil/cwms-data/catalog/TIMESERIES?office=LRH")
+
+    def test_unreachable_robots_disallows(self):
+        net = FakeNet({"https://h.example/robots.txt": [(503, b"")]})
+        tr, _ = transport(net)
+        with self.assertRaises(R3.RobotsDisallowed):
+            tr.get("https://h.example/x")
+
+    def test_value_blind_retries(self):
+        net = FakeNet({"https://w.example/robots.txt": [(404, b"")], "https://w.example/d": [(503, b""), (429, b""), (200, b"ok")]})
+        tr, slept = transport(net)
+        self.assertEqual(tr.get("https://w.example/d"), (200, b"ok"))
+        self.assertIn(5, slept)
+        self.assertIn(30, slept)
+        self.assertEqual([x["attempt"] for x in tr.log], [1, 2, 3])
+
+    def test_gives_up_after_three_attempts(self):
+        net = FakeNet({"https://w.example/robots.txt": [(404, b"")], "https://w.example/d": [(500, b"")]})
+        tr, _ = transport(net)
+        self.assertEqual(tr.get("https://w.example/d")[0], 500)
+        self.assertEqual(len([c for c in net.calls if c.endswith("/d")]), R3.MAX_ATTEMPTS)
+
+    def test_no_retry_on_404(self):
+        net = FakeNet({"https://w.example/robots.txt": [(404, b"")], "https://w.example/d": [(404, b"")]})
+        tr, _ = transport(net)
+        self.assertEqual(tr.get("https://w.example/d")[0], 404)
+        self.assertEqual(len([c for c in net.calls if c.endswith("/d")]), 1)
+
+    def test_host_spacing(self):
+        net = FakeNet({"https://w.example/robots.txt": [(404, b"")], "https://w.example/": [(200, b"x")]})
+        tr, slept = transport(net)
+        tr.get("https://w.example/a")
+        tr.get("https://w.example/b")
+        self.assertTrue(any(abs(s - R3.HOST_SPACING_S) < 1e-9 for s in slept))
+
+
+class TestRobots(unittest.TestCase):
+    def test_cwms_longest_match(self):
+        r = R3.Robots(ROBOTS_CWMS.decode())
+        self.assertTrue(r.can_fetch("https://cwms-data.usace.army.mil/cwms-data/timeseries?office=LRH&name=x"))
+        self.assertFalse(r.can_fetch("https://cwms-data.usace.army.mil/cwms-data/timeseries/group?x=1"))
+        self.assertFalse(r.can_fetch("https://cwms-data.usace.army.mil/cwms-data/catalog/TIMESERIES?office=LRH"))
+        self.assertTrue(r.can_fetch("https://cwms-data.usace.army.mil/cwms-data/locations?office=LRH"))
+
+    def test_usbr_rise_api_disallowed(self):
+        self.assertFalse(R3.Robots(ROBOTS_USBR.decode()).can_fetch("https://data.usbr.gov/rise/api/result?itemId=1"))
+
+    def test_wildcards_ties_and_agent_groups(self):
+        r = R3.Robots("User-agent: other\nDisallow: /\n\nUser-agent: *\nDisallow: /*.json$\nAllow: /a\nDisallow: /a\n")
+        self.assertFalse(r.can_fetch("https://h/x/y.json"))
+        self.assertTrue(r.can_fetch("https://h/x/y.json?z=1"))
+        self.assertTrue(r.can_fetch("https://h/a/b"))                 # Allow wins a tie
+        mine = R3.Robots("User-agent: SectorLakeOperatorTruth\nDisallow: /p\n\nUser-agent: *\nDisallow: /\n")
+        self.assertTrue(mine.can_fetch("https://h/q"))
+        self.assertFalse(mine.can_fetch("https://h/p/1"))
+
+    def test_403_robots_disallows_all(self):
+        net = FakeNet({"https://h.example/robots.txt": [(403, b"")]})
+        tr, _ = transport(net)
+        with self.assertRaises(R3.RobotsDisallowed):
+            tr.get("https://h.example/x")
+
+
+class TestStore(unittest.TestCase):
+    def test_write_once_refuses_overwrite(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "a", "b.json")
+            R3.write_once(p, {"x": 1})
+            with self.assertRaises(FileExistsError):
+                R3.write_once(p, {"x": 2})
+            self.assertEqual(json.load(open(p)), {"x": 1})
+
+    def test_run_fetch_stores_raw_readings_without_offset_and_no_comparison(self):
+        body = json.dumps({"value": {"timeSeries": [{"values": [{"value": [
+            {"value": "100.00", "dateTime": "2026-11-26T05:45:00.000-00:00"}]}]}]}}).encode()
+        net = FakeNet({"https://waterservices.usgs.gov/robots.txt": [(404, b"")], "https://waterservices.usgs.gov/nwis/iv/": [(200, body)],
+                       "https://data.usbr.gov/robots.txt": [(200, ROBOTS_USBR)]})
+        tr, _ = transport(net)
+        plan = {"key": "bound", "skipped": [], "inputs": {}, "lakes": [{"lakeId": "Test Lake|XX", "timeZone": "America/Chicago", "series": [
+            {"role": "value", "ref": {"kind": "usgs", "key": ["01", "62614"], "station": "01", "series": "62614", "offsetFt": 2.5}},
+            {"role": "candidate", "ref": {"kind": "rise", "key": ["9"], "station": "9", "offsetFt": 0.0}},
+            {"role": "candidate", "ref": {"kind": "tvaOperatingGuide", "key": ["K"]}, "skip": "NOT_EVALUABLE_READER"}]}]}
+        with tempfile.TemporaryDirectory() as d:
+            m = R3.run_fetch(plan, d, tr, [d])
+            self.assertEqual(m["statusCounts"], {"OK": 1, "NOT_EVALUABLE_ROBOTS": 1, "NOT_EVALUABLE_READER": 1})
+            rec = json.load(open(os.path.join(d, m["files"][0]["path"])))
+            self.assertEqual(rec["readings"], [["2026-11-26T05:45:00Z", 100.0]])      # offset NOT applied
+            self.assertEqual(rec["ref"]["offsetFt"], 2.5)                               # recorded for the evaluation
+            for f in m["files"]:                                                        # the manifest holds no comparison or metric
+                self.assertEqual(set(f), {"lakeId", "role", "series", "status", "path", "n", "sha256"})
+
+
+class TestMiniSlots(unittest.TestCase):
+    def test_two_slots_then_queue(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = mini_slots.try_slot("a", d)
+            b = mini_slots.try_slot("b", d)
+            self.assertIsNotNone(a)
+            self.assertIsNotNone(b)
+            self.assertIsNone(mini_slots.try_slot("c", d))
+            self.assertEqual(sorted(h["job"] for h in mini_slots.holders(d)), ["a", "b"])
+            with self.assertRaises(mini_slots.SlotTimeout):
+                with mini_slots.slot("c", d, poll_s=0.01, timeout_s=0.05):
+                    pass
+            mini_slots.release(a[1])
+            with mini_slots.slot("c", d, poll_s=0.01, timeout_s=1) as idx:
+                self.assertEqual(idx, a[0])
+            mini_slots.release(b[1])
+            self.assertEqual(mini_slots.holders(d), [None, None])
+
+    def test_disk_floor(self):
+        with tempfile.TemporaryDirectory() as d:
+            ok, free = mini_slots.disk_ok([d], floor=1)
+            self.assertTrue(ok)
+            ok, _ = mini_slots.disk_ok([d], floor=free[d] + 1)
+            self.assertFalse(ok)
+            past = dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=1)
+            with self.assertRaises(TimeoutError):
+                mini_slots.wait_for_disk([d], floor=free[d] * 10 + 1, recheck_s=0, deadline=past)
+
+
+if __name__ == "__main__":
+    unittest.main()
