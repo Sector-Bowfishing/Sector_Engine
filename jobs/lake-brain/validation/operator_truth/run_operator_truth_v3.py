@@ -30,6 +30,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -365,14 +366,14 @@ def cmd_fetch(key: str) -> int:
                                  on_wait=lambda free: set_status(out, key, status="WAITING_DISK", free=free))
         ledger = open_ledger(root)
         for attempt_try in range(FETCH_STEP_RETRIES + 1):
-            run = ledger.begin("fetch", key, args={"key": key}, inputs={"protocol": PREREG_PATH})
+            run = ledger.begin("fetch", key, args={"key": key}, inputs={"protocol": Path(PREREG_PATH)})
             store = os.path.join(out, "raw", key, f"attempt-{run}")
             try:
                 manifest = run_fetch(plan, store, Transport(), ["/", root],
                                      on_lake=lambda i, n: set_status(out, key, status="RUNNING", slot=idx, attempt=run, done=i, of=n))
                 mpath = os.path.join(store, "MANIFEST.json")
                 write_once(mpath, manifest)
-                ledger.complete("fetch", key, outputs={"manifest": mpath})
+                ledger.complete("fetch", key, outputs={"manifest": Path(mpath)})
                 set_status(out, key, status="DONE", attempt=run, manifest=mpath, statusCounts=manifest["statusCounts"],
                            requests=manifest["requests"])
                 print(f"fetch {key}: DONE attempt {run}; {manifest['statusCounts']}; manifest {mpath}")
@@ -415,7 +416,14 @@ def main(argv=None) -> int:
         print(open_ledger(research_root()).post_anchor_text())
         return 0
     if a.cmd == "fetch":
-        return cmd_fetch(a.key)
+        try:
+            return cmd_fetch(a.key)
+        except BaseException as e:                    # noqa: BLE001 - make a refusal visible in the queue, then re-raise
+            try:
+                set_status(out_root(research_root()), a.key, status="FAILED", error=f"{type(e).__name__}: {e}")
+            except BaseException:                     # noqa: BLE001
+                pass
+            raise
     if a.cmd == "status":
         out = out_root(research_root())
         q = os.path.join(out, "queue")
