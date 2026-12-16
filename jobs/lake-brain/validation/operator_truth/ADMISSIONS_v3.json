@@ -1,0 +1,18 @@
+{
+ "protocol": "lake-operator-truth-v3",
+ "rule": "PREREGISTRATION_v3.md section 3.2: a table is admitted when its draft PR has pushed it with a sha256 by 2026-12-21T00:00Z; pinned by commit and sha256",
+ "tables": [
+  {
+   "key": "t3",
+   "session": "Lake level sources for the 194 no-source lakes",
+   "pr": "Sector-Bowfishing/Sector_Engine#325",
+   "commit": "7ad75eec919cb9dd5686ceaf32c2cb1cecb71033",
+   "path": "docs/brains/LAKE_BRAIN_NO_SOURCE_194_2026-12-16.md",
+   "sha256": "41a89fe4a32345f55f8f4ce9d88fe8b30f8178e050e5cfdb7d6a786e204c0b40",
+   "admittedUtc": "2026-12-16T22:52Z",
+   "status": "NOT_IN_FRAME",
+   "note": "Its lakes have no runtime binding, so no Brain value (section 2). Recorded only; no value is fetched for them under v3. The file is a report, not a per-series table."
+  }
+ ],
+ "pending": ["t1 (USGS sessions)", "t2 (RISE, NWS, state agencies, TVA and other operators)"]
+}
