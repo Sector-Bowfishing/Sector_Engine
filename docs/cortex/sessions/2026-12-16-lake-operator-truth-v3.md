@@ -26,7 +26,10 @@ other agencies and operators (`t2`), and the 194 no-source lakes (`t3`, outside 
    1 s spacing per host, and RFC 9309 robots matching.
 4. **Mac mini capacity and disk** (`tools/research/mini_slots.py`, `933fb830`): there are two shared flock slots in `mini-slots/` beside the
    research home, and the rest wait. A 20 GiB floor applies on `/` and on the research volume; below it a job waits, and nothing is deleted.
-5. **`bound` fetch queued and running** in slot 0 since 22:35:51Z (nohup + caffeinate; status in `validation/operator-truth-v3/queue/`).
+5. **`bound` fetch DONE** (slot 0, 22:35:51Z–23:09:50Z, attempt 1, 461 requests). 254 lakes, 467 series: 425 OK, 30 NOT_EVALUABLE_ROBOTS
+   (all RISE), 10 NOT_EVALUABLE_READER (8 TVA operating guide, 2 HADS daily), 2 A1_UNVERIFIED. CWMS robots.txt parsed and the query form
+   allowed; USGS and NWPS robots.txt 404 (allow). Step MANIFEST sha256 `778af0c8…568a`. Registered in the research manifest as item
+   `operator-truth-v3-bound-2026-12-16` (sha256-tree-v1 `71dbe9e9…4346`, 468 files, ACTIVE); no comparison computed.
 6. **Freeze builder** (`2ac39b4b`): `build_sample_v3.py` (screens D1–D6, §3.3 choice, reachability). No table is admitted yet and no
    `sample_v3.json` exists.
 
@@ -81,8 +84,8 @@ robots states are in the manifest's `robots` block and are checked before the fr
 - Nothing deleted. No status, score, rubric, binding, accepted list, live setting or database changed. Nothing on the MacBook Pro.
 
 ## Closeout
-`lake-brain/closeouts/2026-12-16-operator-truth-v3.md` in the research home (written when the `bound` fetch ends; task OPEN: waiting on
-tables and F1).
+`lake-brain/closeouts/2026-12-16-operator-truth-v3.md` in the research home (written 23:20Z; research-check --closeout: 0 findings; task OPEN:
+waiting on tables t1/t2, the census tier wiring and F1).
 
 ## Cortex gaps
 CG-3.1-29 (below, in `CORTEX_GAPS.md`).
