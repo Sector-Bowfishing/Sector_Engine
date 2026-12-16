@@ -11,12 +11,15 @@ in the same write set). Gates, all fail closed:
   4. observed    kind `measured` AND observationType `OBSERVED`, with a lake-sensor source (usgsLakeSensor / cwmsLakeSensor) in its
                  provenance and a source observation time (lastObservationAt). Anything else (modeled, estimate, proxy, satellite,
                  unavailable) gets no copy: NOT_OBSERVED
-  4b. own sensor the reading is the lake's OWN sensor: the lake has a verified entry in customer_water_temp_own_sensors.json, a
-                 lake-sensor source in the provenance has exactly that entry's sourceId, and the Brain did not flag the reading as
-                 `measurementFromNearbyGauge`. Anything else (a nearby lake gauge, a river or tailwater site, another lake's sensor, an
-                 unverified or missing entry) gets no copy: NOT_OWN_SENSOR
+  4b. own sensor the reading is the lake's OWN sensor: the lake has a verified entry in customer_water_temp_own_sensors.json, the
+                 provenance names exactly ONE lake-sensor source and it has that entry's sourceId, and the Brain did not flag the reading
+                 as `measurementFromNearbyGauge`. Anything else (a nearby lake gauge, a river or tailwater site, another lake's sensor, two
+                 lake sensors, an unverified or missing entry) gets no copy: NOT_OWN_SENSOR. When the list itself is missing or malformed
+                 no lake has an own sensor, and the reason is OWN_SENSOR_LIST_INVALID (the pass still runs, so stored copies are withdrawn)
   5. value       currentTempF is a finite number and `unit` is exactly "degF" (a missing or other unit is refused, never converted)
   6. not expired lastObservationAt is not more than 10 minutes in the future, and observedAt + staleAfterHours (the Brain's own rule) is not before now; that sum is the copy's freshUntil
+  7. same reading the own-sensor source's lastObservationAt is the state's lastObservationAt, so the value is that sensor's reading:
+                 otherwise NOT_OWN_SENSOR
 
 Own sensor only (owner approval, Michael, 2026-12-15, Sector_Ops #51 comment 7750480813): "observed" means the lake's own sensor. A
 nearby lake gauge, or any river or tailwater reading, does not count as observed, so that lake stays model-only (no customer copy). The
@@ -46,32 +49,58 @@ UNIT = "degF"
 OBSERVED_SOURCE_TYPES = frozenset({"usgsLakeSensor", "cwmsLakeSensor"})
 NOT_OBSERVED = "NOT_OBSERVED"
 NOT_OWN_SENSOR = "NOT_OWN_SENSOR"
+OWN_SENSOR_LIST_INVALID = "OWN_SENSOR_LIST_INVALID"
 #: The Brain's flag for a reading taken from a nearby USGS lake gauge rather than the lake's configured sensor.
 NEARBY_FLAG = "measurementFromNearbyGauge"
 OWN_SENSORS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "customer_water_temp_own_sensors.json")
 
 
+class OwnSensorListError(ValueError):
+    """The own-sensor list is missing, unreadable or malformed: no lake may be treated as having an own sensor."""
+
+
+def _site_checked(entry: dict) -> bool:
+    """True when siteCheck records evidence (not missing, blank, PENDING or REJECTED)."""
+    check = entry.get("siteCheck")
+    return isinstance(check, str) and bool(check.strip()) and not check.strip().upper().startswith(("PENDING", "REJECTED"))
+
+
 def own_sensors(path: str = OWN_SENSORS_FILE) -> dict:
-    """{lakeId: sourceId} for the VERIFIED own sensors only (an unverified or rejected entry is not a lake's own sensor)."""
-    doc = json.load(open(path, encoding="utf-8"))
-    return {e["lakeId"]: e["sourceId"] for e in doc.get("sensors") or []
-            if isinstance(e, dict) and e.get("verified") is True and isinstance(e.get("lakeId"), str) and isinstance(e.get("sourceId"), str)}
+    """{lakeId: sourceId} for the VERIFIED own sensors only. An unverified or rejected entry, or one marked verified without a recorded
+    site check, is not a lake's own sensor. Raises OwnSensorListError when the file is missing or malformed, or lists a lake twice."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            doc = json.load(f)
+    except (OSError, ValueError) as e:
+        raise OwnSensorListError(f"own-sensor list unreadable: {e}") from e
+    entries = doc.get("sensors") if isinstance(doc, dict) else None
+    if not isinstance(entries, list) or not all(isinstance(e, dict) and isinstance(e.get("lakeId"), str) and e["lakeId"] for e in entries):
+        raise OwnSensorListError("own-sensor list malformed: `sensors` must be a list of entries, each with a lakeId")
+    ids = [e["lakeId"] for e in entries]
+    if len(set(ids)) != len(ids):
+        raise OwnSensorListError(f"own-sensor list names a lake twice: {sorted({i for i in ids if ids.count(i) > 1})}")
+    return {e["lakeId"]: e["sourceId"] for e in entries
+            if e.get("verified") is True and _site_checked(e) and isinstance(e.get("sourceId"), str) and e["sourceId"]}
 
 
-def _own_sensor(state, lake_id: str, own: dict) -> bool:
-    """True only when the reading came from this lake's verified own sensor (see gate 4b)."""
-    sid = own.get(lake_id)
-    if not sid:
-        return False
+def _lake_sensor_sources(state) -> list:
+    """The provenance's lake-sensor sources (never a model, proxy or satellite source)."""
     prov = state.get("provenance")
-    if not isinstance(prov, dict):
-        return False
-    flags = prov.get("qualityFlags")
+    sources = prov.get("sources") if isinstance(prov, dict) else None
+    return [s for s in sources if isinstance(s, dict) and s.get("sourceType") in OBSERVED_SOURCE_TYPES] if isinstance(sources, list) else []
+
+
+def _own_sensor_source(state, lake_id: str, own: dict) -> dict | None:
+    """The state's one lake-sensor source when it is this lake's verified own sensor (see gate 4b), else None. Two lake-sensor sources are
+    refused: nothing in the state says which of them the value came from."""
+    sid = own.get(lake_id)
+    sources = _lake_sensor_sources(state)
+    if not sid or len(sources) != 1 or sources[0].get("sourceId") != sid:
+        return None
+    flags = state["provenance"].get("qualityFlags")
     if flags is not None and (not isinstance(flags, list) or NEARBY_FLAG in flags):
-        return False
-    sources = prov.get("sources")
-    return isinstance(sources, list) and any(isinstance(x, dict) and x.get("sourceType") in OBSERVED_SOURCE_TYPES and x.get("sourceId") == sid
-                                             for x in sources)
+        return None
+    return sources[0]
 
 
 def copy_path(lake_id: str) -> str:
@@ -81,13 +110,6 @@ def copy_path(lake_id: str) -> str:
 def stale_after_hours(updates: dict):
     """The Brain's published staleAfterHours, from its registry write (whole node or the child); None when absent."""
     return CC.stale_after_hours(updates, BRAIN_KEY)
-
-
-def _observed_source(state) -> bool:
-    """True when the state's provenance names a lake sensor/gauge source (never a model, proxy or satellite source)."""
-    prov = state.get("provenance")
-    sources = prov.get("sources") if isinstance(prov, dict) else None
-    return isinstance(sources, list) and any(isinstance(s, dict) and s.get("sourceType") in OBSERVED_SOURCE_TYPES for s in sources)
 
 
 def copy_for(state, lake_id: str, *, readiness: str | None, stale_hours, runner: str, publish_id: str, now: dt.datetime,
@@ -100,9 +122,10 @@ def copy_for(state, lake_id: str, *, readiness: str | None, stale_hours, runner:
         return None, "NO_PUBLICATION"
     if state.get("stale") is not False or state.get("evidenceStale") is not False:
         return None, "STALE"
-    if state.get("kind") != "measured" or state.get("observationType") != "OBSERVED" or not _observed_source(state):
+    if state.get("kind") != "measured" or state.get("observationType") != "OBSERVED" or not _lake_sensor_sources(state):
         return None, NOT_OBSERVED
-    if not _own_sensor(state, lake_id, own_sensors() if own is None else own):
+    source = _own_sensor_source(state, lake_id, own_sensors() if own is None else own)
+    if source is None:
         return None, NOT_OWN_SENSOR
     observed = CC.utc(state.get("lastObservationAt"))
     if observed is None:
@@ -117,6 +140,8 @@ def copy_for(state, lake_id: str, *, readiness: str | None, stale_hours, runner:
     until = observed + dt.timedelta(hours=stale_hours)
     if now > until:
         return None, "STALE"
+    if CC.utc(source.get("lastObservationAt")) != observed:      # the value is not (provably) this sensor's reading
+        return None, NOT_OWN_SENSOR
     return {"schema": SCHEMA, "lakeId": lake_id, "status": "AVAILABLE", "valueF": value, "kind": "measured", "observedAt": CC._iso(observed),
             "freshUntil": CC._iso(until), "runner": CC.check_runner(runner), "publishId": publish_id}, "AVAILABLE"
 
@@ -133,8 +158,16 @@ def plan(updates: dict, previous: dict, *, readiness: str | None, runner: str, p
     hours = stale_after_hours(updates)
     if CC._num(hours) is None:                   # not in this write set (an unchanged registry section is not re-sent): the stored value
         hours = stored_stale_hours
-    own = own_sensors() if own is None else own
-    return CC.plan_lakes(states, previous, path_for=copy_path,
-                         copy_for=lambda lid: copy_for(states.get(lid), lid, readiness=readiness, stale_hours=hours, runner=runner,
-                                                       publish_id=publish_id, now=now, own=own),
-                         unknown_for=lambda lid: unknown_copy(lid, runner=runner, publish_id=publish_id))
+    list_error = False
+    if own is None:
+        try:
+            own = own_sensors()
+        except OwnSensorListError:               # never stop the pass: that would leave stored copies up. No lake has an own sensor.
+            own, list_error = {}, True
+    writes, reasons = CC.plan_lakes(states, previous, path_for=copy_path,
+                                    copy_for=lambda lid: copy_for(states.get(lid), lid, readiness=readiness, stale_hours=hours, runner=runner,
+                                                                  publish_id=publish_id, now=now, own=own),
+                                    unknown_for=lambda lid: unknown_copy(lid, runner=runner, publish_id=publish_id))
+    if list_error:                               # reported through the pass's reason counts (customer_lane.write_pass)
+        reasons = {lid: OWN_SENSOR_LIST_INVALID if why == NOT_OWN_SENSOR else why for lid, why in reasons.items()}
+    return writes, reasons
