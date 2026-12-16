@@ -228,3 +228,65 @@ class TestMiniSlots(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFreezeScreens(unittest.TestCase):
+    """build_sample_v3 screens D1-D6 and the section 3.3 choice, on synthetic rows (no values)."""
+
+    @staticmethod
+    def row(**kw):
+        base = {"lakeId": "L", "ref": {"kind": "usgs", "key": ["0999", "62614"], "station": "0999", "series": "62614"},
+                "sessionOnLake": "ON_LAKE", "sessionIndependence": "independent", "censusClass": "POOL", "censusTier": "INDEPENDENT_AGENCY",
+                "equalsBound": False, "datum": "NGVD29", "datumConstantFt": None, "cadence": "SUB_DAILY", "historyCovers": True,
+                "robotsOk": True, "readerAvailable": True}
+        base.update(kw)
+        return base
+
+    def s(self, **kw):
+        import build_sample_v3 as B3
+        return B3.screen(self.row(**kw), "NGVD29", True, "CWMS")[0]
+
+    def test_clean_row_is_a_verdict_candidate(self):
+        self.assertEqual(self.s(), "VERDICT_CANDIDATE")
+
+    def test_exclusions(self):
+        self.assertEqual(self.s(sessionIndependence="not independent"), "EXCLUDED")
+        self.assertEqual(self.s(censusTier="NOT_INDEPENDENT"), "EXCLUDED")
+        self.assertEqual(self.s(censusClass="TAILWATER"), "EXCLUDED")
+        self.assertEqual(self.s(equalsBound=True), "EXCLUDED")
+
+    def test_report_only_on_any_doubt(self):
+        for kw in ({"sessionIndependence": "unclear"}, {"censusTier": "UNCERTAIN"}, {"censusTier": None}, {"datum": None},
+                   {"datum": "NAVD88"}, {"historyCovers": None}, {"sessionOnLake": None}, {"censusClass": "UNKNOWN"}, {"cadence": None}):
+            self.assertEqual(self.s(**kw), "REPORT_ONLY", kw)
+
+    def test_published_datum_constant_allows_a_different_datum(self):
+        self.assertEqual(self.s(datum="LOCAL", datumConstantFt=500.0), "VERDICT_CANDIDATE")
+
+    def test_not_evaluable(self):
+        self.assertEqual(self.s(robotsOk=False), "NOT_EVALUABLE_ROBOTS")
+        self.assertEqual(self.s(readerAvailable=False), "NOT_EVALUABLE_READER")
+
+    def test_nwps_primary_is_report_only(self):
+        import build_sample_v3 as B3
+        self.assertEqual(B3.screen(self.row(), "NGVD29", True, "NWS")[0], "REPORT_ONLY")
+
+    def test_build_on_real_frame_with_no_tables_matches_bound_only_counts(self):
+        import build_sample_v2 as BS2
+        import build_sample_v3 as B3
+        s = B3.build(BS2.load_generated(), BS2.load_accepted(), BS2.load_reviewed(), {})
+        self.assertEqual(s["frameCount"], len(BS2.load_accepted()))
+        self.assertFalse(s["verdictReachable"])
+        self.assertEqual(s["independentSubset"]["lakes"], 0)           # no census tier computed for bound truths: none independent
+
+    def test_discovered_tier1_wins_and_rows_outside_the_frame_are_recorded(self):
+        import build_sample_v2 as BS2
+        import build_sample_v3 as B3
+        acc = BS2.load_accepted()
+        lake = next(l for l in acc if BS2.load_generated()[l]["live"][0]["provider"] == "cwms")
+        s = B3.build(BS2.load_generated(), acc, BS2.load_reviewed(),
+                     {"t1": [self.row(lakeId=lake, datum=None, datumConstantFt=None) | {"datum": "X", "datumConstantFt": 1.0},
+                             self.row(lakeId="Nowhere|ZZ")]})
+        l = next(x for x in s["lakes"] if x["lakeId"] == lake)
+        self.assertEqual((l["status"], l["truth"]["source"], l["truth"]["tier"], l["independent"]), ("VERDICT", "t1", 1, True))
+        self.assertEqual(s["notInFrame"][0]["lakeId"], "Nowhere|ZZ")
