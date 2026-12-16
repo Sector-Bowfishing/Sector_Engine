@@ -147,7 +147,8 @@ class Robots:
 
     def __init__(self, text: str = "", allow_all: bool = False, disallow_all: bool = False):
         self.allow_all, self.disallow_all = allow_all, disallow_all
-        groups, agents, rules, last_was_agent = {}, [], [], False
+        groups: list[tuple[list[str], list[tuple[bool, str]]]] = []
+        in_agents = False
         for raw in text.splitlines():
             line = raw.split("#", 1)[0].strip()
             if ":" not in line:
@@ -155,20 +156,20 @@ class Robots:
             field, value = (x.strip() for x in line.split(":", 1))
             field = field.lower()
             if field == "user-agent":
-                if not last_was_agent:
-                    agents, rules = [], []
-                agents.append(value.lower())
-                for a in agents:
-                    groups.setdefault(a, rules)
-                last_was_agent = True
+                if not in_agents:
+                    groups.append(([], []))
+                groups[-1][0].append(value.lower())
+                in_agents = True
             elif field in ("allow", "disallow"):
-                last_was_agent = False
-                if agents and value:
-                    rules.append((field == "allow", value))
+                in_agents = False
+                if groups and value:
+                    groups[-1][1].append((field == "allow", value))
             else:
-                last_was_agent = False
+                in_agents = False
         token = UA.split("/", 1)[0].lower()
-        self.rules = groups.get(token, groups.get("*", []))
+        mine = [r for agents, rules in groups if token in agents for r in rules]           # RFC 9309: groups for one agent are merged
+        star = [r for agents, rules in groups if "*" in agents for r in rules]
+        self.rules = mine if any(token in agents for agents, _ in groups) else star
 
     @staticmethod
     def _match(pattern: str, path: str) -> bool:
@@ -233,7 +234,7 @@ class Transport:
         parts = urllib.parse.urlsplit(url)
         host = parts.hostname or ""
         if host not in self.robots:
-            st, body = self._once(f"{parts.scheme}://{host}/robots.txt", "text/plain")
+            st, body = self._retrying(f"{parts.scheme}://{host}/robots.txt", "text/plain")
             if 200 <= st < 300:
                 rp, state = Robots(body.decode("utf-8", "replace")), "PARSED"
             elif 400 <= st < 500 and st not in (401, 403, 429):
@@ -248,13 +249,19 @@ class Transport:
         if not self.robots_ok(url):
             self.log.append({"url": url, "status": "ROBOTS_DISALLOWED", "attempt": 0})
             raise RobotsDisallowed(url)
+        return self._retrying(url, accept)
+
+    def _retrying(self, url: str, accept: str) -> tuple[int, bytes]:
+        """Up to MAX_ATTEMPTS attempts; a timeout or network error (status -1), 408, 429 or 5xx is retried, on status alone (value-blind).
+        After the last failure the status is returned (599 = no response) and the error text is kept in the request log."""
         st, body = -1, b""
         for attempt in range(1, MAX_ATTEMPTS + 1):
             st, body = self._once(url, accept)
             self.log.append({"url": url, "status": st, "attempt": attempt, "bytes": len(body) if st == 200 else 0,
+                             "error": body.decode("utf-8", "replace")[:300] if st == -1 else None,
                              "utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
             if st != -1 and st not in RETRY_STATUS:
-                return st, (body if st != -1 else b"")
+                return st, body
             if attempt < MAX_ATTEMPTS:
                 self.sleep(RETRY_WAITS_S[attempt - 1])
         return (st if st != -1 else 599), b""
@@ -311,7 +318,7 @@ def run_fetch(plan: dict, store: str, tr: Transport, disk_paths, on_lake=None) -
             rec.update(lakeId=lake["lakeId"], role=s["role"], index=j, protocol=PROTOCOL)
             rel = os.path.join(safe(lake["lakeId"]), f"{j:02d}-{s['role']}-{safe(series_id(s['ref']))}.json")
             files.append({"lakeId": lake["lakeId"], "role": s["role"], "series": rec["series"], "status": rec["status"], "path": rel,
-                          "n": len(rec["readings"]), "sha256": write_once(os.path.join(store, rel), rec)})
+                          "sha256": write_once(os.path.join(store, rel), rec)})
             counts[rec["status"]] = counts.get(rec["status"], 0) + 1
         if on_lake:
             on_lake(i + 1, len(plan["lakes"]))
@@ -341,7 +348,18 @@ def open_ledger(root: str):
     return Ledger.for_brain("lake-brain", PROTOCOL, sha256_file(PREREG_PATH), repo=REPO, result_steps=RESULT_STEPS)
 
 
+class Interrupted(BaseException):
+    pass
+
+
+def _on_signal(signum, _frame):
+    raise Interrupted(f"signal {signum}")
+
+
 def cmd_fetch(key: str) -> int:
+    import signal
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, _on_signal)
     if key not in FETCH_KEYS:
         print(f"REFUSED: unknown fetch key {key!r} (protocol keys: {', '.join(FETCH_KEYS)})")
         return 2
@@ -360,6 +378,8 @@ def cmd_fetch(key: str) -> int:
     def waiting(h):
         set_status(out, key, status="QUEUED", waitingFor=h)
 
+    mini_slots.wait_for_disk(["/", root], deadline=FETCH_DEADLINE,
+                             on_wait=lambda free: set_status(out, key, status="QUEUED_WAITING_DISK", free=free))
     with mini_slots.slot(f"{PROTOCOL}:fetch:{key}", on_wait=waiting) as idx:
         set_status(out, key, status="RUNNING", slot=idx)
         mini_slots.wait_for_disk(["/", root], deadline=FETCH_DEADLINE,
@@ -378,8 +398,11 @@ def cmd_fetch(key: str) -> int:
                            requests=manifest["requests"])
                 print(f"fetch {key}: DONE attempt {run}; {manifest['statusCounts']}; manifest {mpath}")
                 return 0
-            except Exception as e:                    # noqa: BLE001
+            except BaseException as e:                # noqa: BLE001 - Ctrl-C, SIGTERM and SIGHUP too (section 5.2: abort, then retry)
                 ledger.abort_before_result("fetch", key, f"{type(e).__name__}: {e}")
+                if not isinstance(e, Exception):
+                    set_status(out, key, status="ABORTED", attempt=run, error=f"{type(e).__name__}: {e}")
+                    raise
                 set_status(out, key, status="ABORTED", attempt=run, error=f"{type(e).__name__}: {e}")
                 print(f"fetch {key}: attempt {run} aborted: {type(e).__name__}: {e}")
         set_status(out, key, status="FAILED")

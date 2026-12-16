@@ -119,7 +119,7 @@ class TestTransport(unittest.TestCase):
         self.assertEqual(tr.get("https://w.example/d"), (200, b"ok"))
         self.assertIn(5, slept)
         self.assertIn(30, slept)
-        self.assertEqual([x["attempt"] for x in tr.log], [1, 2, 3])
+        self.assertEqual([x["attempt"] for x in tr.log if x["url"].endswith("/d")], [1, 2, 3])
 
     def test_gives_up_after_three_attempts(self):
         net = FakeNet({"https://w.example/robots.txt": [(404, b"")], "https://w.example/d": [(500, b"")]})
@@ -194,7 +194,7 @@ class TestStore(unittest.TestCase):
             self.assertEqual(rec["readings"], [["2026-11-26T05:45:00Z", 100.0]])      # offset NOT applied
             self.assertEqual(rec["ref"]["offsetFt"], 2.5)                               # recorded for the evaluation
             for f in m["files"]:                                                        # the manifest holds no comparison or metric
-                self.assertEqual(set(f), {"lakeId", "role", "series", "status", "path", "n", "sha256"})
+                self.assertEqual(set(f), {"lakeId", "role", "series", "status", "path", "sha256"})
 
 
 class TestMiniSlots(unittest.TestCase):
@@ -234,7 +234,7 @@ class TestFreezeScreens(unittest.TestCase):
     """build_sample_v3 screens D1-D6 and the section 3.3 choice, on synthetic rows (no values)."""
 
     @staticmethod
-    def row(**kw):
+    def row(**kw):  # noqa: N805
         base = {"lakeId": "L", "ref": {"kind": "usgs", "key": ["0999", "62614"], "station": "0999", "series": "62614"},
                 "sessionOnLake": "ON_LAKE", "sessionIndependence": "independent", "censusClass": "POOL", "censusTier": "INDEPENDENT_AGENCY",
                 "equalsBound": False, "datum": "NGVD29", "datumConstantFt": None, "cadence": "SUB_DAILY", "historyCovers": True,
@@ -252,7 +252,8 @@ class TestFreezeScreens(unittest.TestCase):
     def test_exclusions(self):
         self.assertEqual(self.s(sessionIndependence="not independent"), "EXCLUDED")
         self.assertEqual(self.s(censusTier="NOT_INDEPENDENT"), "EXCLUDED")
-        self.assertEqual(self.s(censusClass="TAILWATER"), "EXCLUDED")
+        self.assertEqual(self.s(censusClass="TAILWATER", sessionOnLake=None), "EXCLUDED")
+        self.assertEqual(self.s(censusClass="TAILWATER", sessionOnLake="NOT_ON_LAKE"), "EXCLUDED")
         self.assertEqual(self.s(equalsBound=True), "EXCLUDED")
 
     def test_report_only_on_any_doubt(self):
@@ -283,10 +284,66 @@ class TestFreezeScreens(unittest.TestCase):
         import build_sample_v2 as BS2
         import build_sample_v3 as B3
         acc = BS2.load_accepted()
-        lake = next(l for l in acc if BS2.load_generated()[l]["live"][0]["provider"] == "cwms")
-        s = B3.build(BS2.load_generated(), acc, BS2.load_reviewed(),
-                     {"t1": [self.row(lakeId=lake, datum=None, datumConstantFt=None) | {"datum": "X", "datumConstantFt": 1.0},
-                             self.row(lakeId="Nowhere|ZZ")]})
+        gen, rev = BS2.load_generated(), BS2.load_reviewed()
+        def ok(l):
+            a = BS2.assign(gen[l], rev)
+            return (a["valueDatum"] and a["primary"]["family"] != "NWS" and a["primary"]["kind"] not in ("rise", "tva")
+                    and a["status"] not in ("EXCLUDED_A1_UNVERIFIED", "EXCLUDED_BRAIN_VALUE_NOT_RECONSTRUCTIBLE"))
+        lake = next(l for l in acc if ok(l))
+        vd = BS2.assign(gen[lake], rev)["valueDatum"]
+        s = B3.build(gen, acc, rev, {"t1": [self.row(lakeId=lake, datum=vd), self.row(lakeId="Nowhere|ZZ")]})
         l = next(x for x in s["lakes"] if x["lakeId"] == lake)
         self.assertEqual((l["status"], l["truth"]["source"], l["truth"]["tier"], l["independent"]), ("VERDICT", "t1", 1, True))
         self.assertEqual(s["notInFrame"][0]["lakeId"], "Nowhere|ZZ")
+
+
+class TestReviewFixes(unittest.TestCase):
+    def test_repeated_star_groups_are_merged(self):
+        r = R3.Robots("User-agent: *\nAllow: /\n\nUser-agent: other\nDisallow: /x\n\nUser-agent: *\nDisallow: /secret\n")
+        self.assertFalse(r.can_fetch("https://h/secret/a"))
+        self.assertTrue(r.can_fetch("https://h/x"))
+
+    def test_robots_fetch_is_retried(self):
+        net = FakeNet({"https://h.example/robots.txt": [(503, b""), (200, b"User-agent: *\nDisallow:\n")], "https://h.example/d": [(200, b"ok")]})
+        tr, _ = transport(net)
+        self.assertEqual(tr.get("https://h.example/d"), (200, b"ok"))
+
+    def test_network_error_text_is_logged_after_exhaustion(self):
+        def boom(url, accept):
+            if url.endswith("robots.txt"):
+                return 404, b""
+            raise OSError("connection refused")
+        tr, _ = transport(boom)
+        self.assertEqual(tr.get("https://h.example/d")[0], 599)
+        self.assertIn("connection refused", tr.log[-1]["error"])
+
+    def test_unknown_robots_and_unknown_value_datum_are_not_verdict(self):
+        import build_sample_v3 as B3
+        row = TestFreezeScreens.row(robotsOk=None)
+        self.assertEqual(B3.screen(row, "NGVD29", True, "CWMS")[0], "NOT_EVALUABLE_ROBOTS")
+        self.assertEqual(B3.screen(TestFreezeScreens.row(), None, True, "CWMS")[0], "REPORT_ONLY")
+
+    def test_disagreeing_identity_is_report_only(self):
+        import build_sample_v3 as B3
+        self.assertEqual(B3.screen(TestFreezeScreens.row(censusClass="TAILWATER"), "NGVD29", True, "CWMS")[0], "REPORT_ONLY")
+
+    def test_tva_guide_is_never_a_verdict_truth(self):
+        import build_sample_v2 as BS2
+        import build_sample_v3 as B3
+        s = B3.build(BS2.load_generated(), BS2.load_accepted(), BS2.load_reviewed(), {})
+        for l in s["lakes"]:
+            if l["truth"]:
+                self.assertIn(l["truth"]["ref"]["kind"], B3.TRUTH_READABLE, l["lakeId"])
+
+    def test_freeze_refused_without_census_tier_of_bound(self):
+        import build_sample_v3 as B3
+        self.assertEqual(B3.main([]), 2)
+
+    def test_manifest_has_no_reading_counts(self):
+        net = FakeNet({"https://waterservices.usgs.gov/robots.txt": [(404, b"")], "https://waterservices.usgs.gov/": [(404, b"")]})
+        tr, _ = transport(net)
+        plan = {"key": "bound", "skipped": [], "inputs": {}, "lakes": [{"lakeId": "T|XX", "timeZone": "UTC", "series": [
+            {"role": "value", "ref": {"kind": "usgs", "key": ["1", "62614"], "station": "1", "series": "62614"}}]}]}
+        with tempfile.TemporaryDirectory() as d:
+            m = R3.run_fetch(plan, d, tr, [d])
+            self.assertNotIn("n", m["files"][0])

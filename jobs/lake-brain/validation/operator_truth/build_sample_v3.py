@@ -32,6 +32,9 @@ OUT = os.path.join(HERE, "sample_v3.json")
 TABLE_KEYS = ("t1", "t2")
 DISCOVERED = {k: os.path.join(HERE, f"discovered_{k}.json") for k in TABLE_KEYS}
 V1_MIN_SCORED, V1_MIN_STRATA, V1_STRATUM_N = 45, 3, 5
+# Bound kinds that can be a verdict truth: readable by the runner AND robots-permitted. Not rise/riseDaily (data.usbr.gov disallows /rise/api),
+# not tva/tvaOperatingGuide (TVA disallows all; an operating guide is a rule curve, never truth, D1), not hadsDaily (NWS redistribution).
+TRUTH_READABLE = {"a2w", "cwms", "cwmsDaily", "usgs", "usgsDaily"}
 
 
 def series_id(ref: dict) -> str:
@@ -52,10 +55,14 @@ def screen(row: dict, value_datum, value_readable: bool, value_family: str) -> t
         return "EXCLUDED", ["D2a session: not independent"]
     if row.get("censusTier") == "NOT_INDEPENDENT":
         return "EXCLUDED", ["D2b census: NOT_INDEPENDENT"]
-    if row.get("sessionOnLake") == "NOT_ON_LAKE" or row.get("censusClass") in ("TAILWATER", "RIVER", "RULE_CURVE"):
+    not_lake_session = row.get("sessionOnLake") == "NOT_ON_LAKE"
+    not_lake_census = row.get("censusClass") in ("TAILWATER", "RIVER", "RULE_CURVE")
+    if not_lake_session and (not_lake_census or row.get("censusClass") is None):
         return "EXCLUDED", ["D1 not a lake/pool series"]
+    if not_lake_census and row.get("sessionOnLake") is None:
+        return "EXCLUDED", ["D1 census: not a lake/pool series"]
     # readability
-    if row.get("robotsOk") is False:
+    if row.get("robotsOk") is not True:
         return "NOT_EVALUABLE_ROBOTS", ["D5 robots.txt disallows the series"]
     if not row.get("readerAvailable"):
         return "NOT_EVALUABLE_READER", ["D5 no reader committed for this publisher"]
@@ -71,7 +78,9 @@ def screen(row: dict, value_datum, value_readable: bool, value_family: str) -> t
     d = row.get("datum")
     if not d:
         reasons.append("D4 datum unknown")
-    elif value_datum and d != value_datum and row.get("datumConstantFt") is None:
+    elif not value_datum:
+        reasons.append("D4 the lake's value datum is unknown")
+    elif d != value_datum and row.get("datumConstantFt") is None:
         reasons.append(f"D4 datum {d} vs value {value_datum} without an agency-published constant")
     if row.get("historyCovers") is not True:
         reasons.append("D5 history coverage of the fetch range not shown")
@@ -105,14 +114,15 @@ def build(generated: dict, accepted: list, reviewed: dict, discovered: dict, cen
             if c["independence"] == "SAME_SERIES":
                 continue
             tier = None
-            if c["verdictBlock"] is None and c["kind"] not in ("rise", "riseDaily") and readable and p["family"] != "NWS":
+            if (c["verdictBlock"] is None and c["kind"] in TRUTH_READABLE and readable and p["family"] != "NWS"):
                 if c["independence"] == "CROSS_AGENCY" and census_tier_of_bound is not None and census_tier_of_bound(a, c) == "INDEPENDENT_AGENCY":
                     tier = 2
                 else:
                     tier = 3
             cands.append({"source": "bound", "series": series_id(c), "ref": c, "class": c["independence"], "tier": tier,
                           "status": "VERDICT_CANDIDATE" if tier else "REPORT_ONLY", "cadence": c["cadence"],
-                          "reasons": [] if tier else [c["verdictBlock"] or "class", *(["robots: RISE"] if c["kind"] in ("rise", "riseDaily") else [])]})
+                          "reasons": [] if tier else [c["verdictBlock"] or ("not readable or robots-disallowed" if c["kind"] not in TRUTH_READABLE
+                                                                            else "class")]})
         for r in rows_by_lake.get(lake_id, []):
             st, why = screen(r, a["valueDatum"], readable, p["family"])
             tier = (1 if r.get("censusTier") == "INDEPENDENT_AGENCY" else 3) if st == "VERDICT_CANDIDATE" else None
@@ -169,8 +179,19 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default=OUT)
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--preview", action="store_true", help="print counts only; never writes sample_v3.json")
     a = ap.parse_args(argv)
-    text = dumps(build(BS2.load_generated(), BS2.load_accepted(), BS2.load_reviewed(), load_discovered()))
+    if not a.preview:
+        # Section 3.3 tier 2 needs the census tier of each bound CROSS_AGENCY truth (lake_gauge_census.independence() with bound-gauge
+        # coordinates). Until that lookup is wired in, freezing would silently drop tier 2, so the freeze is refused.
+        print("REFUSED: the freeze needs the census tier of bound truths (section 3.3 tier 2), not wired in yet; use --preview")
+        return 2
+    built = build(BS2.load_generated(), BS2.load_accepted(), BS2.load_reviewed(), load_discovered())
+    if a.preview:
+        print(json.dumps({k: built[k] for k in ("frameCount", "verdictSet", "independentSubset", "verdictReachable", "statusCounts")},
+                         indent=1, sort_keys=True))
+        return 0
+    text = dumps(built)
     if a.check:
         with open(a.out, encoding="utf-8") as fh:
             same = fh.read() == text

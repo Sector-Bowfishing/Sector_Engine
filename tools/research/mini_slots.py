@@ -75,6 +75,8 @@ def release(fd: int) -> None:
 
 def holders(slot_dir: str | None = SLOT_DIR, slots: int = SLOTS) -> list:
     """Who holds each slot now (None = free). Read-only."""
+    if not slot_dir:
+        return [None] * slots
     out = []
     for i in range(slots):
         path = os.path.join(slot_dir, f"slot-{i}.lock")
@@ -121,6 +123,10 @@ def slot(job: str, slot_dir: str | None = SLOT_DIR, slots: int = SLOTS, poll_s: 
 
 
 def free_bytes(path: str) -> int:
+    """Free bytes on ``path``'s volume. A path under an unmounted /Volumes/<name> counts as 0 (never measured on the boot disk)."""
+    parts = os.path.abspath(path).split(os.sep)
+    if len(parts) > 2 and parts[1] == "Volumes" and not os.path.ismount(os.sep + os.path.join("Volumes", parts[2])):
+        return 0
     p = path
     while not os.path.exists(p) and os.path.dirname(p) != p:
         p = os.path.dirname(p)
