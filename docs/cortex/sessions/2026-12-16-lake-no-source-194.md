@@ -60,3 +60,47 @@ No binding, accepted list, generated bindings, knowledge release, score, rubric,
 
 ## Records
 Closeout: `SectorResearch/lake-brain/closeouts/2026-12-16-no-source-194.md`. Cortex gaps: CG-3.1-29 (satellite source policy), CG-3.1-30 (stale `lake-audit` coverage). No navigation refresh: nothing here relied on a navigation location.
+
+## Part 2: batch 3 binding check of the 23 gauge lakes (draft)
+
+**Request.** Michael, in chat on 2026-12-16, answered "Yes, draft it" to "prepare the binding-review draft for the 23 gauge lakes". The approval and limits are the same as part 1 (Sector_Ops #51 comment 7787510262): drafts only.
+
+**Routing.** Standards: `lake.md` LC-xx and `docs/brains/LAKE_BRAIN_BINDING_REVIEW_PROTOCOL.md` section 3. Method: the 2026-11-28 24-lake pack
+(`research/level-binding-review-24-2026-11-28`). Batch 2 (`LAKE_BRAIN_ACCEPTED_BATCH2_2026-11-22.md`) supplied the format and the copy and spike checks. Engine readers were read for the history rules: `brains/lake/runtime/LakeBrain/LakeLevelFeedsFleet.swift` (`usgsDaily` stat `iv`, `hadsDaily` with a PE parameter) and `LakeSourceBindings.swift` (`Provider`).
+
+**Work.**
+- Pre-registration written and hashed before any fetch (sha256 `a4d62170…`, 23:16:11Z).
+- Public GET only, from 23:17Z: USGS, CWMS, NWPS, IEM HADS, UD DEOS, CO DWR (anonymous), NH DES and OR WRD, plus the providers' terms pages. Riffe was not fetched (access decision).
+- Analysis offline. Every response is in the research folder `binding-batch3-draft-2026-12-16`.
+- Deviations are recorded in its README:
+  - Pymatuning history comes from instantaneous values, which is the engine's `iv` stat.
+  - Dillon history comes from the hourly series.
+  - The R5 rival test was fixed: a full-name station match now beats partial matches.
+
+**Result.** 0 candidates, 22 held, 1 not run.
+- 6 lakes have FLAGs only, are read by the engine today and are on allowed terms.
+- 3 lakes fail only because of wrong reference data: the directory full pool for West Grand and Lake Thompson, and the research outline for Marion (Marion County Lake).
+- 7 DEOS ponds are MACHINE_VERIFIED but need a new reader and have no history.
+- Great East and Wallowa have FLAGs and need new readers.
+- 4 lakes have real problems: Salton Sea's gauge is stale, Chicot's gauge is on the outlet, Lake Union's gauge is at the Locks (a pool shared with Lake Washington), and Dillon is 42 ft down.
+
+Plan and flood pool are confirmed from CWMS location levels for Mansfield Hollow and Marion. The part-1 report gained a section 7 with three corrections.
+
+**Files.** `docs/brains/LAKE_BRAIN_BATCH3_BINDING_DRAFT_2026-12-16.md` (new); `docs/brains/LAKE_BRAIN_NO_SOURCE_194_2026-12-16.md` (section 7, and directory item 5). No code, data or bindings file changed.
+
+**Decisions added for Michael.** These are listed in the batch-3 draft:
+- clearing the group-A flags;
+- the directory and outline fixes for the group-B lakes;
+- four new readers (DEOS, NH DES, CO DWR with its customer-visible disclaimer, OR WRD);
+- shared-pool lakes (Lake Union with Lake Washington);
+- Riffe access;
+- holding Salton Sea, Chicot and Dillon.
+
+**Verification (part 2).**
+- `research-check --repo`: 85 findings, identical to before (all pre-existing).
+- `research-check --closeout` (`closeouts/2026-12-16-binding-batch3-draft.md`): 0 findings.
+- `research-check --home`: 187 findings, none in the new folder.
+- `lake-audit`: exit 0.
+- `worktree-check`: this worktree is KEEP_ACTIVE/KEEP_DIRTY until this commit; 19 REMOVABLE_MERGED worktrees of other sessions are left for the owner.
+- Manifest: item and task added; the diff against the earlier copy is additions only.
+- No Engine code changed, so no test run is needed.

@@ -119,8 +119,15 @@ Coverage needs 324 lakes for the 50 % step (30 more) and 486 for 75 % (192 more)
 2. **Satellite source class**: whether Lake may carry a SWOT reading at all, and how (a new `LevelSourceCapability` value and state kind, trend-only like a proxy, or not at all). Without it, the 140 satellite-only lakes stay unbound. If yes, the PLD lookup needs a Hydroweb.next or Earthdata account.
 3. **Score rule**: under `lake-brain-score-v1` every lake without an operator plan lowers the quality average, so honest wider coverage costs score once validation lifts the cap. This is the existing open gap CG-2.8-4 ("make Lake quality shares fleet-weighted so wider profiling is not penalised"); it needs a new rubric version, which is Michael's call.
 4. **Access and terms** for the operator pages: Brookfield SafeWaters (6 lakes), Dominion, ARWA, NJWSA, CWLP, Denver Water, NIPSCO, the Hawaii reservoir viewer (terms click-through not accepted), Onota Lake's shared login, Bantam Lake's LI-COR dashboard, Whitefish Lake Institute.
-5. **Directory data** that looks wrong (unchanged from November): Lake Thompson SD full pool 42 ft above the live reading, Becks Pond DE live above full pool, Great East Lake NH about 16 ft apart (datum), Marion Reservoir KS wrong NID dam.
+5. **Directory data** that looks wrong (November findings, plus two from section 7): Lake Thompson SD full pool 42 ft above the live reading, Becks Pond DE live above full pool, Great East Lake NH about 16 ft apart (datum), Marion Reservoir KS wrong NID dam (and the research outline is Marion County Lake; section 7), West Grand Lake ME full pool 37 ft below the reading (section 7).
 
 ## 6. Not done
 
 No binding, accepted list, generated bindings, knowledge release, score, rubric, validation status, Firebase read or write, production read, account creation, terms acceptance or customer change. The uncapped baseline is an estimate from committed bindings, not a production read. No SWOT series was read for a US lake. The other 160 unreviewed directory lakes (the remaining part-1 exclusions and the lakes added to the directory on 2026-11-25) are outside this request.
+
+## 7. Later the same day: batch 3 draft check of the 23 gauge lakes
+
+`LAKE_BRAIN_BATCH3_BINDING_DRAFT_2026-12-16.md` ran R1–R9 on the 23 gauge lakes with live data. Three corrections to this report:
+- **Marion Reservoir KS:** the outline behind its 0.565 km² area is Marion County Lake. The reservoir is about 25 km², so its satellite class is LIKELY, not MARGINAL. No scenario count changes, because Marion is counted as a gauge lake.
+- **Mansfield Hollow CT and Marion KS:** their plan and flood pool are no longer only assumed. CWMS publishes them as location levels.
+- **West Grand Lake ME:** the directory full pool is wrong as well (259 ft against a 296 ft reading); it is now in item 5 of section 5.
