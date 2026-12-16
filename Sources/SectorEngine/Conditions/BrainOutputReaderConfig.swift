@@ -7,13 +7,15 @@
 //  Configured by the env `SECTOR_BRAIN_OUTPUT_READER`:
 //    unset, or any other value   no reader. Every Brain copy is UNKNOWN (reason NO_READER), which means today's path for
 //                                every Brain-backed tile, whatever its flag says. This is the default and what production runs.
-//    `rtdb-claim`                Option C (Sector_Ops #51, owner approval 7750480813): the same GET-only reader, signed in as
+//    `rtdb-claim`                Option C (Sector_Ops #51, owner approvals 7750480813 and 7762183471): the same GET-only reader, as
 //                                the Firebase Auth identity `sector-engine-customer-reader` with the custom claim
 //                                `sectorCustomerReader: true` (`CustomerReaderSignIn`). The sector-brain security rules decide
 //                                what that identity reads (only `customer/`); the Engine needs NO Realtime Database IAM role.
-//                                Also needs `SECTOR_FIREBASE_WEB_API_KEY` (public, not a secret); without it there is no reader.
-//                                Needs, all the owner's steps and none done here: the rules change, the runtime account's
-//                                self-only `roles/iam.serviceAccountTokenCreator`, and both settings.
+//                                Also needs `SECTOR_FIREBASE_WEB_API_KEY` (public, not a secret) and
+//                                `SECTOR_CUSTOMER_READER_REFRESH_TOKEN` (a SECRET: mounted from Secret Manager, never a plain
+//                                setting); without both there is no reader. The Engine gets no signing right.
+//                                Needs, all the owner's steps and none done here: the rules change, the reader identity with
+//                                its claim and refresh token, read access to that one secret, and the settings.
 //    `rtdb`                      Option A, NOT approved (kept only as the marked fallback): the reader authenticated as the
 //                                service's own OAuth identity, which needs project-wide `roles/firebasedatabase.viewer` and
 //                                then reads past the rules. Without that grant every read fails, which is again UNKNOWN.
@@ -28,8 +30,10 @@ public enum BrainOutputReaderConfig {
     public static let rtdbValue = "rtdb"
     /// Option C: sign in with the custom claim; the rules decide.
     public static let rtdbClaimValue = "rtdb-claim"
-    /// The Firebase Web API key `accounts:signInWithCustomToken` needs (a public project identifier, not a secret).
+    /// The Firebase Web API key the token refresh needs (a public project identifier, not a secret).
     public static let webAPIKeyEnvKey = "SECTOR_FIREBASE_WEB_API_KEY"
+    /// The reader identity's Firebase refresh token. A SECRET: never logged.
+    public static let refreshTokenEnvKey = "SECTOR_CUSTOMER_READER_REFRESH_TOKEN"
 
     /// The configured reader, or nil (the default).
     /// `timeoutSeconds` bounds each read (default: one small copy). `GET /lakes/ready` reads the whole `customer/lakes`
@@ -40,15 +44,20 @@ public enum BrainOutputReaderConfig {
         case rtdbValue:
             return RTDBCustomerCopyReader(timeoutSeconds: timeoutSeconds)
         case rtdbClaimValue:
-            guard let key = env[webAPIKeyEnvKey]?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else {
-                print("[brain-reader] \(envKey)=\(rtdbClaimValue) without \(webAPIKeyEnvKey): no reader")
+            guard let key = nonBlank(env[webAPIKeyEnvKey]), let refresh = nonBlank(env[refreshTokenEnvKey]) else {
+                print("[brain-reader] \(envKey)=\(rtdbClaimValue) needs \(webAPIKeyEnvKey) and \(refreshTokenEnvKey): no reader")
                 return nil
             }
-            let signIn = CustomerReaderSignIn.shared(apiKey: key)
+            let signIn = CustomerReaderSignIn.shared(apiKey: key, refreshToken: refresh)
             return RTDBCustomerCopyReader(timeoutSeconds: timeoutSeconds, auth: .firebaseIDToken, token: { await signIn.token() })
         default:
             return nil
         }
+    }
+
+    private static func nonBlank(_ value: String?) -> String? {
+        guard let v = value?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty else { return nil }
+        return v
     }
 }
 

@@ -2,8 +2,8 @@
 //  CustomerReaderClaimTests.swift
 //  SectorEngineTests
 //
-//  Option C reader (Sector_Ops #51, owner approval 7750480813): sign in with the custom claim, read only `customer/`,
-//  off unless switched on. No network: every call goes to an injected fake.
+//  Option C reader (Sector_Ops #51, owner approvals 7750480813 and 7762183471): the reader identity's refresh token gives an ID
+//  token with the custom claim; read only `customer/`; off unless switched on. No network: every call goes to an injected fake.
 //
 
 import XCTest
@@ -35,30 +35,27 @@ final class CustomerReaderClaimTests: XCTestCase {
         var all: [String] { lock.lock(); defer { lock.unlock() }; return items }
     }
 
-    /// A fake Google: metadata, signJwt and signInWithCustomToken. `idToken` is what sign-in returns.
-    static func fakes(_ calls: Calls, idToken: String = goodIDToken, signStatus: Int = 200, exchangeStatus: Int = 200,
-                      broken: Broken? = nil)
-        -> (CustomerReaderSignIn.Get, CustomerReaderSignIn.Post) {
-        let get: CustomerReaderSignIn.Get = { url, headers in
-            calls.add("GET \(url.host ?? "")\(url.path)")
-            XCTAssertEqual(headers["Metadata-Flavor"], "Google")
-            if url.path.hasSuffix("/email") { return (200, Data("sector-engine-runtime@sector-9393c.iam.gserviceaccount.com\n".utf8)) }
-            return (200, Data(#"{"access_token":"oauth","expires_in":3599}"#.utf8))
+    static let refreshToken = "refresh-secret_1"
+
+    /// A fake Secure Token endpoint. `idToken` is what a refresh returns; while `broken.on` it answers 503.
+    static func fake(_ calls: Calls, idToken: String = goodIDToken, status: Int = 200, broken: Broken? = nil,
+                     gate: Gate? = nil) -> CustomerReaderSignIn.Post {
+        return { url, headers, body in
+            calls.add("POST \(url.absoluteString)", body)
+            XCTAssertEqual(headers, ["Content-Type": "application/x-www-form-urlencoded"], "no Google credential is sent")
+            await gate?.wait()
+            let answer = try! JSONSerialization.data(withJSONObject: [
+                "id_token": idToken, "expires_in": "3600", "refresh_token": refreshToken, "user_id": CustomerReaderIdentity.uid,
+            ])
+            return (broken?.on == true ? 503 : status, answer)
         }
-        let post: CustomerReaderSignIn.Post = { url, headers, body in
-            calls.add("POST \(url.host ?? "")\(url.path)", body)
-            if url.host == "iamcredentials.googleapis.com" {
-                XCTAssertEqual(headers["Authorization"], "Bearer oauth")
-                return (broken?.on == true ? 503 : signStatus, Data(#"{"keyId":"k","signedJwt":"custom.token.sig"}"#.utf8))
-            }
-            XCTAssertNil(headers["Authorization"], "the exchange sends no Google credential")
-            let ex = try! JSONSerialization.data(withJSONObject: ["idToken": idToken, "expiresIn": "3600", "refreshToken": "r"])
-            return (exchangeStatus, ex)
-        }
-        return (get, post)
     }
 
-    /// Turns signJwt into a 503 while `on`.
+    static func signIn(_ post: @escaping CustomerReaderSignIn.Post, clock: Clock = Clock(now)) -> CustomerReaderSignIn {
+        CustomerReaderSignIn(apiKey: "web-key", refreshToken: refreshToken, post: post, now: { clock.now })
+    }
+
+    /// Makes the endpoint answer 503 while `on`.
     final class Broken: @unchecked Sendable {
         private let lock = NSLock()
         private var v = false
@@ -68,30 +65,44 @@ final class CustomerReaderClaimTests: XCTestCase {
         }
     }
 
+    /// Holds callers while closed.
+    actor Gate {
+        private var closed = false
+        private var waiting: [CheckedContinuation<Void, Never>] = []
+        func close() { closed = true }
+        func open() { closed = false; waiting.forEach { $0.resume() }; waiting = [] }
+        func wait() async { if closed { await withCheckedContinuation { waiting.append($0) } } }
+    }
+
     // MARK: - Setting off does nothing
 
     func testSettingOffMeansNoReaderAndNoSignIn() {
         XCTAssertNil(BrainOutputReaderConfig.reader(from: [:]))
-        XCTAssertNil(BrainOutputReaderConfig.reader(from: [BrainOutputReaderConfig.webAPIKeyEnvKey: "key"]),
-                     "the API key alone switches nothing on")
-        XCTAssertNil(BrainOutputReaderConfig.reader(from: [BrainOutputReaderConfig.envKey: "claim"]))
-        XCTAssertNil(BrainOutputReaderConfig.reader(from: [BrainOutputReaderConfig.envKey: "rtdb-claim"]),
-                     "claim mode without the API key has no reader")
-        XCTAssertNil(BrainOutputReaderConfig.reader(from: [BrainOutputReaderConfig.envKey: "rtdb-claim",
-                                                           BrainOutputReaderConfig.webAPIKeyEnvKey: "  "]))
+        let mode = BrainOutputReaderConfig.envKey, key = BrainOutputReaderConfig.webAPIKeyEnvKey
+        let refresh = BrainOutputReaderConfig.refreshTokenEnvKey
+        XCTAssertNil(BrainOutputReaderConfig.reader(from: [key: "key", refresh: "r"]), "the credentials alone switch nothing on")
+        XCTAssertNil(BrainOutputReaderConfig.reader(from: [mode: "claim", key: "key", refresh: "r"]))
+        XCTAssertNil(BrainOutputReaderConfig.reader(from: [mode: "rtdb-claim"]))
+        XCTAssertNil(BrainOutputReaderConfig.reader(from: [mode: "rtdb-claim", key: "key"]), "no refresh token, no reader")
+        XCTAssertNil(BrainOutputReaderConfig.reader(from: [mode: "rtdb-claim", refresh: "r"]), "no API key, no reader")
+        XCTAssertNil(BrainOutputReaderConfig.reader(from: [mode: "rtdb-claim", key: "  ", refresh: "r"]))
+        XCTAssertNil(BrainOutputReaderConfig.reader(from: [mode: "rtdb-claim", key: "key", refresh: " \n"]))
         XCTAssertNil(ConditionsTileProviders.live.reader, "the test process sets no reader")
     }
 
     func testClaimModeBuildsAnIDTokenReader() {
         let r = BrainOutputReaderConfig.reader(from: [BrainOutputReaderConfig.envKey: "rtdb-claim",
-                                                      BrainOutputReaderConfig.webAPIKeyEnvKey: "key"], timeoutSeconds: 5)
+                                                      BrainOutputReaderConfig.webAPIKeyEnvKey: "key",
+                                                      BrainOutputReaderConfig.refreshTokenEnvKey: "r"], timeoutSeconds: 5)
         let reader = r as? RTDBCustomerCopyReader
         XCTAssertEqual(reader?.auth, .firebaseIDToken)
         XCTAssertEqual(reader?.timeoutSeconds, 5)
         XCTAssertEqual((BrainOutputReaderConfig.reader(from: [BrainOutputReaderConfig.envKey: "rtdb"]) as? RTDBCustomerCopyReader)?.auth,
                        .oauthBearer, "the old value keeps its old behaviour")
-        XCTAssertTrue(CustomerReaderSignIn.shared(apiKey: "key") === CustomerReaderSignIn.shared(apiKey: "key"),
+        XCTAssertTrue(CustomerReaderSignIn.shared(apiKey: "key", refreshToken: "r") === CustomerReaderSignIn.shared(apiKey: "key", refreshToken: "r"),
                       "one sign-in (one cached token) per process")
+        XCTAssertFalse(CustomerReaderSignIn.shared(apiKey: "key", refreshToken: "r") === CustomerReaderSignIn.shared(apiKey: "key", refreshToken: "r2"),
+                       "another credential never shares a cached token")
     }
 
     // MARK: - Wrong path refused
@@ -146,8 +157,7 @@ final class CustomerReaderClaimTests: XCTestCase {
                     "not-a-jwt", "a.b", "a.!!!.c"] {
             XCTAssertFalse(CustomerReaderSignIn.carriesClaim(bad), bad)
             let calls = Calls()
-            let (get, post) = Self.fakes(calls, idToken: bad)
-            let signIn = CustomerReaderSignIn(apiKey: "key", get: get, post: post, now: { Self.now })
+            let signIn = Self.signIn(Self.fake(calls, idToken: bad))
             let token = await signIn.token()
             XCTAssertNil(token, "a token without the claim is never handed out")
             let reader = RTDBCustomerCopyReader(auth: .firebaseIDToken, fetch: { _, _ in XCTFail("no read without the claim"); return nil },
@@ -157,112 +167,108 @@ final class CustomerReaderClaimTests: XCTestCase {
         XCTAssertTrue(CustomerReaderSignIn.carriesClaim(Self.goodIDToken))
     }
 
-    func testTheCustomTokenAsksForExactlyOneUidAndOneClaim() throws {
-        let s = try XCTUnwrap(CustomerReaderSignIn.customTokenPayload(email: "sa@p.iam.gserviceaccount.com", now: Self.now))
-        let p = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String: Any])
-        XCTAssertEqual(p["uid"] as? String, "sector-engine-customer-reader")
-        let claims = try XCTUnwrap(p["claims"] as? [String: Any])
-        XCTAssertEqual(Array(claims.keys), ["sectorCustomerReader"])
-        XCTAssertEqual(claims["sectorCustomerReader"] as? Bool, true)
-        XCTAssertEqual(p["iss"] as? String, "sa@p.iam.gserviceaccount.com")
-        XCTAssertEqual(p["sub"] as? String, "sa@p.iam.gserviceaccount.com")
-        XCTAssertEqual(p["aud"] as? String, CustomerReaderIdentity.customTokenAudience)
-        XCTAssertEqual((p["exp"] as? Int).map { $0 - (p["iat"] as? Int ?? 0) }, 3600)
-    }
-
     // MARK: - Sign-in flow
 
-    func testSignInSignsAsItselfThenExchangesAndCaches() async throws {
+    func testSignInIsOneRefreshCallAndIsCached() async throws {
         let calls = Calls()
-        let (get, post) = Self.fakes(calls)
         let clock = Clock(Self.now)
-        let signIn = CustomerReaderSignIn(apiKey: "web-key", get: get, post: post, now: { clock.now })
+        let signIn = Self.signIn(Self.fake(calls), clock: clock)
         let t1 = await signIn.token()
         XCTAssertEqual(t1, Self.goodIDToken)
-        XCTAssertEqual(calls.all, [
-            "GET metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/email",
-            "GET metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
-            "POST iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/sector-engine-runtime@sector-9393c.iam.gserviceaccount.com:signJwt",
-            "POST identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken",
-        ], "it signs only as its own account")
-        let sign = try XCTUnwrap(JSONSerialization.jsonObject(with: calls.bodies[0]) as? [String: String])
-        XCTAssertTrue(sign["payload"]?.contains(#""uid":"sector-engine-customer-reader""#) == true)
-        let exchange = try XCTUnwrap(JSONSerialization.jsonObject(with: calls.bodies[1]) as? [String: Any])
-        XCTAssertEqual(exchange["token"] as? String, "custom.token.sig")
+        XCTAssertEqual(calls.all, ["POST https://securetoken.googleapis.com/v1/token?key=web-key"],
+                       "one call: no metadata identity, no signing, no custom token")
+        XCTAssertEqual(calls.bodies.map { String(decoding: $0, as: UTF8.self) },
+                       ["grant_type=refresh_token&refresh_token=refresh-secret_1"])
+        // The call log prints host and path only: never the body (the refresh token) or the query.
+        let line = HTTP.logLine(url: URL(string: "https://securetoken.googleapis.com/v1/token?key=web-key")!, outcome: "200",
+                                bytes: 1, started: Self.now, now: Self.now)
+        XCTAssertFalse(line.contains("web-key"))
 
-        clock.now = Self.now.addingTimeInterval(3000)
+        clock.now = Self.now.addingTimeInterval(3299)
         let t2 = await signIn.token()
         XCTAssertEqual(t2, t1)
-        XCTAssertEqual(calls.all.count, 4, "cached until 5 min before expiry")
-        clock.now = Self.now.addingTimeInterval(3301)
+        XCTAssertEqual(calls.all.count, 1, "cached until 5 min before expiry")
+    }
+
+    func testTheRefreshTokenIsFormEscaped() {
+        XCTAssertEqual(CustomerReaderSignIn.form(refreshToken: "a+b/c=d&e f").map { String(decoding: $0, as: UTF8.self) },
+                       "grant_type=refresh_token&refresh_token=a%2Bb%2Fc%3Dd%26e%20f")
+    }
+
+    func testARefreshRunsInTheBackgroundWhileTheTokenIsStillValid() async {
+        let calls = Calls(), gate = Gate()
+        let clock = Clock(Self.now)
+        let signIn = Self.signIn(Self.fake(calls, gate: gate), clock: clock)
         _ = await signIn.token()
-        XCTAssertEqual(calls.all.count, 8, "refreshed inside the last 5 min")
+        await gate.close()                                  // the next refresh hangs
+        clock.now = Self.now.addingTimeInterval(3301)       // inside the refresh margin, still valid
+        let a = await signIn.token()                        // returns although the refresh has not answered
+        let b = await signIn.token()
+        XCTAssertEqual(a, Self.goodIDToken)
+        XCTAssertEqual(b, Self.goodIDToken)
+        await gate.open()
+        await signIn.settle()
+        XCTAssertEqual(calls.all.count, 2, "both callers shared one refresh")
+        clock.now = Self.now.addingTimeInterval(3700)       // past the first token's expiry
+        let renewed = await signIn.token()
+        XCTAssertEqual(renewed, Self.goodIDToken)
+        XCTAssertEqual(calls.all.count, 2, "the renewed token is used")
     }
 
     func testAFailedSignInBacksOffAndReadsStayUnknown() async {
         let calls = Calls()
-        let (get, post) = Self.fakes(calls, signStatus: 403)   // e.g. the self-only token-creator grant not made yet
         let clock = Clock(Self.now)
-        let signIn = CustomerReaderSignIn(apiKey: "key", get: get, post: post, now: { clock.now })
+        let signIn = Self.signIn(Self.fake(calls, status: 400), clock: clock)   // e.g. TOKEN_EXPIRED: revoked, or the user disabled
         let first = await signIn.token()
         XCTAssertNil(first)
-        XCTAssertEqual(calls.all.count, 3, "stops at signJwt; no exchange")
+        XCTAssertEqual(calls.all.count, 1)
         clock.now = Self.now.addingTimeInterval(10)
         let second = await signIn.token()
         XCTAssertNil(second)
-        XCTAssertEqual(calls.all.count, 3, "no new sign-in inside the 30 s back-off")
+        XCTAssertEqual(calls.all.count, 1, "no new sign-in inside the 30 s back-off")
         clock.now = Self.now.addingTimeInterval(31)
         _ = await signIn.token()
-        XCTAssertEqual(calls.all.count, 6, "tries again after it")
+        XCTAssertEqual(calls.all.count, 2, "tries again after it")
     }
 
     func testAFailedRefreshKeepsTheTokenUntilItExpires() async {
         let calls = Calls()
         let broken = Broken()
-        let (get, post) = Self.fakes(calls, broken: broken)
         let clock = Clock(Self.now)
-        let signIn = CustomerReaderSignIn(apiKey: "key", get: get, post: post, now: { clock.now })
+        let signIn = Self.signIn(Self.fake(calls, broken: broken), clock: clock)
         let first = await signIn.token()
         XCTAssertEqual(first, Self.goodIDToken)
         broken.on = true
         clock.now = Self.now.addingTimeInterval(3301)       // inside the refresh margin, still valid
         let kept = await signIn.token()
         XCTAssertEqual(kept, Self.goodIDToken, "a failed refresh keeps the still-valid token")
-        XCTAssertEqual(calls.all.count, 7, "the refresh was tried and stopped at signJwt")
+        await signIn.settle()
+        XCTAssertEqual(calls.all.count, 2, "the refresh was tried")
         clock.now = Self.now.addingTimeInterval(3310)       // inside the back-off
         let backedOff = await signIn.token()
         XCTAssertEqual(backedOff, Self.goodIDToken)
-        XCTAssertEqual(calls.all.count, 7, "no new sign-in inside the back-off")
+        await signIn.settle()
+        XCTAssertEqual(calls.all.count, 2, "no new refresh inside the back-off")
         clock.now = Self.now.addingTimeInterval(3601)       // expired, refresh still failing
         let expired = await signIn.token()
         XCTAssertNil(expired, "an expired token is never used")
         broken.on = false
-        clock.now = Self.now.addingTimeInterval(3640)       // after the back-off, sign-in works again
+        clock.now = Self.now.addingTimeInterval(3640)       // after the back-off, the refresh works again
         let renewed = await signIn.token()
         XCTAssertEqual(renewed, Self.goodIDToken)
     }
 
-    func testAFailedTokenExchangeGivesNoToken() async {
-        let calls = Calls()
-        let (get, post) = Self.fakes(calls, exchangeStatus: 400)
-        let signIn = CustomerReaderSignIn(apiKey: "key", get: get, post: post, now: { Self.now })
-        let token = await signIn.token()
-        XCTAssertNil(token)
-        XCTAssertEqual(calls.all.count, 4, "it reached the exchange, which failed")
-    }
-
     func testConcurrentCallersShareOneSignIn() async {
         let calls = Calls()
-        let (get, post) = Self.fakes(calls)
-        let signIn = CustomerReaderSignIn(apiKey: "key", get: get, post: post, now: { Self.now })
+        let signIn = Self.signIn(Self.fake(calls))
         let tokens = await withTaskGroup(of: String?.self) { g -> [String?] in
             for _ in 0..<20 { g.addTask { await signIn.token() } }
             var out: [String?] = []
             for await t in g { out.append(t) }
             return out
         }
-        XCTAssertEqual(Set(tokens.compactMap { $0 }), [Self.goodIDToken])
-        XCTAssertEqual(calls.all.filter { $0.contains("signJwt") }.count, 1)
+        XCTAssertEqual(tokens.compactMap { $0 }.count, 20)
+        XCTAssertEqual(calls.all.count, 1)
     }
 
     final class Clock: @unchecked Sendable {
