@@ -1,23 +1,27 @@
-# Lake Brain: operator-truth validation v3 (`lake-operator-truth-v3`), discovery first: DRAFT, NOT REGISTERED
+# Lake Brain: operator-truth validation v3b (`lake-operator-truth-v3b`), discovery first: DRAFT, NOT REGISTERED
 
 **Nothing may run from this file.** It has no sha256 lock, frozen list, runner or window dates. It becomes a pre-registration only after the steps in
 section 9. No level was fetched to write it: every number comes from committed files, or from the published results of v2 and census run 1.
 
 `/validation/lake-brain` stays `NOT_VALIDATED`. Whether an operator-truth `PASS` may ever set `PARTIAL` is Michael's decision and is still open.
 
+**Why "v3b":** the id `lake-operator-truth-v3` belongs to the separate protocol in Sector_Engine #324, anchored first on Sector_Ops #51. Michael chooses
+between the two designs. If #324's run has scored a lake before v3b is frozen, v3b's registration must say so.
+
 Direction: Michael, 2026-12-16 (Sector_Ops #51 comment 7787510262): all lakes at once, no cap, public read-only sources, drafts only.
 
-**v2's opening rules bind v3 word for word:** anything not written here may not decide pass or fail; thresholds are fixed and never lowered, widened or
+**v2's opening rules bind v3b word for word:** anything not written here may not decide pass or fail; thresholds are fixed and never lowered, widened or
 reinterpreted after results are seen; a harness bug found after the run is fixed and the run repeated once on the same frozen set and window, with the
 bug and both results reported (RS-30).
 
-## 1. Why v3, and what it needs
+## 1. Why v3b, and what it needs
 
 - v2 ran once (2026-11-24, #51 comment 7117812471): `INCONCLUSIVE`, as registered. It scored 7 lakes and needed 45. Its truth came only from series
-  already bound to each lake. v3 finds **unbound** truth first, freezes it, then reads values.
+  already bound to each lake. v3b finds **unbound** truth first, freezes it, then reads values.
 - Census run 1 (`LGC-2026-12-01.1`, #51 comment 7588063243) ran out of budget after 152 of 648 lakes and found **0** v3-eligible lakes.
-- **Finding more gauges is not enough by itself.** `v3_reachability.py` asks the census's own `independence()` about an ideal second gauge at every
-  evaluable lake (section 3: 185 of the 294 reviewed lakes). RISE is off in every row, as in the registered census rules. These are upper bounds:
+- **Finding more gauges is not enough by itself.** `v3b_reachability.py` asks the census's own `independence()` about an ideal second gauge at every
+  evaluable lake (section 3: 185 of the 294 reviewed lakes). RISE is off in every row, as in the registered census rules. These are upper bounds, except the two "if no"
+rows:
 
 | Case | Lakes that could qualify | Cross-agency | By primary provider | v2's V1 possible (45 lakes, 3 strata, both sets)? |
 |---|---|---|---|---|
@@ -28,14 +32,14 @@ bug and both results reported (RS-30).
 | D. C, and evidence may also resolve a `-rev` CWMS series | 139 | 123 | usgs 61, cwms 41, a2w 37 | Yes, on paper |
 | D, if no site datum or fallback source can be shown | 76 | 67 | usgs 35, cwms 19, a2w 22 | Yes, on paper |
 
-**`INCONCLUSIVE` is the likely result.** v3 needs 45 cross-agency lakes. Case C allows 46 if no site record names a missing datum and no fallback's
+**`INCONCLUSIVE` is the likely result.** v3b needs 45 cross-agency lakes. Case C allows 46 if no site record names a missing datum and no fallback's
 source gauge can be shown (rules 4.5 and 4.6), and at most 86 if all can. Every one also needs a real second gauge and proof of who owns a CWMS gauge,
 and run 1 found no eligible lake in its 152. Two things would raise the odds: showing which gauge each NWPS or TVA fallback relays (rule 4.6), and
-decision 2 in section 10. Without them, v3 is worth running mainly for its per-lake evidence.
+decision 2 in section 10. Without them, v3b is worth running mainly for its per-lake evidence.
 
 USGS is the only agency the census can name without help. Almost every CWMS series has an unknown origin by rule. So a verdict depends on **proving who
-owns specific CWMS gauges**, and the gauges that matter are not known until census run 2 has listed them. v3 therefore applies the evidence when it
-freezes its list, after discovery and before any level is read. **Census run 2 does not have to wait for v3.**
+owns specific CWMS gauges**, and the gauges that matter are not known until census run 2 has listed them. v3b therefore applies the evidence when it
+freezes its list, after discovery and before any level is read. **Census run 2 does not have to wait for v3b.**
 
 Table inputs: sha256 `01e461434241c6e0a16d7288b6a82bb549bdc5279161f56c35403fcd2ffb18a3` (`inputsSha256` in the script's output).
 
@@ -69,7 +73,7 @@ commit, is dropped. (The census lists such rows; it only leaves out their indepe
 A candidate enters the verdict only when all hold:
 
 1. **Independent of the value series.** The census tiers `INDEPENDENT_AGENCY` and `INDEPENDENT_SITE` with its distances and origin rules, compared with
-   `live[0]`, the only series v3 tests. Its tier against every other bound series is reported beside the result.
+   `live[0]`, the only series v3b tests. Its tier against every other bound series is reported beside the result.
 2. **Origin known on both sides.** `USACE_UNLABELLED` stays `UNCERTAIN` unless an evidence entry (section 5) names USACE as the sensor's owner.
 3. **Not derived.** A series with a derived version (`best`, `rev`, `comp`, `calc`, `ccp`) stays out on either side. Case D is an owner question
    (section 10), not a rule here.
@@ -117,10 +121,11 @@ often show current levels, the search itself is fixed so that nobody can stop, o
   Nothing is added or searched again after the pass ends, or after the number of qualifying lakes is known. The only exception is the redo below.
 - **Log.** Every page opened is listed with its result, `FOUND` or `NOT_FOUND`. If a page showed a level for that lake, the log says so.
 - **Check.** An independent reviewer checks every `FOUND` quote, and repeats the 20 `NOT_FOUND` series that come first in ascending
-  `sha256("lake-operator-truth-v3|" + series)`. If any repeat finds evidence, the pass is void. It may be redone once, in
+  `sha256("lake-operator-truth-v3b|" + series)`. If any repeat finds evidence, the pass is void. It may be redone once, in
   full, under a corrected procedure committed first; both logs are kept and published. A second failure ends this protocol id.
 
-The evidence file and the log are pinned by sha256 in the registration.
+Findings about which gauge a fallback relays go in a second list, `{provider, series, relays, evidence}`, with the same URL, date and quote. The evidence
+file, that list and the log are pinned by sha256 in the registration.
 
 ## 6. Window: nights that have not happened yet
 
@@ -141,30 +146,30 @@ last `M` and no later than 6 days after it.
 One counted run on the Mac mini through `tools/research/protocol_run_ledger.py`, with the anchor, start and result posted on #51. Outputs go to the
 Lake research folder only. The runner proposes no status change by itself. No binding, accepted list, score, rubric or published value changes.
 
-## 9. Steps from this draft to a registered v3
+## 9. Steps from this draft to a registered v3b
 
 1. Michael answers section 10.
 2. Commit the evidence search procedure (section 5). Register and run census run 2 under its own new rules id: the per-state budget (Sector_Engine #312 suggests 3,000) and the ledger binding that
-   `lake_gauge_census_by_state.py` does not have yet. v3 asks for no other change to it.
+   `lake_gauge_census_by_state.py` does not have yet. v3b asks for no other change to it.
 3. Write the freeze script. It looks up the bound gauges' coordinates and datum (metadata only; the census records them only for bound gauges it
    rediscovers) and applies section 4.
 4. Write and review the origin-evidence file (section 5).
-5. Freeze the list. Write the v3 runner and tests, fill in the window, pin every sha256, get an independent review, and merge. Only then is v3
+5. Freeze the list. Write the v3b runner and tests, fill in the window, pin every sha256, get an independent review, and merge. Only then is v3b
    registered.
 
 ## 10. Decisions for Michael
 
-1. **Judge independence against the series being tested, not every series bound to the lake (4.1)?** Recommended: yes. v3 tests only that series, the
+1. **Judge independence against the series being tested, not every series bound to the lake (4.1)?** Recommended: yes. v3b tests only that series, the
    gauges that helped choose the lake are barred by 4.6, and the other comparisons are still reported.
 2. **May evidence also resolve `-rev` series (case D)?** `-rev` looks like a district's checked copy of its own raw feed. Allowing it raises
    case C's lower figure from 50 lakes to 76. Each lake would still need a real second gauge and evidence. The claim needs a USACE source, which
    this draft does not have. Recommended: not until such a source is found.
 3. **RISE:** leave RISE-primary lakes out while robots.txt disallows the host? Recommended: yes.
-4. **Still open from v2:** may a v3 `PASS` set `/validation/lake-brain` to `PARTIAL`? This draft assumes no.
+4. **Still open from v2:** may a v3b `PASS` set `/validation/lake-brain` to `PARTIAL`? This draft assumes no.
 
 ## 11. Limitations
 
-- Section 1's numbers are ceilings. How many lakes really have a second gauge is unknown until run 2; run 1's 0 in its first 152 lakes is a warning.
+- Section 1's numbers are ceilings, except the two "if no" rows. How many lakes really have a second gauge is unknown until run 2; run 1's 0 in its first 152 lakes is a warning.
 - Without evidence for enough CWMS series the verdict is `INCONCLUSIVE`, however many gauges run 2 finds.
 - Rule 4.6 can only act on what the binding reviews recorded.
 - Two gauges on one lake can truly differ: wind set-up, or slope in a long, river-shaped reservoir. Those nights count as errors; the 0.50 ft limit is

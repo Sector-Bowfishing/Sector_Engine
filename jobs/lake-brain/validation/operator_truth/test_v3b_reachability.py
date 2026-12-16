@@ -1,4 +1,4 @@
-"""Offline tests: the v3 draft's table matches its script, and the draft cannot be mistaken for a registered protocol."""
+"""Offline tests: the v3b draft's table matches its script, and the draft cannot be mistaken for a registered protocol."""
 import os
 import re
 import sys
@@ -7,9 +7,9 @@ import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import v3_reachability as V  # noqa: E402
+import v3b_reachability as V  # noqa: E402
 
-DRAFT = os.path.join(HERE, "PREREGISTRATION_v3.DRAFT.md")
+DRAFT = os.path.join(HERE, "PREREGISTRATION_v3b.DRAFT.md")
 ROWS = {"A.": "A_censusTiers", "B.": "B_valueSeriesOnly", "C.": "C_valueSeriesOnlyPlusOriginEvidence", "D.": "D_asCAndRevResolvedByEvidence",
         "C, if no": "C_noExceptionProven", "D, if no": "D_noExceptionProven"}
 
@@ -22,7 +22,7 @@ def draft():
 def test_the_draft_matches_the_script_on_the_inputs_it_was_made_from():
     text = draft()
     if V.inputs_sha256() not in text:      # a later binding batch must not break CI through a frozen document
-        pytest.skip("the committed bindings changed since the draft; re-run v3_reachability.py before registering")
+        pytest.skip("the committed bindings changed since the draft; re-run v3b_reachability.py before registering")
     rep, flat = V.report(), " ".join(text.split())
     assert f"{rep['evaluableLakes']} of the {rep['reviewedLakes']} reviewed lakes" in flat
     for letter, key in ROWS.items():
@@ -56,5 +56,5 @@ def test_evidence_is_never_assumed_for_another_owners_series():
 
 def test_it_is_a_draft_with_no_lock():
     assert "DRAFT, NOT REGISTERED" in draft().splitlines()[0]
-    assert not os.path.exists(os.path.join(HERE, "PREREGISTRATION_v3.sha256"))
+    assert not os.path.exists(os.path.join(HERE, "PREREGISTRATION_v3b.sha256"))
     assert "pins:begin" not in draft()
