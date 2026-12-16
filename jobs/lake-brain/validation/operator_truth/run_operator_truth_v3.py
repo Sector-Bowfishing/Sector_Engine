@@ -40,6 +40,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, "tools", "research"))
 import build_sample_v2 as BS2  # noqa: E402  (v2 frame and bound-candidate rules, unchanged)
 import run_operator_truth_v2 as R2  # noqa: E402  (v2 provider readers, unchanged)
+import build_sample_v3 as BS3  # noqa: E402  (v3 screens; plans of the discovered tables)
 import mini_slots  # noqa: E402
 
 PROTOCOL = "lake-operator-truth-v3"
@@ -134,10 +135,47 @@ def plan_bound(generated: dict, accepted: list, reviewed: dict) -> dict:
                        "reviewedSha256": sha256_file(BS2.REVIEWED)}}
 
 
+FETCHED_STATUSES = ("VERDICT_CANDIDATE", "REPORT_ONLY")   # discovered rows worth reading; excluded and not-evaluable rows are listed, not read
+
+
+def plan_discovered(key: str, discovered: dict, generated: dict, accepted: list, reviewed: dict) -> dict:
+    """The series a table's fetch step reads: its in-frame rows that pass the exclusion and readability screens (D1-D3, D5, D6) as
+    verdict candidates or report-only rows. Offline; the lake's value series was read by the `bound` step."""
+    built = BS3.build(generated, accepted, reviewed, {key: discovered["rows"]})
+    lakes, skipped = [], []
+    for l in built["lakes"]:
+        series = [{"role": "candidate", "ref": c["ref"]} for c in l["candidates"] if c["source"] == key and c["status"] in FETCHED_STATUSES]
+        if series:
+            lakes.append({"lakeId": l["lakeId"], "timeZone": l["timeZone"], "primaryProvider": l["primaryProvider"], "series": series})
+        skipped += [{"lakeId": l["lakeId"], "reason": c["status"], "valueSeries": c["series"]}
+                    for c in l["candidates"] if c["source"] == key and c["status"] not in FETCHED_STATUSES]
+    return {"key": key, "lakes": lakes, "skipped": skipped,
+            "inputs": {"discoveredSha256": sha256_file(BS3.DISCOVERED[key]), "tableSha256": discovered["source"]["sha256"],
+                       "generatedSha256": sha256_file(BS2.GENERATED), "acceptedSha256": [sha256_file(p) for p in BS2.ACCEPTED],
+                       "reviewedSha256": sha256_file(BS2.REVIEWED)}}
+
+
+def discovered_committed(path: str) -> bool:
+    """True when the file is tracked and has no uncommitted change (section 5: the mapping is committed before its values are read)."""
+    rel = os.path.relpath(path, REPO)
+    tracked = subprocess.run(["git", "-C", REPO, "ls-files", "--error-unmatch", rel], capture_output=True).returncode == 0
+    clean = subprocess.run(["git", "-C", REPO, "status", "--porcelain", "--", rel], capture_output=True, text=True).stdout.strip() == ""
+    return tracked and clean
+
+
 def load_plan(key: str) -> dict:
     if key == "bound":
         return plan_bound(BS2.load_generated(), BS2.load_accepted(), BS2.load_reviewed())
-    raise SystemExit(f"REFUSED: fetch key {key!r} has no admitted table yet (section 3.2); its plan is added with its adapter")
+    if key in BS3.TABLE_KEYS:
+        path = BS3.DISCOVERED[key]
+        if not os.path.exists(path):
+            raise SystemExit(f"REFUSED: fetch key {key!r} has no admitted table yet (section 3.2); its plan is added with its adapter")
+        if not discovered_committed(path):
+            raise SystemExit(f"REFUSED: {os.path.basename(path)} is not committed (section 5: commit the mapping before reading values)")
+        with open(path, encoding="utf-8") as fh:
+            discovered = json.load(fh)
+        return plan_discovered(key, discovered, BS2.load_generated(), BS2.load_accepted(), BS2.load_reviewed())
+    raise SystemExit(f"REFUSED: unknown fetch key {key!r}")
 
 
 # ------------------------------------------------------------------------------------------------ transport

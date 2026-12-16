@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""Lake operator-truth v3 (`lake-operator-truth-v3`): map an admitted discovery table onto the normalized row of build_sample_v3.py.
+
+Metadata only, offline: it reads the table at its pinned commit (verified by sha256), the committed bindings, the census rules
+LGC-2026-12-01.1 and that census run's stored metadata (lake outlines, verified against the run's hashes; bound-gauge coordinates).
+It never fetches and reads no water-level value. The output `discovered_<key>.json` is committed BEFORE any value of its series is fetched
+(PREREGISTRATION_v3.md section 5).
+
+Per row it records the session's own marks unchanged and adds the census judgements the protocol requires (D1 classification, D2b tier),
+computed by `tools/research/lake_gauge_census.py` unchanged.
+
+usage: adapt_tables_v3.py t1 --census-dir DIR [--check]
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import gzip
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(REPO, "tools", "research"))
+import build_sample_v2 as BS2  # noqa: E402
+import build_sample_v3 as BS3  # noqa: E402
+import lake_gauge_census as LGC  # noqa: E402
+
+PROTOCOL = "lake-operator-truth-v3"
+
+# Admitted tables, pinned (ADMISSIONS_v3.json holds the same pins).
+TABLES = {
+    "t1": {"pr": "Sector-Bowfishing/Sector_Engine#327", "commit": "9cd5245fa5119b0615bb84f5156b87e8e9b0c7b0",
+           "path": "docs/brains/lake-usgs-sites/LAKE_USGS_SITES_2026-12-16.csv",
+           "sha256": "8779689e1355085c381e7f10be6c978437bc6c9f24928d2deaedaa995de65e12",
+           "catalogTime": "2026-12-16T23:15:09+00:00"},
+}
+STAGE_PARAMS = {"00065", "30207"}          # gage height: value = stage above the gauge datum; elevation = stage + the site's alt_va
+FETCH_BEGIN, FETCH_END = dt.date(2026, 11, 19), dt.date(2026, 12, 16)   # section 4 fetch range (UTC dates; lake-local differs by < 1 day)
+
+
+def sha256_bytes(b: bytes) -> str:
+    return hashlib.sha256(b).hexdigest()
+
+
+def read_pinned(spec: dict) -> bytes:
+    body = subprocess.run(["git", "-C", REPO, "show", f"{spec['commit']}:{spec['path']}"], check=True, capture_output=True).stdout
+    got = sha256_bytes(body)
+    if got != spec["sha256"]:
+        raise SystemExit(f"REFUSED: {spec['path']}@{spec['commit'][:8]} sha256 {got} != pinned {spec['sha256']}")
+    return body
+
+
+# ------------------------------------------------------------------------------------------------ datum (D4), from the table's metadata text
+_LOCAL = re.compile(r"^local gage datum = (-?[\d.]+) ft above (\S+?)(?:, \+/-([\d.]+) ft)?$")
+_ZERO = re.compile(r"^gage datum (-?[\d.]+) ft above (\S+?)(?:, \+/-([\d.]+) ft)? \(reads as \S+\)$")
+_PARAM = re.compile(r"^(\S+) \(parameter definition\)$")
+
+
+def datum_of(param: str, text: str) -> dict:
+    """{datum, datumConstantFt, datumConstantAccuracyFt, datumConstantSource}. Stage parameters read above the gauge datum, so the
+    site's published altitude (NWIS alt_va) is the agency-published constant. 00062 reads in the site datum (census rule
+    LGC-2026-12-01.1 parameterDatum SITE_DATUM), so no constant is added. Unknown text -> datum None (D4 fails, never guessed)."""
+    out = {"datum": None, "datumConstantFt": None, "datumConstantAccuracyFt": None, "datumConstantSource": None}
+    m = _PARAM.match(text or "")
+    if m:
+        out["datum"] = m.group(1)
+        return out
+    m = _LOCAL.match(text or "") or _ZERO.match(text or "")
+    if not m:
+        return out
+    alt, base, acy = float(m.group(1)), m.group(2), (float(m.group(3)) if m.group(3) else None)
+    out["datum"] = base
+    if param in STAGE_PARAMS:
+        out.update(datumConstantFt=alt, datumConstantAccuracyFt=acy,
+                   datumConstantSource="USGS NWIS site inventory alt_va/alt_datum_cd/alt_acy_va (gauge datum altitude)")
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ census inputs (stored metadata only)
+def load_outlines(targets: list[dict], census: dict, cache_dir: str) -> dict:
+    """Attach `_polys` from the census run's response cache, each verified against the sha256 that run recorded. Never fetches."""
+    hashes = census["geometry"]["outlines"]
+    rep = {"verified": 0, "missing": 0, "mismatch": 0, "pointOnly": 0}
+    for lake in targets:
+        want = hashes.get(lake["lakeId"])
+        if not want:
+            rep["pointOnly"] += 1
+            continue
+        url = f"{LGC.REGISTRY_BASE}/lakes/{LGC.lake_key(lake['lakeId'])}/geometry.v1.analysis.geojson.gz"
+        path = os.path.join(cache_dir, sha256_bytes((url + "|").encode()))
+        if not os.path.exists(path):
+            rep["missing"] += 1
+            continue
+        body = open(path, "rb").read()
+        if sha256_bytes(body) != want:
+            rep["mismatch"] += 1
+            continue
+        lake["_polys"] = LGC.polygons_of(json.loads(gzip.decompress(body) if body[:2] == b"\x1f\x8b" else body))
+        rep["verified"] += 1
+    return rep
+
+
+def bound_coords(targets: list[dict], census: dict, usgs_sites: dict) -> dict:
+    """Coordinates of bound gauges, keyed as lake_gauge_census.independence() expects: USGS sites from the table's own site metadata,
+    CWMS/Access2Water locations from the census run's stored candidates (same office and location). TVA, NWS stay unknown."""
+    cwms_loc = {}
+    for l in census["lakes"]:
+        for c in l.get("candidates") or []:
+            if c.get("provider") == "cwms" and c.get("lat") is not None and c.get("location"):
+                cwms_loc[(c["station"], c["location"])] = (c["lat"], c["lon"])
+    coords = {}
+    for t in targets:
+        for b in t["bound"]:
+            if b["provider"] == "usgs" and b.get("station") in usgs_sites:
+                coords[(b["provider"], b["station"], b.get("series"))] = usgs_sites[b["station"]]
+            elif b["provider"] in ("cwms", "a2w"):
+                office = (b.get("station") or "").split(":")[0]
+                loc = LGC.cwms_parts(b.get("series") or "")["location"]
+                if (office, loc) in cwms_loc:
+                    coords[(b["provider"], b.get("station"), b.get("series"))] = cwms_loc[(office, loc)]
+    return coords
+
+
+# ------------------------------------------------------------------------------------------------ t1: USGS sites table
+def ref_of(r: dict) -> tuple[dict, bool]:
+    site, param, cad = r["usgs_site_no"], r["param_cd"], r["cadence"]
+    if cad == "SUB_DAILY":
+        return {"kind": "usgs", "family": "USGS", "key": [site, param], "station": site, "series": param, "cadence": "SUB_DAILY"}, True
+    if cad == "DAILY":
+        return {"kind": "usgsDaily", "family": "USGS", "key": [site, param], "site": site, "param": param, "stat": "dv", "cadence": "DAILY"}, True
+    return {"kind": "other", "publisher": "USGS field-visit or sample record", "key": [site, param]}, False
+
+
+def adapt_t1(body: bytes, spec: dict, targets: list[dict], frame: set, rules: dict, census: dict, cache_dir: str) -> dict:
+    rows = list(csv.DictReader(io.StringIO(body.decode("utf-8"))))
+    by_lake = {t["lakeId"]: t for t in targets}
+    usgs_sites = {r["usgs_site_no"]: (float(r["lat"]), float(r["lon"])) for r in rows if r["usgs_site_no"] and r["lat"]}
+    geo = load_outlines([by_lake[l] for l in sorted(frame) if l in by_lake], census, cache_dir)
+    coords = bound_coords([by_lake[l] for l in sorted(frame) if l in by_lake], census, usgs_sites)
+    now = dt.datetime.fromisoformat(spec["catalogTime"])
+    params = set(rules["usgs"]["parameters"])
+    out, counts = [], {"tableRows": len(rows), "noSeries": 0, "notInFrame": 0, "inFrame": 0}
+    for r in rows:
+        if not r["series_id"]:
+            counts["noSeries"] += 1
+            continue
+        if r["lake_id"] not in frame:
+            counts["notInFrame"] += 1
+            continue
+        counts["inFrame"] += 1
+        lake = by_lake[r["lake_id"]]
+        lat, lon = float(r["lat"]), float(r["lon"])
+        pos = LGC.position(lake, lat, lon)
+        cls, cls_why = LGC.classify(rules, r["station_name"], pos,
+                                    base_class="POOL" if r["site_type"] in ("LK", "ES") or r["param_cd"] in params else None,
+                                    latest=r["period_end"] or None, now=now, date_granular=True)
+        cand = {"provider": "usgs", "station": r["usgs_site_no"], "series": r["param_cd"], "origin": "USGS", "lat": lat, "lon": lon}
+        ind = LGC.independence(rules, cand, lake["bound"], coords)
+        ref, readable = ref_of(r)
+        d = datum_of(r["param_cd"], r["datum"])
+        if d["datumConstantFt"] is not None:
+            ref["offsetFt"] = d["datumConstantFt"]          # recorded, applied by the evaluation (the fetch stores raw readings)
+        begin, end = r["period_begin"], r["period_end"]
+        out.append({
+            "lakeId": r["lake_id"], "table": "t1", "ref": ref,
+            "sessionOnLake": {"ON_LAKE": "ON_LAKE", "NOT_ON_LAKE": "NOT_ON_LAKE"}.get(r["relation"]),   # ON_LAKE_REVIEW: not confirmed
+            "sessionRelation": r["relation"], "sessionIdentityStrength": r["identity_strength"] or None,
+            "sessionIndependence": r["operator_independence"] if r["operator_independence"] in ("independent", "unclear", "not independent") else None,
+            "sessionReason": r["independence_reason"] or None,
+            "censusClass": cls, "censusClassWhy": cls_why, "censusPosition": pos,
+            "censusTier": ind["tier"], "censusTierReasons": ind["reasons"], "censusTierEvidence": {k: v for k, v in ind.items() if k not in ("tier", "reasons")},
+            "equalsBound": any(b["provider"] == "usgs" and b.get("station") == r["usgs_site_no"] and b.get("series") == r["param_cd"] for b in lake["bound"]),
+            **d,
+            "cadence": r["cadence"] if r["cadence"] in ("SUB_DAILY", "DAILY") else None,
+            "periodBegin": begin or None, "periodEnd": end or None,
+            "historyCovers": bool(begin and end and begin <= FETCH_BEGIN.isoformat() and end >= FETCH_END.isoformat()),
+            "robotsOk": r["robots_status"].endswith("allowed") if r["robots_status"] else None,
+            "readerAvailable": readable,
+            "sourceSeriesId": r["series_id"],
+        })
+    out.sort(key=lambda x: (x["lakeId"], BS3.series_id(x["ref"])))
+    return {"counts": counts, "geometry": geo, "rows": out}
+
+
+def build(key: str, census_dir: str) -> dict:
+    spec = TABLES[key]
+    body = read_pinned(spec)
+    rules, rules_sha = LGC.load_rules()
+    census_path = os.path.join(census_dir, "census-run-1", "census.json")
+    census = json.load(open(census_path, encoding="utf-8"))
+    if census.get("rulesId") != LGC.RULES_ID:
+        raise SystemExit(f"REFUSED: census run rules {census.get('rulesId')} != {LGC.RULES_ID}")
+    targets = LGC.load_targets()["lakes"]
+    frame = set(BS2.load_accepted())
+    res = adapt_t1(body, spec, targets, frame, rules, census, os.path.join(census_dir, "cache"))
+    return {"protocol": PROTOCOL, "table": key, "source": spec, "adapter": "adapt_tables_v3.py",
+            "census": {"rulesId": LGC.RULES_ID, "rulesSha256": rules_sha, "run": "census-run-1",
+                       "censusJsonSha256": sha256_bytes(open(census_path, "rb").read())},
+            "labels": ["INTERNAL_EXPERIMENTAL", "NOT_FOR_CUSTOMERS"], "valuesRead": 0, **res}
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("key", choices=sorted(TABLES))
+    ap.add_argument("--census-dir", required=True, help="the LGC-2026-12-01.1 census folder (census-run-1/census.json and cache/)")
+    ap.add_argument("--check", action="store_true", help="rebuild and compare with the committed file")
+    a = ap.parse_args(argv)
+    text = BS3.dumps(build(a.key, a.census_dir))
+    path = BS3.DISCOVERED[a.key]
+    if a.check:
+        same = os.path.exists(path) and open(path, encoding="utf-8").read() == text
+        print("discovered table matches the adapter" if same else "DIFFERS")
+        return 0 if same else 1
+    if os.path.exists(path):
+        print(f"REFUSED: {path} exists (write-once before its fetch); use --check")
+        return 2
+    with open(path, "x", encoding="utf-8") as fh:
+        fh.write(text)
+    print(f"wrote {path} sha256={sha256_bytes(text.encode())}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

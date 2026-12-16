@@ -226,6 +226,69 @@ class TestMiniSlots(unittest.TestCase):
                 mini_slots.wait_for_disk([d], floor=free[d] * 10 + 1, recheck_s=0, deadline=past)
 
 
+
+class TestAdapterT1(unittest.TestCase):
+    """adapt_tables_v3: datum parsing (D4), series refs (D5) and the t1 fetch plan; offline, synthetic rows only."""
+
+    def setUp(self):
+        import adapt_tables_v3 as A
+        self.A = A
+
+    def test_datum_stage_gets_site_constant(self):
+        d = self.A.datum_of("00065", "local gage datum = 660 ft above NAVD88, +/-4.6 ft")
+        self.assertEqual((d["datum"], d["datumConstantFt"], d["datumConstantAccuracyFt"]), ("NAVD88", 660.0, 4.6))
+
+    def test_datum_zero_gauge(self):
+        d = self.A.datum_of("30207", "gage datum 0 ft above NGVD29, +/-0.01 ft (reads as NGVD29)")
+        self.assertEqual((d["datum"], d["datumConstantFt"]), ("NGVD29", 0.0))
+
+    def test_datum_00062_reads_in_site_datum_without_constant(self):
+        d = self.A.datum_of("00062", "local gage datum = 1400 ft above NGVD29, +/-10 ft")
+        self.assertEqual((d["datum"], d["datumConstantFt"]), ("NGVD29", None))
+
+    def test_datum_parameter_definition_and_unknown(self):
+        self.assertEqual(self.A.datum_of("62614", "NGVD29 (parameter definition)")["datum"], "NGVD29")
+        self.assertIsNone(self.A.datum_of("00065", "local gage datum; datum elevation not published in NWIS")["datum"])
+        self.assertIsNone(self.A.datum_of("00065", "")["datum"])
+
+    def test_refs_by_cadence(self):
+        base = {"usgs_site_no": "0234296910", "param_cd": "00065"}
+        r, ok = self.A.ref_of(dict(base, cadence="SUB_DAILY"))
+        self.assertEqual((r["kind"], r["station"], r["series"], ok), ("usgs", "0234296910", "00065", True))
+        r, ok = self.A.ref_of(dict(base, cadence="DAILY"))
+        self.assertEqual((r["kind"], r["site"], r["param"], r["stat"], ok), ("usgsDaily", "0234296910", "00065", "dv", True))
+        r, ok = self.A.ref_of(dict(base, cadence="OTHER"))
+        self.assertEqual((r["kind"], ok), ("other", False))
+
+    def test_pinned_table_refused_on_hash_mismatch(self):
+        spec = dict(self.A.TABLES["t1"], sha256="0" * 64)
+        with self.assertRaises(SystemExit):
+            self.A.read_pinned(spec)
+
+    def test_plan_refuses_uncommitted_mapping(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "discovered_t9.json")
+            open(p, "w").write("{}")
+            self.assertFalse(R3.discovered_committed(p))
+
+    def test_plan_reads_only_report_or_verdict_rows(self):
+        import build_sample_v3 as BS3
+        fake = {"lakes": [{"lakeId": "L|XX", "timeZone": "UTC", "primaryProvider": "cwms", "candidates": [
+            {"source": "t1", "status": "REPORT_ONLY", "series": "usgs:1:00065", "ref": {"kind": "usgs", "key": ["1", "00065"]}},
+            {"source": "t1", "status": "EXCLUDED", "series": "usgs:2:00065", "ref": {"kind": "usgs", "key": ["2", "00065"]}},
+            {"source": "t1", "status": "NOT_EVALUABLE_READER", "series": "other:3:00065", "ref": {"kind": "other", "key": ["3", "00065"]}},
+            {"source": "bound", "status": "VERDICT_CANDIDATE", "series": "cwms:X:Y", "ref": {"kind": "cwms", "key": ["X", "Y"]}}]}]}
+        orig_build, orig_sha = BS3.build, R3.sha256_file
+        BS3.build = lambda *a, **k: fake
+        R3.sha256_file = lambda p: "0" * 64
+        try:
+            plan = R3.plan_discovered("t1", {"rows": [], "source": {"sha256": "1" * 64}}, {}, [], {})
+        finally:
+            BS3.build, R3.sha256_file = orig_build, orig_sha
+        self.assertEqual([s["ref"]["key"] for l in plan["lakes"] for s in l["series"]], [["1", "00065"]])
+        self.assertEqual(sorted(s["reason"] for s in plan["skipped"]), ["EXCLUDED", "NOT_EVALUABLE_READER"])
+
+
 if __name__ == "__main__":
     unittest.main()
 
