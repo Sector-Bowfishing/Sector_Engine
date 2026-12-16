@@ -320,6 +320,29 @@ class TestAdapterT1(unittest.TestCase):
         self.assertEqual(sorted(s["reason"] for s in plan["skipped"]), ["EXCLUDED", "NOT_EVALUABLE_READER"])
 
 
+
+class TestAdapterT2(unittest.TestCase):
+    def setUp(self):
+        import adapt_tables_v3 as A
+        self.A = A
+
+    def test_identity_mapping(self):
+        f = self.A.t2_on_lake
+        self.assertEqual(f({"seriesClass": "LAKE_LEVEL", "identity": "IN_LAKE"}), "ON_LAKE")
+        self.assertEqual(f({"seriesClass": "LAKE_LEVEL", "identity": "ON_SHORE"}), "ON_LAKE")
+        self.assertEqual(f({"seriesClass": "TAILWATER", "identity": "ON_SHORE"}), "NOT_ON_LAKE")
+        self.assertIsNone(f({"seriesClass": "STAGE", "identity": "IN_LAKE"}))          # river stage: unconfirmed
+        self.assertIsNone(f({"seriesClass": "LAKE_LEVEL", "identity": "NEAR_POINT"}))  # point-only match: unconfirmed
+
+    def test_independence_and_access_maps_are_strict(self):
+        self.assertEqual(self.A.T2_INDEPENDENCE["OPERATOR_FEED"], "not independent")
+        self.assertEqual(self.A.T2_INDEPENDENCE["COPY_OF_USGS"], "not independent")
+        self.assertEqual(self.A.T2_INDEPENDENCE["NO_OPERATOR_FEED"], "unclear")
+        self.assertIsNone(self.A.T2_ROBOTS.get("HOLD"))
+        self.assertFalse(self.A.T2_ROBOTS["PROVIDER_DISABLED"])
+        self.assertEqual(self.A.T2_PROVIDER_ORIGIN["nwps"], "NWS_REDISTRIBUTION")
+
+
 if __name__ == "__main__":
     unittest.main()
 

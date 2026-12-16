@@ -43,6 +43,11 @@ TABLES = {
            "catalogTime": "2026-12-16T23:15:09+00:00",
            "revisions": ["r2 (2026-12-17, independent review round 4, before any t1 value was opened): the stage gauge-datum altitude is "
                          "recorded as stageDatumAltitudeFt, not as D4's cross-datum constant; robots status parsed strictly"]},
+    "t2": {"pr": "Sector-Bowfishing/Sector_Engine#328", "commit": "3a48ce7e3aabc3d11cd07fc8df0400b638a650cf",
+           "path": "docs/brains/lake-agency-feeds/LAF-2026-12-16.2.table.csv",
+           "sha256": "a29f7dd510a7d8cc0c74b592453cfcb0c88ce4837156144431d8a9259fabc109",
+           "catalogTime": "2026-12-16T23:30:00+00:00",
+           "note": "LAF-2026-12-16.2 is the table the session designates; LAF-2026-12-16.1 (same PR) is its superseded run (HADS owner rule)"},
 }
 STAGE_PARAMS = {"00065", "30207"}          # gage height: value = stage above the gauge datum; elevation = stage + the site's alt_va
 FETCH_BEGIN, FETCH_END = dt.date(2026, 11, 19), dt.date(2026, 12, 16)   # section 4 fetch range (UTC dates; lake-local differs by < 1 day)
@@ -204,6 +209,73 @@ def adapt_t1(body: bytes, spec: dict, targets: list[dict], frame: set, rules: di
     return {"counts": counts, "geometry": geo, "rows": out}
 
 
+# ------------------------------------------------------------------------------------------------ t2: non-USGS agency feeds table (LAF)
+T2_INDEPENDENCE = {"INDEPENDENT_AGENCY": "independent", "UNCERTAIN": "unclear", "NO_OPERATOR_FEED": "unclear",
+                   "NOT_INDEPENDENT": "not independent", "COPY_OF_USGS": "not independent", "OPERATOR_FEED": "not independent"}
+T2_NO_SERIES = {"NONE_FOUND", "NO_FEED"}
+T2_ROBOTS = {"READ": True, "USABLE": True, "FORBIDDEN": False, "PROVIDER_DISABLED": False, "NEVER_CONTACTED": False}   # HOLD: unknown
+T2_PROVIDER_ORIGIN = {"nwps": "NWS_REDISTRIBUTION", "hads": "NWS_REDISTRIBUTION", "rise": "RISE_UNCONFIRMED", "tva": "TVA"}  # census rule
+
+
+def t2_on_lake(r: dict) -> str | None:
+    """Session identity: a LAKE_LEVEL series in or on the lake outline is ON_LAKE; a TAILWATER series is NOT_ON_LAKE; a river STAGE
+    series, a point-only match or no identity is unconfirmed (None)."""
+    if r["seriesClass"] == "TAILWATER":
+        return "NOT_ON_LAKE"
+    if r["seriesClass"] == "LAKE_LEVEL" and r["identity"] in ("IN_LAKE", "ON_SHORE"):
+        return "ON_LAKE"
+    return None
+
+
+def adapt_t2(body: bytes, spec: dict, targets: list[dict], frame: set, rules: dict, census: dict, cache_dir: str) -> dict:
+    rows = list(csv.DictReader(io.StringIO(body.decode("utf-8"))))
+    by_lake = {t["lakeId"]: t for t in targets}
+    geo = load_outlines([by_lake[l] for l in sorted(frame) if l in by_lake], census, cache_dir)
+    coords = bound_coords([by_lake[l] for l in sorted(frame) if l in by_lake], census, {})
+    now = dt.datetime.fromisoformat(spec["catalogTime"])
+    out, counts = [], {"tableRows": len(rows), "noSeries": 0, "notInFrame": 0, "inFrame": 0}
+    for r in rows:
+        if r["access"] in T2_NO_SERIES or not r["provider"]:
+            counts["noSeries"] += 1
+            continue
+        if r["lakeId"] not in frame:
+            counts["notInFrame"] += 1
+            continue
+        counts["inFrame"] += 1
+        lake = by_lake[r["lakeId"]]
+        prov = r["provider"]
+        ref = ({"kind": "nwps", "family": "NWS", "key": [r["stationId"]]} if prov == "nwps"
+               else {"kind": "other", "publisher": prov, "key": [r["stationId"] or r["lakeId"]], "endpoint": r["endpoint"] or None})
+        cls = tier = None
+        cls_why, tier_reasons, tier_ev, pos = [], [], {}, None
+        if r["lat"] and r["lon"]:
+            lat, lon = float(r["lat"]), float(r["lon"])
+            pos = LGC.position(lake, lat, lon)
+            cls, cls_why = LGC.classify(rules, r["stationName"], pos, latest=r["lastObservedUtc"] or None, now=now)
+            origin = T2_PROVIDER_ORIGIN.get(prov, f"OTHER:{prov}")
+            ind = LGC.independence(rules, {"provider": prov, "station": r["stationId"], "series": None, "origin": origin, "lat": lat, "lon": lon},
+                                   lake["bound"], coords)
+            tier, tier_reasons = ind["tier"], ind["reasons"]
+            tier_ev = {k: v for k, v in ind.items() if k not in ("tier", "reasons")}
+        out.append({
+            "lakeId": r["lakeId"], "table": "t2", "ref": ref,
+            "sessionOnLake": t2_on_lake(r), "sessionRelation": f"{r['identity'] or '-'}/{r['seriesClass'] or '-'}",
+            "sessionIndependence": T2_INDEPENDENCE.get(r["independence"]), "sessionReason": r["originEvidence"] or None,
+            "sessionOrigin": r["origin"] or None, "sessionAccess": r["access"], "sessionActivity": r["activity"] or None,
+            "censusClass": cls, "censusClassWhy": cls_why, "censusPosition": pos,
+            "censusTier": tier, "censusTierReasons": tier_reasons, "censusTierEvidence": tier_ev,
+            "equalsBound": prov in ("nwps", "hads") and any(b["provider"] in ("nwps", "hads") and b.get("station") == r["stationId"]
+                                                            for b in lake["bound"]),
+            "datum": None, "datumConstantFt": None,
+            "cadence": None, "historyCovers": None,
+            "robotsOk": T2_ROBOTS.get(r["access"]),
+            "readerAvailable": False,                         # no committed v3 reader for any t2 publisher (nwps: NWS redistribution)
+            "sourceSeriesId": f"{prov}:{r['stationId']}",
+        })
+    out.sort(key=lambda x: (x["lakeId"], BS3.series_id(x["ref"]), x["sourceSeriesId"]))
+    return {"counts": counts, "geometry": geo, "rows": out}
+
+
 def build(key: str, census_dir: str) -> dict:
     spec = TABLES[key]
     body = read_pinned(spec)
@@ -214,7 +286,7 @@ def build(key: str, census_dir: str) -> dict:
         raise SystemExit(f"REFUSED: census run rules {census.get('rulesId')} != {LGC.RULES_ID}")
     targets = LGC.load_targets()["lakes"]
     frame = set(BS2.load_accepted())
-    res = adapt_t1(body, spec, targets, frame, rules, census, os.path.join(census_dir, "cache"))
+    res = {"t1": adapt_t1, "t2": adapt_t2}[key](body, spec, targets, frame, rules, census, os.path.join(census_dir, "cache"))
     return {"protocol": PROTOCOL, "table": key, "source": spec, "adapter": "adapt_tables_v3.py",
             "census": {"rulesId": LGC.RULES_ID, "rulesSha256": rules_sha, "run": "census-run-1",
                        "censusJsonSha256": sha256_bytes(open(census_path, "rb").read())},
