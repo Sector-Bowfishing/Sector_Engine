@@ -101,7 +101,19 @@ robots states are in the manifest's `robots` block and are checked before the fr
   Michael's call.
 - **F7: the Cortex gap id CG-3.1-29 was used twice** (this session and #327's session, both on 2026-12-16). Recorded; renumbering is a
   Cortex-log tidy for whoever merges second.
-- `t2` (other agencies) has not landed. Their adapters, fetches, the freeze and the evaluation follow as they land
+- **Review round 4** (independent agent, on `b3223653`): MEDIUM 1, the adapter recorded a stage gauge's datum altitude (alt_va, stage →
+  site datum) as D4's cross-datum constant, so a NAVD88 stage row on an NGVD29 lake passed D4; MEDIUM 2, a stale test; three LOWs (robots
+  parse, a weak uncommitted-mapping test, the plan not requiring the screens to be committed). All fixed in `8c1fd4b1`; `discovered_t1.json`
+  revised as r2 (sha256 `8f82c039…70ac`, recorded in the table's `revisions`) before any t1 value was opened. The r1 and r2 mappings plan
+  the same 356 series with the same offsets (checked), so the running t1 fetch, which planned from r1, is unaffected; 68 report-only rows
+  gain the D4 reason; no status or verdict count changes.
+- **t2 admitted** (#328, head `3a48ce7e`, `LAF-2026-12-16.2.table.csv` sha256 `a29f7dd5…c109`, the table the session designates; its
+  superseded run .1 is not admitted). Mapping `discovered_t2.json` (sha256 `952f3de0…8c53`) committed in `0c437bd4`. 644 in-frame rows:
+  582 EXCLUDED (mostly NWPS = NWS redistribution under the census rule, or not independent by the session's own mark), 44
+  NOT_EVALUABLE_ROBOTS, 18 NOT_EVALUABLE_READER (no committed v3 reader for any t2 publisher; the few the session found usable, TWDB and
+  Colorado CDSS, are `UNCERTAIN` by its own mark, so a reader could not make them verdict truths). The `t2` fetch step ran with an empty
+  plan (DONE, 0 requests). **All three tables are admitted; no discovered row is a verdict candidate.**
+- **F7 (updated): CG-3.1-29 was used three times** on 2026-12-16 (this session, #327 and #328). Their adapters, fetches, the freeze and the evaluation follow as they land
   (admission deadline 2026-12-21T00:00Z), and the evaluation waits on F1.
 - Nothing deleted. No status, score, rubric, binding, accepted list, live setting or database changed. Nothing on the MacBook Pro.
 
