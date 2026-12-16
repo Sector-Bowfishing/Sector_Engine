@@ -438,7 +438,27 @@ def test_stalled_states_run_last_so_they_never_hold_up_an_untried_state(tmp_path
     ran, doc = _run_states(monkeypatch, tmp_path, stuck)
     assert ran == ["AA", "BB"] and doc["stopped"]
     ran, doc = _run_states(monkeypatch, tmp_path, stuck)
-    assert ran == ["CC", "DD", "EE", "AA", "BB"]
+    assert ran == ["CC", "DD", "EE", "AA", "BB"] and doc["stopped"] is None              # stalled before: no new outage evidence
+
+
+def test_states_with_fewer_stalls_run_first_and_many_stuck_states_all_advance(tmp_path, monkeypatch):
+    out = tmp_path / "out"
+    for st, n in (("AA", 3), ("BB", 1), ("CC", 2)):
+        for i in range(n):
+            _attempt(out, st, i + 1, **STALL)
+    ran, doc = _run_states(monkeypatch, tmp_path, {c * 2: STALL for c in "ABC"}, states="ABC")
+    assert ran == ["BB", "CC", "AA"] and doc["stopped"] is None
+
+
+def test_an_interrupted_or_done_attempt_is_never_a_stall(tmp_path, monkeypatch):
+    out = tmp_path / "out"
+    _attempt(out, "AA", 1, **dict(STALL, status="INTERRUPTED"))
+    _attempt(out, "AA", 2, **dict(STALL, status="DONE"))
+    _attempt(out, "AA", 3, **STALL)
+    assert S.stalled_attempts(str(out), "AA") == 1
+    done = dict(STALL, status="DONE")
+    ran, doc = _run_states(monkeypatch, tmp_path / "b", {"AA": done, "BB": done})
+    assert ran == ["AA", "BB", "CC", "DD", "EE"] and doc["stopped"] is None
 
 
 def test_a_state_that_keeps_stalling_ends_as_a_visible_gave_up(tmp_path, monkeypatch):
@@ -459,9 +479,8 @@ def test_nights_of_a_data_wide_outage_never_make_the_tool_give_up_on_a_state(tmp
 
     def down(url, headers):
         return (404, b"") if url.endswith("/robots.txt") else (503, b"")
-    for _ in range(5):
-        doc = go(tmp_path, down)
-        assert doc["stopped"]
+    nights = [go(tmp_path, down)["stopped"] for _ in range(5)]
+    assert nights[0] and not any(nights[1:])                     # both stalled on the first night: later stalls say nothing new
     out = str(tmp_path / "out")
     assert all(S.failed_attempts(out, s) <= 1 for s in ("AA", "BB"))
     assert go(tmp_path, T.World())["totals"]["byStatus"] == {"DONE": 2}
@@ -498,6 +517,27 @@ def test_ctrl_c_while_the_outputs_are_written_never_counts(tmp_path, monkeypatch
                 go(tmp_path, T.World())
     rec = json.loads((tmp_path / "out" / "states" / "AA" / "attempt-4" / "attempt.json").read_text())
     assert rec["status"] == "INTERRUPTED" and S.failed_attempts(str(tmp_path / "out"), "AA") == 0
+    assert go(tmp_path, T.World())["totals"]["byStatus"] == {"DONE": 2}
+
+
+@pytest.mark.parametrize("after_link, error", [(False, KeyboardInterrupt), (True, KeyboardInterrupt), (False, OSError), (True, OSError)])
+def test_a_failure_around_the_done_record_never_leaves_a_done_status_without_it(tmp_path, monkeypatch, after_link, error):
+    real = S._write_json_once
+
+    def broken(path, obj):
+        if path.endswith(S.DONE):
+            if after_link:
+                real(path, obj)
+            raise error("simulated")
+        return real(path, obj)
+    with monkeypatch.context() as m:
+        m.setattr(S, "_write_json_once", broken)
+        with pytest.raises(error):
+            go(tmp_path, T.World())
+    sd = tmp_path / "out" / "states" / "AA"
+    status = json.loads((sd / "attempt-1" / "attempt.json").read_text())["status"]
+    assert (sd / S.DONE).exists() == after_link
+    assert status == ("DONE" if after_link else "INTERRUPTED" if error is KeyboardInterrupt else "ERROR")
     assert go(tmp_path, T.World())["totals"]["byStatus"] == {"DONE": 2}
 
 

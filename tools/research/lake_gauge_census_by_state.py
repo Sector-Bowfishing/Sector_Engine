@@ -18,9 +18,9 @@ notBefore, write-once outputs; the discovery, classification and summary code is
   * Controls run first, with their own per-state-sized budget. <out>/controls.json is written once, and only when every control
     passed; a later invocation reads it instead of re-running them. A failed controls step writes controls-failed-<n>.json, runs no
     state and exits 3 (as run 1 does), so a transient outage is never saved as "these providers are disabled".
-  * Lakes are grouped by their directory `state`; states run in alphabetical order (stalled ones last, see Outages). Each state attempt gets a fresh Fetcher whose
-    budget is `maxRequestsPerState`, and writes census.json, census.summary.json, robots.json and requests.jsonl write-once to
-    <out>/states/<ST>/attempt-<n>/.
+  * Lakes are grouped by their directory `state`; states run in alphabetical order (stalled ones last, see Outages).
+    Each state attempt gets a fresh Fetcher whose budget is `maxRequestsPerState`, and writes census.json, census.summary.json,
+    robots.json and requests.jsonl write-once to <out>/states/<ST>/attempt-<n>/.
   * A state is DONE when an attempt discovered every one of its lakes without exhausting its budget, with no retryable gap: no lake
     carries a retryable discoveryIncomplete code (a provider, office, series or geometry that failed this time) and no run-level stage
     failed (USGS IV, bound coordinates, geometry, catalog listings). Structural gaps (a pagination cap, a box too large, no
@@ -34,7 +34,8 @@ notBefore, write-once outputs; the discovery, classification and summary code is
   * Outages: an attempt whose requests failed and that got no fresh answer from any data provider (USGS, CWMS, RISE) is not counted.
     With no cached provider data either (an outage), it stops the invocation. With cached data (a stall: part of this state is
     already cached, so either the providers are down or only this state's last requests keep failing), the next state runs, and two
-    stalls in a row stop the invocation. The remaining states are left for the next one. States with fewer stalls run first, so a
+    states in a row that stall for the first time stop the invocation (a state that stalled before says nothing new about the
+    providers, so it never stops the others). The remaining states are left for the next one. States with fewer stalls run first, so a
     stuck state never holds up an untried one. A state that stalls fetch.maxStalledAttemptsPerState times (default 10) is GAVE_UP,
     so a state whose last requests never succeed still ends, visibly.
     A state that reaches either cap is written once as state.final.json, status GAVE_UP, and is not run again.
@@ -297,7 +298,8 @@ def failed_attempts(out: str, st: str) -> int:
 
 
 def stalled_attempts(out: str, st: str) -> int:
-    return sum(1 for n in attempts(out, st) if stalled(attempt_record(out, st, n)))
+    """Attempts that count toward maxStalledAttemptsPerState. An INTERRUPTED one never counts, as in failed_attempts."""
+    return sum(1 for n in attempts(out, st) if stalled(r := attempt_record(out, st, n)) and r.get("status") not in ("INTERRUPTED", "DONE"))
 
 
 def gave_up_why(rules: dict, out: str, st: str) -> str | None:
@@ -453,6 +455,11 @@ def run_state(rules: dict, digest: str, st: str, lake_ids: list[str], out: str, 
         if done_record(out, st) is None:
             rec.update(status="INTERRUPTED", requests=f.count)
         raise
+    except Exception as ex:  # e.g. a full disk while writing the outputs or state.done.json: never a DONE without its record
+        if done_record(out, st) is None:
+            rec.update(status="ERROR", requests=f.count)
+            rec.setdefault("error", f"{type(ex).__name__}: {str(ex)[:300]}")
+        raise
     finally:
         rec.setdefault("status", "ERROR")
         rec["failedRequests"], rec["dataAnswers"], rec["dataCached"] = data_answers(f)
@@ -573,13 +580,15 @@ def run_by_state(rules: dict, digest: str, out: str, now: dt.datetime, registry:
                 if max_states is not None and len(this_run) >= max_states:
                     break
                 print(f"  state {st}: {len(ids)} lakes, budget {per_state(rules)}", file=sys.stderr)
+                stalled_before = stalled_attempts(out, st) > 0
                 this_run[st] = run_state(rules, digest, st, ids, out, now, registry, usgs_api, tt, disabled, transport, sleep, evidence, clock)
                 if outage(this_run[st]):
                     stopped = (f"state {st}: {this_run[st]['failedRequests']} requests failed and no data request was answered "
                                "(an outage): stopping")
                     print(f"  {stopped}", file=sys.stderr)
                     break
-                stalls = stalls + [st] if stalled(this_run[st]) else []
+                if not stalled_before:
+                    stalls = stalls + [st] if stalled(this_run[st]) and this_run[st].get("status") != "DONE" else []
                 if len(stalls) >= STALLS_TO_STOP:
                     stopped = (f"states {', '.join(stalls)}: requests failed and no data request was answered in {len(stalls)} states in a "
                                "row, only cached data (a likely outage): stopping")
