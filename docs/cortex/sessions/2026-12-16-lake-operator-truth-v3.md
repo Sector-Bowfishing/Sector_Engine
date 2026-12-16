@@ -83,6 +83,9 @@ robots states are in the manifest's `robots` block and are checked before the fr
   USGS table (t1); "Lake level USGS readings" was asked to stand down without deleting anything. Both messages relayed with his words.
   **Then conflicting:** the gauge-inventory session reported that Michael had picked "This session (Recommended)" in the other session's own
   question. The stand-down was withdrawn; the gauge-inventory session is asking Michael directly. t1 comes from whichever he confirms.
+  **Settled:** Michael answered in the gauge-inventory session ("This session"), matching his answer here. Branch `cortex/lake-usgs-sites-2026-12-16`
+  delivers t1 as a per-series CSV (lake_id, agency_cd, series_id `USGS-<site>:<pcode>`, value_kind, datum and datum_source, robots_status,
+  cadence, operator_independence and reason) in a draft PR with its sha256, before 2026-12-21T00:00Z.
 - `t1` (USGS sessions) and `t2` (other agencies) have not landed. Their adapters, fetches, the freeze and the evaluation follow as they land
   (admission deadline 2026-12-21T00:00Z), and the evaluation waits on F1.
 - Nothing deleted. No status, score, rubric, binding, accepted list, live setting or database changed. Nothing on the MacBook Pro.
