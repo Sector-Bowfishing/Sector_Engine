@@ -81,6 +81,8 @@ robots states are in the manifest's `robots` block and are checked before the fr
   sha256 `41a89fe4…0b40`). Its lakes have no runtime binding, so no Brain value to judge (§2): recorded in `ADMISSIONS_v3.json`, nothing fetched.
 - **Duplicate USGS sessions resolved (Michael, chat, 23:2xZ): "Gauge inventory one".** "USGS lake-level gauge inventory" finishes the
   USGS table (t1); "Lake level USGS readings" was asked to stand down without deleting anything. Both messages relayed with his words.
+  **Then conflicting:** the gauge-inventory session reported that Michael had picked "This session (Recommended)" in the other session's own
+  question. The stand-down was withdrawn; the gauge-inventory session is asking Michael directly. t1 comes from whichever he confirms.
 - `t1` (USGS sessions) and `t2` (other agencies) have not landed. Their adapters, fetches, the freeze and the evaluation follow as they land
   (admission deadline 2026-12-21T00:00Z), and the evaluation waits on F1.
 - Nothing deleted. No status, score, rubric, binding, accepted list, live setting or database changed. Nothing on the MacBook Pro.
