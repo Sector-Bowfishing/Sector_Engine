@@ -22,7 +22,15 @@ import socket
 import time
 
 SLOTS = 2
-SLOT_DIR = os.environ.get("MINI_SLOTS_DIR", "/Volumes/DevSSD/Research/mini-slots")
+def _default_slot_dir() -> str | None:
+    """MINI_SLOTS_DIR, else `mini-slots/` beside the research home (SECTOR_RESEARCH_HOME); never a hard-coded machine path."""
+    if os.environ.get("MINI_SLOTS_DIR"):
+        return os.environ["MINI_SLOTS_DIR"]
+    home = os.environ.get("SECTOR_RESEARCH_HOME")
+    return os.path.join(os.path.dirname(os.path.abspath(home)), "mini-slots") if home else None
+
+
+SLOT_DIR = _default_slot_dir()
 DISK_FLOOR_BYTES = 20 * 1024 ** 3                      # 20 GiB
 POLL_S = 30
 DISK_RECHECK_S = 600
@@ -36,8 +44,10 @@ def _now() -> str:
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def try_slot(job: str, slot_dir: str = SLOT_DIR, slots: int = SLOTS):
+def try_slot(job: str, slot_dir: str | None = SLOT_DIR, slots: int = SLOTS):
     """Take a free slot without waiting. Returns (index, open fd) or None. The caller releases with ``release``."""
+    if not slot_dir:
+        raise SlotTimeout("no slot folder: set MINI_SLOTS_DIR or SECTOR_RESEARCH_HOME")
     os.makedirs(slot_dir, exist_ok=True)
     for i in range(slots):
         path = os.path.join(slot_dir, f"slot-{i}.lock")
@@ -63,7 +73,7 @@ def release(fd: int) -> None:
         os.close(fd)
 
 
-def holders(slot_dir: str = SLOT_DIR, slots: int = SLOTS) -> list:
+def holders(slot_dir: str | None = SLOT_DIR, slots: int = SLOTS) -> list:
     """Who holds each slot now (None = free). Read-only."""
     out = []
     for i in range(slots):
@@ -89,7 +99,7 @@ def holders(slot_dir: str = SLOT_DIR, slots: int = SLOTS) -> list:
 
 
 @contextlib.contextmanager
-def slot(job: str, slot_dir: str = SLOT_DIR, slots: int = SLOTS, poll_s: float = POLL_S, timeout_s: float | None = None, on_wait=None):
+def slot(job: str, slot_dir: str | None = SLOT_DIR, slots: int = SLOTS, poll_s: float = POLL_S, timeout_s: float | None = None, on_wait=None):
     """Hold one Mac mini slot for the block; wait (queued) while all are taken. ``on_wait(holders)`` is called once when the job starts waiting."""
     t0 = time.monotonic()
     waited = False
@@ -139,4 +149,6 @@ def wait_for_disk(paths, floor: int = DISK_FLOOR_BYTES, recheck_s: float = DISK_
 
 
 if __name__ == "__main__":
-    print(json.dumps({"slots": holders(), "free": disk_ok(["/", "/Volumes/DevSSD"])[1], "floor": DISK_FLOOR_BYTES}, indent=1))
+    print(json.dumps({"slotDir": SLOT_DIR, "slots": holders() if SLOT_DIR else None,
+                      "free": disk_ok(["/"] + ([os.environ["SECTOR_RESEARCH_HOME"]] if os.environ.get("SECTOR_RESEARCH_HOME") else []))[1],
+                      "floor": DISK_FLOOR_BYTES}, indent=1))
