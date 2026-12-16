@@ -86,7 +86,22 @@ robots states are in the manifest's `robots` block and are checked before the fr
   **Settled:** Michael answered in the gauge-inventory session ("This session"), matching his answer here. Branch `cortex/lake-usgs-sites-2026-12-16`
   delivers t1 as a per-series CSV (lake_id, agency_cd, series_id `USGS-<site>:<pcode>`, value_kind, datum and datum_source, robots_status,
   cadence, operator_independence and reason) in a draft PR with its sha256, before 2026-12-21T00:00Z.
-- `t1` (USGS sessions) and `t2` (other agencies) have not landed. Their adapters, fetches, the freeze and the evaluation follow as they land
+- **t1 admitted** (#327, head `9cd5245f`, CSV sha256 `8779689e…5e12`, 2,652 rows). `adapt_tables_v3.py` mapped it offline onto the
+  normalized row (`discovered_t1.json`, sha256 `1e4a5dff…9f22`, committed in `b3223653` before any of its values was read): 1,517 rows in
+  the frame (241 lakes); census D1 class and D2b tier computed by `lake_gauge_census.py` from census-run-1's stored metadata (289/289
+  outlines verified by hash). Preview: **no t1 row is a verdict candidate** (session independence `unclear` and census tier
+  `UNCERTAIN`/`INDEPENDENT_SITE` at best); verdict set 5 lakes, independent subset 0, verdict not reachable, as F1 predicted.
+  The `t1` fetch (356 report-only series, 136 lakes) was queued at 23:52Z in slot 0.
+- **F5: datum constants with large stated uncertainty.** For stage series the protocol's D4 accepts the site's published gauge-datum
+  altitude as the constant; NWIS states accuracies up to ±10 ft for some of them, and the protocol sets no accuracy limit. Report-only
+  rows are unaffected; a verdict truth with such a constant would fail on the constant, not on the Brain. A successor protocol should
+  cap the stated accuracy (for example ≤ 0.1 ft). Recorded, not changed (the protocol is locked).
+- **F6: bound CWMS coordinates come from census run 1**, whose CWMS location catalog requests (`/cwms-data/catalog/…`) are disallowed by
+  CWMS's robots.txt under RFC 9309 (F2). v3 reuses the stored coordinates and sends no such request; whether to keep using them is
+  Michael's call.
+- **F7: the Cortex gap id CG-3.1-29 was used twice** (this session and #327's session, both on 2026-12-16). Recorded; renumbering is a
+  Cortex-log tidy for whoever merges second.
+- `t2` (other agencies) has not landed. Their adapters, fetches, the freeze and the evaluation follow as they land
   (admission deadline 2026-12-21T00:00Z), and the evaluation waits on F1.
 - Nothing deleted. No status, score, rubric, binding, accepted list, live setting or database changed. Nothing on the MacBook Pro.
 
