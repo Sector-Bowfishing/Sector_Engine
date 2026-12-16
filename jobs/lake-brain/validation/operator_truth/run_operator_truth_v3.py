@@ -18,6 +18,7 @@ exit: 0 ok; 2 refused (integrity, window, ledger, input); 3 fetch step failed an
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import hashlib
 import json
@@ -164,8 +165,6 @@ class Robots:
                 in_agents = False
                 if groups and value:
                     groups[-1][1].append((field == "allow", value))
-            else:
-                in_agents = False
         token = UA.split("/", 1)[0].lower()
         mine = [r for agents, rules in groups if token in agents for r in rules]           # RFC 9309: groups for one agent are merged
         star = [r for agents, rules in groups if "*" in agents for r in rules]
@@ -240,7 +239,7 @@ class Transport:
             elif 400 <= st < 500 and st not in (401, 403, 429):
                 rp, state = Robots(allow_all=True), f"HTTP_{st}_ALLOW_ALL"
             else:
-                rp, state = Robots(disallow_all=True), (f"HTTP_{st}_DISALLOW_ALL" if st > 0 else "UNREACHABLE_DISALLOW_ALL")
+                rp, state = Robots(disallow_all=True), (f"HTTP_{st}_DISALLOW_ALL" if 0 < st < 599 else "UNREACHABLE_DISALLOW_ALL")
             self.robots[host] = {"parser": rp, "state": state, "status": st,
                                  "sha256": hashlib.sha256(body).hexdigest() if 200 <= st < 300 else None}
         return self.robots[host]["parser"].can_fetch(url)
@@ -352,6 +351,23 @@ class Interrupted(BaseException):
     pass
 
 
+def attempts_used(entries: list, key: str) -> int:
+    """Attempts of fetch step `key` already begun, in ANY run of this runner (the ledger is the record): section 5.2's limit holds across runs."""
+    return sum(1 for e in entries if e.get("step") == "fetch" and e.get("key") == key and e.get("status") == "STARTED")
+
+
+@contextlib.contextmanager
+def signals_blocked():
+    """Hold SIGTERM, SIGHUP and SIGINT while a ledger entry is written, so a signal cannot leave a half-recorded attempt."""
+    import signal
+    sigs = {signal.SIGTERM, signal.SIGHUP, signal.SIGINT}
+    old = signal.pthread_sigmask(signal.SIG_BLOCK, sigs)
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, old)
+
+
 def _on_signal(signum, _frame):
     raise Interrupted(f"signal {signum}")
 
@@ -385,25 +401,31 @@ def cmd_fetch(key: str) -> int:
         mini_slots.wait_for_disk(["/", root], deadline=FETCH_DEADLINE,
                                  on_wait=lambda free: set_status(out, key, status="WAITING_DISK", free=free))
         ledger = open_ledger(root)
-        for attempt_try in range(FETCH_STEP_RETRIES + 1):
-            run = ledger.begin("fetch", key, args={"key": key}, inputs={"protocol": Path(PREREG_PATH)})
+        while True:
+            used = attempts_used(ledger.entries(), key)
+            if used >= FETCH_STEP_RETRIES + 1:
+                print(f"REFUSED: fetch {key} has used {used} attempts (section 5.2 allows {FETCH_STEP_RETRIES + 1}, across runs)")
+                break
+            with signals_blocked():
+                run = ledger.begin("fetch", key, args={"key": key}, inputs={"protocol": Path(PREREG_PATH)})
             store = os.path.join(out, "raw", key, f"attempt-{run}")
             try:
                 manifest = run_fetch(plan, store, Transport(), ["/", root],
                                      on_lake=lambda i, n: set_status(out, key, status="RUNNING", slot=idx, attempt=run, done=i, of=n))
                 mpath = os.path.join(store, "MANIFEST.json")
                 write_once(mpath, manifest)
-                ledger.complete("fetch", key, outputs={"manifest": Path(mpath)})
+                with signals_blocked():
+                    ledger.complete("fetch", key, outputs={"manifest": Path(mpath)})
                 set_status(out, key, status="DONE", attempt=run, manifest=mpath, statusCounts=manifest["statusCounts"],
                            requests=manifest["requests"])
                 print(f"fetch {key}: DONE attempt {run}; {manifest['statusCounts']}; manifest {mpath}")
                 return 0
             except BaseException as e:                # noqa: BLE001 - Ctrl-C, SIGTERM and SIGHUP too (section 5.2: abort, then retry)
-                ledger.abort_before_result("fetch", key, f"{type(e).__name__}: {e}")
-                if not isinstance(e, Exception):
-                    set_status(out, key, status="ABORTED", attempt=run, error=f"{type(e).__name__}: {e}")
-                    raise
+                with signals_blocked():
+                    ledger.abort_before_result("fetch", key, f"{type(e).__name__}: {e}")
                 set_status(out, key, status="ABORTED", attempt=run, error=f"{type(e).__name__}: {e}")
+                if not isinstance(e, Exception):
+                    raise
                 print(f"fetch {key}: attempt {run} aborted: {type(e).__name__}: {e}")
         set_status(out, key, status="FAILED")
         return 3

@@ -35,6 +35,7 @@ V1_MIN_SCORED, V1_MIN_STRATA, V1_STRATUM_N = 45, 3, 5
 # Bound kinds that can be a verdict truth: readable by the runner AND robots-permitted. Not rise/riseDaily (data.usbr.gov disallows /rise/api),
 # not tva/tvaOperatingGuide (TVA disallows all; an operating guide is a rule curve, never truth, D1), not hadsDaily (NWS redistribution).
 TRUTH_READABLE = {"a2w", "cwms", "cwmsDaily", "usgs", "usgsDaily"}
+RUNNER_READABLE = TRUTH_READABLE      # discovered rows: kinds the runner has a committed reader for (a new reader adds its kind here)
 
 
 def series_id(ref: dict) -> str:
@@ -63,8 +64,8 @@ def screen(row: dict, value_datum, value_readable: bool, value_family: str) -> t
         return "EXCLUDED", ["D1 census: not a lake/pool series"]
     # readability
     if row.get("robotsOk") is not True:
-        return "NOT_EVALUABLE_ROBOTS", ["D5 robots.txt disallows the series"]
-    if not row.get("readerAvailable"):
+        return "NOT_EVALUABLE_ROBOTS", ["D5 robots.txt " + ("disallows the series" if row.get("robotsOk") is False else "status unknown")]
+    if not row.get("readerAvailable") or (row.get("ref") or {}).get("kind") not in RUNNER_READABLE:
         return "NOT_EVALUABLE_READER", ["D5 no reader committed for this publisher"]
     if not value_readable:
         return "NOT_EVALUABLE_VALUE", ["D6 the lake's value series is not reconstructible or readable"]

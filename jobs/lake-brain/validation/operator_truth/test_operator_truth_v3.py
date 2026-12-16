@@ -347,3 +347,26 @@ class TestReviewFixes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             m = R3.run_fetch(plan, d, tr, [d])
             self.assertNotIn("n", m["files"][0])
+
+
+class TestReviewRound2(unittest.TestCase):
+    def test_attempt_limit_counts_across_runs(self):
+        ents = [{"step": "fetch", "key": "bound", "status": "STARTED"}, {"step": "fetch", "key": "bound", "status": "ABORTED_BEFORE_RESULT"},
+                {"step": "fetch", "key": "bound", "status": "STARTED"}, {"step": "fetch", "key": "t1", "status": "STARTED"}]
+        self.assertEqual(R3.attempts_used(ents, "bound"), 2)
+
+    def test_other_records_do_not_end_an_agent_list(self):
+        r = R3.Robots("User-agent: a\nCrawl-delay: 5\nUser-agent: *\nDisallow: /x\n")
+        self.assertFalse(r.can_fetch("https://h/x"))
+
+    def test_unknown_kind_is_not_readable(self):
+        import build_sample_v3 as B3
+        row = TestFreezeScreens.row(ref={"kind": "other", "key": ["state-feed"]})
+        self.assertEqual(B3.screen(row, "NGVD29", True, "CWMS")[0], "NOT_EVALUABLE_READER")
+
+    def test_signals_blocked_restores_mask(self):
+        import signal
+        before = signal.pthread_sigmask(signal.SIG_BLOCK, set())
+        with R3.signals_blocked():
+            self.assertIn(signal.SIGTERM, signal.pthread_sigmask(signal.SIG_BLOCK, set()))
+        self.assertEqual(signal.pthread_sigmask(signal.SIG_BLOCK, set()), before)
