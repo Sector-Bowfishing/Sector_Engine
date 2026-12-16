@@ -1,4 +1,4 @@
-"""Offline tests for tools/research/lake_agency_feeds.py (LAF-2026-12-16.1). Synthetic data only; no test makes a network call."""
+"""Offline tests for tools/research/lake_agency_feeds.py (LAF-2026-12-16.1 and .2). Synthetic data only; no test makes a network call."""
 import datetime as dt
 import gzip
 import json
@@ -13,7 +13,7 @@ import lake_agency_feeds as laf  # noqa: E402
 import lake_gauge_census as lgc  # noqa: E402
 
 RULES, DIGEST = laf.load_rules()
-NOW = dt.datetime(2026, 12, 16, 23, 30, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 12, 16, 23, 55, tzinfo=dt.timezone.utc)  # after the .2 notBefore
 # A synthetic NWPS level value that must never reach any output (no real reading is used in these tests).
 SECRET_VALUE = 4321.987
 
@@ -36,9 +36,26 @@ SQUARE = [[[[-90.01, 35.99], [-89.99, 35.99], [-89.99, 36.01], [-90.01, 36.01], 
 
 # ------------------------------------------------------------------------------------------------------------------ rules
 def test_rules_are_the_registered_ones():
-    assert RULES["rulesId"] == "LAF-2026-12-16.1"
+    assert RULES["rulesId"] == "LAF-2026-12-16.2" == laf.RULES_ID
     assert DIGEST == open(laf.RULES + ".sha256").read().split()[0]
     assert "data.usbr.gov" in RULES["neverContacted"] and "tva.com" in RULES["neverContacted"]
+
+
+def test_first_registration_still_loads_and_differs_only_in_hads():
+    r1, d1 = laf.load_rules(laf.rules_path("LAF-2026-12-16.1"), "LAF-2026-12-16.1")
+    assert r1["rulesId"] == "LAF-2026-12-16.1" and d1 != DIGEST
+    assert laf.registration(laf.rules_path("LAF-2026-12-16.1"))["commit"]
+    assert RULES["supersedes"]["rulesId"] == "LAF-2026-12-16.1"
+    strip = lambda r, keep: {k: v for k, v in r.items() if k not in keep}
+    volatile = {"rulesId", "registeredAt", "notBefore", "notBeforeReason", "hads", "output", "noRelaxation", "supersedes"}
+    assert strip(r1, volatile) == strip(RULES, volatile)
+    assert {k: v for k, v in r1["hads"].items() if k not in ("parse", "ownerVocabulary", "ownerMapping")} == \
+           {k: v for k, v in RULES["hads"].items() if k not in ("parse", "ownerCodes", "ownerCodeMapping")}
+
+
+def test_unregistered_rules_id_is_refused():
+    with pytest.raises(SystemExit):
+        laf.rules_path("LAF-2026-12-16.9")
 
 
 def test_registration_is_a_commit_before_head():
@@ -78,7 +95,53 @@ def test_parse_nwps_drops_every_value():
     assert str(SECRET_VALUE) not in json.dumps(out)
 
 
-VOCAB = RULES["hads"]["ownerVocabulary"]
+VOCAB = laf.load_rules(laf.rules_path("LAF-2026-12-16.1"), "LAF-2026-12-16.1")[0]["hads"]["ownerVocabulary"]
+CODES = RULES["hads"]
+
+
+def _hads_line(i, lid, owner):
+    """A synthetic HADS-shaped definition line (no values): hex id | lid | owner | state | wfo | lat | lon | 6-digit | interval | name."""
+    return f"{i:08X}|{lid}|{owner}|TN|MRX|36 00 00|-90 00 00|{i:06d}|60|SYNTH {i}"
+
+
+def _filler(n=30):
+    return [_hads_line(100 + i, f"Z{i:03d}T", f"STAT{i:02d}") for i in range(n)]   # 30 distinct codes, unmatched
+
+
+def test_parse_hads_owner_codes_finds_the_code_field():
+    lines = [_hads_line(1, "ABCT1", "TENNVA"), _hads_line(2, "DEFT1", "USGS01"), _hads_line(3, "GHIT1", "CESWT1"),
+             _hads_line(4, "JKLT1", "BURPNW"), _hads_line(5, "MNOT1", "SOCDWR"), _hads_line(6, "PQRT1", "USIBWC"),
+             _hads_line(7, "STUT1", "CELRH1"), _hads_line(8, "STUT1", "USGS01")] + _filler()
+    owners, info = laf.parse_hads("\n".join(lines), {"ABCT1", "DEFT1", "GHIT1", "JKLT1", "MNOT1", "PQRT1", "STUT1"}, CODES)
+    assert info["state"] == "PARSED" and info["nwsliField"] == 1 and info["ownerField"] == 2
+    assert owners["ABCT1"] == "TVA" and owners["DEFT1"] == "USGS" and owners["GHIT1"] == "USACE" and owners["JKLT1"] == "USBR"
+    assert owners["MNOT1"] == "OTHER:SOCDWR" and owners["PQRT1"] == "IBWC" and owners["STUT1"] == "UNKNOWN"
+
+
+def test_parse_hads_owner_codes_ignores_digit_only_and_hex_fields():
+    # field 7 is six digits (no letter) and field 0 is 8 hex characters: neither can be the owner field
+    owners, info = laf.parse_hads("\n".join(_filler() + [_hads_line(1, "ABCT1", "TENNVA")]), {"ABCT1"}, CODES)
+    assert info["ownerField"] == 2 and owners["ABCT1"] == "TVA"
+
+
+def test_parse_hads_owner_codes_unusable_when_too_few_distinct_codes():
+    lines = [_hads_line(i, f"L{i:03d}T", "USGS01") for i in range(30)]   # one distinct code: below 20
+    owners, info = laf.parse_hads("\n".join(lines), {f"L{i:03d}T" for i in range(30)}, CODES)
+    assert owners == {} and info["state"] == "CATALOG_UNUSABLE"
+
+
+def test_parse_hads_the_first_rule_fails_on_owner_codes():
+    """Reproduces run 1: 6-character owner codes do not reach 80% of the .1 word vocabulary."""
+    lines = [_hads_line(1, "ABCT1", "TENNVA"), _hads_line(3, "GHIT1", "CESWT1")] + _filler()
+    owners, info = laf.parse_hads("\n".join(lines), {"ABCT1", "GHIT1"}, VOCAB)
+    assert owners == {} and info["state"] == "CATALOG_UNUSABLE"
+
+
+@pytest.mark.parametrize("code,fam", [("USGS01", "USGS"), ("USGSBR", "USGS"), ("CEMVK1", "USACE"), ("TENNVA", "TVA"),
+                                      ("BURUCR", "USBR"), ("USIBWC", "IBWC"), ("NWSSRH", "NWS"), ("NOACRD", "NOAA"),
+                                      ("DOIFWS", "USFWS"), ("WSCVAN", "WSC"), ("CENTRL", None), ("MINDNR", None)])
+def test_map_owner_code(code, fam):
+    assert laf.map_owner_code(code, CODES["ownerCodes"]) == fam
 
 
 def test_parse_hads_finds_fields_by_rule():
@@ -206,8 +269,8 @@ def test_fetcher_refuses_before_not_before():
 def world(coops_robots=403):
     poly = {"type": "Polygon", "coordinates": SQUARE[0]}
     index = {"lakes": [{"lakeId": "Synthetic Lake|TN", "geometry": True}]}
-    hads = "\n".join(["DD1|ABCT1|TVA|TN|MRX|SYNTH LAKE ABOVE DAM", "DD2|DEFT1|COE|TN|MRX|SYNTH POOL GAUGE",
-                      "DD3|GHIT1|USGS|TN|MRX|SYNTH RIVER", "DD4|XYZT1|NWS|TN|MRX|FAR AWAY"])
+    hads = "\n".join([_hads_line(1, "ABCT1", "TENNVA"), _hads_line(2, "DEFT1", "CELRN1"), _hads_line(3, "GHIT1", "USGS01"),
+                      _hads_line(4, "XYZT1", "NWSSRH")] + _filler())
     nwps = nwps_body([gauge("ABCT1", "Synthetic Lake above Dam", 36.0, -90.0),
                       gauge("DEFT1", "Synthetic Pool", 36.005, -89.995, valid="2026-11-01T00:00:00Z"),
                       gauge("GHIT1", "Synthetic Tailwater", 36.0, -89.985, pe="HTIRZ"),

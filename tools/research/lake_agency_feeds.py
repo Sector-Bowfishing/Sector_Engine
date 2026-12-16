@@ -13,7 +13,8 @@ Metadata only. The NWPS gauge list carries each gauge's latest value: the parser
 out-of-service flag and drops every value before anything is stored; value-bearing bodies are never written to disk (only their
 sha256). It never writes Firebase, buckets, bindings, accepted lists, knowledge releases or scores.
 
-Rules: docs/brains/lake-agency-feeds/LAF-2026-12-16.1.rules.json (committed alone, before this tool, with its sha256 sidecar).
+Rules: docs/brains/lake-agency-feeds/LAF-2026-12-16.<n>.rules.json, each committed alone with its sha256 sidecar before any run of it.
+.1 (run 1 kept) and .2 (corrected HADS owner-code rule) are both registered; --rules-id picks one, default the latest.
 Fetching reuses lake_gauge_census.Fetcher (GET only, host allow-list, robots.txt per RFC 9309 conservative, per-host spacing, request
 budget, notBefore guard, no redirects). Its built-in never-list is the LGC census's own; this census sets its never-list from its
 rules (TVA and data.usbr.gov always included).
@@ -40,9 +41,16 @@ sys.path.insert(0, HERE)
 import lake_gauge_census as lgc  # noqa: E402  (shared fetcher, targets, geometry)
 
 REPO = lgc.REPO
-RULES_ID = "LAF-2026-12-16.1"
+REGISTERED = ("LAF-2026-12-16.1", "LAF-2026-12-16.2")
+RULES_ID = REGISTERED[-1]
 DOCS = os.path.join(REPO, "docs", "brains", "lake-agency-feeds")
 RULES = os.path.join(DOCS, f"{RULES_ID}.rules.json")
+
+
+def rules_path(rules_id: str = RULES_ID) -> str:
+    if rules_id not in REGISTERED:
+        raise SystemExit(f"REFUSED: {rules_id} is not a registered rulesId")
+    return os.path.join(DOCS, f"{rules_id}.rules.json")
 LAKE_DIRECTORY_SWIFT = os.path.join(REPO, "Sources", "SectorEngine", "Support", "LakeDirectory.swift")
 NWPS_URL = "https://api.water.noaa.gov/nwps/v1/gauges"
 HADS_URL = "https://hads.ncep.noaa.gov/compressed_defs/all_dcp_defs.txt"
@@ -56,7 +64,8 @@ COLUMNS = ["lakeId", "name", "state", "operator", "operatorFamily", "bindingStat
 
 
 # ------------------------------------------------------------------------------------------------------------------ rules
-def load_rules(path: str = RULES) -> tuple[dict, str]:
+def load_rules(path: str = RULES, rules_id: str | None = None) -> tuple[dict, str]:
+    rules_id = rules_id or os.path.basename(path).removesuffix(".rules.json")
     digest = lgc.sha256_file(path)
     side = path + ".sha256"
     if not os.path.exists(side):
@@ -64,8 +73,8 @@ def load_rules(path: str = RULES) -> tuple[dict, str]:
     if digest != open(side, encoding="utf-8").read().split()[0]:
         raise SystemExit(f"REFUSED: rules sha256 {digest} differs from the pre-registered sidecar")
     rules = json.load(open(path, encoding="utf-8"))
-    if rules.get("rulesId") != RULES_ID:
-        raise SystemExit(f"REFUSED: rules {rules.get('rulesId')} are not {RULES_ID}")
+    if rules.get("rulesId") != rules_id or rules_id not in REGISTERED:
+        raise SystemExit(f"REFUSED: rules {rules.get('rulesId')} are not {rules_id}")
     return rules, digest
 
 
@@ -177,8 +186,26 @@ def map_owner(value: str, vocab: dict) -> str | None:
     return None
 
 
-def parse_hads(text: str, lids: set[str], vocab: dict) -> tuple[dict[str, str], dict]:
-    """DCP owner family per NWS location id. Field positions are found by the registered rule, never assumed."""
+OWNER_CODE = re.compile(r"^(?=[A-Z0-9]*[A-Z])[A-Z0-9]{6}$")
+
+
+def map_owner_code(value: str, codes: list) -> str | None:
+    """.2: the family of the first registered owner-code pattern the code matches; None outside every pattern."""
+    v = (value or "").strip()
+    for pattern, fam in codes:
+        if re.search(pattern, v):
+            return fam
+    return None
+
+
+def parse_hads(text: str, lids: set[str], hads: dict) -> tuple[dict[str, str], dict]:
+    """DCP owner family per NWS location id. Field positions are found by the registered rule, never assumed.
+
+    `hads` is the registration's hads section: .1 carries ownerVocabulary (owner field = >= 80% of lines in the vocabulary);
+    .2 carries ownerCodes (owner field = >= 95% of lines a 6-character code, 20-2000 distinct values; unmatched codes OTHER:<code>).
+    A bare vocabulary dict is read as .1."""
+    if "ownerCodes" not in hads and "ownerVocabulary" not in hads:
+        hads = {"ownerVocabulary": hads}
     rows = [[f.strip() for f in line.split("|")] for line in text.splitlines() if "|" in line]
     info = {"lines": len(rows), "nwsliField": None, "ownerField": None, "state": "CATALOG_UNUSABLE"}
     if not rows:
@@ -189,7 +216,17 @@ def parse_hads(text: str, lids: set[str], vocab: dict) -> tuple[dict[str, str], 
     if best == 0 or lid_hits.count(best) != 1:
         return {}, info
     ni = lid_hits.index(best)
-    owner_ok = [i for i in range(width) if i != ni and sum(1 for r in rows if i < len(r) and map_owner(r[i], vocab)) >= 0.8 * len(rows)]
+    if "ownerCodes" in hads:
+        codes = hads["ownerCodes"]
+        def owner_field(i):
+            vals = [r[i] for r in rows if i < len(r) and r[i]]
+            return (sum(1 for v in vals if OWNER_CODE.match(v)) >= 0.95 * len(rows) and 20 <= len(set(vals)) <= 2000)
+        fam_of = lambda v: map_owner_code(v, codes) or f"OTHER:{v.strip()}"
+    else:
+        vocab = hads["ownerVocabulary"]
+        owner_field = lambda i: sum(1 for r in rows if i < len(r) and map_owner(r[i], vocab)) >= 0.8 * len(rows)
+        fam_of = lambda v: map_owner(v, vocab) or f"OTHER:{v.strip().upper()}"
+    owner_ok = [i for i in range(width) if i != ni and owner_field(i)]
     info["nwsliField"] = ni
     if len(owner_ok) != 1:
         info["ownerCandidates"] = owner_ok
@@ -201,7 +238,7 @@ def parse_hads(text: str, lids: set[str], vocab: dict) -> tuple[dict[str, str], 
     for r in rows:
         if ni < len(r) and oi < len(r) and r[ni]:
             lid = r[ni].upper()
-            fam = map_owner(r[oi], vocab) or f"OTHER:{r[oi].strip().upper()}"
+            fam = fam_of(r[oi])
             fams.setdefault(lid, set()).add(fam)
             raw.setdefault(lid, set()).add(r[oi].strip())
     owners = {lid: (next(iter(f)) if len(f) == 1 else "UNKNOWN") for lid, f in fams.items()}
@@ -410,7 +447,7 @@ def run(rules: dict, digest: str, fetcher: Fetcher, lakes: list[dict], desk: lis
     if gauges:
         hb, _ = fetch_catalog("HADS", HADS_URL)
         if hb:
-            owners, hads_info = parse_hads(hb.decode("utf-8", "replace"), {g["lid"] for g in gauges}, rules["hads"]["ownerVocabulary"])
+            owners, hads_info = parse_hads(hb.decode("utf-8", "replace"), {g["lid"] for g in gauges}, rules["hads"])
             families["HADS"]["parse"] = {k: v for k, v in hads_info.items() if k not in ("ownerRaw",)}
     nwps_hits: dict[str, list[str]] = {}
     located = [g for g in gauges if g["lat"] is not None and g["lon"] is not None]
@@ -560,6 +597,7 @@ def _write_once(path: str, body: bytes):
 
 def main(argv=None, now: dt.datetime | None = None, transport=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--rules-id", default=RULES_ID, choices=REGISTERED, help="which registration to use (default the latest)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("verify")
     sub.add_parser("lakes")
@@ -568,15 +606,16 @@ def main(argv=None, now: dt.datetime | None = None, transport=None) -> int:
     r.add_argument("--out", required=True, help="write-once run folder (research folder)")
     r.add_argument("--docs", default=DOCS, help="where the table, its sha256 and the summary are written for the PR")
     a = ap.parse_args(argv)
-    rules, digest = load_rules()
+    rid, rpath = a.rules_id, rules_path(a.rules_id)
+    rules, digest = load_rules(rpath, rid)
     if a.cmd == "verify":
-        print(json.dumps({"rulesId": RULES_ID, "sha256": digest, "registration": registration()}, indent=1))
+        print(json.dumps({"rulesId": rid, "sha256": digest, "registration": registration(rpath)}, indent=1))
         return 0
     lakes, t = targets()
     if a.cmd == "lakes":
         print(json.dumps([{k: v for k, v in l.items() if not k.startswith("_")} for l in lakes], indent=1))
         return 0
-    reg = registration()
+    reg = registration(rpath)
     start = now or dt.datetime.now(dt.timezone.utc)
     if dt.datetime.fromisoformat(reg["committedAt"]) >= start:
         raise SystemExit("REFUSED: the rules were registered after the run start")
@@ -587,7 +626,7 @@ def main(argv=None, now: dt.datetime | None = None, transport=None) -> int:
     end = dt.datetime.now(dt.timezone.utc) if now is None else now
     table = table_bytes(result["rows"])
     tsha = lgc.sha256_bytes(table)
-    summary = {"rulesId": RULES_ID, "rulesSha256": digest, "registration": reg, "start": start.isoformat(timespec="seconds"),
+    summary = {"rulesId": rid, "rulesSha256": digest, "registration": reg, "start": start.isoformat(timespec="seconds"),
                "end": end.isoformat(timespec="seconds"), "labels": rules["labels"], "tableSha256": tsha,
                "inputs": t["inputs"], "deskFiles": desk_hashes, "families": result["families"], "hads": result["hads"],
                "geometry": {"index": result["geometry"]["index"], "outlines": len(result["geometry"]["outlines"]),
@@ -600,9 +639,9 @@ def main(argv=None, now: dt.datetime | None = None, transport=None) -> int:
     _write_once(os.path.join(a.out, "requests.jsonl"), "".join(json.dumps(x) + "\n" for x in fetcher.log).encode())
     _write_once(os.path.join(a.out, "geometry-hashes.json"), json.dumps(result["geometry"], indent=1, sort_keys=True).encode())
     os.makedirs(a.docs, exist_ok=True)
-    for name, body in ((f"{RULES_ID}.table.csv", table), (f"{RULES_ID}.summary.json", sbytes)):
+    for name, body in ((f"{rid}.table.csv", table), (f"{rid}.summary.json", sbytes)):
         _write_once(os.path.join(a.docs, name), body)
-    _write_once(os.path.join(a.docs, f"{RULES_ID}.table.csv.sha256"), f"{tsha}  {RULES_ID}.table.csv\n".encode())
+    _write_once(os.path.join(a.docs, f"{rid}.table.csv.sha256"), f"{tsha}  {rid}.table.csv\n".encode())
     print(json.dumps({"tableSha256": tsha, "rows": len(result["rows"]), "requests": fetcher.count, "counts": summary["counts"]}, indent=1))
     return 0
 
