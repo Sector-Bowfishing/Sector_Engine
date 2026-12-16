@@ -57,6 +57,21 @@ other agencies and operators (`t2`), and the 194 no-source lakes (`t3`, outside 
   findings in the changed files. Not applicable: `ops-check`, `mission-audit` and `lake-audit` (no Brain runtime, charter or contract changed);
   security checks (no reader, writer, rules or public build changed).
 
+## Independent review
+Round 1 of the code against the protocol (separate review agent) was NOT CLEAN, with 3 HIGH, 4 MEDIUM and LOWs, and found no value leak. All were fixed in
+`db81b84f`:
+- D4 needs a known lake datum (241 of 289 frame lakes have none recorded, so their discovered truths are report-only).
+- Unknown robots status is not evaluable.
+- Bound truths come only from readable, robots-permitted kinds (Kentucky Lake's TVA operating guide had been chosen as truth).
+- robots.txt is fetched through the retry loop.
+- Signals abort the ledger attempt.
+- The manifest has no per-series reading counts.
+- The freeze refuses until bound truths carry their census tier (§3.3 tier 2).
+Round 2 is pending.
+**The `bound` fetch that was already running loaded the pre-fix code.** So its manifest records a reading count per series, its robots.txt fetch was
+not retried, and a SIGTERM would leave its attempt STARTED (terminal). The freeze reads no manifest; the counts are availability, not values. Its
+robots states are in the manifest's `robots` block and are checked before the freeze.
+
 ## Not done (and why)
 - No table from sessions 1–3 has landed yet (no PR other than #323 and #324 since 22:20Z). The `t1`/`t2` adapters, their fetches, the freeze
   and the evaluation follow as they land, and the evaluation waits on F1.
