@@ -1,0 +1,126 @@
+# Lake level: public sources for the 194 lakes with no level source (draft, 2026-12-16)
+
+**Status: DRAFT research, evidence only.** Nothing here binds a lake, changes the accepted lists, `LakeSourceBindingsGenerated.swift`, a knowledge release, a score, a rubric or the validation status. Labels: `INTERNAL_EXPERIMENTAL`, `NOT_FOR_CUSTOMERS`.
+
+**Authority:** Owner approval (Michael, 2026-12-16 ~22:15Z), Sector_Ops #51 comment 7787510262: all-lakes Lake level research, public no-permission read-only sources only, draft PRs. Michael's request in the session chat (2026-12-16): take the 194 lakes with no level source, look for any public source (satellite altimetry such as SWOT, or local agencies), and report which could be covered and which would lower the Lake score under the current rule.
+
+**The 194:** part 2 of the batch-2 research (`SectorResearch/lake-brain/research/binding-batch2-2026-11-22/batch2_per_lake.csv`, Sector_Ops #51 comment 7074433014): 44 YES, 37 PARTIAL, 113 NO on 2026-11-22. All 194 are still outside the reviewed set today (0 of 294 in `customer_lake_level_eligible.json`).
+
+**Evidence:** `SectorResearch/lake-brain/research/no-source-194-2026-12-16/` (per-lake table `analysis/per_lake.csv`, score runs `analysis/score_effect.json` and `analysis/sensitivity.txt`, the search results with every URL in `searches/`, code in `code/`).
+
+## 1. Answer in short
+
+| Best public source found | Lakes | Could be covered? |
+|---|---|---|
+| **Gauge grade**: live public-agency lake or pool elevation, machine-readable | **23** | Yes, after the binding review (R1–R9, checks b–d). 10 need a new reader (DEOS ×7, CO DWR, NH DES, OR WRD); Riffe needs an access decision |
+| **Gauge, needs work**: stage only, relative level, operator HTML page, terms unconfirmed, weekly, or value not yet seen | **26** | Only after the work or an owner decision per lake |
+| **Satellite only** (SWOT detectable by size; 12 also have a nadir-altimetry series) | **140** | **Not under the current Lake contract** (§3). 46 of these also have a partial local reading (monthly, manual, percent full, outlet river, history only) |
+| Nothing found, too small or no outline | **5** | No |
+
+Under the current rule (`lake-brain-score-v1`, `scoring.score_lake`):
+
+- **Published value: unchanged at 5.0 in every realistic case.** Lake is held at the 5.0 validation cap (`NOT_VALIDATED`); the estimated uncapped value is **6.3**.
+- **Per lake: 187 of the 189 lakes that could be added would lower the uncapped score.** Only **Mansfield Hollow Lake CT** and **Marion Reservoir KS** raise it, and only if their Corps operating plan and flood pool are confirmed. The reason is the rule itself: the quality dimensions are fleet averages, and today's 294 lakes average 53.5 of the 65 quality points, which a natural lake without an operator plan or flood pool cannot match.
+- **In aggregate, gauge lakes help:** adding the 23 gauge-grade lakes alone lowers the uncapped value 6.3 → 6.2 (317 lakes, 48.9 %, just short of the 50 % coverage step). Adding all 49 gauge lakes crosses 50 % and gives **6.4**.
+- **Satellite-only lakes pull the uncapped value down to the cap:** adding the 140 satellite-only lakes gives 5.0; adding everything (189) gives 4.975, which still rounds to 5.0 only if at least 97 % of today's published states are `OBSERVED`. At 95 % the published value would fall to **4.9**. Once validation is no longer `NOT_VALIDATED`, the same additions would show: 7.1 today vs 5.7 with every lake added.
+
+## 2. What was searched
+
+| Search | Lakes | Method |
+|---|---|---|
+| Local agencies, five regions | 150 (the NO and PARTIAL lakes) | Web search and page reads (GET only, no login, no terms accepted, no forms), for what the November search could have missed: state telemetry portals, lake associations, hydro licensees, utilities, county flood-warning systems, USGS lake-type sites including discrete-only ones |
+| Satellite altimetry | all 194 | SWOT LakeSP facts and access, Hydrocron test queries, PLD access, NASA Global Water Monitor (G-REALM) tables, Hydroweb, DAHITI, Copernicus, ICESat-2 |
+| The 44 November YES lakes | 44 | Not re-searched; their November evidence re-judged against the current binding rules |
+
+Direct `curl` from the Mac mini was refused by the session's permission settings, so no API was queried by script; every reading came through the web tools and is cited in `searches/`. The web-search quota ran short for four Central lakes (Gull MI, Rice IL, Otter Tail MN, Sherman NE).
+
+### New finds since 2026-11-22
+
+| Lake | Find | Class |
+|---|---|---|
+| Pymatuning Reservoir PA | USGS 03100500 at the dam, reservoir elevation every 15 min since 2008 (latest seen 1006.63 ft, 2026-12-15 13:45 EST). The new USGS site page wrongly shows it inactive, which is likely why it was missed | Gauge grade |
+| Bantam Lake CT | Lake association LI-COR Cloud dashboard, relative level (0.00 ≈ 893.25 ft by the association's own rough estimate); values did not load | Needs work |
+| Wilson Lake / Kaelepulu Pond HI | USGS 16249250 Kaelepulu Canal near mouth, gage height every 5 min since 2026-06; tidal when the sand berm is open | Needs work |
+| Lake Freeman IN | NIPSCO hydro page, Oakdale lake level 610.39 ft at 2026-12-16 17:34; current value only (NIPSCO failed the provider rule in batch 1) | Needs work |
+| Lake Wawasee IN | Conservancy-district station (eciwaterdata.com) "Water Level (ft MSL)", hourly per the page; value not seen | Needs work |
+| Lake Arthur PA | USGS 03106280, continuous lake elevation since 2007, silent since 2026-10-06 | Partial (gauge grade if it reports again) |
+| Burt Lake MI | USGS 04129950 Mullett Lake at outlet (the next lake down, same Cheboygan dam) | Partial (proxy) |
+| Mono Lake CA | LADWP daily report carries a Mono Lake elevation line, but the reading is taken every 1–2 weeks | Partial |
+| Lake Clark, Naknek AK | NPS Southwest Alaska Network hourly outlet loggers, downloaded months later | Partial |
+| Yellow Creek PA, Cranberry NY, Ruby NV, Lake Bomoseen VT | USGS field visits, yearly-published daily values, or history only | Partial / history |
+
+Corrections to the November notes: Chickahominy Lake's USGS 02042720 is a 1983–1991 water-quality site, not a gauge; the 53 Conowingo USGS sites are sediment and water-quality points.
+
+## 3. Satellite altimetry
+
+**SWOT (L2_HR_LakeSP)** is the only satellite source that reaches lakes of this size.
+
+- Requirement: lake height within 10 cm (1σ) for lakes over 1 km², 25 cm for 0.0625–1 km²; ice-covered water excluded ([SRD Rev B](https://swot.jpl.nasa.gov/system/documents/files/2176_2176_D-61923_SRD_Rev_B_20181113.pdf)). Preliminary lake validation shows larger unfiltered errors (15 cm and 33 cm 1σ columns, [SWOT ST 2025](https://swotst.aviso.altimetry.fr/fileadmin/user_upload/ST2025/Presentations/ST2025HS0_05_PottierFjortoft_LakeProductVal.pdf)).
+- Science orbit since 21 July 2023, 21-day repeat, about 2–4 passes per cycle at mid-latitudes and more than 6 at high latitudes ([AVISO](https://www.aviso.altimetry.fr/en/missions/current-missions/swot/orbit/science-orbit.html), [eoPortal](https://www.eoportal.org/satellite-missions/swot)).
+- Latency about 3–5 days from overpass (Hydrocron `ingest_time` on the documentation's test lake).
+- Access: [Hydrocron](https://podaac.github.io/hydrocron/timeseries) needs no login (`feature=PriorLake&feature_id=<PLD id>`); three anonymous test queries returned HTTP 200. The blocker is the lake ID: the Prior Lake Database has no HydroLAKES or NID key, so each lake needs a point-in-polygon match, and the PLD download needs an account (Hydroweb.next API key or Earthdata). **No SWOT series was read for any US lake.** Creating either account is Michael's call.
+
+By outline area, 165 of the 194 lakes are over 1 km² (Iliamna counted by its known size; its outline is missing) and 21 are 0.0625–1 km²; one is below the SWOT limit (Lake Waiau HI) and seven others have no outline.
+
+**Nadir altimetry** (Jason, Sentinel-3/6) covers only large lakes. The NASA Global Water Monitor tables list series for 12 of the 194, matched by name only: Aleknagik, Becharof, Kenai, Lake Clark, Naknek, Skilak, Teshekpuk, Tustumena, Yellowstone, Salton Sea (high or medium confidence) and Kvichak/Ugashik, Lake Murray OK (low). Revisit is 10 or 27 days. DAHITI forbids commercial use; Hydroweb and Copernicus need registration; ICESat-2 (91-day repeat) is not operational.
+
+**Why satellite-only lakes cannot be bound today.** `LevelSourceCapability` has no satellite value (`MODELED` is reserved, and this is a measurement, not a model), and `LakeStateKind.observed` is defined as "an operator pool or an on-lake surface-elevation gauge" (`brains/lake/runtime/LakeBrain/LakeBrainContract.swift:42-60`). The Lake capability contract also forbids representing a proxy as observed elevation (LC-06). Adding a satellite class, or counting a satellite reading as observed, changes a published contract's meaning: that is Michael's decision, not a research step. And a satellite record can never count as history under the current baseline rule: a complete year needs 329 days with data (`LakeLevelBaseline.swift:36`), and SWOT gives a few passes per cycle.
+
+## 4. The Lake score under the current rule
+
+`lake-brain-score-v1` (`docs/brains/scoring/SCORING.md`, `jobs/brain_platform/sector_brain_platform/scoring.py:66`): six quality dimensions are shares over the profiled lakes (source authority 15, operator plan 10, history 15, baseline 10, trend 10, flood context 5), validation is fleet-wide (15), coverage is a ladder on profiled ÷ directory (20; 50 % → 7, 75 % → 9). Caps: `NOT_VALIDATED` → 5.0.
+
+**Baseline.** The published score is 5.0, `COMPUTED lake-brain-score-v1` (readiness report on Sector_Ops #51, comment 7759074809, checked 2026-12-16). The uncapped value is not published; rebuilt from the committed bindings of the 294 reviewed lakes it is **6.3** (exact 6.349):
+
+| Dimension | Value | From |
+|---|---|---|
+| sourceAuthority | 10.0 | 294 of 294 on `DIRECT_*` |
+| operatorPlan | 3.7 | 110 with a strict guide curve or zone |
+| historyQuality | 8.8 | 260 SUFFICIENT |
+| seasonalBaseline | 9.0 | 266 SUFFICIENT or LIMITED |
+| trendQuality | 10.0 | **assumed** 100 % `OBSERVED` (not verifiable without a production read) |
+| floodDroughtContext | 4.9 | 143 with an operator flood-pool bottom |
+| validation | 0 | `NOT_VALIDATED` |
+| coverage | 5 | 294 / 648 = 45.4 % |
+
+The tool calls the Engine's own `score_lake` on these facts; it does not re-implement the rule.
+
+**Per lake.** One added lake changes a share by (its value − the fleet share) ÷ (n + 1). Today's fleet averages 53.5 of 65 quality points, so a lake only raises the average if it has a direct source, ≥ 5 complete years, an observed state **and** an operator plan or flood pool.
+
+| Class | Lakes | Effect of adding one (uncapped, × 1000) |
+|---|---|---|
+| Gauge grade, ≥ 5 years history, Corps plan and flood pool (assumed) | 2: Mansfield Hollow CT, Marion KS | **raises** +3.9 |
+| Gauge grade, ≥ 5 years, no plan or flood pool | 9: Dillon CO, Eagle Nest NM, Georgetown MT, Great East NH, Great Salt Lake UT, Lake Union WA, Pymatuning PA, Riffe WA, Salton Sea CA | lowers −1.2 |
+| Gauge grade, no readable history at onboarding | 12: the seven DEOS ponds DE, Chicot AR, Lake Lillinonah CT, Lake Thompson SD, Wallowa OR, West Grand ME | lowers −9.7 |
+| Needs work (simulated as if bound) | 26 (Whitefish MT −6.3 with 4 years of logger history; the rest −9.7) | lowers |
+| Satellite only (not a direct source, no history, not `OBSERVED`) | 140 | lowers −18.1 |
+| Nothing | 5 | not profiled, no effect |
+
+History "at onboarding" is what the engine could read on day one. Where the depth of a USGS, CWMS or HADS record was not checked it is entered as none, so some of the 12 may move to the −1.2 row once checked.
+
+**Scenarios** (directory 648; `analysis/score_effect.json`):
+
+| Add | Profiled | Coverage | Uncapped | Published | If validation were PARTIAL |
+|---|---|---|---|---|---|
+| nothing (today) | 294 | 45.4 % | 6.3 | 5.0 | 7.1 |
+| A: 23 gauge grade | 317 | 48.9 % | 6.2 | 5.0 | 7.0 |
+| B: A + 26 needs work | 343 | 52.9 % | 6.4 | 5.0 | 7.2 |
+| C: B + 140 satellite only | 483 | 74.5 % | 5.0 (exact 4.975) | 5.0 | 5.7 |
+| C, satellite counted as observed (needs a contract change) | 483 | 74.5 % | 5.3 | 5.0 | 6.0 |
+| D: 140 satellite only, alone | 434 | 67.0 % | 5.0 (exact 5.023) | 5.0 | 5.8 |
+
+Coverage needs 324 lakes for the 50 % step (30 more) and 486 for 75 % (192 more). C stops at 74.5 %, so the 75 % step (+0.4) is not reached even with every source found here.
+
+**Sensitivity** (`analysis/sensitivity.txt`): the one assumed fact is the share of today's 294 states that are `OBSERVED`. At 97 % C still publishes 5.0; at 95 % C publishes **4.9** and D publishes 5.0 (exact 4.989); at 90 % C publishes 4.9. A, B and D never move the published value.
+
+## 5. Decisions for Michael (nothing here is done)
+
+1. **Binding review for the 23 gauge-grade lakes** (stage B, R1–R9, checks b–d) as a batch-3 draft. Reader work first for DEOS, CO DWR, NH DES and OR WRD (the NW Corps reader exists); Riffe's NWD series is marked PRIVATE in the catalog though it answers anonymously (access decision).
+2. **Satellite source class**: whether Lake may carry a SWOT reading at all, and how (a new `LevelSourceCapability` value and state kind, trend-only like a proxy, or not at all). Without it, the 140 satellite-only lakes stay unbound. If yes, the PLD lookup needs a Hydroweb.next or Earthdata account.
+3. **Score rule**: under `lake-brain-score-v1` every lake without an operator plan lowers the quality average, so honest wider coverage costs score once validation lifts the cap. This is the existing open gap CG-2.8-4 ("make Lake quality shares fleet-weighted so wider profiling is not penalised"); it needs a new rubric version, which is Michael's call.
+4. **Access and terms** for the operator pages: Brookfield SafeWaters (6 lakes), Dominion, ARWA, NJWSA, CWLP, Denver Water, NIPSCO, the Hawaii reservoir viewer (terms click-through not accepted), Onota Lake's shared login, Bantam Lake's LI-COR dashboard, Whitefish Lake Institute.
+5. **Directory data** that looks wrong (unchanged from November): Lake Thompson SD full pool 42 ft above the live reading, Becks Pond DE live above full pool, Great East Lake NH about 16 ft apart (datum), Marion Reservoir KS wrong NID dam.
+
+## 6. Not done
+
+No binding, accepted list, generated bindings, knowledge release, score, rubric, validation status, Firebase read or write, production read, account creation, terms acceptance or customer change. The uncapped baseline is an estimate from committed bindings, not a production read. No SWOT series was read for a US lake. The other 160 unreviewed directory lakes (the remaining part-1 exclusions and the lakes added to the directory on 2026-11-25) are outside this request.
