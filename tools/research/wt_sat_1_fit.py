@@ -89,7 +89,10 @@ FIT_FIRST, FIT_LAST = dt.date(2018, 1, 1), dt.date(2025, 12, 31)
 READ_FROM_UTC, READ_TO_UTC = "2018-01-01T00:00:00Z", "2025-12-31T23:59:59Z"
 READ_LIMIT_UTC = dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)
 # The USGS continuous API answers at most 3 years per request: one request per UTC calendar year, together exactly 2018-2025.
-USGS_WINDOWS = [(f"{y}-01-01T00:00:00Z", f"{y}-12-31T23:59:59Z") for y in range(FIT_FIRST.year, FIT_LAST.year + 1)]
+# One request (plus its pages) per calendar year, for USGS and CWMS alike: CWMS answers one 8-year request with HTTP 408
+# (Sector_Ops #51 7783993704), and the USGS API allows at most 3 years per request.
+YEAR_WINDOWS = [(f"{y}-01-01T00:00:00Z", f"{y}-12-31T23:59:59Z") for y in range(FIT_FIRST.year, FIT_LAST.year + 1)]
+USGS_WINDOWS = YEAR_WINDOWS
 SPIN_UP_DAYS = 46
 FORCING_START, FORCING_END = FIT_FIRST - dt.timedelta(days=SPIN_UP_DAYS), FIT_LAST
 FORCING_DAILY = "temperature_2m_mean,shortwave_radiation_sum,wind_speed_10m_mean,relative_humidity_2m_mean"
@@ -504,8 +507,8 @@ def check_url(url: str) -> None:
     q = urllib.parse.parse_qs(u.query)
     if u.hostname == "api.waterdata.usgs.gov" and q.get("datetime") not in [[f"{a}/{b}"] for a, b in USGS_WINDOWS]:
         refuse(f"USGS request is not one calendar year of 2018-2025: {q.get('datetime')}")
-    if u.hostname == "cwms-data.usace.army.mil" and (q.get("begin") != [READ_FROM_UTC] or q.get("end") != [READ_TO_UTC]):
-        refuse(f"CWMS request outside 2018-2025: {q.get('begin')} {q.get('end')}")
+    if u.hostname == "cwms-data.usace.army.mil" and (q.get("begin"), q.get("end")) not in [([a], [b]) for a, b in YEAR_WINDOWS]:
+        refuse(f"CWMS request is not one calendar year of 2018-2025: {q.get('begin')} {q.get('end')}")
     if u.hostname == "archive-api.open-meteo.com" and (q.get("start_date") != [FORCING_START.isoformat()]
                                                        or q.get("end_date") != [FORCING_END.isoformat()]):
         refuse(f"forcing request outside {FORCING_START}..{FORCING_END}")
@@ -532,7 +535,7 @@ def http_get(url: str, headers: dict | None = None, tries: int = 6) -> bytes:   
                 body = r.read()
             return gzip.decompress(body) if body[:2] == b"\x1f\x8b" else body
         except urllib.error.HTTPError as e:
-            if e.code not in (429, 500, 502, 503, 504) or attempt == tries - 1:
+            if e.code not in (408, 429, 500, 502, 503, 504) or attempt == tries - 1:
                 raise
             ra = ((e.headers.get("Retry-After") if e.headers else None) or "").strip()
             time.sleep(min(int(ra), 900) if ra.isdigit() else min(300, 15 * 2 ** attempt))
@@ -583,32 +586,39 @@ def usgs_values(series_id: str, fetch, prov: list, windows: list | None = None) 
 
 
 def cwms_values(office: str, name: str, fetch, prov: list) -> list[tuple[dt.datetime, float]]:
-    out, page, pages = [], None, set()
-    while True:
-        q = {"name": name, "office": office, "begin": READ_FROM_UTC, "end": READ_TO_UTC, "unit": "SI", "page-size": 50000}
-        if page:
-            q["page"] = page
-        url = CWMS_TIMESERIES + "?" + urllib.parse.urlencode(q)
-        body = fetch(url)
-        prov.append({"url": url, "sha256": sha256_bytes(body), "bytes": len(body)})
-        d = json.loads(body)
-        if str(d.get("units", "")).replace("deg", "") != "C":
-            refuse(f"CWMS {office} {name} answered in units {d.get('units')!r}, not °C")
-        if not isinstance(d.get("values"), list):
-            refuse(f"CWMS response for {office} {name} has no values list")
-        for row in d["values"]:
-            t = dt.datetime.fromtimestamp(row[0] / 1000, tz=dt.timezone.utc)
-            if t >= READ_LIMIT_UTC:
-                refuse(f"CWMS returned a value after 2025 for {office} {name}")
-            qc = int(row[2]) if len(row) > 2 and row[2] is not None else 0
-            if row[1] is not None and math.isfinite(float(row[1])) and not (qc & CWMS_BAD_QUALITY_BITS):
-                out.append((t, float(row[1])))
-        page = d.get("next-page")
-        if not page:
-            return out                               # an empty page that names a next page is followed, not taken as the end
-        if page in pages:
-            refuse(f"CWMS {office} {name} repeats page {page!r}")
-        pages.add(page)
+    """One request (plus its pages) per calendar year, as usgs_values. A value outside the requested year is refused, so the
+    year windows can neither drop nor double a value."""
+    out = []
+    for start, end in YEAR_WINDOWS:
+        lo, hi, page, pages = parse_utc(start), parse_utc(end), None, set()
+        while True:
+            q = {"name": name, "office": office, "begin": start, "end": end, "unit": "SI", "page-size": 50000}
+            if page:
+                q["page"] = page
+            url = CWMS_TIMESERIES + "?" + urllib.parse.urlencode(q)
+            body = fetch(url)
+            prov.append({"url": url, "sha256": sha256_bytes(body), "bytes": len(body)})
+            d = json.loads(body)
+            if str(d.get("units", "")).replace("deg", "") != "C":
+                refuse(f"CWMS {office} {name} answered in units {d.get('units')!r}, not °C")
+            if not isinstance(d.get("values"), list):
+                refuse(f"CWMS response for {office} {name} has no values list")
+            for row in d["values"]:
+                t = dt.datetime.fromtimestamp(row[0] / 1000, tz=dt.timezone.utc)
+                if t >= READ_LIMIT_UTC:
+                    refuse(f"CWMS returned a value after 2025 for {office} {name}")
+                if not lo <= t <= hi:
+                    refuse(f"CWMS returned {t.isoformat()} for {office} {name}, outside the requested {start}/{end}")
+                qc = int(row[2]) if len(row) > 2 and row[2] is not None else 0
+                if row[1] is not None and math.isfinite(float(row[1])) and not (qc & CWMS_BAD_QUALITY_BITS):
+                    out.append((t, float(row[1])))
+            page = d.get("next-page")
+            if not page:
+                break                                # an empty page that names a next page is followed, not taken as the end
+            if page in pages:
+                refuse(f"CWMS {office} {name} {start[:4]} repeats page {page!r}")
+            pages.add(page)
+    return out
 
 
 def fresh_dir(path: str) -> None:

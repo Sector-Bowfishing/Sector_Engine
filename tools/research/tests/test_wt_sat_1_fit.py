@@ -402,8 +402,12 @@ def test_m0_hindcast_covers_fit_nights_only():
 def test_requests_outside_the_fit_window_are_refused():
     with pytest.raises(SystemExit, match="one calendar year"):
         F.check_url(F.USGS_CONTINUOUS + "?datetime=2018-01-01T00:00:00Z/2026-12-31T00:00:00Z")
-    with pytest.raises(SystemExit, match="outside 2018-2025"):
+    with pytest.raises(SystemExit, match="one calendar year"):
         F.check_url(F.CWMS_TIMESERIES + "?begin=2018-01-01T00:00:00Z&end=2026-01-01T00:00:00Z")
+    with pytest.raises(SystemExit, match="one calendar year"):               # 8 years at once: CWMS answers HTTP 408
+        F.check_url(F.CWMS_TIMESERIES + f"?begin={F.READ_FROM_UTC}&end={F.READ_TO_UTC}")
+    for a, b in F.YEAR_WINDOWS:
+        F.check_url(F.CWMS_TIMESERIES + "?" + F.urllib.parse.urlencode({"begin": a, "end": b}))
     with pytest.raises(SystemExit, match="not allowlisted"):
         F.check_url("https://example.com/x")
     with pytest.raises(SystemExit, match="outside|one calendar year"):       # 8 years at once: the API allows 3
@@ -494,16 +498,76 @@ def test_http_get_retries_a_dropped_read_and_checks_redirects(monkeypatch):
     assert F.http_get(url) == b"ok" and errors == []
 
 
+def test_http_get_retries_a_request_timeout_408(monkeypatch):
+    url = F.CWMS_TIMESERIES + "?" + F.urllib.parse.urlencode(dict(zip(("begin", "end"), F.YEAR_WINDOWS[0])))
+    calls = []
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def geturl(self):
+            return url
+
+        def read(self):
+            return b"ok"
+
+    def open_(req, timeout):
+        calls.append(req.full_url)
+        if len(calls) == 1:
+            raise F.urllib.error.HTTPError(url, 408, "Request Timeout", {}, None)
+        return Response()
+    monkeypatch.setattr(F.time, "sleep", lambda s: None)
+    monkeypatch.setattr(F._OPENER, "open", open_)
+    assert F.http_get(url) == b"ok" and len(calls) == 2
+
+    def always_404(req, timeout):
+        raise F.urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+    monkeypatch.setattr(F._OPENER, "open", always_404)
+    with pytest.raises(F.urllib.error.HTTPError):                            # not every error is retried
+        F.http_get(url)
+
+
+def _cwms_by_year(by_year):
+    """A CWMS stub that answers each one-year request with by_year[year] (default: no values) and checks every URL."""
+    def fetch(url):
+        F.check_url(url)
+        year = int(F.urllib.parse.parse_qs(F.urllib.parse.urlparse(url).query)["begin"][0][:4])
+        return json.dumps(by_year.get(year, {"units": "C", "values": []})).encode()
+    return fetch
+
+
 def test_cwms_values_units_and_quality():
     ms = int(u(2020, 1, 10, 6, 0).timestamp() * 1000)
     body = {"units": "C", "values": [[ms, 5.0, 0], [ms + 1, 6.0, 4], [ms + 2, 7.0, 16], [ms + 3, None, 0], [ms + 4, float("nan"), 0]]}
-    assert F.cwms_values("LRL", "n", lambda url: json.dumps(body).encode(), []) == [(u(2020, 1, 10, 6, 0), 5.0)]
+    assert F.cwms_values("LRL", "n", _cwms_by_year({2020: body}), []) == [(u(2020, 1, 10, 6, 0), 5.0)]
     late = {"units": "C", "values": [[int(u(2026, 1, 1).timestamp() * 1000), 5.0, 0]]}
     with pytest.raises(SystemExit, match="after 2025"):
-        F.cwms_values("LRL", "n", lambda url: json.dumps(late).encode(), [])
+        F.cwms_values("LRL", "n", _cwms_by_year({2025: late}), [])
     body["units"] = "F"
     with pytest.raises(SystemExit, match="units"):
-        F.cwms_values("LRL", "n", lambda url: json.dumps(body).encode(), [])
+        F.cwms_values("LRL", "n", _cwms_by_year({2020: body}), [])
+
+
+def test_cwms_asks_one_calendar_year_at_a_time_and_keeps_year_boundaries():
+    first = int(u(2019, 1, 1, 0, 0).timestamp() * 1000)                  # the first instant of a year window
+    last = int(u(2018, 12, 31, 23, 45).timestamp() * 1000)
+    years = {2018: {"units": "C", "values": [[last, 4.0, 0]]}, 2019: {"units": "C", "values": [[first, 4.5, 0]]}}
+    prov = []
+    got = F.cwms_values("LRL", "n", _cwms_by_year(years), prov)
+    assert got == [(u(2018, 12, 31, 23, 45), 4.0), (u(2019, 1, 1, 0, 0), 4.5)]
+    asked = [F.urllib.parse.parse_qs(F.urllib.parse.urlparse(p["url"]).query) for p in prov]
+    assert [(q["begin"][0], q["end"][0]) for q in asked] == F.YEAR_WINDOWS
+    assert F.YEAR_WINDOWS[0][0] == F.READ_FROM_UTC and F.YEAR_WINDOWS[-1][1] == F.READ_TO_UTC
+
+
+def test_cwms_value_outside_the_requested_year_is_refused():
+    stray = {"units": "C", "values": [[int(u(2019, 6, 1).timestamp() * 1000), 5.0, 0]]}   # served in answer to 2020
+    with pytest.raises(SystemExit, match="outside the requested 2020"):
+        F.cwms_values("LRL", "n", _cwms_by_year({2020: stray}), [])
 
 
 def test_cwms_empty_page_with_a_next_page_is_followed():
@@ -511,7 +575,10 @@ def test_cwms_empty_page_with_a_next_page_is_followed():
     pages = {None: {"units": "C", "values": [], "next-page": "p2"}, "p2": {"units": "C", "values": [[ms, 5.0, 0]]}}
 
     def fetch(url):
-        return json.dumps(pages[F.urllib.parse.parse_qs(F.urllib.parse.urlparse(url).query).get("page", [None])[0]]).encode()
+        q = F.urllib.parse.parse_qs(F.urllib.parse.urlparse(url).query)
+        if q["begin"][0][:4] != "2020":
+            return b'{"units": "C", "values": []}'
+        return json.dumps(pages[q.get("page", [None])[0]]).encode()
     assert F.cwms_values("LRL", "n", fetch, []) == [(u(2020, 1, 10, 6, 0), 5.0)]
     pages["p2"]["next-page"] = "p2"
     with pytest.raises(SystemExit, match="repeats page"):
