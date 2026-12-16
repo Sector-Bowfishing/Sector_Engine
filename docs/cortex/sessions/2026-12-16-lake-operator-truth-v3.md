@@ -1,0 +1,70 @@
+# Session record: Lake operator-truth v3, discovery-first (pre-registered; history fetch started; evaluation held)
+
+Standards: Rehtac Cortex 3.1.6 @ a785035 (clean), pack sector/engine. Date: 2026-12-16. Host: the Mac mini (`Mac-Mini.local`).
+Branch: `research/lake-operator-truth-v3-2026-12-16` off origin/main `b66fcca3`, in the registered worktree
+`/Volumes/DevSSD/Developer/Projects/Sector_Engine-wt-truth-v3`. The main checkout was on a sibling session's branch, so this session did not use it.
+Draft PR: Sector-Bowfishing/Sector_Engine#324 (DO NOT MERGE; for Michael's review).
+
+## Request and approval
+Chat request (2026-12-16, about 22:24Z): "Same approval. Pull the history from sessions 1–3's tables as they land, and run the v3 discovery-first
+protocol. Write the protocol and its pass mark before any data is read, and commit it as a draft for Michael's review. The mini runs two jobs at once,
+so queue the rest. Keep the 20 GB minimum free. Do not delete anything."
+"Same approval" is Sector_Ops #51 comment 7787510262 (Owner approval, Michael, 2026-12-16; read and verified). It allows research and draft PRs on
+public read-only sources on the Mac mini. It does not allow publishing, score, rubric or validation-status changes, binding acceptance,
+rules/IAM/spend, deletion, or anything on the MacBook Pro.
+Sessions 1–3 are the parallel Lake level sessions started at 22:21–22:22Z: USGS (two sessions, a detailed and a short prompt; v3 merges them as `t1`),
+other agencies and operators (`t2`), and the 194 no-source lakes (`t3`, outside the frame because they have no Brain value).
+
+## What was done
+1. **Protocol first.** `PREREGISTRATION_v3.md` + `.sha256` committed **alone** in `ee5987d5` and pushed (22:30Z), before any table or value was
+   read. sha256 `03b551d61358d96feeb2578bb95ea2e170486a2782dbe75da13f46c555bf1286`. The pass mark is v2's, unchanged: per lake n ≥ 14/21,
+   ≥ 90 % within 0.5 ft, MedAE ≤ 0.25 ft; fleet V1–V4 on the whole verdict set and on the independent subset.
+   The v2 result folder (`operator-truth-v2-2026-11-24`) exists but was **not opened**.
+2. **Run ledger anchored** on #51 (comment 7787999926), anchor `6618aeda…`, result step `evaluate`.
+3. **Fetch stage** (`08b7ac32`, `01d38d0f`): `run_operator_truth_v3.py` plans the `bound` step offline (254 lakes, 455 series; 35 lakes skipped:
+   32 A1-unverified a2w, 3 TVA). It downloads raw readings into a write-once store and computes no comparison. It uses value-blind retries,
+   1 s spacing per host, and RFC 9309 robots matching.
+4. **Mac mini capacity and disk** (`tools/research/mini_slots.py`, `933fb830`): there are two shared flock slots in `mini-slots/` beside the
+   research home, and the rest wait. A 20 GiB floor applies on `/` and on the research volume; below it a job waits, and nothing is deleted.
+5. **`bound` fetch queued and running** in slot 0 since 22:35:51Z (nohup + caffeinate; status in `validation/operator-truth-v3/queue/`).
+6. **Freeze builder** (`2ac39b4b`): `build_sample_v3.py` (screens D1–D6, §3.3 choice, reachability). No table is admitted yet and no
+   `sample_v3.json` exists.
+
+## Findings
+- **F1 (decision for Michael): two v3 drafts.** A cloud session opened Sector_Engine#323 at 22:28Z ("DRAFT, not registered") from the same
+  approval, under the same protocol id. This session's protocol was anchored first, so the ledger binds `lake-operator-truth-v3` to it.
+  Per #323's offline `v3_reachability.py`, the census independence tiers this protocol requires give **about 0 cross-agency lakes**, so this
+  protocol's verdict will almost surely be `INCONCLUSIVE`. #323's rules (judged against the series under test, with CWMS ownership
+  evidence, and future nights) reach 46–86 against the 45 needed. Recommendation: use #323's design for the verdict, under a new id. Keep this
+  registration as the per-lake evidence run and its fetch, slot and disk plumbing. **The evaluation step here is held** until Michael chooses
+  (Core: a conflict stops the affected work only).
+- **F2: the census's robots.txt check is not RFC 9309.** `lake_gauge_census.py` uses `urllib.robotparser`, which applies the *first* matching rule.
+  CWMS's robots.txt begins `Allow: /cwms-data/` and then disallows `/cwms-data/catalog/` and `/cwms-data/timeseries/`. Under RFC 9309 longest
+  match the catalog is disallowed, but the census treats it as allowed and requests `/cwms-data/catalog`. The query form `/cwms-data/timeseries?…`
+  used by the Lake Brain, v2 and v3 is allowed under longest match. v3 has its own longest-match parser with tests. The census was not changed,
+  because sibling sessions may be running it. Owner of the fix: the census tool (a separate PR).
+- **F3: RISE (`data.usbr.gov`) disallows `/rise/api`.** RISE-primary lakes (28) and RISE truths are not evaluable under v3. v2's runner read RISE on
+  2026-11-24; the census recorded the disallow on 2026-12-01.
+- **F4: research queue pause flag.** `shared/queue/RESEARCH_PAUSED` (2026-10-26) pauses unattended Claude research agents. This work is attended
+  and owner-requested, and its queued jobs are plain scripts, not agents. Recorded, not changed.
+
+## Verification
+- `test_operator_truth_v3.py`: 31 passed; `test_operator_truth_v2.py`: 22 passed (research venv; CI runs `jobs/lake-brain/validation`).
+- `tools/architecture/tests/test_foundation.py`: 94 passed.
+- `run_operator_truth_v3.py verify`: the protocol lock is verified. Ledger `audit()`: anchor confirmed.
+- `research-check --repo .`: 85 findings, the same as a near-main worktree (none new after `933fb830`). `research-check` (home): only existing
+  wind-brain `HASH_METHOD_UNDECLARED` information. `worktree-check`: the v3 worktree is `KEEP_ACTIVE` (registered, in use). `data-check`: no
+  findings in the changed files. Not applicable: `ops-check`, `mission-audit` and `lake-audit` (no Brain runtime, charter or contract changed);
+  security checks (no reader, writer, rules or public build changed).
+
+## Not done (and why)
+- No table from sessions 1–3 has landed yet (no PR other than #323 and #324 since 22:20Z). The `t1`/`t2` adapters, their fetches, the freeze
+  and the evaluation follow as they land, and the evaluation waits on F1.
+- Nothing deleted. No status, score, rubric, binding, accepted list, live setting or database changed. Nothing on the MacBook Pro.
+
+## Closeout
+`lake-brain/closeouts/2026-12-16-operator-truth-v3.md` in the research home (written when the `bound` fetch ends; task OPEN: waiting on
+tables and F1).
+
+## Cortex gaps
+CG-3.1-29 (below, in `CORTEX_GAPS.md`).
