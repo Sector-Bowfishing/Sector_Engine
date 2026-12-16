@@ -67,7 +67,7 @@ Round 1 of the code against the protocol (separate review agent) was NOT CLEAN, 
 - Signals abort the ledger attempt.
 - The manifest has no per-series reading counts.
 - The freeze refuses until bound truths carry their census tier (§3.3 tier 2).
-Round 2 is pending.
+Round 2 found 1 new MEDIUM (the attempt limit held per process, not across runs) plus LOWs, fixed in `1ebf27d4`. Round 3 found 1 MEDIUM (a signal during `begin`), fixed in `d066ca62`. **Round 3 confirmation: CLEAN** (0 HIGH, 0 MEDIUM; 43 v3 tests pass).
 **The `bound` fetch that was already running loaded the pre-fix code.** So its manifest records a reading count per series, its robots.txt fetch was
 not retried, and a SIGTERM would leave its attempt STARTED (terminal). The freeze reads no manifest; the counts are availability, not values. Its
 robots states are in the manifest's `robots` block and are checked before the freeze.
