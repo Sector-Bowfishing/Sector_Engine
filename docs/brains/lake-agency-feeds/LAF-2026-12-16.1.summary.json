@@ -1,0 +1,166 @@
+{
+ "counts": {
+  "byAccess": {
+   "FORBIDDEN": 104,
+   "HOLD": 172,
+   "NEVER_CONTACTED": 27,
+   "NONE_FOUND": 179,
+   "NO_FEED": 241,
+   "PROVIDER_DISABLED": 88,
+   "READ": 706,
+   "USABLE": 43
+  },
+  "byFamily": {
+   "CITY": 25,
+   "FEDERAL": 64,
+   "NOAA_COOPS": 15,
+   "NONE": 179,
+   "NWS": 706,
+   "OTHER": 7,
+   "RIVER_AUTHORITY": 14,
+   "STATE_AGENCY": 311,
+   "TRIBE": 4,
+   "TVA": 27,
+   "USBR": 73,
+   "UTILITY": 95,
+   "WATER_DISTRICT": 40
+  },
+  "byOperatorFamily": {
+   "GREAT_LAKES_BOARD": 15,
+   "IBWC": 2,
+   "NONE": 102,
+   "OTHER": 264,
+   "TVA": 27,
+   "USACE": 165,
+   "USBR": 73
+  },
+  "desk": {
+   "byVerdict": {
+    "FORBIDDEN": 104,
+    "HOLD": 172,
+    "NO_FEED": 241,
+    "USABLE": 43
+   },
+   "lakesWithUsableSource": 34,
+   "rows": 560
+  },
+  "lakes": 648,
+  "noneFound": 179,
+  "nwps": {
+   "activeLakeLevelByIndependence": {
+    "NOT_INDEPENDENT": 151,
+    "NO_OPERATOR_FEED": 10,
+    "UNCERTAIN": 173
+   },
+   "byOrigin": {
+    "UNKNOWN": 706
+   },
+   "bySeriesClass": {
+    "LAKE_LEVEL": 353,
+    "OTHER": 26,
+    "STAGE": 262,
+    "TAILWATER": 65
+   },
+   "lakesWithActiveIndependentAgencyLakeLevel": 0,
+   "lakesWithActiveLakeLevelGauge": 301,
+   "rows": 706
+  },
+  "rows": 1560
+ },
+ "deskFiles": {
+  "A_states_west.json": "1a7f96348228c6da932400b4ac6b20a42627a550d43f713d1622b4ff7775d9ac",
+  "B_states_east.json": "09df7a590d30e16cfd0ec0531cbba8fda88b675e26af8b2cca6aace4f47dd79f",
+  "C_utilities.json": "d5145ed1dc811d4463f30914c7c952d62a22c9b269368d60aac192005427a156",
+  "D_authorities.json": "e64527774c4a0a7825cf4cc12a73ef73e55d76c37de73da62a89c98d08d638df",
+  "E_federal_and_prior.json": "03ee45d0065270d1639a83aff2b7f6d1ac59f64a7ede397c0f843b2b23b6d316"
+ },
+ "end": "2026-12-16T23:18:26+00:00",
+ "errors": [],
+ "families": {
+  "COOPS": {
+   "access": "PROVIDER_DISABLED",
+   "why": "ROBOTS_DISALLOWED api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations.json"
+  },
+  "HADS": {
+   "access": "READ",
+   "bytes": 23020618,
+   "parse": {
+    "lines": 18477,
+    "nwsliField": 1,
+    "ownerCandidates": [],
+    "ownerField": null,
+    "state": "CATALOG_UNUSABLE"
+   },
+   "sha256": "27dba1887fca9c0b58adde8317d351baa42b8ae43e3f871e0cac665c06338122"
+  },
+  "NWPS": {
+   "access": "READ",
+   "bytes": 13301803,
+   "sha256": "815dbe77bfcd32753ff42883b885d1d01894885f38e790eeb8877858ac4b04fa"
+  }
+ },
+ "geometry": {
+  "index": "8ae465ab2e39ca78df1b3b37187bb3caba61817320408771bc6803c21132b18d",
+  "outlines": 592,
+  "outlinesSha256": "f7b8bd9fb36dd259a6700144059f5b7bc2df8632f5159f0e219f7d7c297ba1e6"
+ },
+ "hads": {
+  "lines": 18477,
+  "nwsliField": 1,
+  "ownerCandidates": [],
+  "ownerField": null,
+  "state": "CATALOG_UNUSABLE"
+ },
+ "inputs": {
+  "Sources/SectorEngine/Support/LakeDirectory.swift": "3dbabd49fb3fcae5d3792206ed50be4a7cba173ace4641387627bed765bdb696",
+  "brains/lake/runtime/LakeBrain/LakeSourceBindings.swift": "93d808cce2794944d5b304d5fcf40d5506decd0c8b83531f4250d4f6190c5d23",
+  "brains/lake/runtime/LakeBrain/LakeSourceBindingsGenerated.swift": "c26df5369338ea2f976d5c3dc49759b7d382e5dd23b4fa67968e60034850a1a9",
+  "brains/moon/runtime/knowledge/lakes-directory.json": "e1a5bdc07084b53ee10bec6c75a5cc73b5b72c134ee6b4b26466cde7b4d6a7b5",
+  "jobs/brain_platform/sector_brain_platform/publisher_live/customer_lake_level_eligible.json": "6010e6512d46113a8a3232b6f1f6542dd36a0a780cb8ee9967db01aedb4f13de",
+  "jobs/lake-brain/data/bindings.proposed.v1.excluded.json": "94d27967b5079f5226b6fbcc3e2f514e326e703c5a8fe06467bf074019c0cc9f",
+  "jobs/lake-brain/review/held_lakes.json": "e53a9cacf46d025120133ebaf1ee48ba5472e9835b8a61e4423d083b7a0822ef"
+ },
+ "labels": [
+  "INTERNAL_EXPERIMENTAL",
+  "NOT_FOR_CUSTOMERS",
+  "METADATA_ONLY"
+ ],
+ "registration": {
+  "commit": "bc24d76d952688eec69c9101bcbae0a612e6d6cb",
+  "committedAt": "2026-12-16T16:31:39-06:00"
+ },
+ "requests": 599,
+ "robots": {
+  "api.tidesandcurrents.noaa.gov": {
+   "disallowedPaths": [
+    "/mdapi/prod/webapi/stations.json"
+   ],
+   "sha256": null,
+   "state": "HTTP_403_DISALLOW_ALL",
+   "terms": "NOS disclaimer: public domain unless annotated (read 2026-11-22)"
+  },
+  "api.water.noaa.gov": {
+   "disallowedPaths": [],
+   "sha256": null,
+   "state": "HTTP_404_ALLOW_ALL",
+   "terms": "US Government work (NOAA NWS); owner source-access rule 2026-11-22 allows NWS documented services at most hourly"
+  },
+  "hads.ncep.noaa.gov": {
+   "disallowedPaths": [],
+   "sha256": null,
+   "state": "HTTP_404_ALLOW_ALL",
+   "terms": "US Government work (NOAA NWS NCEP)"
+  },
+  "storage.googleapis.com": {
+   "disallowedPaths": [],
+   "sha256": null,
+   "state": "HTTP_404_ALLOW_ALL",
+   "terms": "Sector's own public bucket"
+  }
+ },
+ "rulesId": "LAF-2026-12-16.1",
+ "rulesSha256": "249d1ce0fbc46ff9ec86d0eb28ba91ae39dc7f07e54c6477e99705b67f70cf78",
+ "start": "2026-12-16T23:15:25+00:00",
+ "tableSha256": "96be184bb2e84515e99947ee6d1a3110df749ee2847b5c7c0bd87485c4e9324e",
+ "unmatchedDeskLakes": []
+}
