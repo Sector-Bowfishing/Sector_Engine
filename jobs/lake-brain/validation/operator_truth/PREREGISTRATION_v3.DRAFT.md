@@ -24,12 +24,14 @@ bug and both results reported (RS-30).
 | A. The census's own tiers | 42 | 0 | usgs 42 | **No** |
 | B. A, but judged against the value series only (4.1) | 60 | 0 | usgs 60 | **No** |
 | **C. B + origin evidence (this draft)** | 93 | 86 | usgs 61, cwms 22, a2w 10 | Yes, on paper |
-| **C, with rules 4.5 and 4.6 also applied** | **50** | **46** | usgs 35, cwms 8, a2w 7 | Yes, but barely |
+| **C, if no site datum or fallback source can be shown** | **50** | **46** | usgs 35, cwms 8, a2w 7 | Yes, but barely |
 | D. C, and evidence may also resolve a `-rev` CWMS series | 139 | 123 | usgs 61, cwms 41, a2w 37 | Yes, on paper |
-| D, with rules 4.5 and 4.6 also applied | 76 | 67 | usgs 35, cwms 19, a2w 22 | Yes, on paper |
+| D, if no site datum or fallback source can be shown | 76 | 67 | usgs 35, cwms 19, a2w 22 | Yes, on paper |
 
-**Expect `INCONCLUSIVE`.** Under this draft's rules a verdict needs 45 cross-agency lakes and at most 46 could qualify, so almost every one would need a
-real, provable second gauge. Run 1 found none in 152 lakes. v3 is then worth running for its per-lake evidence, or after decision 2 in section 10.
+**`INCONCLUSIVE` is the likely result.** v3 needs 45 cross-agency lakes. Case C allows 46 if no site record names a missing datum and no fallback's
+source gauge can be shown (rules 4.5 and 4.6), and at most 86 if all can. Every one also needs a real second gauge and proof of who owns a CWMS gauge,
+and run 1 found no eligible lake in its 152. Two things would raise the odds: showing which gauge each NWPS or TVA fallback relays (rule 4.6), and
+decision 2 in section 10. Without them, v3 is worth running mainly for its per-lake evidence.
 
 USGS is the only agency the census can name without help. Almost every CWMS series has an unknown origin by rule. So a verdict depends on **proving who
 owns specific CWMS gauges**, and the gauges that matter are not known until census run 2 has listed them. v3 therefore applies the evidence when it
@@ -82,15 +84,16 @@ A candidate enters the verdict only when all hold:
    - a gauge named in `batch2Check.secondSource`.
 
    A bound fallback whose location is unknown (TVA, NWPS, HADS) could be the candidate itself, so every candidate on that lake is report-only unless a
-   public record names the gauge the fallback relays and it is a different one. Where `corroboratedBy` names an agency (60 reviewed lakes), every candidate from that agency on that lake is report-only, because the record does not say
+   public record, found by the section 5 procedure, names the gauge the fallback relays and it is a different one. Where `corroboratedBy` names an agency (60 reviewed lakes), every candidate from that agency on that lake is report-only, because the record does not say
    which gauge was compared. "Recorded" means recorded in `bindings.proposed.v1.json` or `bindings.batch2.v1.json` at the freeze commit. If nothing is
    recorded there, the rule does not apply.
 7. **This lake's gauge, used once.** The census's S7 test, which the census itself applies only to unbound lakes, is applied to every truth across all
    states: not bound by another reviewed lake, and no other directory lake has the station inside or nearer its outline. One station serves one lake. A station that could belong to a lake in a state that is not `DONE` (the station is in that state, or within
    1.5 km of a lake listed there) is report-only.
 
-Ceilings A to D include rules 1 to 3 and the agency part of rule 6. The two "also applied" rows add rule 5 at best (every CWMS location is assumed to
-name its datum) and the unknown-fallback part of rule 6. Rules 4 and 7 can only lower them further.
+Ceilings A to D include rules 1 to 3 and the agency part of rule 6. The two "if no" rows are **not**
+ceilings: they add rule 5 and the unknown-fallback part of rule 6 with neither exception proven (every CWMS location is assumed to name its datum).
+Rules 4 and 7 can only lower every row.
 
 **One truth per lake,** chosen without values: `INDEPENDENT_AGENCY` before `INDEPENDENT_SITE`; then sub-daily before daily (USGS: `ivAvailable`; CWMS: the interval in the series id); then inside the outline
 before outside; then the earlier begin date; then provider, station and series in ascending text order. There is no second choice: a truth that stops
@@ -110,11 +113,12 @@ It is written after census run 2 and before the list is frozen. It is not given 
 often show current levels, the search itself is fixed so that nobody can stop, or try harder, depending on what they see:
 
 - **Procedure first.** The sources, their order, the search words and the page limit per series are committed before anyone opens run 2's output.
-- **Every series, one pass.** It covers every unlabelled CWMS series that passes the other rules, in ascending text order, with the same procedure.
-  Nothing is added or searched again after the pass ends, or after the number of qualifying lakes is known.
+- **Every series, one pass.** It covers every unlabelled CWMS series that passes the other rules, and every fallback with an unknown location, in ascending text order, with the same procedure.
+  Nothing is added or searched again after the pass ends, or after the number of qualifying lakes is known. The only exception is the redo below.
 - **Log.** Every page opened is listed with its result, `FOUND` or `NOT_FOUND`. If a page showed a level for that lake, the log says so.
 - **Check.** An independent reviewer checks every `FOUND` quote, and repeats the 20 `NOT_FOUND` series that come first in ascending
-  `sha256("lake-operator-truth-v3|" + series)`. If any repeat finds evidence, the pass is void and is done again in full under a corrected procedure.
+  `sha256("lake-operator-truth-v3|" + series)`. If any repeat finds evidence, the pass is void. It may be redone once, in
+  full, under a corrected procedure committed first; both logs are kept and published. A second failure ends this protocol id.
 
 The evidence file and the log are pinned by sha256 in the registration.
 
@@ -152,8 +156,9 @@ Lake research folder only. The runner proposes no status change by itself. No bi
 
 1. **Judge independence against the series being tested, not every series bound to the lake (4.1)?** Recommended: yes. v3 tests only that series, the
    gauges that helped choose the lake are barred by 4.6, and the other comparisons are still reported.
-2. **May evidence also resolve `-rev` series (case D)?** `-rev` looks like a district's checked copy of its own raw feed. Allowing it could raise
-   the strict ceiling from 50 lakes to 76, which is what would make a verdict realistic, but the claim needs a USACE source, which this draft does not have. Recommended: not until such a source is found.
+2. **May evidence also resolve `-rev` series (case D)?** `-rev` looks like a district's checked copy of its own raw feed. Allowing it raises
+   case C's lower figure from 50 lakes to 76. Each lake would still need a real second gauge and evidence. The claim needs a USACE source, which
+   this draft does not have. Recommended: not until such a source is found.
 3. **RISE:** leave RISE-primary lakes out while robots.txt disallows the host? Recommended: yes.
 4. **Still open from v2:** may a v3 `PASS` set `/validation/lake-brain` to `PARTIAL`? This draft assumes no.
 

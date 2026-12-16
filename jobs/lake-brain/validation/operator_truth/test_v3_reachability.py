@@ -11,7 +11,7 @@ import v3_reachability as V  # noqa: E402
 
 DRAFT = os.path.join(HERE, "PREREGISTRATION_v3.DRAFT.md")
 ROWS = {"A.": "A_censusTiers", "B.": "B_valueSeriesOnly", "C.": "C_valueSeriesOnlyPlusOriginEvidence", "D.": "D_asCAndRevResolvedByEvidence",
-        "C, with": "Cstrict_withDatumAndFallbackRules", "D, with": "Dstrict_withDatumAndFallbackRules"}
+        "C, if no": "C_noExceptionProven", "D, if no": "D_noExceptionProven"}
 
 
 def draft():
@@ -32,8 +32,8 @@ def test_the_draft_matches_the_script_on_the_inputs_it_was_made_from():
         assert (int(cells[1]), int(cells[2])) == (got["lakes"], got["independentAgency"]), key
         assert {p: int(n) for p, n in re.findall(r"(\w+) (\d+)", cells[3])} == got["byPrimaryProvider"], key
         assert cells[4].startswith("Yes") == got["v1Possible"], key
-    c, d = rep[ROWS["C, with"]], rep[ROWS["D, with"]]
-    assert f"at most {c['independentAgency']} could qualify" in flat and f"from {c['lakes']} lakes to {d['lakes']}" in flat
+    c, d = rep[ROWS["C, if no"]], rep[ROWS["D, if no"]]
+    assert f"Case C allows {c['independentAgency']} if" in flat and f"at most {rep[ROWS['C.']]['independentAgency']} if all can" in flat and f"from {c['lakes']} lakes to {d['lakes']}" in flat
     reviewed = {t["lakeId"] for t in V.LGC.load_targets()["lakes"] if t["reviewed"]}
     assert f"({sum(v is not None and k in reviewed for k, v in corroborated().items())} reviewed lakes)" in flat
 

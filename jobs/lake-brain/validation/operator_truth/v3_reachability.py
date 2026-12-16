@@ -3,7 +3,7 @@
 
 For every reviewed lake it asks the gauge census's own `independence()` about an IDEAL second gauge (a USGS and a CWMS pool gauge, 5 km from
 every bound gauge). RISE is off throughout, as in the registered census rules. Real gauges can only do worse under the same rules, so each
-count is an upper bound, not a forecast. It decides nothing and writes nothing.
+count is an upper bound, not a forecast, except the two `noExceptionProven` rows: rules 4.5 and 4.6 with no exception proven. It decides nothing and writes nothing.
 
 usage: v3_reachability.py        (prints one JSON object)
 """
@@ -65,13 +65,14 @@ def compared_agencies() -> dict[str, str]:
 
 def datum_nameable(t: dict) -> bool:
     """Draft rule 4.5, at best: a USGS value series must use a parameter that names its datum; every CWMS location is assumed to name one.
-    (The reviewed contract names a datum for too few lakes to change the count.)"""
+    A USGS site record may still name a datum for 00062; that is not assumed. (The reviewed contract names a datum for too few lakes to change the count.)"""
     p = primary(t)
     return p["provider"] != "usgs" or p["series"] in ("62614", "62615")
 
 
 def fallback_locatable(t: dict) -> bool:
-    """Draft rule 4.6: a fallback with no known location (TVA, NWPS, HADS) might be the candidate itself, so the lake is report-only."""
+    """Draft rule 4.6: a fallback with no known location (TVA, NWPS, HADS) might be the candidate itself, so the lake is report-only
+    unless a public record shows otherwise (not assumed here)."""
     return all(b["provider"] in LOCATABLE for b in t["bound"] if b["role"] == "fallback")
 
 
@@ -126,9 +127,9 @@ def report() -> dict:
         "A_censusTiers": ceiling(rules, lakes, value_only=False, evidence=False),
         "B_valueSeriesOnly": ceiling(rules, lakes, value_only=True, evidence=False),
         "C_valueSeriesOnlyPlusOriginEvidence": ceiling(rules, lakes, value_only=True, evidence=True),
-        "Cstrict_withDatumAndFallbackRules": ceiling(rules, strict, value_only=True, evidence=True),
+        "C_noExceptionProven": ceiling(rules, strict, value_only=True, evidence=True),
         "D_asCAndRevResolvedByEvidence": ceiling(rev_ok, lakes, value_only=True, evidence=True),
-        "Dstrict_withDatumAndFallbackRules": ceiling(rev_ok, strict, value_only=True, evidence=True),
+        "D_noExceptionProven": ceiling(rev_ok, strict, value_only=True, evidence=True),
     }
 
 

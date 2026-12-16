@@ -9,10 +9,10 @@ Approval: Owner approval 2026-12-16 (Sector_Ops #51 comment 7787510262): researc
 - `v3_reachability.py` + `test_v3_reachability.py`: offline upper bounds from committed files; the test keeps the draft's table equal to the script.
 
 ## Finding
-Under the census's own independence tiers at most 42 of 294 reviewed lakes could ever qualify, all USGS-primary and none cross-agency, so v3 could not reach its 45-lake, 3-strata minimum whatever census run 2 finds. Judging against the value series and adding origin evidence for CWMS gauges raises the ceiling to 93 (86 cross-agency), and to only 50 (46 cross-agency) once the datum and fallback rules are applied. 45 are needed, so the draft says to expect `INCONCLUSIVE`. v3 applies evidence when it freezes its list, so census run 2 does not wait for v3.
+Under the census's own independence tiers at most 42 of 294 reviewed lakes could ever qualify, all USGS-primary and none cross-agency, so v3 could not reach its 45-lake, 3-strata minimum whatever census run 2 finds. Judging against the value series and adding origin evidence for CWMS gauges raises the ceiling to 93 (86 cross-agency), or 50 (46 cross-agency) if no missing datum or fallback source can be shown. 45 cross-agency are needed, so `INCONCLUSIVE` is the likely result. v3 applies evidence when it freezes its list, so census run 2 does not wait for v3.
 
 ## Review
-Independent review, round 1 (7646b949): NOT CLEAN, 5 MEDIUM, 7 LOW. Round 2 (ebc8e829): NOT CLEAN, 1 HIGH, 3 MEDIUM, 7 LOW. Every finding was addressed in the next commit; later rounds are on the PR.
+Independent review, round 1 (7646b949): NOT CLEAN, 5 MEDIUM, 7 LOW. Round 2 (ebc8e829): NOT CLEAN, 1 HIGH, 3 MEDIUM, 7 LOW. Round 3 (b6f51b75): NOT CLEAN, 1 MEDIUM, 3 LOW. Every finding was addressed in the next commit; later rounds are on the PR.
 
 ## Not done
 No level value or census metadata was fetched; no census rules, binding, accepted list, score, rubric, status or published value changed. Not started: origin-evidence file, census run 2 registration and its ledger binding, v3 runner.
