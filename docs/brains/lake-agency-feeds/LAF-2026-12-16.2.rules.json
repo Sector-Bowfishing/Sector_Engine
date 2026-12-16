@@ -1,0 +1,186 @@
+{
+ "rulesId": "LAF-2026-12-16.2",
+ "title": "Lake agency and operator feed census: every non-USGS, non-USACE lake-level feed for every directory lake, with identity and independence from the lake's operator feed",
+ "registeredAt": "2026-12-16T23:24:00Z",
+ "registeredBefore": "any request to a catalog host named below; this file is committed alone, before the tool that follows it",
+ "approval": "Owner approval (Michael, 2026-12-16 ~22:15Z), Sector_Ops #51 comment 7787510262: all lakes, no cap; public, no-permission, read-only sources only; Mac mini compute; output is evidence and draft PRs. Not approved: customer-visible change or publish, score/rubric/validation-status change, accepting bindings, rules/IAM/spend/cloud jobs, deletion, anything on the MacBook Pro",
+ "labels": [
+  "INTERNAL_EXPERIMENTAL",
+  "NOT_FOR_CUSTOMERS",
+  "METADATA_ONLY"
+ ],
+ "companionCensus": "LGC-2026-12-01.1 (USGS and USACE CWMS, census run 1, 2026-12-10) covers USGS and CWMS and is not repeated. This census covers the families it excluded or disabled: NWS NWPS / HADS, Reclamation RISE, TVA, NOAA CO-OPS, state agencies, utilities, river authorities, water districts, cities, tribes and other operators",
+ "scope": {
+  "lakes": "all lakes of brains/moon/runtime/knowledge/lakes-directory.json (648 on 2026-12-16), operator from Sources/SectorEngine/Support/LakeDirectory.swift (operatorName)",
+  "boundSeries": "brains/lake/runtime/LakeBrain/LakeSourceBindingsGenerated.swift plus the hand-written pilots (lake_gauge_census.load_targets, unchanged)",
+  "readOnlyInputs": "the census reads committed files and never writes them; the sha256 of every input goes into the output"
+ },
+ "notBefore": "2026-12-16T23:50:00Z",
+ "notBeforeReason": "after this registration and the tool change that reads it are committed and pushed",
+ "values": "No lake-level value is read for validation, compared or written. The NWPS gauge list carries each gauge's latest observed value: the parser keeps lid, name, state, latitude, longitude, the observed PEDTS code, the observed validTime and an out-of-service flag, and drops every value (primary, secondary, units, flood category text) before anything is stored. Raw response bodies that carry values are never written to disk; only their sha256 and byte count are logged. Station-definition, station-list and geometry files carry no level values",
+ "hosts": {
+  "api.water.noaa.gov": {
+   "family": "NWS",
+   "use": "GET /nwps/v1/gauges (one request: the national gauge list)",
+   "terms": "US Government work (NOAA NWS); owner source-access rule 2026-11-22 allows NWS documented services at most hourly"
+  },
+  "hads.ncep.noaa.gov": {
+   "family": "NWS",
+   "use": "GET /compressed_defs/all_dcp_defs.txt (one request: DCP definitions, used only for the DCP owner of each NWS location id)",
+   "terms": "US Government work (NOAA NWS NCEP)"
+  },
+  "api.tidesandcurrents.noaa.gov": {
+   "family": "NOAA_COOPS",
+   "use": "GET /mdapi/prod/webapi/stations.json?type=waterlevels (one request: station list, used only for Great Lakes stations)",
+   "terms": "NOS disclaimer: public domain unless annotated (read 2026-11-22)"
+  },
+  "storage.googleapis.com": {
+   "family": "REGISTRY",
+   "use": "Sector's public Lake Registry bucket sector-lake-registry: registry/lakes.v1.json and lakes/{key}/geometry.v1.analysis.geojson.gz",
+   "terms": "Sector's own public bucket"
+  }
+ },
+ "neverContacted": {
+  "data.usbr.gov": "Reclamation RISE: robots.txt (read 2026-12-16 by the session's web-fetch tool) has User-agent * Disallow: /rise/api; LGC-2026-12-01.1 recorded the same (ROBOTS_DISALLOWED). No request is sent, robots.txt included. Disabled by rule",
+  "www.usbr.gov": "Reclamation PN and GP Hydromet: robots.txt disallows /pn-bin and /gp-bin (read 2026-12-16); no other usbr.gov path is a documented level catalog",
+  "tva.com": "TVA: robots.txt Disallow: / for all agents (LGC fixture tva_robots.txt). Never contacted, robots.txt included",
+  "www.tva.com": "as tva.com",
+  "mesonet.agron.iastate.edu": "IEM HADS archive: history only, not a catalog; not needed",
+  "cwms-data.usace.army.mil": "USACE CWMS: covered by LGC-2026-12-01.1",
+  "water.usace.army.mil": "USACE Access2Water: covered by LGC-2026-12-01.1 (CWMS)",
+  "waterservices.usgs.gov": "USGS: covered by LGC-2026-12-01.1 and the parallel USGS sessions",
+  "api.waterdata.usgs.gov": "as waterservices.usgs.gov"
+ },
+ "fetch": {
+  "methods": [
+   "GET"
+  ],
+  "userAgent": "Sector-LakeAgencyFeeds/1.0 (read-only public metadata)",
+  "minSecondsBetweenRequestsPerHost": 1.0,
+  "registryMinSecondsBetweenRequests": 0.2,
+  "timeoutSeconds": 180,
+  "maxRequests": 1500,
+  "robots": "lake_gauge_census.Fetcher rules, unchanged: robots.txt read once per host (RFC 9309, conservative): 2xx parsed; 401, 403 and 429 disallow all; other 4xx allow all; 5xx, a redirect or no answer disallow all. A disallowed path is never requested and the family is recorded PROVIDER_DISABLED with the robots state",
+  "redirects": "never followed",
+  "retries": "at most 2 (429, 5xx, network error), each counted and logged",
+  "cache": "none for value-bearing bodies (NWPS); geometry and definition files may be cached under the research folder",
+  "failure": "a failed or disallowed catalog disables its family for the whole run: every lake gets a PROVIDER_DISABLED or CATALOG_FAILED row for that family (incomplete, never 'none found')"
+ },
+ "operatorFamily": {
+  "rule": "From operatorName, case-insensitive. Keywords: 'TVA' -> TVA; 'USBR', 'Reclamation' -> USBR; 'USACE', 'Corps' -> USACE; 'IBWC' -> IBWC; 'NOAA', 'IJC', 'Great Lake' -> GREAT_LAKES_BOARD. The family is the one whose keyword occurs EARLIEST in the name ('USACE Nashville (coord. TVA)' -> USACE, 'NOAA / USACE Detroit' -> GREAT_LAKES_BOARD, 'CAP/USBR' -> USBR, 'MWCD / USACE Huntington' -> USACE). With no keyword: empty, '—', or a name starting with 'none', 'natural', 'tidal' or 'natural estuary' -> NONE; anything else -> OTHER (the named operator itself, kept verbatim)",
+  "boundFamily": "provider of each bound series: tva -> TVA; cwms, a2w -> USACE; usgs, usgsStage -> USGS; rise -> USBR; nwps, hads -> NWS (origin of the DCP unknown unless HADS names it); cdec -> CDEC; coops -> NOAA_COOPS"
+ },
+ "nwps": {
+  "candidateArea": "a gauge is a candidate for a lake when it is inside the lake's Lake Registry outline or within 1500 m of it (OUTLINE basis); for a lake with no outline (POINT_ONLY), within 5000 m of the directory point, and such a row is HAND_REVIEW only",
+  "seriesClass": {
+   "LAKE_LEVEL": [
+    "HP",
+    "HL",
+    "HK",
+    "HF",
+    "HS"
+   ],
+   "STAGE": [
+    "HG",
+    "HA",
+    "HN",
+    "HX",
+    "HY"
+   ],
+   "TAILWATER": [
+    "HT"
+   ],
+   "RULE_CURVE": [
+    "HR"
+   ],
+   "OTHER": "any other or missing observed PEDTS (Q, T, P, H codes not listed). OTHER rows are recorded but never counted as a level candidate"
+  },
+  "nameCues": "a gauge name containing tailwater, tail water, below dam, blw dam, below the dam or the token TW is TAILWATER whatever its code; a name containing inactive or decommissioned is INACTIVE",
+  "activity": "ACTIVE when the observed validTime is within 7 days before the catalog fetch; STALE when older; NO_OBSERVATION when missing or the year-1 sentinel; OUT_OF_SERVICE when the gauge status says out_of_service (status flag only; the value is dropped)",
+  "identity": "IN_LAKE (inside the outline); ON_SHORE (outside, <= 1500 m from the outline); NEAR_POINT (POINT_ONLY lake, <= 5000 m from the directory point). nameMatch is true when a distinctive token of the lake name (lower case, words of 3+ letters other than lake, lakes, reservoir, res, pond, ponds, the, of) appears in the gauge name; it is reported, never a gate. A gauge that is a candidate for more than one lake is listed for each and flagged SHARED"
+ },
+ "hads": {
+  "use": "only to learn the DCP owner of an NWS location id (independence); never values",
+  "parse": "lines split on '|', fields stripped. The NWSLI field is found as in .1 (the field index at which the most lines carry an id equal to an NWPS lid). The owner field is the single field index other than the NWSLI field whose non-empty values match ^(?=[A-Z0-9]*[A-Z])[A-Z0-9]{6}$ on >= 95% of lines and that has between 20 and 2000 distinct values. If either cannot be identified uniquely, HADS is CATALOG_UNUSABLE and every NWPS origin is UNKNOWN",
+  "ownerCodes": [
+   [
+    "^USGS",
+    "USGS"
+   ],
+   [
+    "^CE[A-Z]{3}[0-9]$",
+    "USACE"
+   ],
+   [
+    "^TENNVA$",
+    "TVA"
+   ],
+   [
+    "^BUR",
+    "USBR"
+   ],
+   [
+    "^USIBWC$",
+    "IBWC"
+   ],
+   [
+    "^NWS",
+    "NWS"
+   ],
+   [
+    "^NOA",
+    "NOAA"
+   ],
+   [
+    "^BLM",
+    "BLM"
+   ],
+   [
+    "^NPS",
+    "NPS"
+   ],
+   [
+    "^(DOIFWS|FWS)",
+    "USFWS"
+   ],
+   [
+    "^WSC",
+    "WSC"
+   ]
+  ],
+  "ownerCodeMapping": "an owner code takes the family of the first ownerCodes pattern it matches (case-sensitive, upper case); a code that matches none is kept verbatim as its own family OTHER:<code> (state, utility, local and other owners; the census does not guess which operator such a code belongs to, so on an OTHER-operator lake it is UNCERTAIN by the unchanged independence rule). A lid with definitions of more than one family is UNKNOWN"
+ },
+ "independence": {
+  "question": "is the candidate independent of the lake operator's own feed?",
+  "originFamily": "NWPS row: the HADS owner family of its lid, else UNKNOWN. State, utility and other source rows: the origin the desk survey recorded (OWN_GAUGE -> the source's own family; COPY_USGS -> USGS; COPY_USACE -> USACE; COPY_USBR -> USBR; COPY_NWS -> NWS; AGGREGATOR or UNKNOWN -> UNKNOWN)",
+  "classes": {
+   "OPERATOR_FEED": "the row is the lake operator's own feed (TVA at a TVA lake, RISE at a USBR lake, an operator's own gauge)",
+   "NOT_INDEPENDENT": "origin family equals the operator family, or equals the family of the lake's bound primary series",
+   "COPY_OF_USGS": "origin family USGS: the USGS gauge itself, redistributed; it is the USGS census's row, not a new source (independent of a non-USGS operator, but never counted twice)",
+   "INDEPENDENT_AGENCY": "origin family known and different from the operator family and from every bound series family",
+   "NO_OPERATOR_FEED": "operator family NONE and no bound series: nothing to be independent of; the row is a binding candidate",
+   "UNCERTAIN": "origin UNKNOWN, or operator family OTHER with no way to tell whether the source carries the operator's own sensor"
+  },
+  "note": "independence is a label for the later binding review and the operator-truth protocol; it never sets a validation status"
+ },
+ "sourceRows": {
+  "TVA": "every lake whose operator family is TVA gets one TVA row: OPERATOR_FEED, access NEVER_CONTACTED (robots), with the bound TVA location id when the lake has one",
+  "RISE": "every lake whose operator family is USBR gets one RISE row: OPERATOR_FEED, access PROVIDER_DISABLED (robots), with the bound RISE item when the lake has one",
+  "COOPS": "every lake whose operator family is GREAT_LAKES_BOARD gets CO-OPS rows for the Great Lakes water-level stations (greatlakes true) within its outline + 1500 m, else within 25 km of the directory point; if the station list is disallowed or fails, one PROVIDER_DISABLED/CATALOG_FAILED row",
+  "DESK": "state agency, utility, river authority, water district, city, tribe and other sources come from the desk survey files (desk/*.json in the research folder, sha256 recorded): one row per (lake, source) the survey lists, carrying its verdict (USABLE, HOLD, FORBIDDEN, NO_FEED), endpoint, robots and terms evidence and origin. No request is made to these hosts by the census; reading their catalogs is a later registration for USABLE sources only",
+  "NONE": "a lake with no row from any family gets one NONE_FOUND row, so every directory lake appears in the table"
+ },
+ "output": {
+  "table": "docs/brains/lake-agency-feeds/LAF-2026-12-16.2.table.csv, one row per (lake, candidate or source row), sorted by lakeId, family, stationId; UTF-8, LF, RFC 4180 quoting",
+  "hash": "sha256 of the table bytes in LAF-2026-12-16.2.table.csv.sha256 and in the summary",
+  "summary": "LAF-2026-12-16.2.summary.json: counts by family, class, independence and access; every input sha256; the robots state of each host; request count; the run's start and end; the rules sha256 and the commit that registered them",
+  "researchCopy": "the run folder in the Lake research home (cortex research-path sector/engine lake-brain) under agency-feeds/LAF-2026-12-16.2/run-1/, write-once"
+ },
+ "supersedes": {
+  "rulesId": "LAF-2026-12-16.1",
+  "why": "LAF-2026-12-16.1 run 1 (2026-12-16T23:15:25Z-23:18:26Z, table sha256 96be184bb2e84515e99947ee6d1a3110df749ee2847b5c7c0bd87485c4e9324e) found the HADS owner field CATALOG_UNUSABLE: HADS owner values are 6-character agency codes (USGS01, CESWT1, TENNVA, BURPNW, ...) and only the USGS ones matched the .1 word vocabulary, below the 80% threshold. Every NWPS origin was UNKNOWN. Run 1 is kept and reported unchanged.",
+  "changed": "only hads.parse, hads.ownerVocabulary and hads.ownerMapping (replaced by hads.ownerCodes). Every other rule, threshold, host and class is unchanged from .1",
+  "disclosure": "written after run 1 and after one diagnostic read of the HADS station definitions (metadata only; no water-level values; sha256 79e66a9a4458df86acfd5ed4c00ac0d80e01918332715110c7b9fb9bdab1b6a0) to see the owner-code format. The owner codes are catalog metadata, not outcomes; no level value has been read by either registration"
+ },
+ "noRelaxation": "No threshold, class or rule above is changed after any catalog is read in a run of this registration. A defect found after the run is fixed in a new registration (LAF-2026-12-16.3) and this run is kept and reported"
+}
