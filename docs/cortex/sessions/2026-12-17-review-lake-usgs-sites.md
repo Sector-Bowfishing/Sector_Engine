@@ -9,7 +9,7 @@ research folder, so nothing in the tool or the table was changed here. Line numb
 
 1. **"X LAKE AT OUTLET" gauges are classed NOT_ON_LAKE.** `outlet` is in `TAIL_WORDS` (line 77) and is matched on the full station name
    (line 403). Affected (checked): Mullett Lake MI 04129950, Priest Lake ID 12393000, Lake Bomoseen VT 04279490. Priest and Bomoseen
-   also get a NONE_FOUND row. Mullett and Priest are the app's bound primaries.
+   also get a NONE_FOUND row. Mullett's gauge is the app's bound primary; Priest's is bound as history.
    - Houghton Lake MI is NONE_FOUND although the app's bound primary is USGS 442400084472801:62615 (checked). Cause unknown without the catalog.
    - The session record's control check covers 6 bound sites. The `app_bindings` column names 101 (lake, site) bindings: 96 ON_LAKE,
      2 REVIEW, 2 NOT_ON_LAKE, 1 absent.
@@ -21,7 +21,8 @@ research folder, so nothing in the tool or the table was changed here. Line numb
 
 ## MEDIUM
 
-3. **ON_LAKE false positives:** a lake or dam word in the name cancels the stream and inflow checks. Rough River 03318007 (stilling basin, checked),
+3. **ON_LAKE false positives:** a lake or dam word in the name cancels the stream and inflow checks, and stream or
+   tailwater names without a listed word pass ("stilling basin", "draw", "Rio Grande"). Rough River 03318007 (stilling basin, checked),
    Big Green Lake 04073468 and 040734605 (inlets), Red Lake River 05074500, Diamond Lake 14312500, Cochiti 354316106162510, Flaming
    Gorge 09230300, Kerr VA 02079241, Rend 05595765. The inlet test passes only because its synthetic name omits "LAKE".
 4. **Discontinued records are counted.** 238 of the 281 lakes, and 197 of the 234, have a gauge series ending in June 2026 or later. State both.
@@ -41,7 +42,8 @@ Without one: commit the CSV as `gzip -n` (about 177 KB), record the uncompressed
 ## Effect on #324
 
 #324 admitted this CSV as t1 by its sha256. A corrected table will have a different one. #324 reports no discovered row as a verdict
-candidate, so no verdict depends on it; its t1 evidence misses the four lakes in finding 1 and inherits the labels in finding 2.
+candidate, so no verdict depends on it; its t1 table marks the Mullett and Priest gauges not on lake,
+has no row for Houghton or Bomoseen, and carries the Lanier label in finding 2 (#324's own census tier marks that row NOT_INDEPENDENT).
 
 ## Verified
 
