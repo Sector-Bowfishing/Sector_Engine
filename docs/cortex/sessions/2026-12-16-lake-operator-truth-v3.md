@@ -156,6 +156,17 @@ robots states are in the manifest's `robots` block and are checked before the fr
   `usgsDaily:03091000:62615`. All three are **UNCERTAIN**, because each lake also binds an unlabelled CWMS series (D2(b): any pair with one
   is UNCERTAIN), and some bound gauge locations are unknown. So they stay tier 3 and the independent subset stays 0. The unlabelled-origin
   reason alone gives UNCERTAIN, so F6's coordinate question does not change this result.
+  Independent review of `aa4ae937`: CLEAN (every truth-readable bound kind keys onto the census targets; tier 2 cannot be given
+  wrongly). Its LOWs were applied: pilot lakes get no tier (the census targets use their hand-written binding, while §3.1 uses the
+  generated record); the bound field is `boundCensus`, not `censusTier`; the sample records the census run's sha256; lookup tests were added.
+- **Evaluation implemented** (`run_operator_truth_v3.py freeze | evaluate | confirm-result`). `freeze` writes FREEZE_v3.json once. It
+  requires the sample to equal the rule's output, every table decided and every pinned file committed; it pins §5.3's files plus the
+  modules and rules they import. `evaluate` requires the freeze to be committed, pushed and unchanged, and takes each fetch step's
+  COMPLETED attempt from the ledger, with its MANIFEST hashing as recorded. It reads only stored readings, each file checked against its
+  manifest hash, and applies the recorded offsets. It uses v2's matching, per-lake class and verdict functions, whose constants are
+  asserted equal to the pass mark, with v3's 21 nights. Ledger flow: bind inputs, begin, post and confirm `Run start:` on #51, compute,
+  write outputs once, record outputs, complete, post and confirm `Run result:`. Outputs: result JSON, per-candidate CSV (verdict,
+  report-only and not run, with tiers and D1–D6 reasons) and a summary, in `operator-truth-v3/result/attempt-<run>/`. 94 tests pass.
 - Nothing deleted. No status, score, rubric, binding, accepted list, live setting or database changed. Nothing on the MacBook Pro.
 
 ## Closeout

@@ -195,6 +195,10 @@ def bound_tier_lookup(census_dir: str):
         key = bound_key(c)
         if lake is None:
             return none("lake not among the census targets")
+        if a["lakeId"] in LGC.PILOTS:
+            # The census targets take a pilot's hand-written binding; section 3.1's candidates come from the generated record. The two
+            # can differ, so "the lake's other bound series" would not be the ones section 3.1 assigned: not computed (stays tier 3).
+            return none("pilot lake: the census targets' binding differs from the generated record section 3.1 uses")
         if key is None:
             return none(f"bound kind {c.get('kind')} has no census key")
         mine = [b for b in lake["bound"] if (b["provider"], b.get("station"), b.get("series")) == key]
@@ -210,6 +214,7 @@ def bound_tier_lookup(census_dir: str):
                 "origin": LGC.bound_origin(rules, {"provider": key[0], "station": key[1], "series": key[2]}),
                 "lat": loc[0], "lon": loc[1]}
         return LGC.independence(rules, cand, others, coords)
+    tier.census = {"rulesId": LGC.RULES_ID, "run": "census-run-1", "censusJsonSha256": sha256_bytes(open(census_path, "rb").read())}
     return tier
 
 

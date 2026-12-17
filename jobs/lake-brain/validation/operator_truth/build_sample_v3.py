@@ -96,7 +96,7 @@ def screen(row: dict, value_datum, value_readable: bool, value_family: str) -> t
 
 def build(generated: dict, accepted: list, reviewed: dict, discovered: dict, census_tier_of_bound=None) -> dict:
     """``discovered``: {table key: [normalized rows]}. ``census_tier_of_bound(lake_row, cand)`` gives the census independence result
-    ({"tier": ..., "reasons": [...]}, adapt_tables_v3.bound_tier_lookup) of a bound CROSS_AGENCY truth against the lake's other bound series
+    ({"tier": ..., "reasons": [...]}, adapt_tables_v3.bound_tier_lookup; recorded as the candidate's `boundCensus`) of a bound CROSS_AGENCY truth against the lake's other bound series
     (section 3.3 tier 2); a result whose tier is not INDEPENDENT_AGENCY, or no lookup (preview only), leaves the truth at tier 3."""
     frame = set(accepted)
     rows_by_lake: dict = {}
@@ -122,7 +122,7 @@ def build(generated: dict, accepted: list, reviewed: dict, discovered: dict, cen
                 if c["independence"] == "CROSS_AGENCY" and census_tier_of_bound is not None:
                     census = census_tier_of_bound(a, c)
                 tier = 2 if census and census.get("tier") == "INDEPENDENT_AGENCY" else 3
-            cands.append({"source": "bound", "series": series_id(c), "ref": c, "class": c["independence"], "tier": tier, "censusTier": census,
+            cands.append({"source": "bound", "series": series_id(c), "ref": c, "class": c["independence"], "tier": tier, "boundCensus": census,
                           "status": "VERDICT_CANDIDATE" if tier else "REPORT_ONLY", "cadence": c["cadence"],
                           "reasons": [] if tier else [c["verdictBlock"] or ("not readable or robots-disallowed" if c["kind"] not in TRUTH_READABLE
                                                                             else "class")]})
@@ -160,6 +160,7 @@ def build(generated: dict, accepted: list, reviewed: dict, discovered: dict, cen
         return {"lakes": len(ls), "byStratum": dict(sorted(by.items())),
                 "v1Reachable": len(ls) >= V1_MIN_SCORED and sum(1 for n in by.values() if n >= V1_STRATUM_N) >= V1_MIN_STRATA}
     return {"protocol": PROTOCOL, "seed": SEED, "rule": "build_sample_v3.py (pre-registration v3 sections 2-3)",
+            "censusRun": getattr(census_tier_of_bound, "census", None),
             "frameCount": len(lakes), "verdictSet": reach(verdict_lakes), "independentSubset": reach(indep),
             "verdictReachable": reach(verdict_lakes)["v1Reachable"] and reach(indep)["v1Reachable"],
             "statusCounts": {s: sum(1 for l in lakes if l["status"] == s) for s in sorted({l["status"] for l in lakes})},

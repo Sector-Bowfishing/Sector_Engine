@@ -14,6 +14,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "..", "tools", "research"))
 import mini_slots  # noqa: E402
 import run_operator_truth_v3 as R3  # noqa: E402
+CENSUS_DIR = "/Volumes/DevSSD/Research/SectorResearch/lake-brain/gauge-census/LGC-2026-12-01.1"   # local only; tests skip without it
 
 ROBOTS_CWMS = (b"User-agent: *\nAllow: /cwms-data/\nDisallow: /cwms-data/auth/\nDisallow: /cwms-data/catalog/\n"
                b"Disallow: /cwms-data/timeseries/\n")
@@ -504,12 +505,12 @@ class TestReviewFixes(unittest.TestCase):
         self.assertTrue(bound2)
         for l in bound2:
             self.assertTrue(l["independent"])
-            self.assertEqual(l["truth"]["censusTier"]["tier"], "INDEPENDENT_AGENCY")
+            self.assertEqual(l["truth"]["boundCensus"]["tier"], "INDEPENDENT_AGENCY")
         for tier in ("INDEPENDENT_SITE", "UNCERTAIN", None):
             s = B3.build(*args, census_tier_of_bound=lookup(tier))
             self.assertFalse(any(c["tier"] == 2 for l in s["lakes"] for c in l["candidates"]), tier)
         none = B3.build(*args)                                                      # preview without a lookup: tier 3, censusTier None
-        self.assertFalse(any(c["tier"] == 2 or c.get("censusTier") for l in none["lakes"] for c in l["candidates"]))
+        self.assertFalse(any(c["tier"] == 2 or c.get("boundCensus") for l in none["lakes"] for c in l["candidates"]))
 
     def test_bound_key_matches_the_census_bound_refs(self):
         import adapt_tables_v3 as A
@@ -518,6 +519,41 @@ class TestReviewFixes(unittest.TestCase):
         self.assertEqual(A.bound_key({"kind": "cwmsDaily", "key": ["LRP", "X.Elev"], "office": "LRP", "series": "X.Elev"}), ("cwms", "LRP", "X.Elev"))
         self.assertEqual(A.bound_key({"kind": "a2w", "key": ["NWDP", "S"], "station": "NWP:FRN", "series": "S"}), ("a2w", "NWP:FRN", "S"))
         self.assertIsNone(A.bound_key({"kind": "tvaOperatingGuide"}))
+
+    def test_bound_key_finds_every_truth_readable_bound_candidate_in_the_census_targets(self):
+        import adapt_tables_v3 as A
+        import build_sample_v2 as BS2
+        import build_sample_v3 as B3
+        import lake_gauge_census as LGC
+        gen, rev = BS2.load_generated(), BS2.load_reviewed()
+        bound = {r["lakeId"]: {(b["provider"], b.get("station"), b.get("series")) for b in LGC.bound_refs(r)}
+                 for r in LGC.generated_bindings()}
+        checked = 0
+        for lake_id in BS2.load_accepted():
+            if lake_id in LGC.PILOTS:
+                continue
+            for c in BS2.assign(gen[lake_id], rev)["candidates"]:
+                if c["kind"] in B3.TRUTH_READABLE:
+                    self.assertIn(A.bound_key(c), bound[lake_id], (lake_id, c["kind"], c["key"]))
+                    checked += 1
+        self.assertGreater(checked, 100)
+
+    @unittest.skipUnless(os.path.isdir(CENSUS_DIR), "census run not on this machine")
+    def test_bound_tier_lookup_on_the_census_run(self):
+        import adapt_tables_v3 as A
+        import build_sample_v2 as BS2
+        import lake_gauge_census as LGC
+        f = A.bound_tier_lookup(CENSUS_DIR)
+        self.assertEqual(f.census["rulesId"], LGC.RULES_ID)
+        a = BS2.assign(BS2.load_generated()["Fern Ridge Reservoir|OR"], BS2.load_reviewed())
+        c = [c for c in a["candidates"] if c["kind"] == "usgsDaily" and c["key"][0] == "14168000"][0]
+        r = f(a, c)
+        self.assertEqual(r["tier"], "UNCERTAIN")                                     # an unlabelled CWMS series is bound (D2b)
+        self.assertIsNone(f(dict(a, lakeId="Nowhere|ZZ"), c)["tier"])
+        self.assertIsNone(f(a, {"kind": "tvaOperatingGuide"})["tier"])
+        self.assertIsNone(f(a, dict(c, site="00000000", key=["00000000", "62614"]))["tier"])   # not among the lake's bound series
+        pilot = sorted(LGC.PILOTS)[0]
+        self.assertIsNone(f(dict(a, lakeId=pilot), c)["tier"])
 
     def test_manifest_has_no_reading_counts(self):
         net = FakeNet({"https://waterservices.usgs.gov/robots.txt": [(404, b"")], "https://waterservices.usgs.gov/": [(404, b"")]})
@@ -589,6 +625,111 @@ class TestAdapterT2Rows(unittest.TestCase):
         out = self.run_rows([{"lakeId": "L|XX", "provider": "usbr-lc-accumweb", "stationId": "H", "independence": "OPERATOR_FEED", "access": "USABLE"}], [])
         self.assertEqual(out[0]["sessionIndependence"], "unclear")
 
+
+
+class TestEvaluation(unittest.TestCase):
+    """The v3 evaluation on synthetic stored readings (no real reading is opened)."""
+    TZ = "America/Chicago"
+
+    def lake(self, **kw):
+        lake = {"lakeId": "T|XX", "timeZone": self.TZ, "primaryProvider": "cwms", "valueDatum": "NGVD29", "independent": False,
+                "status": "VERDICT", "primary": {"kind": "cwms", "key": ["SWT", "T.Elev"], "offsetFt": 0.0, "lagMin": 60, "cadenceMin": 60}}
+        lake.update(kw)
+        return lake
+
+    def cand(self, **kw):
+        c = {"source": "t1", "series": "usgs:1:62614", "ref": {"kind": "usgs", "key": ["1", "62614"], "offsetFt": 0.0}, "class": "INDEPENDENT_SITE",
+             "tier": 3, "status": "VERDICT_CANDIDATE", "cadence": "SUB_DAILY", "reasons": []}
+        c.update(kw)
+        return c
+
+    def hourly(self, level, offset=0.0, every=60):
+        from zoneinfo import ZoneInfo
+        begin, end = R3.fetch_range(self.TZ)
+        t, out = begin, []
+        while t <= end:
+            out.append((t.astimezone(dt.timezone.utc), level + offset))
+            t += dt.timedelta(minutes=every)
+        return out
+
+    def test_identical_series_pass_and_offsets_are_added(self):
+        r = R3.evaluate_pair(self.lake(), self.cand(ref={"kind": "usgs", "key": ["1", "62614"], "offsetFt": 600.0}),
+                             self.hourly(612.3), None, self.hourly(12.3), None, True)
+        self.assertEqual((r["result"], r["n"], r["medAE"], r["within"]), ("PASS", 21, 0.0, 21))
+        self.assertEqual(r["set"], "verdict")
+
+    def test_a_one_foot_bias_fails(self):
+        r = R3.evaluate_pair(self.lake(), self.cand(), self.hourly(612.3), None, self.hourly(611.3), None, True)
+        self.assertEqual((r["result"], r["medAE"], r["within"]), ("FAIL", 1.0, 0))
+
+    def test_missing_truth_is_insufficient_by_fetch(self):
+        r = R3.evaluate_pair(self.lake(), self.cand(), self.hourly(612.3), None, [], "fetch status FETCH_ERROR", False)
+        self.assertEqual((r["result"], r["insufficientReason"], r["set"], r["independent"]), ("INSUFFICIENT", "fetch", "reportOnly", False))
+
+    def test_stale_value_nights_are_not_scored(self):
+        three_hours_early = [(t - dt.timedelta(hours=3), v) for t, v in self.hourly(612.3, every=60 * 24)]   # 21:00 local: age 180 min
+        r = R3.evaluate_pair(self.lake(), self.cand(), three_hours_early, None, self.hourly(612.3), None, True)
+        self.assertEqual((r["n"], r["staleBrainValue"], r["result"]), (0, 21, "INSUFFICIENT"))   # 180 > lag 60 + cadence 60
+
+    def store(self, d, files):
+        index = {}
+        for lake_id, sid, role, status, readings in files:
+            rel = f"{R3.safe(lake_id)}/{role}-{R3.safe(sid)}.json"
+            sha = R3.write_once(os.path.join(d, rel), {"readings": [[R2_z(t), v] for t, v in readings]})
+            index.setdefault((lake_id, sid), []).append({"lakeId": lake_id, "series": sid, "role": role, "status": status, "path": rel,
+                                                         "sha256": sha})
+        return {"dir": d, "manifest": None, "index": index}
+
+    def test_load_series_checks_hash_status_and_role(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = self.store(d, [("T|XX", "cwms:SWT:T.Elev", "value", "OK", self.hourly(1.0)),
+                                ("T|XX", "cwms:SWT:T.Elev", "candidate", "FETCH_ERROR", []),
+                                ("T|XX", "usgs:1:62614", "candidate", "NOT_EVALUABLE_ROBOTS", [])])
+            obs, err = R3.load_series(st, "T|XX", "cwms:SWT:T.Elev", "value")
+            self.assertIsNone(err)
+            self.assertEqual(len(obs), len(self.hourly(1.0)))
+            self.assertEqual(R3.load_series(st, "T|XX", "usgs:1:62614", "candidate")[1], "fetch status NOT_EVALUABLE_ROBOTS")
+            self.assertEqual(R3.load_series(st, "T|XX", "usgs:9:62614", "candidate")[1], "not fetched")
+            self.assertEqual(R3.load_series(None, "T|XX", "x", "candidate")[1], "no fetch step for this source")
+            f = st["index"][("T|XX", "cwms:SWT:T.Elev")][0]
+            path = os.path.join(d, f["path"])
+            os.chmod(path, 0o644)
+            open(path, "a").write(" ")
+            self.assertEqual(R3.load_series(st, "T|XX", "cwms:SWT:T.Elev", "value")[1], "stored file does not hash as its manifest recorded")
+
+    def test_evaluate_all_puts_only_the_truth_in_the_verdict(self):
+        truth = self.cand()
+        other = self.cand(source="bound", series="cwms:SWT:T2.Elev", ref={"kind": "cwms", "key": ["SWT", "T2.Elev"]}, status="REPORT_ONLY", tier=None)
+        excluded = self.cand(series="usgs:2:62614", status="NOT_EVALUABLE_READER", tier=None, reasons=["D5 access"])
+        lake = self.lake(truth=truth, candidates=[truth, other, excluded])
+        gone = self.lake(lakeId="G|XX", status="EXCLUDED_VALUE_ROBOTS", truth=None, candidates=[self.cand()])
+        with tempfile.TemporaryDirectory() as d:
+            stores = {"bound": self.store(os.path.join(d, "b"), [("T|XX", "cwms:SWT:T.Elev", "value", "OK", self.hourly(5.0)),
+                                                                 ("T|XX", "cwms:SWT:T2.Elev", "candidate", "OK", self.hourly(5.0))]),
+                      "t1": self.store(os.path.join(d, "t"), [("T|XX", "usgs:1:62614", "candidate", "OK", self.hourly(5.0))])}
+            res = R3.evaluate_all({"lakes": [lake, gone]}, stores)
+        self.assertEqual([(x["lakeId"], x["truthSeries"], x["result"]) for x in res["lakes"]], [("T|XX", "usgs:1:62614", "PASS")])
+        self.assertEqual([x["truthSeries"] for x in res["reportOnly"]["lakes"]], ["cwms:SWT:T2.Elev"])
+        self.assertEqual(sorted((x["lakeId"], x["candidateStatus"]) for x in res["notRun"]),
+                         [("G|XX", "VERDICT_CANDIDATE"), ("T|XX", "NOT_EVALUABLE_READER")])
+        self.assertEqual(res["verdict"]["verdict"], "INCONCLUSIVE")                  # one lake: V1 cannot hold
+        self.assertIsNone(R3.validation_node_proposal(dict(res, preregSha256="0" * 64, runnerSha256="0" * 64, runAt="2026-12-17T00:00:00Z")))
+
+    def test_evaluate_refuses_without_a_freeze(self):
+        if os.path.exists(R3.FREEZE_PATH):
+            self.skipTest("frozen")
+        with self.assertRaises(SystemExit):
+            R3.check_freeze()
+
+    def test_freeze_pins_every_imported_module(self):
+        names = set(R3.freeze_files())
+        self.assertTrue({"protocol", "admissions", "adapter", "discovered_t1", "discovered_t2", "sample", "builder", "runner"} <= names)
+        for p in R3.freeze_files().values():
+            self.assertTrue(os.path.isabs(p) and p.startswith(R3.REPO), p)
+
+
+def R2_z(t):
+    return t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 if __name__ == "__main__":
     unittest.main()
