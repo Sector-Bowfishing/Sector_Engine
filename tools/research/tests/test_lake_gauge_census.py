@@ -491,10 +491,29 @@ USGS_OGC_ROBOTS = "User-agent: *\nDisallow: /ogcapi/*/collections/*/items*\n"
     ("User-agent: *\nDisallow: /a\nUser-agent: x\nDisallow: /b", "/b", True),              # another agent's rules are not ours
     ("User-agent: *\nDisallow: /\nUser-agent: sector-lakegaugecensus/1.0\nDisallow: /b", "/a", True),           # our own group replaces *
     ("User-agent: *\nAllow: /\nUser-agent: Sector-LakeGaugeCensus\nDisallow: /b", "/b", False),
+    ("User-agent: *\nDisallow: /f-%2A.html", "/f-*.html", False),                            # RFC 9309 2.2.3: %2A and %24 are literal
+    ("User-agent: *\nDisallow: /f-%2A.html", "/f-x.html", True),
+    ("User-agent: *\nDisallow: /foo-%24", "/foo-$", False),
+    ("User-agent: *\nDisallow: /b?z=https://foo.bar", "/b?z=https%3A%2F%2Ffoo.bar", False),  # RFC 9309 2.2.2, either spelling
+    ("User-agent: *\nDisallow: /*parameterCd=00062%2C", "/nwis/site/?parameterCd=00062,62614", False),
+    ("User-agent: *\nDisallow: /a%2541", "/aA", True),                                       # decoded once, not twice
+    ("User-agent: *\nDisallow: /q?", "/q?", False),                                         # a bare ? counts
+    ("User-agent: *\nDisallow: /a\nAllow: /a\u2028b", "/ax", False),                         # only CR and LF end a line
+    ("User-agent: *\nDisallow: /", "/\ud800", False),                                       # odd input never raises
+    ("User-agent: *\nDisallow: /*a*a", "/a", True),                                         # two parts need two matches
+    ("User-agent: Sector-LakeGaugeCensus\nDisallow: /a\nUser-agent: Sector-LakeGaugeCensus\nDisallow: /b", "/b", False),
+    ("User-agent: x\nDisallow:\nUser-agent: *\nDisallow: /a", "/a", False),
+    ("User-agent: Sector-LakeGaugeCensus\nDisallow:\nUser-agent: x\nDisallow: /a", "/a", True),   # an empty rule ends the agent list
     ("\ufeffUser-agent: *  # all\r\nDisallow: /a # no\r\n", "/a", False),                  # BOM, CRLF and comments
 ])
 def test_robots_rules_match_per_rfc9309(robots, path, allowed):
     assert G.RobotsRules(robots, RULES["fetch"]["userAgent"]).allows("https://h.example" + path) is allowed
+
+
+def test_the_fetcher_applies_the_robots_group_for_its_own_user_agent(tmp_path):
+    f = fetcher(tmp_path, World(robots={"waterservices.usgs.gov": "User-agent: *\nAllow: /\nUser-agent: Sector-LakeGaugeCensus\nDisallow: /nwis"}))
+    with pytest.raises(G.Refused, match="ROBOTS_DISALLOWED"):
+        f.get("https://waterservices.usgs.gov/nwis/site/")
 
 
 def test_the_ogc_fallback_is_never_requested_where_robots_disallows_it(tmp_path):

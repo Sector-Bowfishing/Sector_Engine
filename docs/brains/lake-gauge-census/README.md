@@ -1,6 +1,6 @@
 # Lake gauge census (LGC-2026-12-01.1)
 
-Status: tool and pre-registered rules only. Under `.6` only the positive controls ran (2026-12-01, controls-run-1); **the census has not run.** No binding, accepted list, `LakeSourceBindingsGenerated.swift`,
+Status: tool and pre-registered rules only. Under `.6` only the positive controls ran (2026-12-01, controls-run-1). **Census run 1 spent its request budget after 152 of 648 lakes; run 2 has not run.** No binding, accepted list, `LakeSourceBindingsGenerated.swift`,
 knowledge release, score or rubric changes here.
 
 ## Why
@@ -25,14 +25,14 @@ for every bound lake it lists series that are **not** the lake's bound primary, 
 | [`LGC-2026-11-23.rules.json`](LGC-2026-11-23.rules.json) + `.sha256` | First registration, kept byte for byte, **superseded and never used** ([why](LGC-2026-11-23.SUPERSEDED.md)); the tool refuses it |
 | [`MINI_REQUEST_DRAFT.md`](MINI_REQUEST_DRAFT.md) | Draft Sector_Ops #51 request for the Mac mini (not posted) |
 | `tools/research/lake_gauge_census.py` | The census (GET only, metadata only) |
-| `tools/research/tests/test_lake_gauge_census.py` + `fixtures/lake_gauge_census/world.json` | 115 offline tests on a synthetic world (with a synthetic #51 for the ledger trail) (plus `tva_robots.txt`, TVA's `Disallow: /` file) |
+| `tools/research/tests/test_lake_gauge_census.py` + `fixtures/lake_gauge_census/world.json` | Offline tests on a synthetic world (with a synthetic #51 for the ledger trail) (plus `tva_robots.txt`, TVA's `Disallow: /` file) |
 
 ## robots.txt correction (2026-12-17)
 
 Run 1 (LGC-2026-12-01.1) read robots.txt with Python's `urllib.robotparser`, which ignores `*`. It therefore recorded
 `api.waterdata.usgs.gov` as having no disallowed paths and sent about 9,700 requests to its OGC `items` paths, which that host's
 robots.txt disallows (`/ogcapi/*/collections/*/items*`; found in Sector_Engine #327, finding F3). The tool now matches per RFC 9309
-(`RobotsRules`), so those paths are refused. While that rule stands, **the OGC fallback described below is unavailable**: a lake whose
+(`RobotsRules`; reserved characters compare equal encoded or not), so those paths are refused. While that rule stands, **the OGC fallback described below is unavailable**: a lake whose
 WaterServices lookup fails is marked `USGS_SITE_ERROR` and `PROVIDER_FAILED:usgs` (incomplete), never "no candidate". The run 2 rules
 must not rely on the fallback.
 

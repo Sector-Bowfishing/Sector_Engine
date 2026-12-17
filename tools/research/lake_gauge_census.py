@@ -286,20 +286,22 @@ class CatalogUnavailable(Exception):
 NEVER_HOSTS = {"tva.com", "www.tva.com", "api.water.noaa.gov", "mesonet.agron.iastate.edu"}
 
 
-def _robots_norm(path: str) -> str:
-    """RFC 9309 2.2.2: compare percent-encoded octets. Non-ASCII is encoded, %-escapes of unreserved characters are decoded, the rest
-    are upper-cased; '*' and '$' stay as written."""
-    path = urllib.parse.quote(path, safe="%/?#[]@!$&'()*+,;=:~")
-    def one(m):
-        c = chr(int(m.group(1), 16))
-        return c if c.isascii() and (c.isalnum() or c in "-._~") else m.group(0).upper()
-    return re.sub(r"%([0-9A-Fa-f]{2})", one, path)
+def _octets(text: str) -> bytes:
+    """One form for both sides of a robots comparison (RFC 9309 2.2.2): the octets the text stands for, so `,` and `%2C` (or `/` and
+    `%2F`) are the same however either side spelled them."""
+    return urllib.parse.unquote_to_bytes(text.encode("utf-8", "surrogatepass"))
 
 
-def _robots_match(pattern: str, path: str) -> bool:
+def _robots_pattern(value: str) -> tuple[int, list[bytes], bool]:
+    """(length, the parts between `*`, whether a final `$` anchors the end). `%2A` and `%24` are the literal characters."""
+    anchored = value.endswith("$")
+    parts = [_octets(p) for p in (value[:-1] if anchored else value).split("*")]
+    return sum(map(len, parts)) + len(parts) - 1 + anchored, parts, anchored
+
+
+def _robots_match(parts: list[bytes], anchored: bool, path: bytes) -> bool:
     """`*` matches any run of characters, a final `$` anchors the end, otherwise a prefix match. No regex: linear, no backtracking."""
-    anchored = pattern.endswith("$")
-    first, *rest = (pattern[:-1] if anchored else pattern).split("*")
+    first, *rest = parts
     if not path.startswith(first):
         return False
     if not rest:
@@ -321,7 +323,7 @@ class RobotsRules:
     def __init__(self, text: str, user_agent: str):
         token = re.match(r"[A-Za-z_-]*", user_agent).group(0).lower()
         groups, agents, rules = [], [], []
-        for raw in text.lstrip("\ufeff").splitlines():
+        for raw in re.split(r"[\r\n]+", text.lstrip("\ufeff")):
             key, sep, value = raw.split("#", 1)[0].partition(":")
             key, value = key.strip().lower(), value.strip()
             if not sep:
@@ -332,16 +334,16 @@ class RobotsRules:
                     groups.append((agents, rules))
                 agents.append("*" if value.startswith("*") else re.match(r"[A-Za-z_-]*", value).group(0).lower())
             elif key in ("allow", "disallow") and groups:
-                rules.append((key == "allow", _robots_norm(value)))   # an empty value is kept: it ends the agent list, matches nothing
+                rules.append((key == "allow", value))   # an empty value is kept: it ends the agent list, matches nothing
         mine = [r for a, r in groups if token and token in a] or [r for a, r in groups if "*" in a]
-        self.rules = [(allow, pat) for r in mine for allow, pat in r if pat]
+        self.rules = [(allow, *_robots_pattern(value)) for r in mine for allow, value in r if value]
 
     def allows(self, url: str) -> bool:
-        u = urllib.parse.urlsplit(url)
-        path = _robots_norm((u.path or "/") + (f"?{u.query}" if u.query else ""))
-        if path == "/robots.txt":
+        path = re.sub(r"^[a-z]+://[^/?#]*", "", url, flags=re.I).split("#", 1)[0]   # path and query, a bare `?` included
+        path = _octets(path if path.startswith("/") else "/" + path)
+        if path == b"/robots.txt":
             return True
-        hits = [(len(pat), allow) for allow, pat in self.rules if _robots_match(pat, path)]
+        hits = [(length, allow) for allow, length, parts, anchored in self.rules if _robots_match(parts, anchored, path)]
         return max(hits)[1] if hits else True   # longest first; True > False, so Allow wins a tie
 
 
