@@ -9,7 +9,8 @@
 //  `committed` and `approval` are both nil today, so nothing changes. Setting either is an owner decision, not a code cleanup:
 //  PARTIAL lifts the 5.0 cap in lake-brain-score-v1. VALIDATED cannot be published from here at all (it needs prospective evidence).
 //
-//  The files named here are hashed in CI (brains/lake/tests/test_validation_evidence.py); the run compares the recorded hashes.
+//  CI reads the files: brains/lake/tests/test_validation_evidence.py renders both lines below from them and requires an exact match. The run
+//  compares only the recorded hashes, because the image does not carry the files.
 //
 
 import Foundation
@@ -34,7 +35,7 @@ struct LakeValidationApproval: Equatable, Sendable {
 }
 
 enum LakeValidationGate {
-    /// No result has been committed or approved. Leave both nil until Michael approves a specific result.
+    /// No result has been committed or approved. Leave both nil until Michael approves a specific result; then paste the lines CI renders.
     static let committed: LakeValidationEvidence? = nil
     static let approval: LakeValidationApproval? = nil
 
