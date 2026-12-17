@@ -196,10 +196,13 @@ held on the Mac mini was read.
 | 6 Lillinonah, times | Already live in part 3; the table header now says where the times are |
 | 7 Chicot | R9 marked not independent; LVGA4 recorded as a lead, with its limits |
 | 8 Great East | Terms hold added |
-| 9 Becks Pond | Hard flag added; 6 of 7 DEOS ponds are clean |
+| 9 Becks Pond | Hard flag added; the other DEOS ponds, Mansfield Hollow, Great East and Lake Union are covered in the same caveat |
 | 10 Operator terms | Four operators moved to "permission needed"; 9 of the 26 lakes |
 | LOW | Nadir count 11 of the 140; Burt Lake R5; Pymatuning "new" scoped; Marion area in the Vegetation file added to the fix list |
 
 The LOW notes on "97 %" and "never moves" were already answered by the part 4 tables.
 
-**Not done.** Gap renumbering (CG-3.1-29 and -30 are also used by #324, #327 and #328): at merge. Scenario B without the 9 lakes was not scored.
+**Not done.** Gap renumbering (CG-3.1-29 is also used by #324, #327 and #328; CG-3.1-30 by #327 and #328): at merge. Scenario B without the 9 lakes was not scored.
+
+**Independent review of part 5** (separate agent, round 1, `db71b817`): CHANGES NEEDED, text only; it confirmed the scope and the facts above.
+All eight findings are fixed. The main ones: "6 of 7 DEOS ponds are clean" was an overclaim, and the hard flag also catches Mansfield Hollow.

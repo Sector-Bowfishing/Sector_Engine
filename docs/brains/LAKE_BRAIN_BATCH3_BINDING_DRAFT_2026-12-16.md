@@ -69,7 +69,7 @@ Comparison with the 2026-11-28 R1–R9 pack, which also ran 5 of these lakes:
 
 ## Per lake
 
-Level = the newest reading. Its time is shown only where it matters (an old or daily value); every other lake that was fetched passed R6, and the
+Level = the newest reading. Its time is shown only where the value is old (for Lillinonah see "Group A flag clearing"); every other lake that was fetched passed R6, and the
 exact times are in `out/review.json`. Median = the 30-day median. Full pool = the directory value. History = complete years in the engine reader's series.
 
 | Lake | Source (engine provider) | Level ft (time) | Median − full pool | History | Status |
@@ -113,10 +113,14 @@ Added from the repository and the two sibling drafts (#327, #328) only. No provi
 3. **Great East Lake NH (finding 8).** NH DES terms are unconfirmed (#328: "terms silent"). The review protocol (§1) already holds Lake
    Winnipesaukee NH for this reason, so the same hold applies here.
 4. **Becks Pond DE (finding 9).** It passes R7 (+7.1 ft is inside −25..+8), but the protocol's recommendation step (§3) sets a hard flag when a
-   level is more than 3 ft above full pool with no independent source. So 6 of the 7 DEOS ponds are clean, not 7. The same step flags a level
-   10 ft or more from full pool, which would also catch Great East Lake (−15.9 ft) unless `out/review.json` holds an independent source for it.
+   level is more than 3 ft above full pool with no independent source. The directory full pool (24.5 ft, low confidence) may be what is wrong.
+   Unless `out/review.json` holds an independent source for them, the same step also affects:
+   - **The other six DEOS ponds:** they pass R1–R8, but each has two smaller concerns (no history, a low-confidence full pool), so the
+     protocol's hint would be FLAG for all seven.
+   - **Mansfield Hollow CT:** the newest reading is +4.1 ft above a low-confidence full pool (210.0 ft). Clearing R8 would not clear this.
+   - **Great East Lake NH** (−15.9 ft; 10 ft or more from full pool is a hard flag) and **Lake Union WA** (+4.0 ft; it already fails R1 and R2).
 5. **R8 is stricter here than in accepted batches 1 and 2 (finding 5).** Those accepted series with no named datum: USGS 00062 at Lake Greenwood SC
-   and NWPS HPIRZ at Burton GA. Pymatuning, Lillinonah and Mansfield Hollow were held on R8 alone. The first two have since been cleared on
+   and NWPS HPIRZ at Burton GA. Pymatuning, Lillinonah and Mansfield Hollow were held on R8 alone among R1–R9. The first two have since been cleared on
    that precedent; Mansfield Hollow stays held (see "Group A flag clearing").
 6. **Lake Lillinonah CT (finding 6).** #328 shows no observation for LLIC3 because it read only the NWPS summary field. The series the engine
    reads was live (see "Group A flag clearing").
