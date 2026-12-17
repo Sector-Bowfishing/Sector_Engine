@@ -32,7 +32,8 @@ Repository: Sector-Bowfishing/Sector_Engine · Branch: cortex/lake-usgs-sites-20
 Relation changes v1 → v2 by (lake, site) pair (44): ON_LAKE→REVIEW 16, ON_LAKE→NOT_ON_LAKE 8, REVIEW→NOT_ON_LAKE 8, NOT_ON_LAKE→REVIEW 2,
 new REVIEW 5, NOT_ON_LAKE→ON_LAKE 3, REVIEW→ON_LAKE 2. Each change was read against its station name before the final build.
 Method changes after seeing output (RS-30): two, both in this run, re-run on the same inputs: (a) a lake-type site named as an inlet
-goes to review rather than NOT_ON_LAKE (Keuka, Cayuga "INLET (… LAKE)"); (b) the 5 km search needs the lake name in the station's
+goes to review rather than NOT_ON_LAKE (superseded for bracketed names in round 2: Keuka is ON_LAKE, and Cayuga is REVIEW
+because its point is 1.5 km off the outline); (b) the 5 km search needs the lake name in the station's
 subject, not its locator ("UNNAMED IMPOUNDMENT NR … DOVER" was matched to Silver Lake (Dover)).
 
 ### Second review round (independent agent, on b6793aa0 + 58786f03): CHANGES NEEDED (minor), all fixed
