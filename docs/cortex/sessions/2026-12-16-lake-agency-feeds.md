@@ -80,9 +80,16 @@ survey: robots.txt, terms, endpoint, origin). USGS and CWMS stay with LGC-2026-1
 
 ## Decisions required (Michael)
 
-1. RISE: the owner rule of 2026-11-22 allows documented agency APIs including RISE; `data.usbr.gov/robots.txt` disallows `/rise/api`.
-   The census follows robots; the live Lake reader reads `/rise/api`. Which reading stands? (CG-3.1-29)
-2. NOAA CO-OPS robots.txt 403: treat as "no robots" (allow) or as disabled?
+1. **Decided (Michael, session chat 2026-12-16): "Follow robots.txt".** The census already does: RISE (`Disallow: /rise/api`) is not
+   read. Re-checked 2026-12-17 ~00:10Z from the Mac mini: `data.usbr.gov/robots.txt` 200 with `Disallow: /rise/api`;
+   `www.tva.com/robots.txt` and `tva.com/robots.txt` HTTP 403 (any user agent); `api.tidesandcurrents.noaa.gov/robots.txt` HTTP 403.
+   **Still open:** whether the decision also applies to the live readers, which read all three hosts today (Lake Brain RISE fleet
+   reader, TVA lake feed and CO-OPS reader; Generation Brain `rise.py` and `tva.py`; `jobs/hydrology-hourly`, `jobs/water-temp-tva-archive`;
+   the Engine's `TVAGenerationService` and the tide `WaterLevelService`). Changing them removes customer-visible lake levels
+   (73 USBR, 27 TVA, 15 Great Lakes lakes), so it is not done here without Michael's explicit go-ahead.
+2. CO-OPS robots.txt 403: under the census's robots rule (`lake_gauge_census.Fetcher.robots_ok`: 401/403/429 = disallow all) CO-OPS
+   stays disabled, consistent with decision 1. Note: RFC 9309 itself lets a crawler treat any 4xx as "no rules"; the repo's rule is
+   the stricter reading.
 3. HOLD sources that need a permission request (Northern Water, LCRA Hydromet, Denver Water, GRDA, SJRWMD and others in `SOURCES.md`).
 4. Whether any INDEPENDENT_AGENCY lake-level gauge in the .2 table should enter the operator-truth protocol as a truth candidate (a
    separate pre-registration; nothing here changes a validation status).

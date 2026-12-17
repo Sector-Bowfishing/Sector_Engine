@@ -73,6 +73,12 @@ Independence is a label for the later binding review and operator-truth protocol
 
 ## Results
 
+### Access decision
+
+Owner decision (Michael, session chat 2026-12-16): **follow robots.txt.** This census already does: Reclamation RISE
+(`Disallow: /rise/api`), TVA (`robots.txt` HTTP 403, read as disallow-all) and NOAA CO-OPS (`robots.txt` HTTP 403) are not read.
+Nothing in this PR changes a live reader.
+
 ### Two registrations
 
 **LAF-2026-12-16.1, run 1** (2026-12-16 23:15:25Z–23:18:26Z, 599 requests, table `96be184b…`). The HADS owner step failed by its own
