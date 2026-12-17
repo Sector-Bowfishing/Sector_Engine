@@ -147,11 +147,11 @@ Start note #51 7812210161.
 **Work.** Corrections pre-registered and hashed (16:10Z) before re-computation, in research folder `no-source-194-rerun-2026-12-17`:
 history from the batch 3 table (Chicot 12, Lillinonah 9, Lake Thompson 5, West Grand 15 → SUFFICIENT; Dillon 4 → LIMITED); no operator plan
 at Mansfield Hollow or Marion; Marion keeps a flood pool (Top of Conservation is a flood-pool bottom in committed bindings, e.g. Beltzville;
-Top of Normal is only ever a zone top). The re-run script is the first-run script plus an overrides file; without overrides it reproduces the
-first run exactly. Scorer and its inputs are identical at b66fcca3 and main db743325.
+Top of Normal is only ever a zone top). The re-run script is the first-run script plus an overrides file; without overrides it gives the first run's
+numbers (the JSON gains one empty `overridesApplied` key). Scorer and its inputs are identical at b66fcca3 and main db743325.
 
 **Result.** 188 of 189 additions lower the uncapped value (Marion +0.5 × 1000 the only riser; Mansfield Hollow −1.2). A 6.3 (6.2 if Riffe has
-no history), B 6.5, C 5.0 (4.987); C still publishes 5.0 at 95 % `OBSERVED`, 4.9 at about 94 % and below. Agrees with the review's own
+no history), B 6.5, C 5.0 (4.987); C publishes 5.0 down to 93 % `OBSERVED` and 4.9 from about 92.5 % (scorer, not the exact value). Agrees with the review's own
 recomputation. Today's published 5.0 is unaffected.
 
 **Deviation.** The registered CWMS read was refused (curl blocked; web fetch HTTP 406), so the overlay stood. Part 3's `MHD_levels.json`
@@ -168,3 +168,9 @@ new `docs/brains/LAKE_BRAIN_NO_SOURCE_194_GROUPS_2026-12-17.csv` (finding 3: the
 - `research-check --closeout` (`closeouts/2026-12-17-no-source-194-rerun.md`): 0. `--repo`: 85, unchanged. `--home`: none in the new folder.
 - `lake-audit`: exit 0. Manifest: item and task `no-source-194-rerun-2026-12-17` added; diff additions only; the first item's tree hash still matches.
 - No Engine code changed, so no tests.
+
+**Independent review of part 4** (separate agent, round 1): CHANGES NEEDED. It reproduced every output byte for byte and found the scoring
+logic unchanged. Fixed: C's 4.9 threshold is about 92.5 % `OBSERVED` by the scorer (the earlier 94 % came from the unrounded value);
+Mansfield Hollow's levels are all pool stage and its Bottom of Normal (210.01 Nov–Apr, 213.51 May, 211.51 Jun–Oct) makes a zone only
+from November to April; Marion's satellite class in the group CSV is LIKELY (the reports' own outline correction); the scenario caption
+points at the re-run; "exactly" softened; a pointer to the still-open findings 4–10; A's uncapped is 6.2 at 99 % `OBSERVED` and below.
