@@ -105,3 +105,15 @@ CG-3.1-29 (owner allow-list vs robots.txt), CG-3.1-30 (format probe before regis
 ## Next step
 
 Owner decisions above; then a binding review or an operator-truth pre-registration that cites the .2 table by its sha256.
+
+## Independent review, 2026-12-17 (approved-work runner, cloud session)
+
+A separate agent reviewed `3a48ce7e`: no HIGH, 4 MEDIUM. Hashes, counts, pre-registration order and the RISE finding reproduced from the
+repository. Table, rules and tool are unchanged. README corrected:
+- credible independent lakes: at most 5, not about 7 (Dworshak and Wateree moved to hand review);
+- `NONE_FOUND` (179), 301, 32 and the USABLE lake count (42, not 34) reworded; a "Limits" section added.
+
+This supersedes the "about 7 lakes" line above.
+
+Open, for whoever merges: CG-3.1-29 and CG-3.1-30 are also used, with other meanings, by #325 and #327 (and -29 by #324).
+Renumber at merge; `CORTEX_GAPS.md` conflicts with #327.

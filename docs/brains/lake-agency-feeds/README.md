@@ -57,7 +57,8 @@ class: `HP`, `HL`, `HK`, `HF`, `HS` = `LAKE_LEVEL`; `HG`, `HA`, `HN`, `HX`, `HY`
 name saying tailwater or below dam is `TAILWATER` whatever its code. `nameMatch` says whether a distinctive word of the lake name is in
 the gauge name (reported, never a gate). `activity` comes from the catalog time stamp only (7 days).
 
-**Independence from the operator feed.** NWPS republishes DCP data, so the gauge's origin is the **HADS DCP owner** of its NWS id.
+**Independence from the operator feed.** The census takes the **HADS DCP owner** of a gauge's
+NWS id as its origin. That is an inference: the series NWPS shows is not always the one the DCP sends (see "Limits").
 
 | Class | Meaning |
 |---|---|
@@ -92,29 +93,29 @@ is byte-identical.
 | | Count |
 |---|---|
 | NWS gauges in or on a lake (1.5 km of the outline; 5 km of the point when no outline) | 706 rows: 353 lake level, 262 stage, 65 tailwater, 26 other |
-| Lakes with an **active NWS lake-level gauge** | **301** |
+| Lakes with an **active NWS lake-level gauge** in the geometric buffer (an upper bound, see "Limits") | **301** |
 | … of those active lake-level rows: origin = the operator or the bound series (`NOT_INDEPENDENT`) | 247 |
-| … the USGS gauge itself, republished (`COPY_OF_USGS`, the USGS census's row) | 32 |
+| … the USGS gauge itself, republished (`COPY_OF_USGS`, the USGS census's row); 42 more have a USGS origin but are `NOT_INDEPENDENT` because USGS is already the bound primary | 32 |
 | … origin unknown (no HADS definition) or non-federal at a non-federal lake (`UNCERTAIN`) | 37 |
 | … natural lake, no operator and no binding (`NO_OPERATOR_FEED`) | 5 |
 | … **independent agency** (`INDEPENDENT_AGENCY`) | **13 rows, 11 lakes** |
 | NWS origins | USGS 227, USACE 225, TVA 41, USBR 45, NWS 6, IBWC 3, other agencies 19, no HADS definition 140 |
-| Desk sources (170) | 43 lake rows USABLE (34 lakes), 172 HOLD, 104 FORBIDDEN, 241 NO_FEED |
+| Desk sources (170) | 43 lake rows USABLE (42 lakes: 34 lake level, 9 storage, one lake has both), 172 HOLD, 104 FORBIDDEN, 241 NO_FEED |
 | TVA | 27 lakes: operator-feed rows, never contacted (robots `Disallow: /`) |
 | Reclamation RISE | 73 lakes: operator-feed rows, never contacted (robots `Disallow: /rise/api`) |
 | NOAA CO-OPS | 15 Great Lakes rows PROVIDER_DISABLED (robots.txt answered HTTP 403) |
-| Lakes with no row of any kind (`NONE_FOUND`) | 179 |
+| Lakes labelled `NONE_FOUND` (no lake-level row; 120 of them do have other rows, see "Limits") | 179 |
 
 **The 13 active independent-agency lake-level rows, read by hand** (identity is the registered geometry rule; `nameMatch` is reported,
 never a gate). The hand reading below is a note for the binding review, not a rule result:
 
 | Lake | Operator | NWS id | Origin (HADS owner) | Hand reading |
 |---|---|---|---|---|
-| Dworshak Reservoir ID | USACE Walla Walla | DWRI1 | NWS | plausible: same reservoir |
+| Dworshak Reservoir ID | USACE Walla Walla | DWRI1 | NWS | **hand review**: series code `HFIRX`, not the DCP's own (see "Limits") |
 | Henrys Lake ID | irrigation district | HLKI1 | USBR | plausible: in lake |
 | John Martin Reservoir CO | USACE Albuquerque | JMCC2 | Colorado DWR (`SOCDWR`) | plausible: same reservoir |
 | Lake Darling ND | USFWS | DARN8 | USACE | plausible: in lake |
-| Lake Wateree SC | Duke Energy | WATS1 | NWS | plausible: same lake |
+| Lake Wateree SC | Duke Energy | WATS1 | NWS | **hand review**: series code `HPIRZ`, not the DCP's own (see "Limits") |
 | Savage River Reservoir MD | Upper Potomac River Comm. | SRDM2 | USACE | plausible: at the dam |
 | Lake Taneycomo MO | Empire/Liberty | PSZM7, SOGM7 | USACE | plausible: Ozark Beach Dam and Point Lookout are on Taneycomo |
 | Lake Taneycomo MO | Empire/Liberty | FORM7 | USACE | **adjacent reservoir** (Table Rock Lake) |
@@ -123,9 +124,23 @@ never a gate). The hand reading below is a note for the binding review, not a ru
 | Lake of the Ozarks MO | Ameren | TKZM7 | USACE | **adjacent reservoir** (Truman Dam) |
 | Lucky Peak Lake ID | USACE Walla Walla | ARKI1 | USBR | **adjacent reservoir** (Arrowrock) |
 
-So about 7 lakes have a credible independent agency lake-level gauge, 1 needs hand review, and 4 rows are the neighbouring reservoir's
+So at most 5 lakes have a credible independent agency lake-level gauge (Henrys, John Martin, Darling, Savage River, Taneycomo), 3 need
+hand review (Dworshak, Wateree, Arbuckles), and 4 rows are the neighbouring reservoir's
 pool caught by the 1.5 km shore buffer. Nothing here changes a binding or a validation status; an operator-truth use of any of them
 needs its own pre-registration that cites this table's sha256.
+
+### Limits (added after the independent review of 2026-12-17; the table is unchanged)
+
+- **Origin is inferred from the DCP owner.** 33 of the 334 active lake-level rows have a HADS owner but a SHEF code that does not end in
+  `RG` (the GOES, i.e. DCP, source code). Their series may come from somewhere else, including the operator. Dworshak and Lake Wateree are
+  two of them, so they are hand review, not credible independent gauges. The SHEF reading was not checked against the NWS manual.
+- **`NONE_FOUND` does not mean "nothing exists".** It means no lake-level row. Of the 179 lakes, 120 have another row (a source with no
+  feed, on HOLD or disabled, or a tailwater or other gauge) and 59 have none. 14 are Great Lakes entries whose CO-OPS family was disabled; the rules
+  call that incomplete, never "none found", so the label is wrong for them. 32 of the 179 already have a USGS or USACE binding. Changing
+  the label needs a new registration.
+- **301 is a geometric count, not a list of binding candidates.** At 5 lakes the only active lake-level gauge is named for a neighbouring
+  dam: Gaston (Kerr), Lucky Peak (Arrowrock), Ogallala (Kingsley), Logan Martin (Neely Henry) and Wheeler (Guntersville). At 21 lakes,
+  these included, no gauge name matches the lake name; many of those are legitimate.
 
 **Desk sources that a census may read without asking** (USABLE): Texas Water Development Board (Water Data for Texas, an aggregator;
 24 lakes), Colorado DWR CDSS telemetry (9 lakes, storage series), USBR Lower Colorado `accumweb` (8 lakes, the operator's own feed),
