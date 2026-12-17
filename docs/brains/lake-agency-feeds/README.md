@@ -107,7 +107,7 @@ is byte-identical.
 | … **independent agency** (`INDEPENDENT_AGENCY`) | **13 rows, 11 lakes** |
 | NWS origins | USGS 227, USACE 225, TVA 41, USBR 45, NWS 6, IBWC 3, other agencies 19, no HADS definition 140 |
 | Desk sources (170) | 43 lake rows USABLE (42 lakes: 34 lake level, 9 storage, one lake has both), 172 HOLD, 104 FORBIDDEN, 241 NO_FEED |
-| TVA | 27 lakes: operator-feed rows, never contacted (robots `Disallow: /`) |
+| TVA | 27 lakes: operator-feed rows, never contacted (robots `Disallow: /` when the LGC census checked; HTTP 403 on 2026-12-17, read as disallow-all) |
 | Reclamation RISE | 73 lakes: operator-feed rows, never contacted (robots `Disallow: /rise/api`) |
 | NOAA CO-OPS | 15 Great Lakes rows PROVIDER_DISABLED (robots.txt answered HTTP 403) |
 | Lakes labelled `NONE_FOUND` (no lake-level row; 120 of them do have other rows, see "Limits") | 179 |
