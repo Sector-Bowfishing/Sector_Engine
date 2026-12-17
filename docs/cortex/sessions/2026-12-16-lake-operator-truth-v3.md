@@ -119,6 +119,8 @@ robots states are in the manifest's `robots` block and are checked before the fr
   accepts a constant only when it names exactly the two datums (`datumConstantLinks`; latent, no row has one); the fetch plan requires every
   input module and the rules to be committed; `unittest.main()` moved to the end. `discovered_t2.json` revised as r2 (sha256 `2a421c28…8dc8`);
   t1's mapping is unchanged (`--check`); plans unchanged (t1 356 series, t2 none); verdict set 5, independent 0.
+  Verification review of `70d3d609`: **CLEAN** (81 tests, both `--check`s, both plans); its optional nit (carry `datumConstantLinks` into
+  the sample) applied.
 - **F7 (updated): CG-3.1-29 was used three times** on 2026-12-16 (this session, #327 and #328). Their adapters, fetches, the freeze and the evaluation follow as they land
   (admission deadline 2026-12-21T00:00Z), and the evaluation waits on F1.
 - Nothing deleted. No status, score, rubric, binding, accepted list, live setting or database changed. Nothing on the MacBook Pro.

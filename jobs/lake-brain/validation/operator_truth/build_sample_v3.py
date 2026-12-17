@@ -132,7 +132,8 @@ def build(generated: dict, accepted: list, reviewed: dict, discovered: dict, cen
             cands.append({"source": r["table"], "series": series_id(r["ref"]), "ref": r["ref"], "class": r.get("censusTier"), "tier": tier,
                           "status": st, "cadence": r.get("cadence"), "reasons": why,
                           "session": {"onLake": r.get("sessionOnLake"), "independence": r.get("sessionIndependence"), "reason": r.get("sessionReason")},
-                          "datum": r.get("datum"), "datumConstantFt": r.get("datumConstantFt")})
+                          "datum": r.get("datum"), "datumConstantFt": r.get("datumConstantFt"),
+                          "datumConstantLinks": r.get("datumConstantLinks")})
         verdict = sorted((c for c in cands if c["tier"]), key=lambda c: (c["tier"], c["cadence"] == "DAILY", c["source"] != "bound",
                                                                          rank(lake_id, c["series"])))
         truth = verdict[0] if verdict else None
