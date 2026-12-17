@@ -600,22 +600,33 @@ def fetched_stores(ledger, out: str) -> dict:
     return stores
 
 
-def load_series(store: dict | None, lake_id: str, sid: str, role: str) -> tuple[list, str | None]:
-    """(readings [(time, ft)] raw, no offset; error or None). The file must hash as its step manifest recorded."""
+SKIPPED_STATUSES = ("NOT_EVALUABLE_READER", "NOT_EVALUABLE_ROBOTS", "NOT_EVALUABLE_VALUE", "A1_UNVERIFIED", "EXCLUDED")
+
+
+def _canon_ref(ref: dict) -> str:
+    return json.dumps(ref, sort_keys=True, separators=(",", ":"))
+
+
+def load_series(store: dict | None, lake_id: str, sid: str, ref: dict) -> tuple[list, str | None]:
+    """(readings [(time, ft)] raw, no offset; error or None) of the stored file whose recorded `ref` equals ``ref`` exactly (two candidates
+    can share a series id, e.g. one USGS site/parameter with two statistics). Every file read must hash as its step manifest recorded."""
     if store is None:
         return [], "no fetch step for this source"
     hits = store["index"].get((lake_id, sid)) or []
-    hits = sorted(hits, key=lambda f: (f["role"] != role, f["status"] != "OK"))
     if not hits:
         return [], "not fetched"
-    f = hits[0]
-    if f["status"] != "OK":
-        return [], f"fetch status {f['status']}"
-    body = open(os.path.join(store["dir"], f["path"]), "rb").read()
-    if hashlib.sha256(body).hexdigest() != f["sha256"]:
-        return [], "stored file does not hash as its manifest recorded"
-    rec = json.loads(body)
-    return [(R2._iso(t), float(v)) for t, v in rec["readings"]], None
+    want = _canon_ref(ref)
+    for f in hits:
+        body = open(os.path.join(store["dir"], f["path"]), "rb").read()
+        if hashlib.sha256(body).hexdigest() != f["sha256"]:
+            return [], "stored file does not hash as its manifest recorded"
+        rec = json.loads(body)
+        if _canon_ref(rec.get("ref") or {}) != want:
+            continue
+        if f["status"] != "OK":
+            return [], f"fetch status {f['status']}"
+        return [(R2._iso(t), float(v)) for t, v in rec["readings"]], None
+    return [], "no stored file carries this exact reference"
 
 
 def evaluate_pair(lake: dict, cand: dict, pobs: list, perr: str | None, tobs: list, terr: str | None, verdict_truth: bool) -> dict:
@@ -680,24 +691,36 @@ RUN_STATUSES = ("VERDICT_CANDIDATE", "REPORT_ONLY")      # candidates that are r
 
 
 def evaluate_all(sample: dict, stores: dict) -> dict:
-    """The verdict set's truths and every other runnable candidate of every frame lake with a readable value series (section 3.3)."""
+    """The verdict set's truths and every other runnable candidate of every frame lake with a readable value series (section 3.3).
+    A candidate the fetch step skipped or could not read by rule (no reader, robots, A1) is listed as not run, not scored."""
     verdict_rows, report_rows, not_run = [], [], []
     for lake in sample["lakes"]:
         runnable_lake = lake["status"] in ("VERDICT", "REPORT_ONLY")
-        truth = lake.get("truth")
-        pobs, perr = (load_series(stores.get("bound"), lake["lakeId"], BS3.series_id(lake["primary"]), "value") if runnable_lake
+        truth = lake.get("truth") if lake["status"] == "VERDICT" else None
+        truth_seen = False
+        pobs, perr = (load_series(stores.get("bound"), lake["lakeId"], BS3.series_id(lake["primary"]), lake["primary"]) if runnable_lake
                       else ([], None))
+
+        def skip(c, why):
+            not_run.append({"lakeId": lake["lakeId"], "lakeStatus": lake["status"], "stratum": lake["primaryProvider"],
+                            "truthSource": c["source"], "truthSeries": c["series"], "truthTier": c.get("tier"),
+                            "candidateStatus": c["status"], "truthClass": str(c.get("class")),
+                            "reasons": (c.get("reasons") or []) + ([why] if why else [])})
         for c in lake["candidates"]:
-            is_truth = bool(truth and lake["status"] == "VERDICT" and c["source"] == truth["source"] and c["series"] == truth["series"])
+            is_truth = bool(truth is not None and not truth_seen and c == truth)
+            truth_seen = truth_seen or is_truth
             if not runnable_lake or c["status"] not in RUN_STATUSES:
-                not_run.append({"lakeId": lake["lakeId"], "lakeStatus": lake["status"], "stratum": lake["primaryProvider"],
-                                "truthSource": c["source"], "truthSeries": c["series"], "truthTier": c.get("tier"),
-                                "candidateStatus": c["status"], "truthClass": str(c.get("class")), "reasons": c.get("reasons") or []})
+                skip(c, None)
                 continue
-            tobs, terr = load_series(stores.get(c["source"]), lake["lakeId"], c["series"], "candidate")
+            tobs, terr = load_series(stores.get(c["source"]), lake["lakeId"], c["series"], c["ref"])
+            if not is_truth and terr and terr.split()[-1] in SKIPPED_STATUSES:
+                skip(c, f"not run: {terr}")
+                continue
             r = evaluate_pair(lake, c, pobs, perr, tobs, terr, is_truth)
             r["lakeStatus"], r["reasons"] = lake["status"], c.get("reasons") or []
             (verdict_rows if is_truth else report_rows).append(r)
+        if truth is not None and not truth_seen:
+            raise SystemExit(f"REFUSED: {lake['lakeId']}: the frozen truth is not among its candidates")
     key = lambda x: (x["lakeId"], x["truthSource"], x["truthSeries"])
     verdict_rows.sort(key=key)
     report_rows.sort(key=key)
@@ -707,6 +730,25 @@ def evaluate_all(sample: dict, stores: dict) -> dict:
             "reportOnly": {"lakes": report_rows, "summary": R2.summarize(report_rows),
                            "note": "never part of the verdict (section 3.3)"},
             "notRun": sorted(not_run, key=key)}
+
+
+def preflight(sample: dict, stores: dict) -> list[str]:
+    """Before `begin` (no reading is opened): every verdict lake's value series and truth must be in the stores, and no candidate to be
+    run may carry a datum constant (D4 constants are not applied by this evaluation; none exists in the frozen set)."""
+    problems = []
+    for lake in sample["lakes"]:
+        if lake["status"] not in ("VERDICT", "REPORT_ONLY"):
+            continue
+        for c in lake["candidates"]:
+            if c["status"] in RUN_STATUSES and c.get("datumConstantFt") is not None:
+                problems.append(f"{lake['lakeId']} {c['series']}: datumConstantFt is not applied by this evaluation")
+        if lake["status"] == "VERDICT":
+            if (lake["lakeId"], BS3.series_id(lake["primary"])) not in stores["bound"]["index"]:
+                problems.append(f"{lake['lakeId']}: value series not in the bound store")
+            t = lake["truth"]
+            if t["source"] not in stores or (lake["lakeId"], t["series"]) not in stores[t["source"]]["index"]:
+                problems.append(f"{lake['lakeId']}: truth {t['series']} not in the {t['source']} store")
+    return problems
 
 
 def validation_node_proposal(result: dict) -> dict | None:
@@ -770,9 +812,9 @@ def write_results(result: dict, out_dir: str) -> dict:
     return {n: Path(p) for n, p in paths.items()}
 
 
-def publish(out: str, kind: str, text: str) -> str:
-    """Write a #51 comment text for the operator to post ONCE (never edit or repost)."""
-    p = os.path.join(out, "queue", f"pending-{EVAL_STEP}-{EVAL_KEY}-{kind}.md")
+def publish(out: str, kind: str, text: str, run: int) -> str:
+    """Write a #51 comment text for the operator to post ONCE (never edit or repost); one file per attempt."""
+    p = os.path.join(out, "queue", f"pending-{EVAL_STEP}-{EVAL_KEY}-run{run}-{kind}.md")
     os.makedirs(os.path.dirname(p), exist_ok=True)
     if os.path.exists(p) and open(p, encoding="utf-8").read() != text:
         raise SystemExit(f"REFUSED: a different pending {kind} text exists ({p})")
@@ -798,9 +840,74 @@ def await_listed(confirm, limit: float = PENDING_LIMIT_S, sleep=time.sleep):
         waited += PENDING_WAIT_S
 
 
+def retry_ledger(call, what: str, tries: int = 60, wait_s: float = 30, sleep=time.sleep):
+    """Retry a ledger call that failed on reading #51 (a transient `gh` error). The ledger allows the same object to call it again."""
+    from protocol_run_ledger import LedgerRefusal, RepeatDetected
+    for n in range(1, tries + 1):
+        try:
+            return call()
+        except RepeatDetected:
+            raise
+        except (LedgerRefusal, subprocess.SubprocessError, OSError) as e:
+            if n == tries:
+                raise
+            print(f"{what}: {type(e).__name__}: {e}; retry {n}/{tries - 1} in {wait_s:.0f} s", flush=True)
+            sleep(wait_s)
+
+
+def result_step(ledger, out: str, inputs: dict, compute, write, sleep=time.sleep) -> tuple[dict, dict, int]:
+    """begin -> `Run start:` posted and confirmed -> compute -> write outputs once -> record outputs -> complete (retried) ->
+    `Run result:` posted and confirmed. The attempt is aborted only if it fails BEFORE compute() returned (no value was seen); after
+    that it is never aborted. Ledger writes run with SIGTERM/SIGHUP/SIGINT held. Returns (result, outputs, run)."""
+    with signals_blocked():
+        ledger.bind_inputs(EVAL_STEP, EVAL_KEY, inputs)
+        run = ledger.begin(EVAL_STEP, EVAL_KEY, args={"key": EVAL_KEY}, inputs=inputs)
+    computed = False
+    try:
+        publish(out, "start", ledger.start_text(EVAL_STEP, EVAL_KEY), run)
+        with signals_blocked():
+            await_listed(lambda: ledger.confirm_started(EVAL_STEP, EVAL_KEY), sleep=sleep)
+        result = compute(run)
+        computed = True
+        outputs = write(result, run)
+        with signals_blocked():
+            retry_ledger(lambda: ledger.record_outputs(EVAL_STEP, EVAL_KEY, outputs), "record_outputs", sleep=sleep)
+    except BaseException as e:                        # noqa: BLE001 - Ctrl-C and signals too
+        if not computed:
+            with signals_blocked():
+                try:
+                    ledger.abort_before_result(EVAL_STEP, EVAL_KEY, f"{type(e).__name__}: {e}"[:300])
+                except Exception as e2:               # noqa: BLE001
+                    print(f"abort_before_result failed: {e2}", flush=True)
+        raise
+    small = result_summary(result)
+    with signals_blocked():
+        retry_ledger(lambda: ledger.complete(EVAL_STEP, EVAL_KEY, outputs=outputs, result=small), "complete", sleep=sleep)
+    publish(out, "result", ledger.result_text(EVAL_STEP, EVAL_KEY), run)
+    try:
+        with signals_blocked():
+            await_listed(lambda: ledger.confirm_result(EVAL_STEP, EVAL_KEY), sleep=sleep)
+    except Exception as e:                            # noqa: BLE001 - the result stands; confirm later with `confirm-result`
+        print(f"Run result not confirmed yet ({e}); post it once, then run `confirm-result`")
+    return result, outputs, run
+
+
+def result_summary(result: dict) -> dict:
+    s, ind, v = result["summary"], result["independentSummary"], result["verdict"]
+    return {"verdict": v["verdict"],
+            "verdictSet": {k: s[k] for k in ("lakes", "scored", "pass", "fail", "insufficient", "lakeNights", "lakeNightsWithin")},
+            "independentSubset": {k: ind[k] for k in ("lakes", "scored", "pass", "fail", "insufficient")},
+            "reportOnlyPairs": {k: result["reportOnly"]["summary"][k] for k in ("lakes", "scored", "pass", "fail", "insufficient")},
+            "v1": {"all": v["criteria"]["V1"]["pass"], "independent": v["independentCriteria"]["V1"]["pass"]},
+            "proposedPartial": result.get("proposedValidationNode") is not None}
+
+
 def cmd_evaluate() -> int:
     """Section 5.4: offline, from the stored readings only, on the frozen set; one counted run (ledger + #51 start and result)."""
     import platform
+    import signal
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, _on_signal)
     problems = verify_lock()
     if problems:
         print("REFUSED: " + "; ".join(problems))
@@ -811,53 +918,39 @@ def cmd_evaluate() -> int:
     out = out_root(root)
     ledger = open_ledger(root)
     stores = fetched_stores(ledger, out)
+    missing = preflight(sample, stores)
+    if missing:
+        print("REFUSED: " + "; ".join(missing))
+        return 2
     inputs = {n: Path(p) for n, p in freeze_files().items()}
     inputs["freeze"] = Path(FREEZE_PATH)
     inputs.update({f"manifest_{k}": Path(s["manifest"]) for k, s in stores.items()})
+
+    def compute(run):
+        result = evaluate_all(sample, stores)
+        result.update({"protocol": PROTOCOL, "preregSha256": sha256_file(PREREG_PATH), "runnerSha256": sha256_file(os.path.abspath(__file__)),
+                       "freezeSha256": sha256_file(FREEZE_PATH), "sampleSha256": sha256_file(BS3.OUT), "commit": fz["_commit"],
+                       "python": platform.python_version(), "runAt": R2._z(dt.datetime.now(dt.timezone.utc)), "run": run,
+                       "stores": {k: {"manifest": os.path.relpath(s["manifest"], root), "sha256": sha256_file(s["manifest"])}
+                                  for k, s in stores.items()},
+                       "window": {"nights": [d.isoformat() for d in NIGHTS], "instant": "00:00 lake-local",
+                                  "scope": "fresh Brain value (age <= cadence + lag)"}})
+        result["proposedValidationNode"] = validation_node_proposal(result)
+        result["published"] = False
+        return result
+
     mini_slots.wait_for_disk(["/", root])
     with mini_slots.slot(f"{PROTOCOL}:{EVAL_STEP}:{EVAL_KEY}") as idx:
         set_status(out, EVAL_STEP, status="RUNNING", slot=idx)
-        ledger.bind_inputs(EVAL_STEP, EVAL_KEY, inputs)
-        run = ledger.begin(EVAL_STEP, EVAL_KEY, args={"key": EVAL_KEY}, inputs=inputs)
-        outputs = None
         try:
-            publish(out, "start", ledger.start_text(EVAL_STEP, EVAL_KEY))
-            await_listed(lambda: ledger.confirm_started(EVAL_STEP, EVAL_KEY))
-            now = dt.datetime.now(dt.timezone.utc)
-            result = evaluate_all(sample, stores)
-            result.update({"protocol": PROTOCOL, "preregSha256": sha256_file(PREREG_PATH), "runnerSha256": sha256_file(os.path.abspath(__file__)),
-                           "freezeSha256": sha256_file(FREEZE_PATH), "sampleSha256": sha256_file(BS3.OUT), "commit": fz["_commit"],
-                           "python": platform.python_version(), "runAt": R2._z(now), "run": run,
-                           "stores": {k: {"manifest": os.path.relpath(s["manifest"], root), "sha256": sha256_file(s["manifest"])}
-                                      for k, s in stores.items()},
-                           "window": {"nights": [d.isoformat() for d in NIGHTS], "instant": "00:00 lake-local",
-                                      "scope": "fresh Brain value (age <= cadence + lag)"}})
-            result["proposedValidationNode"] = validation_node_proposal(result)
-            result["published"] = False
-            outputs = write_results(result, os.path.join(out, "result", f"attempt-{run}"))
-            ledger.record_outputs(EVAL_STEP, EVAL_KEY, outputs)
-        except BaseException as e:                    # noqa: BLE001 - abort only before any output exists
-            if outputs is None:
-                try:
-                    ledger.abort_before_result(EVAL_STEP, EVAL_KEY, f"{type(e).__name__}: {e}"[:300])
-                except Exception:                     # noqa: BLE001
-                    pass
+            result, outputs, run = result_step(ledger, out, inputs, compute,
+                                               lambda r, run: write_results(r, os.path.join(out, "result", f"attempt-{run}")))
+        except BaseException as e:                    # noqa: BLE001
             set_status(out, EVAL_STEP, status="FAILED", error=f"{type(e).__name__}: {e}"[:300])
             raise
-        s, ind, v = result["summary"], result["independentSummary"], result["verdict"]
-        small = {"verdict": v["verdict"],
-                 "verdictSet": {k: s[k] for k in ("lakes", "scored", "pass", "fail", "insufficient", "lakeNights", "lakeNightsWithin")},
-                 "independentSubset": {k: ind[k] for k in ("lakes", "scored", "pass", "fail", "insufficient")},
-                 "reportOnlyPairs": {k: result["reportOnly"]["summary"][k] for k in ("lakes", "scored", "pass", "fail", "insufficient")},
-                 "v1": {"all": v["criteria"]["V1"]["pass"], "independent": v["independentCriteria"]["V1"]["pass"]},
-                 "proposedPartial": result["proposedValidationNode"] is not None}
-        ledger.complete(EVAL_STEP, EVAL_KEY, outputs=outputs, result=small)
-        set_status(out, EVAL_STEP, status="DONE", slot=idx, run=run, verdict=v["verdict"], outputs={n: str(p) for n, p in outputs.items()})
-        publish(out, "result", ledger.result_text(EVAL_STEP, EVAL_KEY))
-        try:
-            await_listed(lambda: ledger.confirm_result(EVAL_STEP, EVAL_KEY))
-        except Exception as e:                        # noqa: BLE001 - the result stands; confirm later with `confirm-result`
-            print(f"Run result not confirmed yet ({e}); post it once, then run `confirm-result`")
+        small = result_summary(result)
+        set_status(out, EVAL_STEP, status="DONE", slot=idx, run=run, verdict=small["verdict"],
+                   outputs={n: str(p) for n, p in outputs.items()})
         print(json.dumps(small, indent=1, sort_keys=True))
         return 0
 

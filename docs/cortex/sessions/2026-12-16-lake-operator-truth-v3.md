@@ -167,6 +167,15 @@ robots states are in the manifest's `robots` block and are checked before the fr
   asserted equal to the pass mark, with v3's 21 nights. Ledger flow: bind inputs, begin, post and confirm `Run start:` on #51, compute,
   write outputs once, record outputs, complete, post and confirm `Run result:`. Outputs: result JSON, per-candidate CSV (verdict,
   report-only and not run, with tiers and D1–D6 reasons) and a summary, in `operator-truth-v3/result/attempt-<run>/`. 94 tests pass.
+- **Review of `6498a331` (independent): not clean; all fixed before the freeze.** HIGH: (1) a kill while waiting for the `Run start:`
+  comment left the attempt open for good. SIGTERM/SIGHUP now raise as in `cmd_fetch`, and ledger writes run with signals held. (2) One
+  `gh` failure at `complete()` orphaned the result; ledger calls after compute are now retried (`retry_ledger`). MEDIUM: an abort could
+  follow compute, which the ledger forbids, so it now aborts only before compute returns. Pending #51 texts are per attempt. Duplicate
+  series ids (Indian Lake NY `usgsDaily:01314500:62614`, two statistics) loaded the same file, so a stored file is now used only if its
+  recorded `ref` equals the frozen candidate's exactly, and the truth is identified by identity. LOW: rule-skipped candidates (TVA guide,
+  HADS, RISE) are listed as not run, not INSUFFICIENT; a preflight before `begin` checks value and truth presence and refuses datum
+  constants (none exist). 101 tests pass. Blind check, from plans only: every runnable frozen reference (192 value, 186 bound,
+  356 t1) equals the reference its fetch plan stored; the bound plan inputs are unchanged and t1 was planned from r1.
 - Nothing deleted. No status, score, rubric, binding, accepted list, live setting or database changed. Nothing on the MacBook Pro.
 
 ## Closeout

@@ -673,9 +673,11 @@ class TestEvaluation(unittest.TestCase):
 
     def store(self, d, files):
         index = {}
-        for lake_id, sid, role, status, readings in files:
-            rel = f"{R3.safe(lake_id)}/{role}-{R3.safe(sid)}.json"
-            sha = R3.write_once(os.path.join(d, rel), {"readings": [[R2_z(t), v] for t, v in readings]})
+        for n, (lake_id, sid, role, status, readings, *ref) in enumerate(files):
+            rel = f"{R3.safe(lake_id)}/{n:02d}-{role}-{R3.safe(sid)}.json"
+            kind, *key = sid.split(":")
+            sha = R3.write_once(os.path.join(d, rel), {"ref": ref[0] if ref else {"kind": kind, "key": key},
+                                                       "readings": [[R2_z(t), v] for t, v in readings]})
             index.setdefault((lake_id, sid), []).append({"lakeId": lake_id, "series": sid, "role": role, "status": status, "path": rel,
                                                          "sha256": sha})
         return {"dir": d, "manifest": None, "index": index}
@@ -685,26 +687,31 @@ class TestEvaluation(unittest.TestCase):
             st = self.store(d, [("T|XX", "cwms:SWT:T.Elev", "value", "OK", self.hourly(1.0)),
                                 ("T|XX", "cwms:SWT:T.Elev", "candidate", "FETCH_ERROR", []),
                                 ("T|XX", "usgs:1:62614", "candidate", "NOT_EVALUABLE_ROBOTS", [])])
-            obs, err = R3.load_series(st, "T|XX", "cwms:SWT:T.Elev", "value")
+            v_ref, u_ref = {"kind": "cwms", "key": ["SWT", "T.Elev"]}, {"kind": "usgs", "key": ["1", "62614"]}
+            obs, err = R3.load_series(st, "T|XX", "cwms:SWT:T.Elev", v_ref)
             self.assertIsNone(err)
             self.assertEqual(len(obs), len(self.hourly(1.0)))
-            self.assertEqual(R3.load_series(st, "T|XX", "usgs:1:62614", "candidate")[1], "fetch status NOT_EVALUABLE_ROBOTS")
-            self.assertEqual(R3.load_series(st, "T|XX", "usgs:9:62614", "candidate")[1], "not fetched")
-            self.assertEqual(R3.load_series(None, "T|XX", "x", "candidate")[1], "no fetch step for this source")
+            self.assertEqual(R3.load_series(st, "T|XX", "usgs:1:62614", u_ref)[1], "fetch status NOT_EVALUABLE_ROBOTS")
+            self.assertEqual(R3.load_series(st, "T|XX", "usgs:9:62614", u_ref)[1], "not fetched")
+            self.assertEqual(R3.load_series(st, "T|XX", "usgs:1:62614", dict(u_ref, offsetFt=1.0))[1],
+                             "no stored file carries this exact reference")
+            self.assertEqual(R3.load_series(None, "T|XX", "x", u_ref)[1], "no fetch step for this source")
             f = st["index"][("T|XX", "cwms:SWT:T.Elev")][0]
             path = os.path.join(d, f["path"])
             os.chmod(path, 0o644)
             open(path, "a").write(" ")
-            self.assertEqual(R3.load_series(st, "T|XX", "cwms:SWT:T.Elev", "value")[1], "stored file does not hash as its manifest recorded")
+            self.assertEqual(R3.load_series(st, "T|XX", "cwms:SWT:T.Elev", v_ref)[1], "stored file does not hash as its manifest recorded")
 
     def test_evaluate_all_puts_only_the_truth_in_the_verdict(self):
         truth = self.cand()
+        truth = self.cand(ref={"kind": "usgs", "key": ["1", "62614"]})
         other = self.cand(source="bound", series="cwms:SWT:T2.Elev", ref={"kind": "cwms", "key": ["SWT", "T2.Elev"]}, status="REPORT_ONLY", tier=None)
         excluded = self.cand(series="usgs:2:62614", status="NOT_EVALUABLE_READER", tier=None, reasons=["D5 access"])
         lake = self.lake(truth=truth, candidates=[truth, other, excluded])
+        lake["primary"] = {"kind": "cwms", "key": ["SWT", "T.Elev"]} | {k: v for k, v in lake["primary"].items() if k not in ("kind", "key")}
         gone = self.lake(lakeId="G|XX", status="EXCLUDED_VALUE_ROBOTS", truth=None, candidates=[self.cand()])
         with tempfile.TemporaryDirectory() as d:
-            stores = {"bound": self.store(os.path.join(d, "b"), [("T|XX", "cwms:SWT:T.Elev", "value", "OK", self.hourly(5.0)),
+            stores = {"bound": self.store(os.path.join(d, "b"), [("T|XX", "cwms:SWT:T.Elev", "value", "OK", self.hourly(5.0), lake["primary"]),
                                                                  ("T|XX", "cwms:SWT:T2.Elev", "candidate", "OK", self.hourly(5.0))]),
                       "t1": self.store(os.path.join(d, "t"), [("T|XX", "usgs:1:62614", "candidate", "OK", self.hourly(5.0))])}
             res = R3.evaluate_all({"lakes": [lake, gone]}, stores)
@@ -714,6 +721,37 @@ class TestEvaluation(unittest.TestCase):
                          [("G|XX", "VERDICT_CANDIDATE"), ("T|XX", "NOT_EVALUABLE_READER")])
         self.assertEqual(res["verdict"]["verdict"], "INCONCLUSIVE")                  # one lake: V1 cannot hold
         self.assertIsNone(R3.validation_node_proposal(dict(res, preregSha256="0" * 64, runnerSha256="0" * 64, runAt="2026-12-17T00:00:00Z")))
+
+    def test_duplicate_series_ids_load_the_candidate_with_the_same_reference(self):
+        a = {"kind": "usgsDaily", "key": ["7", "62614"], "stat": "30800", "offsetFt": -0.01}
+        b = {"kind": "usgsDaily", "key": ["7", "62614"], "stat": "00003", "offsetFt": 0.0}
+        with tempfile.TemporaryDirectory() as d:
+            st = self.store(d, [("T|XX", "usgsDaily:7:62614", "candidate", "OK", self.hourly(1.0), a),
+                                ("T|XX", "usgsDaily:7:62614", "candidate", "OK", self.hourly(2.0), b)])
+            self.assertEqual(R3.load_series(st, "T|XX", "usgsDaily:7:62614", a)[0][0][1], 1.0)
+            self.assertEqual(R3.load_series(st, "T|XX", "usgsDaily:7:62614", b)[0][0][1], 2.0)
+
+    def test_rule_skipped_candidates_are_listed_not_scored(self):
+        guide = self.cand(source="bound", series="tvaOperatingGuide:X", ref={"kind": "tvaOperatingGuide", "key": ["X"]}, status="REPORT_ONLY",
+                          tier=None)
+        lake = self.lake(status="REPORT_ONLY", truth=None, candidates=[guide])
+        lake["primary"] = {"kind": "cwms", "key": ["SWT", "T.Elev"], "lagMin": 60, "cadenceMin": 60}
+        with tempfile.TemporaryDirectory() as d:
+            stores = {"bound": self.store(d, [("T|XX", "cwms:SWT:T.Elev", "value", "OK", self.hourly(5.0), lake["primary"]),
+                                              ("T|XX", "tvaOperatingGuide:X", "candidate", "NOT_EVALUABLE_READER", [])])}
+            res = R3.evaluate_all({"lakes": [lake]}, stores)
+        self.assertEqual(res["reportOnly"]["lakes"], [])
+        self.assertIn("not run: fetch status NOT_EVALUABLE_READER", res["notRun"][0]["reasons"])
+
+    def test_preflight_needs_value_and_truth_in_the_stores_and_no_datum_constant(self):
+        truth = self.cand()
+        lake = self.lake(truth=truth, candidates=[truth])
+        stores = {"bound": {"index": {}}, "t1": {"index": {}}}
+        self.assertEqual(len(R3.preflight({"lakes": [lake]}, stores)), 2)
+        stores = {"bound": {"index": {("T|XX", "cwms:SWT:T.Elev"): [{}]}}, "t1": {"index": {("T|XX", "usgs:1:62614"): [{}]}}}
+        self.assertEqual(R3.preflight({"lakes": [lake]}, stores), [])
+        c = self.cand(datumConstantFt=1.2)
+        self.assertEqual(len(R3.preflight({"lakes": [self.lake(truth=c, candidates=[c])]}, stores)), 1)
 
     def test_evaluate_refuses_without_a_freeze(self):
         if os.path.exists(R3.FREEZE_PATH):
@@ -726,6 +764,73 @@ class TestEvaluation(unittest.TestCase):
         self.assertTrue({"protocol", "admissions", "adapter", "discovered_t1", "discovered_t2", "sample", "builder", "runner"} <= names)
         for p in R3.freeze_files().values():
             self.assertTrue(os.path.isabs(p) and p.startswith(R3.REPO), p)
+
+
+
+class FakeLedger:
+    def __init__(self, fail=None):
+        self.calls, self.fail = [], dict(fail or {})
+
+    def _do(self, name, ret=None):
+        self.calls.append(name)
+        n = self.fail.get(name, 0)
+        if n:
+            self.fail[name] = n - 1
+            from protocol_run_ledger import LedgerRefusal
+            raise LedgerRefusal(f"{name} failed (gh)")
+        return ret
+
+    def bind_inputs(self, *a): return self._do("bind_inputs")
+    def begin(self, *a, **k): return self._do("begin", 1)
+    def start_text(self, *a): return "Run start: x"
+    def confirm_started(self, *a): return self._do("confirm_started")
+    def record_outputs(self, *a): return self._do("record_outputs")
+    def complete(self, *a, **k): return self._do("complete")
+    def result_text(self, *a): return "Run result: x"
+    def confirm_result(self, *a): return self._do("confirm_result")
+    def abort_before_result(self, *a): return self._do("abort_before_result")
+
+
+class TestResultStep(unittest.TestCase):
+    RESULT = {"summary": {k: 0 for k in ("lakes", "scored", "pass", "fail", "insufficient", "lakeNights", "lakeNightsWithin")},
+              "independentSummary": {k: 0 for k in ("lakes", "scored", "pass", "fail", "insufficient")},
+              "reportOnly": {"summary": {k: 0 for k in ("lakes", "scored", "pass", "fail", "insufficient")}},
+              "verdict": {"verdict": "INCONCLUSIVE", "criteria": {"V1": {"pass": False}}, "independentCriteria": {"V1": {"pass": False}}}}
+
+    def go(self, led, compute=None, write=None):
+        with tempfile.TemporaryDirectory() as d:
+            return R3.result_step(led, d, {}, compute or (lambda run: self.RESULT), write or (lambda r, run: {"x": "p"}),
+                                  sleep=lambda s: None)
+
+    def test_order_and_complete_retried_after_a_gh_failure(self):
+        led = FakeLedger(fail={"complete": 2})
+        self.go(led)
+        self.assertEqual(led.calls, ["bind_inputs", "begin", "confirm_started", "record_outputs", "complete", "complete", "complete",
+                                     "confirm_result"])
+
+    def test_failure_before_compute_aborts(self):
+        led = FakeLedger()
+        def boom(run):
+            raise RuntimeError("x")
+        with self.assertRaises(RuntimeError):
+            self.go(led, compute=boom)
+        self.assertEqual(led.calls[-1], "abort_before_result")
+
+    def test_failure_after_compute_never_aborts(self):
+        led = FakeLedger()
+        def bad_write(r, run):
+            raise OSError("disk full")
+        with self.assertRaises(OSError):
+            self.go(led, write=bad_write)
+        self.assertNotIn("abort_before_result", led.calls)
+
+    def test_pending_texts_are_per_attempt(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = R3.publish(d, "start", "one", 1)
+            b = R3.publish(d, "start", "two", 2)
+            self.assertNotEqual(a, b)
+            with self.assertRaises(SystemExit):
+                R3.publish(d, "start", "changed", 1)
 
 
 def R2_z(t):
