@@ -121,13 +121,23 @@ robots states are in the manifest's `robots` block and are checked before the fr
   t1's mapping is unchanged (`--check`); plans unchanged (t1 356 series, t2 none); verdict set 5, independent 0.
   Verification review of `70d3d609`: **CLEAN** (81 tests, both `--check`s, both plans); its optional nit (carry `datumConstantLinks` into
   the sample) applied.
-- **F7 (updated): CG-3.1-29 was used three times** on 2026-12-16 (this session, #327 and #328). Their adapters, fetches, the freeze and the evaluation follow as they land
-  (admission deadline 2026-12-21T00:00Z), and the evaluation waits on F1.
+- **F7 (updated): CG-3.1-29 was used three times** on 2026-12-16 (this session, #327 and #328).
+- **`t1` fetch DONE** (slot 0, 2026-12-16T23:52:39Z–2026-12-17T01:20:41Z, attempt 1, 364 requests, all to `waterservices.usgs.gov`,
+  robots.txt 404 = allow). 136 lakes, 356 series: 355 OK, 1 FETCH_ERROR; 1,161 plan rows skipped (711 NOT_EVALUABLE_READER, 357 EXCLUDED,
+  93 NOT_EVALUABLE_VALUE). Step MANIFEST sha256 `9916fe8c…8c5c`. Registered as research item `operator-truth-v3-t1-2026-12-16`
+  (sha256-tree-v1 `712a1534…a466`, 357 files, ACTIVE); the empty `t2` step as `operator-truth-v3-t2-2026-12-16` (`bd5e9a05…bf43`, its
+  MANIFEST only). Only statuses and error texts were read; no reading was opened and no comparison computed.
+- **F8: a truncated response is not retried.** The one FETCH_ERROR is the Lake Tahoe NV candidate `usgs:10336715:00065`,
+  `IncompleteRead` while reading the body. `Transport._once` catches `URLError`, `TimeoutError` and `OSError`, but `http.client.IncompleteRead`
+  is an `HTTPException`, so it escaped the value-blind retry. The step completed with outputs recorded, so under §5.2 it is final and
+  the series stays FETCH_ERROR (it is report-only, not a verdict candidate, so the verdict set is unaffected). The runner is frozen
+  for this protocol; the fix (treat `http.client.HTTPException` as a transport error) is for a successor protocol's runner.
+- The freeze waits on the census tier of the bound truths being wired in, and the evaluation waits on F1 (#324 vs #323).
 - Nothing deleted. No status, score, rubric, binding, accepted list, live setting or database changed. Nothing on the MacBook Pro.
 
 ## Closeout
-`lake-brain/closeouts/2026-12-16-operator-truth-v3.md` in the research home (written 23:20Z; research-check --closeout: 0 findings; task OPEN:
-waiting on tables t1/t2, the census tier wiring and F1).
+`lake-brain/closeouts/2026-12-16-operator-truth-v3.md` in the research home (written 23:20Z, updated 2026-12-17T01:30Z with the t1 and t2 steps;
+research-check --closeout: 0 findings; task OPEN: waiting on the census tier wiring and F1).
 
 ## Cortex gaps
 CG-3.1-29 (below, in `CORTEX_GAPS.md`).
