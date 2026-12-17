@@ -18,9 +18,9 @@ notBefore, write-once outputs; the discovery, classification and summary code is
   * Controls run first, with their own per-state-sized budget. <out>/controls.json is written once, and only when every control
     passed; a later invocation reads it instead of re-running them. A failed controls step writes controls-failed-<n>.json, runs no
     state and exits 3 (as run 1 does), so a transient outage is never saved as "these providers are disabled".
-  * Lakes are grouped by their directory `state`; states run in alphabetical order. Each state attempt gets a fresh Fetcher whose
-    budget is `maxRequestsPerState`, and writes census.json, census.summary.json, robots.json and requests.jsonl write-once to
-    <out>/states/<ST>/attempt-<n>/.
+  * Lakes are grouped by their directory `state`; states run in alphabetical order (stalled ones last, see Outages).
+    Each state attempt gets a fresh Fetcher whose budget is `maxRequestsPerState`, and writes census.json, census.summary.json,
+    robots.json and requests.jsonl write-once to <out>/states/<ST>/attempt-<n>/.
   * A state is DONE when an attempt discovered every one of its lakes without exhausting its budget, with no retryable gap: no lake
     carries a retryable discoveryIncomplete code (a provider, office, series or geometry that failed this time) and no run-level stage
     failed (USGS IV, bound coordinates, geometry, catalog listings). Structural gaps (a pagination cap, a box too large, no
@@ -29,11 +29,16 @@ notBefore, write-once outputs; the discovery, classification and summary code is
     an ERROR or a killed attempt still leaves its folder.
   * A later invocation skips DONE states and re-runs the others. Capped at fetch.maxAttemptsPerState (default 3): INCOMPLETE and
     ERROR attempts, and a BUDGET_EXHAUSTED attempt that discovered no more lakes than the BUDGET_EXHAUSTED attempt before it (no
-    progress). A BUDGET_EXHAUSTED attempt that got further is progress and is not counted. A killed attempt (an interrupt) is not
-    counted. An attempt that got no answer from any data provider (USGS, CWMS, RISE: an outage) is not counted, and it stops the
-    invocation: the remaining states are left for the next one. No HTTP status excuses a gap: a provider that keeps refusing ends the
-    state as GAVE_UP, visibly.
-    A state that reaches the cap is written once as state.final.json, status GAVE_UP, and is not run again.
+    progress). A BUDGET_EXHAUSTED attempt that got further is progress and is not counted. A killed or interrupted attempt is not
+    counted. No HTTP status excuses a gap: a provider that keeps refusing ends the state as GAVE_UP, visibly.
+  * Outages: an attempt whose requests failed and that got no fresh answer from any data provider (USGS, CWMS, RISE) is not counted.
+    With no cached provider data either (an outage), it stops the invocation. With cached data (a stall: part of this state is
+    already cached, so either the providers are down or only this state's last requests keep failing), the next state runs, and two
+    states in a row that stall for the first time stop the invocation (a state that stalled before says nothing new about the
+    providers, so it never stops the others). The remaining states are left for the next one. States with fewer stalls run first, so a
+    stuck state never holds up an untried one. A state that stalls fetch.maxStalledAttemptsPerState times (default 10) is GAVE_UP,
+    so a state whose last requests never succeed still ends, visibly.
+    A state that reaches either cap is written once as state.final.json, status GAVE_UP, and is not run again.
   * Resume from where it stopped: all attempts share one response cache (<out>/cache, lake_gauge_census.Fetcher's cache). A cached
     response is replayed without a request and does not count against the budget, so a re-run of a state that ran out replays what it
     already fetched and spends its new budget on the lakes it had not reached. (USGS IV time stamps are never cached, as in run 1.)
@@ -77,6 +82,10 @@ DONE = "state.done.json"
 FINAL = "state.final.json"
 SCHEMA = "sector-lake-gauge-census-by-state-v1"
 DEFAULT_MAX_ATTEMPTS = 3
+#: attempts with failed requests, cached data and no fresh answer: not counted by maxAttemptsPerState, but not unlimited either.
+DEFAULT_MAX_STALLED = 10
+#: stalls in a row (across states, in one invocation) that mean "the providers are down": stop and leave the rest for next time.
+STALLS_TO_STOP = 2
 DEFAULT_CACHE_MAX_AGE_HOURS = 168
 STATE_CODE = re.compile(r"^[A-Z]{2}$")
 #: discoveryIncomplete codes that a later attempt can close: something failed this time. The other codes (a pagination cap, a box too
@@ -134,6 +143,10 @@ def max_attempts(rules: dict) -> int:
     return _positive_int(rules, "maxAttemptsPerState", DEFAULT_MAX_ATTEMPTS)
 
 
+def max_stalled(rules: dict) -> int:
+    return _positive_int(rules, "maxStalledAttemptsPerState", DEFAULT_MAX_STALLED)
+
+
 def cache_max_age(rules: dict) -> dt.timedelta:
     return dt.timedelta(hours=_positive_int(rules, "cacheMaxAgeHours", DEFAULT_CACHE_MAX_AGE_HOURS))
 
@@ -173,11 +186,20 @@ def data_answers(f: LGC.Fetcher) -> tuple[int, int, int]:
     return failed, ok, cached
 
 
+def no_fresh_answer(rec: dict) -> bool:
+    """Failed requests and no fresh data-path answer. Robots.txt answers and cache replays are not fresh answers."""
+    return (rec.get("failedRequests") or 0) > 0 and rec.get("dataAnswers") == 0
+
+
 def outage(rec: dict) -> bool:
-    """Failed requests and no provider data at all, fresh or from the cache. Robots.txt answers never count as data. An attempt
-    that had cached data but no fresh answer is not an outage: it counts toward the cap (a data-wide outage during a resume ends
-    as a visible GAVE_UP rather than blocking every state after it)."""
-    return (rec.get("failedRequests") or 0) > 0 and rec.get("dataAnswers") == 0 and not rec.get("dataCached")
+    """No fresh answer and nothing cached either: the attempt saw no provider data at all. Stops the invocation; never counted."""
+    return no_fresh_answer(rec) and not rec.get("dataCached")
+
+
+def stalled(rec: dict) -> bool:
+    """No fresh answer, but cached provider data: a data-wide outage during a resume, or a state whose last missing requests keep
+    failing. One attempt cannot tell the two apart, so it is not counted by maxAttemptsPerState, only by maxStalledAttemptsPerState."""
+    return no_fresh_answer(rec) and bool(rec.get("dataCached"))
 
 
 # ------------------------------------------------------------------------------------------------------------------ files
@@ -258,12 +280,12 @@ def attempt_record(out: str, st: str, n: int) -> dict:
 
 def failed_attempts(out: str, st: str) -> int:
     """Attempts that count toward maxAttemptsPerState: INCOMPLETE and ERROR, and a BUDGET_EXHAUSTED attempt that discovered no more
-    lakes than the BUDGET_EXHAUSTED attempt before it. An outage attempt (no data-path answer), an INTERRUPTED one (Ctrl-C) and a
-    killed one (it never wrote attempt.json) never count."""
+    lakes than the BUDGET_EXHAUSTED attempt before it. An attempt with failures and no fresh data answer (an outage or a stall), an
+    INTERRUPTED one (Ctrl-C) and a killed one (it never wrote attempt.json) never count here."""
     n_failed, last_exhausted = 0, None
     for n in attempts(out, st):
         r = attempt_record(out, st, n)
-        if outage(r) or r.get("status") == "INTERRUPTED":
+        if no_fresh_answer(r) or r.get("status") == "INTERRUPTED":
             continue
         if r.get("status") in ("INCOMPLETE", "ERROR"):
             n_failed += 1
@@ -273,6 +295,20 @@ def failed_attempts(out: str, st: str) -> int:
                 n_failed += 1
             last_exhausted = got
     return n_failed
+
+
+def stalled_attempts(out: str, st: str) -> int:
+    """Attempts that count toward maxStalledAttemptsPerState. An INTERRUPTED one never counts, as in failed_attempts."""
+    return sum(1 for n in attempts(out, st) if stalled(r := attempt_record(out, st, n)) and r.get("status") not in ("INTERRUPTED", "DONE"))
+
+
+def gave_up_why(rules: dict, out: str, st: str) -> str | None:
+    """Why this state is not run again, or None while it still may be."""
+    if failed_attempts(out, st) >= max_attempts(rules):
+        return f"{max_attempts(rules)} attempts ended INCOMPLETE, ERROR or out of budget with no progress"
+    if stalled_attempts(out, st) >= max_stalled(rules):
+        return f"{max_stalled(rules)} attempts had failed requests and no fresh provider answer (cached data only)"
+    return None
 
 
 def census_doc(out: str, st: str, n: int) -> dict | None:
@@ -402,9 +438,6 @@ def run_state(rules: dict, digest: str, st: str, lake_ids: list[str], out: str, 
         except Exception as ex:  # noqa: BLE001 - recorded; this state stays not done and the next state runs
             rec.update(status="ERROR", error=f"{type(ex).__name__}: {str(ex)[:300]}", requests=f.count)
             return rec
-        except KeyboardInterrupt:  # an operator's Ctrl-C: recorded, never counted toward the cap
-            rec.update(status="INTERRUPTED", requests=f.count)
-            raise
         result["byState"] = {"state": st, "attempt": n, "maxRequestsPerState": per_state(rules)}
         shas = LGC.write_outputs(adir, result, f)
         s = result["summary"]
@@ -418,6 +451,15 @@ def run_state(rules: dict, digest: str, st: str, lake_ids: list[str], out: str, 
             _write_json_once(os.path.join(state_dir(out, st), DONE), {k: rec[k] for k in ("state", "attempt", "outputs", "requests",
                                                                                          "cacheHits", "lakesDiscovered", "lakesTargeted")})
         return rec
+    except KeyboardInterrupt:  # an operator's Ctrl-C, in discovery or while writing outputs: recorded, never counted toward the cap
+        if done_record(out, st) is None:
+            rec.update(status="INTERRUPTED", requests=f.count)
+        raise
+    except Exception as ex:  # e.g. a full disk while writing the outputs or state.done.json: never a DONE without its record
+        if done_record(out, st) is None:
+            rec.update(status="ERROR", requests=f.count)
+            rec.setdefault("error", f"{type(ex).__name__}: {str(ex)[:300]}")
+        raise
     finally:
         rec.setdefault("status", "ERROR")
         rec["failedRequests"], rec["dataAnswers"], rec["dataCached"] = data_answers(f)
@@ -489,6 +531,7 @@ def manifest(rules: dict, digest: str, out: str, groups: dict[str, list[str]], n
     s7 = cross_state_s7(docs)
     return {"schema": SCHEMA, "labels": LGC.LABELS, "rulesId": rules.get("rulesId"), "rulesSha256": digest,
             "maxRequestsPerState": per_state(rules), "maxAttemptsPerState": max_attempts(rules),
+            "maxStalledAttemptsPerState": max_stalled(rules),
             "cacheMaxAgeHours": cache_max_age(rules).total_seconds() / 3600, "generatedAt": now.isoformat(timespec="seconds"),
             "states": states, "complete": all_done,
             "crossStateS7": {"final": all_done, "statesCompared": sorted(docs), "rejected": len(s7)}, "_s7": s7,
@@ -504,6 +547,7 @@ def run_by_state(rules: dict, digest: str, out: str, now: dt.datetime, registry:
                  targets_table: dict | None = None, evidence: dict | None = None, skip_controls: bool = False, clock=None) -> dict:
     per_state(rules)
     max_attempts(rules)
+    max_stalled(rules)
     cache_max_age(rules)
     if now < LGC.not_before(rules):
         raise Refusal(f"REFUSED: the census may not run before {rules['notBefore']} ({rules.get('notBeforeReason')})")
@@ -520,25 +564,34 @@ def run_by_state(rules: dict, digest: str, out: str, now: dt.datetime, registry:
         ctl = controls(rules, out, now, registry, usgs_api, tt, transport, sleep, skip=skip_controls, clock=clock)
         disabled = dict(ctl.get("disabledByControls") or {})
         this_run: dict[str, dict] = {}
-        stopped = None
+        stopped, stalls = None, []
         try:
-            for st, ids in groups.items():
+            for st, ids in sorted(groups.items(), key=lambda kv: (stalled_attempts(out, kv[0]), kv[0])):
                 if states and st not in states:
                     continue
                 if done_record(out, st) or final_record(out, st):
                     continue
-                if failed_attempts(out, st) >= max_attempts(rules):
+                why = gave_up_why(rules, out, st)
+                if why:
                     _write_json_once(os.path.join(state_dir(out, st), FINAL),
                                      {"state": st, "status": "GAVE_UP", "attempt": (attempts(out, st) or [None])[-1],
-                                      "why": f"{max_attempts(rules)} attempts ended INCOMPLETE, ERROR or killed"})
+                                      "why": why})
                     continue
                 if max_states is not None and len(this_run) >= max_states:
                     break
                 print(f"  state {st}: {len(ids)} lakes, budget {per_state(rules)}", file=sys.stderr)
+                stalled_before = stalled_attempts(out, st) > 0
                 this_run[st] = run_state(rules, digest, st, ids, out, now, registry, usgs_api, tt, disabled, transport, sleep, evidence, clock)
                 if outage(this_run[st]):
                     stopped = (f"state {st}: {this_run[st]['failedRequests']} requests failed and no data request was answered "
                                "(an outage): stopping")
+                    print(f"  {stopped}", file=sys.stderr)
+                    break
+                if not stalled_before:
+                    stalls = stalls + [st] if stalled(this_run[st]) and this_run[st].get("status") != "DONE" else []
+                if len(stalls) >= STALLS_TO_STOP:
+                    stopped = (f"states {', '.join(stalls)}: requests failed and no data request was answered in {len(stalls)} states in a "
+                               "row, only cached data (a likely outage): stopping")
                     print(f"  {stopped}", file=sys.stderr)
                     break
         finally:   # a manifest is written even when a refusal stops the invocation
