@@ -207,7 +207,7 @@ def test_clarity_that_stops_passing_gets_unknown_once():
 WT_NOW = dt.datetime(2026, 7, 15, 3, 0, tzinfo=dt.timezone.utc)
 
 
-#: The fixture's Guntersville sensor, as a verified own sensor (the real list verifies none yet).
+#: The fixture's Guntersville sensor, as a verified own sensor (the real list does not include Guntersville).
 OWN = {"Guntersville|AL": "USGS:03573500"}
 
 
@@ -323,6 +323,8 @@ SENSOR = {"sourceType": "usgsLakeSensor", "sourceId": "USGS:03573500", "lastObse
     ({}, {}, "NOT_OWN_SENSOR"),                                                                           # no verified own sensor for the lake
     ({}, {"Wheeler|AL": "USGS:03573500"}, "NOT_OWN_SENSOR"),                                              # another lake's entry
     ({"provenance": {"qualityFlags": "measurementFromNearbyGauge", "sources": [SENSOR]}}, OWN, "NOT_OWN_SENSOR"),  # flags not a list
+    ({"provenance": {"qualityFlags": "other", "sources": [SENSOR]}}, OWN, "NOT_OWN_SENSOR"),              # not a list, and not the flag's text either
+    ({"provenance": {"qualityFlags": {}, "sources": [SENSOR]}}, OWN, "NOT_OWN_SENSOR"),
     ({"provenance": {"sources": [dict(SENSOR, sourceType="usgsRiverGauge")]}}, OWN, "NOT_OBSERVED"),     # right id, not a lake-sensor type
     ({"provenance": {"sources": [SENSOR, dict(SENSOR, sourceId="USGS:03575100")]}}, OWN, "NOT_OWN_SENSOR"),    # two lake sensors: whose value?
     ({"provenance": {"sources": [dict(SENSOR, sourceId="USGS:03575100"), SENSOR]}}, OWN, "NOT_OWN_SENSOR"),    # in either order
@@ -351,6 +353,7 @@ def test_water_temp_own_sensor_with_the_right_id_and_no_nearby_flag_is_available
 
 
 @pytest.mark.parametrize("text", [None, "{not json", "[]", "{}", '{"sensors": {}}', '{"sensors": ["x"]}', '{"sensors": [{"verified": true}]}',
+                                  '{"sensors": [{"lakeId": "", "sourceId": "USGS:1", "verified": true, "siteCheck": "IN_LAKE: LK"}]}',
                                   json.dumps({"sensors": [{"lakeId": "A|AL", "sourceId": "USGS:1", "verified": True, "siteCheck": "LK"},
                                                           {"lakeId": "A|AL", "sourceId": "USGS:2", "verified": False, "siteCheck": "PENDING"}]})])
 def test_a_missing_or_malformed_own_sensor_list_withdraws_stored_copies_and_is_reported(text, tmp_path, monkeypatch):
@@ -364,14 +367,64 @@ def test_a_missing_or_malformed_own_sensor_list_withdraws_stored_copies_and_is_r
     before = wt_plan()[0]
     writes, why = wt_plan(previous=before, own=None)
     assert {k: c["status"] for k, c in writes.items()} == {WT.copy_path("Guntersville|AL"): "UNKNOWN"}
-    assert why == {"Guntersville|AL": "OWN_SENSOR_LIST_INVALID", "Lake Hartwell|SC": "NOT_OBSERVED", "Wheeler|AL": "NOT_OBSERVED"}
+    assert why == {"Guntersville|AL": "OWN_SENSOR_LIST_INVALID", "Lake Hartwell|SC": "OWN_SENSOR_LIST_INVALID", "Wheeler|AL": "OWN_SENSOR_LIST_INVALID"}
     assert wt_plan(previous={**before, **writes}, own=None)[0] == {}
 
 
-def test_the_shipped_own_sensor_list_verifies_no_lake_yet_so_every_lake_stays_model_only():
-    """Prepared, not enabled: the real list has every directory sensor UNVERIFIED, so with the switch on and BETA every lake would still
-    get no copy. Verifying a lake is a reviewed change to customer_water_temp_own_sensors.json (update this pin in that PR)."""
-    assert WT.own_sensors() == {}
+def test_a_broken_own_sensor_list_is_reported_even_when_every_reading_is_stale(monkeypatch):
+    def broken():
+        raise WT.OwnSensorListError("broken")
+    monkeypatch.setattr(WT, "own_sensors", broken)
+    u = copy.deepcopy(WT_GOLDEN)
+    for k, v in u.items():
+        if k.endswith("/states/waterTemp"):
+            v["stale"] = True
+    before = wt_plan()[0]
+    writes, why = wt_plan(u, previous=before, own=None)
+    assert why and set(why.values()) == {"OWN_SENSOR_LIST_INVALID"}
+    assert writes[WT.copy_path("Guntersville|AL")]["status"] == "UNKNOWN"                  # still withdrawn
+    assert set(wt_plan(u)[1].values()) == {"STALE"}                                        # a good list: the ordinary reason
+
+
+# The site check of 2026-12-16 (Engine night 2, docs/brains/WATER_TEMP_OWN_SENSOR_SITE_CHECK_2026-12-16.md): IN_LAKE sites only.
+VERIFIED_OWN_SENSOR_LAKES = {
+    "Assawompset Pond|MA",
+    "Calcasieu Lake|LA",
+    "Cheney Reservoir|KS",
+    "Clarks Hill / J.S. Thurmond|GA",
+    "Deep Creek Lake|MD",
+    "Detroit Lake|OR",
+    "Dworshak Reservoir|ID",
+    "Falls Lake|NC",
+    "Great Salt Lake|UT",
+    "Hoover Reservoir|OH",
+    "Indian Lake|OH",
+    "Lake Champlain|VT",
+    "Lake Darling|ND",
+    "Lake Gogebic|MI",
+    "Lake Mattamuskeet|NC",
+    "Lake Monona|WI",
+    "Lake Russell (R.B. Russell)|GA",
+    "Lake Strom Thurmond (Clarks Hill)|SC",
+    "Lake Union|WA",
+    "Malheur Lake|OR",
+    "Milford Lake|KS",
+    "Storm Lake|IA",
+    "Upper Klamath Lake|OR",
+    "Walker Lake|NV",
+    "West Grand Lake|ME",
+}
+
+
+def test_the_shipped_own_sensor_list_verifies_only_the_checked_in_lake_sites():
+    """Only sites with clear IN_LAKE evidence, or an owner-accepted exception (Great Salt Lake), are verified; UNCLEAR sites stay
+    unverified. The switch and readiness are unchanged, so nothing is published. Changing a lake's verification is a reviewed change to customer_water_temp_own_sensors.json (update this pin)."""
+    own = WT.own_sensors()
+    assert set(own) == VERIFIED_OWN_SENSOR_LAKES
+    assert not {"Lake Pend Oreille|ID", "Okatibbee Lake|MS", "Rend Lake|IL", "Wappapello Lake|MO"} & set(own)
+    doc = json.load(open(WT.OWN_SENSORS_FILE))
+    assert all(e["siteCheck"].startswith("IN_LAKE") for e in doc["sensors"] if e["verified"])
+    assert all(e["siteCheck"].startswith("PENDING (UNCLEAR") for e in doc["sensors"] if not e["verified"])
     writes, why = WT.plan(WT_GOLDEN, {}, readiness="BETA", now=WT_NOW, env=ON, **RUN)
     assert writes == {} and why["Guntersville|AL"] == "NOT_OWN_SENSOR"
 
@@ -393,15 +446,24 @@ def test_the_own_sensor_list_is_exactly_the_directorys_configured_sensors(tmp_pa
     assert all(WT._site_checked(e) for e in doc["sensors"] if e["verified"])               # verified only with recorded evidence
     # The loader takes verified entries with a recorded site check only.
     p = tmp_path / "own.json"
-    p.write_text(json.dumps({"sensors": [{"lakeId": "A|AL", "sourceId": "USGS:1", "verified": True, "siteCheck": "USGS site type LK"},
-                                         {"lakeId": "B|AL", "sourceId": "USGS:2", "verified": False, "siteCheck": "USGS site type LK"},
-                                         {"lakeId": "C|AL", "sourceId": "USGS:3", "verified": "true", "siteCheck": "USGS site type LK"},
-                                         {"lakeId": "D|AL", "verified": True, "siteCheck": "USGS site type LK"},
+    p.write_text(json.dumps({"sensors": [{"lakeId": "A|AL", "sourceId": "USGS:1", "verified": True, "siteCheck": "IN_LAKE: USGS site type LK"},
+                                         {"lakeId": "B|AL", "sourceId": "USGS:2", "verified": False, "siteCheck": "IN_LAKE: USGS site type LK"},
+                                         {"lakeId": "C|AL", "sourceId": "USGS:3", "verified": "true", "siteCheck": "IN_LAKE: USGS site type LK"},
+                                         {"lakeId": "D|AL", "verified": True, "siteCheck": "IN_LAKE: USGS site type LK"},
                                          {"lakeId": "E|AL", "sourceId": "USGS:5", "verified": True, "siteCheck": "PENDING"},
                                          {"lakeId": "F|AL", "sourceId": "USGS:6", "verified": True, "siteCheck": " rejected: river"},
                                          {"lakeId": "G|AL", "sourceId": "USGS:7", "verified": True, "siteCheck": "  "},
-                                         {"lakeId": "H|AL", "sourceId": "USGS:8", "verified": True}]}))
+                                         {"lakeId": "H|AL", "sourceId": "USGS:8", "verified": True},
+                                         {"lakeId": "I|AL", "sourceId": "", "verified": True, "siteCheck": "IN_LAKE: USGS site type LK"}]}))
     assert WT.own_sensors(str(p)) == {"A|AL": "USGS:1"}
+
+
+@pytest.mark.parametrize("check,ok", [
+    ("IN_LAKE (checked 2026-12-16): USGS type LK", True), ("IN_LAKE by owner-accepted exception", True), (" IN_LAKE: type LK", True),
+    ("IN_LAKE", False), ("IN_LAKE: ", False), ("IN_LAKES type LK", False), ("IN_LAKE?  maybe", False), ("in_lake: type LK", False), ("NOT IN_LAKE: tailwater", False), ("TODO check", False),
+    ("USGS site type LK", False), ("PENDING (UNCLEAR)", False), ("REJECTED: river", False), ("", False), ("  ", False), (None, False), (True, False)])
+def test_only_an_in_lake_site_check_with_evidence_counts(check, ok):
+    assert WT._site_checked({"siteCheck": check}) is ok
 
 
 def test_water_temp_without_the_brains_stale_rule_writes_nothing_and_below_beta_clears():

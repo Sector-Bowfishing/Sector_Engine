@@ -226,9 +226,11 @@ def test_a_partial_outage_cwms_office_down_keeps_the_state_incomplete(tmp_path):
 def test_retries_of_a_state_that_keeps_failing_are_capped(tmp_path):
     for _ in range(3):
         go(tmp_path, T.World(locations_fail=-1))                 # the CWMS office stays down; the other providers answer
-    w = T.World()
-    doc = go(tmp_path, w)                                        # cap 3 (default): the fourth invocation gives the states up
-    assert w.calls == [] and doc["totals"]["byStatus"] == {"GAVE_UP": 2}
+    out = str(tmp_path / "out")
+    assert (S.failed_attempts(out, "AA"), S.stalled_attempts(out, "AA")) == (3, 0)     # AA: fresh USGS answers every night
+    assert (S.failed_attempts(out, "BB"), S.stalled_attempts(out, "BB")) == (1, 2)     # BB: USGS came from the cache on nights 2 and 3
+    doc = go(tmp_path, T.World())                                # cap 3 (default): AA is given up; BB recovers with the CWMS office
+    assert doc["totals"]["byStatus"] == {"GAVE_UP": 1, "DONE": 1}
     fin = json.loads((tmp_path / "out" / "states" / "AA" / S.FINAL).read_text())
     assert fin["status"] == "GAVE_UP" and fin["attempt"] == 3
 
@@ -376,7 +378,9 @@ def test_an_outage_is_failures_with_no_data_answer_robots_and_registry_answers_d
              {"url": "https://cwms-data.usace.army.mil/cwms-data/catalog/x", "cacheHit": True, "status": 200}]
     assert S.data_answers(f) == (1, 0, 1)
     assert S.outage({"failedRequests": 1, "dataAnswers": 0, "dataCached": 0})
-    assert not S.outage({"failedRequests": 1, "dataAnswers": 0, "dataCached": 1})   # cached data: counted, not an outage
+    cached_only = {"failedRequests": 1, "dataAnswers": 0, "dataCached": 1}           # cached data, nothing fresh: a stall
+    assert S.stalled(cached_only) and not S.outage(cached_only) and not S.stalled({"failedRequests": 1, "dataAnswers": 0, "dataCached": 0})
+    assert not S.stalled({"failedRequests": 1, "dataAnswers": 1, "dataCached": 1})   # something answered: an ordinary attempt
     f.log.append({"url": "https://waterservices.usgs.gov/nwis/site/?y", "status": 404})
     assert S.data_answers(f) == (1, 1, 1)
     cached = G.Fetcher(rules(), transport=dead, sleep=lambda s: None, now=lambda: T.NOW)
@@ -391,6 +395,95 @@ def test_a_data_wide_503_with_robots_answering_stops_the_invocation(tmp_path):
     doc = go(tmp_path, down)
     assert "outage" in doc["stopped"] and doc["states"]["BB"]["status"] == "NOT_STARTED"
     assert S.failed_attempts(str(tmp_path / "out"), "AA") == 0
+
+
+STALL = {"status": "INCOMPLETE", "failedRequests": 2, "dataAnswers": 0, "dataCached": 4}
+
+
+def _run_states(monkeypatch, tmp_path, recs, states="ABCDE", extra=None):
+    """run_by_state over one-lake states AA, BB, ... with run_state replaced by `recs` ({state: attempt fields})."""
+    ran = []
+
+    def fake(rules_, digest, st, ids, out, *a, **kw):
+        n = (S.attempts(out, st) or [0])[-1] + 1
+        rec = dict({"state": st, "attempt": n, "requests": 1, "failedRequests": 0, "dataAnswers": 5, "dataCached": 0, "status": "INCOMPLETE",
+                    "lakesDiscovered": 1}, **recs.get(st, {}))
+        S._write_json_once(os.path.join(S.state_dir(out, st), f"attempt-{n}", "attempt.json"), rec)
+        ran.append(st)
+        return rec
+    monkeypatch.setattr(S, "run_state", fake)
+    tt = {"lakes": [{"lakeId": f"L{c}|{c}{c}", "state": c * 2} for c in states], "inputs": {}}
+    r = rules()
+    r["fetch"].update(extra or {})
+    doc = S.run_by_state(r, T.DIGEST, str(tmp_path / "out"), T.NOW, registry=None, targets_table=tt, skip_controls=True, clock=clock)
+    return ran, doc
+
+
+def test_two_stalls_in_a_row_stop_the_invocation_and_count_toward_neither_state(tmp_path, monkeypatch):
+    ran, doc = _run_states(monkeypatch, tmp_path, {"BB": STALL, "CC": STALL})
+    assert ran == ["AA", "BB", "CC"] and "BB, CC" in doc["stopped"]
+    assert doc["states"]["DD"]["status"] == doc["states"]["EE"]["status"] == "NOT_STARTED"
+    out = str(tmp_path / "out")
+    assert [S.failed_attempts(out, s) for s in ("AA", "BB", "CC")] == [1, 0, 0]
+    assert [S.stalled_attempts(out, s) for s in ("AA", "BB", "CC")] == [0, 1, 1]
+
+
+def test_one_stalled_state_does_not_stop_the_states_after_it(tmp_path, monkeypatch):
+    ran, doc = _run_states(monkeypatch, tmp_path, {"BB": STALL, "DD": STALL})          # CC answered in between
+    assert ran == ["AA", "BB", "CC", "DD", "EE"] and doc["stopped"] is None
+
+
+def test_stalled_states_run_last_so_they_never_hold_up_an_untried_state(tmp_path, monkeypatch):
+    stuck = {"AA": STALL, "BB": STALL}
+    ran, doc = _run_states(monkeypatch, tmp_path, stuck)
+    assert ran == ["AA", "BB"] and doc["stopped"]
+    ran, doc = _run_states(monkeypatch, tmp_path, stuck)
+    assert ran == ["CC", "DD", "EE", "AA", "BB"] and doc["stopped"] is None              # stalled before: no new outage evidence
+
+
+def test_states_with_fewer_stalls_run_first_and_many_stuck_states_all_advance(tmp_path, monkeypatch):
+    out = tmp_path / "out"
+    for st, n in (("AA", 3), ("BB", 1), ("CC", 2)):
+        for i in range(n):
+            _attempt(out, st, i + 1, **STALL)
+    ran, doc = _run_states(monkeypatch, tmp_path, {c * 2: STALL for c in "ABC"}, states="ABC")
+    assert ran == ["BB", "CC", "AA"] and doc["stopped"] is None
+
+
+def test_an_interrupted_or_done_attempt_is_never_a_stall(tmp_path, monkeypatch):
+    out = tmp_path / "out"
+    _attempt(out, "AA", 1, **dict(STALL, status="INTERRUPTED"))
+    _attempt(out, "AA", 2, **dict(STALL, status="DONE"))
+    _attempt(out, "AA", 3, **STALL)
+    assert S.stalled_attempts(str(out), "AA") == 1
+    done = dict(STALL, status="DONE")
+    ran, doc = _run_states(monkeypatch, tmp_path / "b", {"AA": done, "BB": done})
+    assert ran == ["AA", "BB", "CC", "DD", "EE"] and doc["stopped"] is None
+
+
+def test_a_state_that_keeps_stalling_ends_as_a_visible_gave_up(tmp_path, monkeypatch):
+    for _ in range(4):
+        ran, doc = _run_states(monkeypatch, tmp_path, {"AA": STALL}, states="A", extra={"maxStalledAttemptsPerState": 4})
+        assert ran == ["AA"]
+    ran, doc = _run_states(monkeypatch, tmp_path, {"AA": STALL}, states="A", extra={"maxStalledAttemptsPerState": 4})
+    assert ran == [] and doc["states"]["AA"]["status"] == "GAVE_UP" and "no fresh provider answer" in doc["states"]["AA"]["why"]
+    assert doc["maxStalledAttemptsPerState"] == 4
+    assert S.max_stalled(rules()) == S.DEFAULT_MAX_STALLED == 10
+    with pytest.raises(S.Refusal, match="maxStalledAttemptsPerState"):
+        _run_states(monkeypatch, tmp_path / "x", {}, extra={"maxStalledAttemptsPerState": 0})
+
+
+def test_nights_of_a_data_wide_outage_never_make_the_tool_give_up_on_a_state(tmp_path, monkeypatch):
+    """The review's case, end to end: a first night caches part of the data, then the data paths are down for five nights."""
+    go(tmp_path, T.World(cwms_ts_status=503))                    # USGS answered and is cached; CWMS time series are missing
+
+    def down(url, headers):
+        return (404, b"") if url.endswith("/robots.txt") else (503, b"")
+    nights = [go(tmp_path, down)["stopped"] for _ in range(5)]
+    assert nights[0] and not any(nights[1:])                     # both stalled on the first night: later stalls say nothing new
+    out = str(tmp_path / "out")
+    assert all(S.failed_attempts(out, s) <= 1 for s in ("AA", "BB"))
+    assert go(tmp_path, T.World())["totals"]["byStatus"] == {"DONE": 2}
 
 
 def test_a_4xx_never_finishes_a_state_with_provider_data_missing(tmp_path):
@@ -412,6 +505,58 @@ def test_ctrl_c_is_recorded_as_interrupted_and_never_counts(tmp_path, monkeypatc
     rec = json.loads((tmp_path / "out" / "states" / "AA" / "attempt-1" / "attempt.json").read_text())
     assert rec["status"] == "INTERRUPTED" and S.failed_attempts(str(tmp_path / "out"), "AA") == 0
     assert not (tmp_path / "out" / ".lock").exists()
+
+
+def test_ctrl_c_while_the_outputs_are_written_never_counts(tmp_path, monkeypatch):
+    def interrupted(*a, **kw):
+        raise KeyboardInterrupt()
+    with monkeypatch.context() as m:
+        m.setattr(G, "write_outputs", interrupted)
+        for _ in range(4):
+            with pytest.raises(KeyboardInterrupt):
+                go(tmp_path, T.World())
+    rec = json.loads((tmp_path / "out" / "states" / "AA" / "attempt-4" / "attempt.json").read_text())
+    assert rec["status"] == "INTERRUPTED" and S.failed_attempts(str(tmp_path / "out"), "AA") == 0
+    assert go(tmp_path, T.World())["totals"]["byStatus"] == {"DONE": 2}
+
+
+@pytest.mark.parametrize("after_link, error", [(False, KeyboardInterrupt), (True, KeyboardInterrupt), (False, OSError), (True, OSError)])
+def test_a_failure_around_the_done_record_never_leaves_a_done_status_without_it(tmp_path, monkeypatch, after_link, error):
+    real = S._write_json_once
+
+    def broken(path, obj):
+        if path.endswith(S.DONE):
+            if after_link:
+                real(path, obj)
+            raise error("simulated")
+        return real(path, obj)
+    with monkeypatch.context() as m:
+        m.setattr(S, "_write_json_once", broken)
+        with pytest.raises(error):
+            go(tmp_path, T.World())
+    sd = tmp_path / "out" / "states" / "AA"
+    status = json.loads((sd / "attempt-1" / "attempt.json").read_text())["status"]
+    assert (sd / S.DONE).exists() == after_link
+    assert status == ("DONE" if after_link else "INTERRUPTED" if error is KeyboardInterrupt else "ERROR")
+    assert go(tmp_path, T.World())["totals"]["byStatus"] == {"DONE": 2}
+
+
+def test_an_ogc_site_is_classified_at_its_own_fetch_time_not_the_last_one(tmp_path, monkeypatch):
+    """Two sites whose latest date is the same: in the future when the first was read, in the past when the second was. Only the
+    first is a plan series; judging both at the end of the lake would miss it."""
+    later = T.NOW + dt.timedelta(days=5)
+    f = G.Fetcher(T.RULES_RISE, out=str(tmp_path / "o"), transport=T.World(), sleep=lambda s: None, now=lambda: T.NOW, wall=lambda: later)
+    census = G.Census(T.RULES_RISE, f, T.NOW, "ogc")
+    census.per_state_mode = True
+    lake = dict(next(l for l in T.targets()["lakes"] if l["lakeId"].startswith("Testa")))
+    end = (T.NOW + dt.timedelta(days=3)).date().isoformat()
+
+    def row(site, at):
+        return {"site": site, "name": "TEST RESERVOIR", "lat": lake["lat"], "lon": lake["lon"], "param": "62614", "siteType": "LK",
+                "altDatum": None, "dataTypes": {"dv": {"begin": "2000-01-01", "end": end}}, "ogc": True, "_fetchedAt": at}
+    monkeypatch.setattr(census, "_usgs_ogc", lambda box, lk: [row("1", T.NOW), row("2", later)])
+    monkeypatch.setattr(census, "_t", lambda: later)
+    assert [c["class"] for c in census.usgs(lake)] == ["RULE_CURVE", "POOL"]
 
 
 def test_on_the_ogc_path_each_site_is_judged_at_its_own_metadata_fetch(tmp_path):
