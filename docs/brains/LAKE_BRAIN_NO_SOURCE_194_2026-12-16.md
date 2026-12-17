@@ -1,5 +1,9 @@
 # Lake level: public sources for the 194 lakes with no level source (draft, 2026-12-16)
 
+> **Independent review, 2026-12-17: changes needed.** The score figures below predate the history measured in the batch 3 draft,
+> and the Mansfield Hollow and Marion operating plans are not confirmed. See
+> `docs/cortex/sessions/2026-12-17-review-lake-no-source-194.md`.
+
 **Status: DRAFT research, evidence only.** Nothing here binds a lake, changes the accepted lists, `LakeSourceBindingsGenerated.swift`, a knowledge release, a score, a rubric or the validation status. Labels: `INTERNAL_EXPERIMENTAL`, `NOT_FOR_CUSTOMERS`.
 
 **Authority:** Owner approval (Michael, 2026-12-16 ~22:15Z), Sector_Ops #51 comment 7787510262: all-lakes Lake level research, public no-permission read-only sources only, draft PRs. Michael's request in the session chat (2026-12-16): take the 194 lakes with no level source, look for any public source (satellite altimetry such as SWOT, or local agencies), and report which could be covered and which would lower the Lake score under the current rule.

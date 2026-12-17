@@ -1,5 +1,9 @@
 # Lake Brain: batch 3 binding check for the 23 gauge lakes (draft, 2026-12-16)
 
+> **Independent review, 2026-12-17: changes needed.** The Mansfield Hollow and Marion operating plans are not confirmed, and
+> several rows need caveats. See
+> `docs/cortex/sessions/2026-12-17-review-lake-no-source-194.md`.
+
 **Status: draft for Michael's review. Nothing is bound.** No record was added to `jobs/lake-brain/data/`. `accepted_batch*.json`
 did not change and nothing is marked REVIEWED. No customer list, release, score, rubric or validation status changed.
 Michael asked for this ("Yes, draft it", chat, 2026-12-16) after `LAKE_BRAIN_NO_SOURCE_194_2026-12-16.md`. It runs under Sector_Ops
