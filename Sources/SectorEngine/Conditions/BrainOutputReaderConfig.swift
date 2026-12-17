@@ -7,10 +7,18 @@
 //  Configured by the env `SECTOR_BRAIN_OUTPUT_READER`:
 //    unset, or any other value   no reader. Every Brain copy is UNKNOWN (reason NO_READER), which means today's path for
 //                                every Brain-backed tile, whatever its flag says. This is the default and what production runs.
-//    `rtdb`                      `RTDBCustomerCopyReader`: GET-only reads of `customer/...` in the sector-brain database,
-//                                authenticated as the service's own identity (the GCP metadata server). Without a read grant
-//                                for that identity every read fails, which is again UNKNOWN. Setting the env and granting the
-//                                read are both the owner's steps; nothing here sets or grants either.
+//    `rtdb-claim`                Option C (Sector_Ops #51, owner approvals 7750480813 and 7762183471): the same GET-only reader, as
+//                                the Firebase Auth identity `sector-engine-customer-reader` with the custom claim
+//                                `sectorCustomerReader: true` (`CustomerReaderSignIn`). The sector-brain security rules decide
+//                                what that identity reads (only `customer/`); the Engine needs NO Realtime Database IAM role.
+//                                Also needs `SECTOR_FIREBASE_WEB_API_KEY` (public, not a secret) and
+//                                `SECTOR_CUSTOMER_READER_REFRESH_TOKEN` (a SECRET: mounted from Secret Manager, never a plain
+//                                setting); without both there is no reader. The Engine gets no signing right.
+//                                Needs, all the owner's steps and none done here: the rules change, the reader identity with
+//                                its claim and refresh token, read access to that one secret, and the settings.
+//    `rtdb`                      Option A, NOT approved (kept only as the marked fallback): the reader authenticated as the
+//                                service's own OAuth identity, which needs project-wide `roles/firebasedatabase.viewer` and
+//                                then reads past the rules. Without that grant every read fails, which is again UNKNOWN.
 //
 //  The reader can read ONLY the customer lane: a path outside `customer/` is refused without a request.
 //
@@ -20,14 +28,36 @@ import Foundation
 public enum BrainOutputReaderConfig {
     public static let envKey = "SECTOR_BRAIN_OUTPUT_READER"
     public static let rtdbValue = "rtdb"
+    /// Option C: sign in with the custom claim; the rules decide.
+    public static let rtdbClaimValue = "rtdb-claim"
+    /// The Firebase Web API key the token refresh needs (a public project identifier, not a secret).
+    public static let webAPIKeyEnvKey = "SECTOR_FIREBASE_WEB_API_KEY"
+    /// The reader identity's Firebase refresh token. A SECRET: never logged.
+    public static let refreshTokenEnvKey = "SECTOR_CUSTOMER_READER_REFRESH_TOKEN"
 
     /// The configured reader, or nil (the default).
     /// `timeoutSeconds` bounds each read (default: one small copy). `GET /lakes/ready` reads the whole `customer/lakes`
     /// subtree and passes a longer bound.
     public static func reader(from env: [String: String] = ProcessInfo.processInfo.environment,
                               timeoutSeconds: Double = RTDBCustomerCopyReader.timeoutSeconds) -> BrainOutputReader? {
-        guard env[envKey] == rtdbValue else { return nil }
-        return RTDBCustomerCopyReader(timeoutSeconds: timeoutSeconds)
+        switch env[envKey] {
+        case rtdbValue:
+            return RTDBCustomerCopyReader(timeoutSeconds: timeoutSeconds)
+        case rtdbClaimValue:
+            guard let key = nonBlank(env[webAPIKeyEnvKey]), let refresh = nonBlank(env[refreshTokenEnvKey]) else {
+                print("[brain-reader] \(envKey)=\(rtdbClaimValue) needs \(webAPIKeyEnvKey) and \(refreshTokenEnvKey): no reader")
+                return nil
+            }
+            let signIn = CustomerReaderSignIn.shared(apiKey: key, refreshToken: refresh)
+            return RTDBCustomerCopyReader(timeoutSeconds: timeoutSeconds, auth: .firebaseIDToken, token: { await signIn.token() })
+        default:
+            return nil
+        }
+    }
+
+    private static func nonBlank(_ value: String?) -> String? {
+        guard let v = value?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty else { return nil }
+        return v
     }
 }
 
@@ -48,13 +78,20 @@ public struct RTDBCustomerCopyReader: BrainOutputReader {
     let timeoutSeconds: Double
     let fetch: Fetch
     let token: Token
+    let auth: Auth
+
+    /// How the token is sent. `.oauthBearer`: a Google OAuth token in `Authorization` (option A; IAM decides, past the rules).
+    /// `.firebaseIDToken`: a Firebase ID token as `?auth=` (option C; the security rules decide).
+    public enum Auth: Sendable { case oauthBearer, firebaseIDToken }
 
     public init(databaseURL: String = BrainPlatform.databaseURL,
                 timeoutSeconds: Double = RTDBCustomerCopyReader.timeoutSeconds,
+                auth: Auth = .oauthBearer,
                 fetch: Fetch? = nil,
                 token: Token? = nil) {
         self.databaseURL = databaseURL
         self.timeoutSeconds = timeoutSeconds
+        self.auth = auth
         self.fetch = fetch ?? { url, headers in
             guard let r = try? await HTTP.get(url, headers: headers, timeout: timeoutSeconds) else {
                 return nil
@@ -68,11 +105,23 @@ public struct RTDBCustomerCopyReader: BrainOutputReader {
     /// readers treat as NO_PUBLICATION (UNKNOWN).
     public func get(_ path: String) async throws -> Data? {
         guard Self.allowed(path), BrainPlatform.acceptedDatabaseURL(databaseURL),
-              let url = URL(string: "\(databaseURL)/\(path).json") else {
+              URL(string: "\(databaseURL)/\(path).json") != nil else {
             throw BrainStoreError("refusing to read \(path): only \(Self.lanePrefix) paths in the sector-brain database")
         }
         guard let token = await token() else { throw BrainStoreError("no access token") }
-        guard let r = await fetch(url, ["Authorization": "Bearer \(token)"]) else { throw BrainStoreError("read failed") }
+        let request: (URL, [String: String])?
+        switch auth {
+        case .oauthBearer:
+            request = URL(string: "\(databaseURL)/\(path).json").map { ($0, ["Authorization": "Bearer \(token)"]) }
+        case .firebaseIDToken:
+            // The HTTP call log never prints the query, so the ID token is not logged.
+            var c = URLComponents(string: "\(databaseURL)/\(path).json")
+            c?.queryItems = [URLQueryItem(name: "auth", value: token)]
+            request = c?.url.map { ($0, [:]) }
+        }
+        guard let req = request else { throw BrainStoreError("bad read URL") }
+        let (url, headers) = req
+        guard let r = await fetch(url, headers) else { throw BrainStoreError("read failed") }
         guard r.status == 200 else { throw BrainStoreError("read refused", status: r.status) }
         if r.body.isEmpty || String(data: r.body, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) == "null" {
             return nil
