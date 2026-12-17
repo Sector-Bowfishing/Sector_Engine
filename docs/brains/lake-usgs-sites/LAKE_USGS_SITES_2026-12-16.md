@@ -2,7 +2,7 @@
 
 **Labels:** INTERNAL_EXPERIMENTAL, NOT_FOR_CUSTOMERS. Research evidence only: no binding, reviewed set, score, rubric, validation status, Remote Config or live setting is changed by this table.
 
-**CSV:** `LAKE_USGS_SITES_2026-12-16.csv.gz` (gzip, no name, mtime 0) · **SHA-256 of the uncompressed CSV:** `3e1d77cc0c479fe051bfb7a170288617cf55a4c6808326d4c994c21f19a8877d` · **SHA-256 of the .gz file:** `0a9f729667c4430a82a1af88b9fc6f52f0c7ca95a9cee3e9caeada8922a10e1d`. Read it with `gzip -dc`. This Markdown has the summary, the binding control check and one line per lake. The full table is only in the CSV, because the repo's 1 MB file limit does not allow a Markdown copy of it.
+**CSV:** `LAKE_USGS_SITES_2026-12-16.csv.gz` (gzip: no name, mtime 0, OS byte 255, so the same bytes on any platform) · **SHA-256 of the uncompressed CSV:** `47c1231441d315a558b2bd2cac15febe542da032ee74a5f5ee05feca1afff56c` · **SHA-256 of the .gz file:** `77c13cdea6fb334aa52cc714e4affb489e2d8d77759ab15ba06efcbe8c3d6a76`. Read it with `gzip -dc`. This Markdown has the summary, the binding control check and one line per lake. The full table is only in the CSV, because the repo's 1 MB file limit does not allow a Markdown copy of it.
 
 **Request:** Sector_Ops #51, owner approval comment 7787510262 (Michael, 2026-12-16). Run on the Mac mini. **Metadata only:** the NWIS site service (site inventory and series catalog) was the only data endpoint queried. No water-level value was read or downloaded, and nothing was validated.
 
@@ -15,10 +15,10 @@
 - **One row per series:** a lake, a USGS site and one level parameter (`series_id` = `USGS-<site>:<parameter code>`). Site-level fields repeat on each of the site's rows. A lake with no on-lake site has one `NONE_FOUND` row that says what was searched.
 - **Parameters searched:** 62614, 62615, 62616 and 62617 (lake/reservoir elevation, NGVD29 or NAVD88); 00062 (reservoir elevation above gage datum); 63158 and 63160 (water-level elevation, NGVD29 or NAVD88); 00065 and 30207 (gage height, local datum). `value_kind` is ELEVATION or STAGE. `cadence` is SUB_DAILY (a uv/iv series exists), DAILY (dv only) or OTHER (only field visits, water-quality samples or peaks). **`record_grade`** is GAUGE (SUB_DAILY or DAILY) or FIELD_OR_SAMPLE_ONLY: a gage height logged at a visit or sample, not a continuous lake-level record.
 - **`series_status`** (new in v2): ACTIVE if the series' catalog end date is 2026-06-01 or later, otherwise ENDED (a discontinued record). The summary gives lake counts both with and without ended records.
-- **What a station measures** is read from its name's subject (the part before "at/near"): the last water word there decides (`RED LAKE RIVER` is a river, `LAKE CREEK` a creek, `ISLAND CREEK RESERVOIR` a reservoir). "Dam" marks a place, not a water body (`CHATTAHOOCHEE RIVER BUFORD DAM` is a river gauge).
+- **What a station measures** is read from its name's subject (the part before "at", "near", "above"/"ab", "below"/"blw" or "in"): the last water word there decides (`RED LAKE RIVER` is a river, `LAKE CREEK` a creek, `ISLAND CREEK RESERVOIR` a reservoir). "Dam" marks a place, not a water body (`CHATTAHOOCHEE RIVER BUFORD DAM` is a river gauge).
 - **`relation`:**
   - `ON_LAKE`: inside the Lake Registry outline, or within 300 m of it (on the dam, intake or bank), with no tailwater cue. A lake named in the subject with "outlet" only in the locator (`MULLETT LAKE AT OUTLET`) is on the lake. Only surface-water NWIS site types are considered; wells, springs, facilities (taps, outfalls), atmospheric and land sites are excluded.
-  - `ON_LAKE_REVIEW`: probably the lake but needs a look. Cases: the tailwater of an upstream dam that sits inside this lake's outline (it reads the lake's upper, riverine end); a stream-type site inside the outline (any stream site whose subject is not a lake or reservoir); a river or canal gauge at the edge of the outline (impounded river or an inflow/outlet channel); a lake-type site named as an inlet or inflow; a station that names another lake (no distinctive name word in common with this lake, or a reservoir named for a creek this lake's name lacks); a lake-type site whose subject names this lake but whose published point is 300 m to 5 km off the outline (NWIS coordinates are often rounded: Houghton Lake MI is 3.8 km off); a point-only lake (no outline); or a site that is also on a neighbouring lake that its name and position match better (chained reservoirs, where the dam gauge sits on both outlines).
+  - `ON_LAKE_REVIEW`: probably the lake but needs a look. Cases: the tailwater of an upstream dam that sits inside this lake's outline (it reads the lake's upper, riverine end); a stream-type site inside the outline (any stream site whose subject is not a lake or reservoir); a river or canal gauge at the edge of the outline (impounded river or an inflow/outlet channel); a lake-type site named as an inlet or inflow (unless its brackets name this lake: NWIS writes the water body measured in brackets, so `KEUKA INLET (KEUKA LAKE)` is ON_LAKE); a station that names another lake (no distinctive name word in common with this lake, or a reservoir named for a creek this lake's name lacks, or a re-regulation lake below the main dam); a site named for this lake but published off the outline, 300 m to 1.5 km out, or up to 5 km for a lake-type site whose subject names it (NWIS coordinates are often rounded: Houghton Lake MI is 3.8 km off; a stream-type site whose subject has a river or creek word not in the lake's name never qualifies this way); a point-only lake (no outline); or a site that is also on a neighbouring lake that its name and position match better (chained reservoirs, where the dam gauge sits on both outlines).
   - `NOT_ON_LAKE`: tailwater, stilling-basin, downstream, inlet/inflow or tributary gauges (creek, brook, branch, draw, wash, arroyo) at the shoreline, or other gauges within 2 km of the outline. Context only, not a lake level; `operator_independence` is `not assessed (not on lake)`.
   - `NONE_FOUND`: no on-lake site. **For a point-only lake** (no Registry outline: the Great Lakes entries, Great Salt Lake and others), only 3 km around one directory point was searched, and `searched` says so; a gauge elsewhere on the lake would be missed.
 - **`identity_check`:** the evidence for the match: position against the outline, name words shared with the lake, NWIS site type, parameter, and pool, dam or tailwater cues in the station name.
@@ -42,26 +42,26 @@
   "INTERNAL_EXPERIMENTAL",
   "NOT_FOR_CUSTOMERS"
  ],
- "generatedAt": "2026-12-17T05:17:04+00:00",
- "csvSha256": "3e1d77cc0c479fe051bfb7a170288617cf55a4c6808326d4c994c21f19a8877d",
- "csvGzSha256": "0a9f729667c4430a82a1af88b9fc6f52f0c7ca95a9cee3e9caeada8922a10e1d",
- "csvRows": 2661,
+ "generatedAt": "2026-12-17T05:27:01+00:00",
+ "csvSha256": "47c1231441d315a558b2bd2cac15febe542da032ee74a5f5ee05feca1afff56c",
+ "csvGzSha256": "77c13cdea6fb334aa52cc714e4affb489e2d8d77759ab15ba06efcbe8c3d6a76",
+ "csvRows": 2660,
  "lakes": 648,
- "lakesWithOnLakeSite": 309,
- "lakesWithOnLakeSiteStrict": 252,
+ "lakesWithOnLakeSite": 308,
+ "lakesWithOnLakeSiteStrict": 253,
  "lakesWithOnLakeElevationSeries": 216,
- "lakesNoneFound": 339,
+ "lakesNoneFound": 340,
  "lakesNoneFoundPointOnlySearch": 46,
  "lakesWithOnLakeGauge": 282,
- "lakesWithOnLakeGaugeStrict": 234,
- "lakesWithOnLakeElevationGaugeStrict": 183,
+ "lakesWithOnLakeGaugeStrict": 235,
+ "lakesWithOnLakeElevationGaugeStrict": 184,
  "lakesWithOnLakeSubDailyGaugeStrict": 205,
  "lakesWithOnLakeGaugeStrictByIndependence": {
   "independent": 0,
   "not independent": 0,
-  "unclear": 234
+  "unclear": 235
  },
- "lakesWithOnlyFieldOrSampleRecords": 27,
+ "lakesWithOnlyFieldOrSampleRecords": 26,
  "lakesWithOnLakeGaugeActive": 243,
  "lakesWithOnLakeGaugeStrictActive": 200,
  "activeMeans": "a level series whose catalog end date is 2026-06-01 or later",
@@ -93,18 +93,18 @@
   "AS": 8
  },
  "seriesRowsByRelation": {
-  "NONE_FOUND": 339,
-  "ON_LAKE_REVIEW": 381,
-  "NOT_ON_LAKE": 1204,
-  "ON_LAKE": 737
+  "NONE_FOUND": 340,
+  "ON_LAKE_REVIEW": 373,
+  "NOT_ON_LAKE": 1208,
+  "ON_LAKE": 739
  },
  "lakeSitePairsByRelation": {
-  "ON_LAKE_REVIEW": 234,
-  "NOT_ON_LAKE": 661,
-  "ON_LAKE": 513
+  "ON_LAKE_REVIEW": 229,
+  "NOT_ON_LAKE": 663,
+  "ON_LAKE": 515
  },
  "onLakeLakeSitePairsByIndependence": {
-  "unclear": 747
+  "unclear": 744
  },
  "lakesWithAnIndependentOnLakeSite": 0,
  "robots": "waterservices.usgs.gov robots.txt HTTP_404_ALLOW_ALL at 2026-12-16T23:15:09+00:00: /nwis/site/ allowed",
@@ -201,7 +201,7 @@
 | Chatfield Reservoir\|CO | OUTLINE | NONE_FOUND | 0 | 0 |
 | Cherry Creek Reservoir\|CO | OUTLINE | - | 1 | 0 |
 | Dillon Reservoir\|CO | OUTLINE | NONE_FOUND | 0 | 0 |
-| Eleven Mile Reservoir\|CO | OUTLINE | - | 0 | 1 |
+| Eleven Mile Reservoir\|CO | OUTLINE | NONE_FOUND | 0 | 0 |
 | Grand Lake\|CO | OUTLINE | NONE_FOUND | 0 | 0 |
 | Horsetooth Reservoir\|CO | OUTLINE | NONE_FOUND | 0 | 0 |
 | John Martin Reservoir\|CO | OUTLINE | 07130000:62614 ELEV SUB_DAILY ACTIVE | 0 | 0 |
@@ -249,7 +249,7 @@
 | Allatoona\|GA | OUTLINE | 02393500:00062 ELEV SUB_DAILY ACTIVE | 0 | 0 |
 | Blackshear\|GA | OUTLINE | NONE_FOUND | 0 | 0 |
 | Burton\|GA | OUTLINE | NONE_FOUND | 0 | 0 |
-| Carters\|GA | OUTLINE | 02381400:00062 ELEV SUB_DAILY ACTIVE | 0 | 1 |
+| Carters\|GA | OUTLINE | 02381400:00062 ELEV SUB_DAILY ACTIVE | 0 | 0 |
 | Clarks Hill / J.S. Thurmond\|GA | OUTLINE | 02193900:00062 ELEV SUB_DAILY ACTIVE | 0 | 2 |
 | Lake Blue Ridge\|GA | POINT_ONLY | NONE_FOUND | 0 | 0 |
 | Lake Russell (R.B. Russell)\|GA | OUTLINE | 02188100:00062 ELEV SUB_DAILY ACTIVE; 02188100:63160 ELEV SUB_DAILY ACTIVE | 0 | 3 |
@@ -330,7 +330,7 @@
 | Melvern Lake\|KS | OUTLINE | 06910997:62614 ELEV SUB_DAILY ACTIVE | 0 | 0 |
 | Milford Lake\|KS | OUTLINE | 06857050:62614 ELEV SUB_DAILY ACTIVE | 0 | 0 |
 | Perry Lake\|KS | OUTLINE | 06890898:62614 ELEV SUB_DAILY ACTIVE | 0 | 0 |
-| Pomona Lake\|KS | OUTLINE | 06912490:62614 ELEV SUB_DAILY ACTIVE | 6 | 2 |
+| Pomona Lake\|KS | OUTLINE | 06912490:62614 ELEV SUB_DAILY ACTIVE | 7 | 1 |
 | Tuttle Creek Lake\|KS | OUTLINE | 06886900:62614 ELEV SUB_DAILY ACTIVE | 0 | 1 |
 | Waconda Lake\|KS | OUTLINE | 06874200:62614 ELEV DAILY ENDED | 0 | 0 |
 | Wilson Lake\|KS | OUTLINE | 06868100:62614 ELEV SUB_DAILY ACTIVE | 0 | 0 |
@@ -452,7 +452,7 @@
 | Fort Peck Lake\|MT | OUTLINE | NONE_FOUND | 0 | 0 |
 | Fresno Reservoir\|MT | OUTLINE | NONE_FOUND | 0 | 0 |
 | Georgetown Lake\|MT | OUTLINE | 12325000:62615 ELEV SUB_DAILY ACTIVE | 0 | 0 |
-| Hebgen Lake\|MT | OUTLINE | 06038000:62614 ELEV SUB_DAILY ACTIVE | 0 | 1 |
+| Hebgen Lake\|MT | OUTLINE | 06038000:62614 ELEV SUB_DAILY ACTIVE | 0 | 0 |
 | Holter Lake\|MT | OUTLINE | NONE_FOUND | 0 | 0 |
 | Hungry Horse Reservoir\|MT | OUTLINE | 12362000:62614 ELEV SUB_DAILY ACTIVE | 0 | 0 |
 | Lake Koocanusa\|MT | OUTLINE | NONE_FOUND | 0 | 0 |
@@ -549,7 +549,7 @@
 | Cranberry Lake\|NY | OUTLINE | NONE_FOUND | 0 | 0 |
 | Great Sacandaga Lake\|NY | OUTLINE | 01323500:62614 ELEV SUB_DAILY ACTIVE; 01323500:62615 ELEV SUB_DAILY ACTIVE | 0 | 0 |
 | Indian Lake\|NY | OUTLINE | 01314500:62614 ELEV SUB_DAILY ENDED; 01314500:62615 ELEV SUB_DAILY ENDED | 0 | 0 |
-| Keuka Lake\|NY | OUTLINE | - | 0 | 1 |
+| Keuka Lake\|NY | OUTLINE | 04232450:62614 ELEV DAILY ENDED | 0 | 0 |
 | Lake Erie\|NY | POINT_ONLY | NONE_FOUND | 0 | 0 |
 | Lake George\|NY | OUTLINE | 04278000:62614 ELEV SUB_DAILY ACTIVE; 04278000:62615 ELEV SUB_DAILY ACTIVE | 1 | 0 |
 | Lake Ontario\|NY | POINT_ONLY | NONE_FOUND | 0 | 0 |

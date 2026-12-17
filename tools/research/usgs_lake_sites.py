@@ -89,8 +89,9 @@ LAKE_NOUNS = ["lake", "lk", "reservoir", "res", "rsvr", "pond"]
 
 
 def subject(station: str) -> str:
-    """The part of a station name before its locator ('X LAKE near TOWN' -> 'X LAKE'; 'Y CREEK AT Z' -> 'Y CREEK')."""
-    s = re.split(r"(?i)\s+(?:at|near|nr|abv|above|@)\s+|,|\s@", station or "", maxsplit=1)[0]
+    """The part of a station name before its locator ('X LAKE near TOWN' -> 'X LAKE'; 'Y CREEK AT Z' -> 'Y CREEK';
+    'MADISON R AB HEBGEN LAKE' -> 'MADISON R'; '110 MILE C IN POMONA RES' -> '110 MILE C')."""
+    s = re.split(r"(?i)\s+(?:at|near|nr|abv|above|ab|below|blw|bl|bel|in|@)\s+|,|\s@", station or "", maxsplit=1)[0]
     return s
 
 
@@ -409,6 +410,10 @@ def relation(lake: dict, site: dict, pos: dict) -> tuple[str, str, list[str]]:
     name = site["name"]
     subj = subject(name)  # pool/river cues come from what the station is ON, not the town it is near
     tail, pool, river = tail_cues(name, subj), has_any(subj, POOL_WORDS), has_any(subj, RIVER_WORDS)
+    # River or creek words that are not part of the lake's own name ('UNNAMED TRIB ... LAKE OAHE', 'TROUT C A SOUTH LAKE TAHOE'):
+    # such a station is a stream that mentions the lake, so the name cannot identify it off the outline. Lake-type sites are exempt:
+    # NWIS typed them as the lake ('ALABAMA RIVER AT MILLERS FERRY DAM', 'RICHELIEU R (LAKE CHAMPLAIN)').
+    stream_words = [w for w in river if w not in words(lake["name"])] if site["siteType"] != "LK" else []
     inflow = has_any(subj, INFLOW_WORDS)
     head = head_noun(subj)
     pool_head = head in POOL_WORDS
@@ -417,13 +422,20 @@ def relation(lake: dict, site: dict, pos: dict) -> tuple[str, str, list[str]]:
     nm = name_match(lake["name"], name)
     # A stream-type site is a stream gauge unless what it names is a pool ('X RESERVOIR AT DAM'); an inflow word always wins.
     stream = (site["siteType"].startswith("ST") and not pool_head) or (bool(inflow) and site["siteType"] != "LK")
-    # A lake-type site named as an inlet or inflow ('KEUKA INLET (KEUKA LAKE)', 'GGB right inflow') may read the lake's inlet arm.
-    lake_inflow = bool(inflow) and site["siteType"] == "LK"
     nm_subject = name_match(lake["name"], subj)
     # A reservoir named for a stream ('ISLAND CREEK RESERVOIR') is that stream's own impoundment unless the lake's name has the
     # stream word too: a shared word such as 'island' (Kerr Reservoir (Buggs Island)) is not identity.
-    creek_reservoir = pool_head and bool(has_any(subj, TRIBUTARY_WORDS)) and not has_any(lake["name"], TRIBUTARY_WORDS)
-    names_other_lake = bool(has_any(subj, LAKE_NOUNS)) and bool(name_tokens(lake["name"])) and (not nm or creek_reservoir)
+    sw = words(subj)
+    hi = max((i for i, w in enumerate(sw) if w == head), default=-1) if head and " " not in head else -1
+    creek_reservoir = (pool_head and hi > 0 and sw[hi - 1] in TRIBUTARY_WORDS
+                       and not has_any(lake["name"], TRIBUTARY_WORDS))
+    # A re-regulation (afterbay) lake is its own pool below the main dam ('CARTERS RE-REGULATION LAKE' is not Carters Lake).
+    rereg = bool(has_any(subj, REREG_WORDS)) and not has_any(lake["name"], REREG_WORDS)
+    names_other_lake = bool(has_any(subj, LAKE_NOUNS)) and bool(name_tokens(lake["name"])) and (not nm or creek_reservoir or rereg)
+    # NWIS names the water body measured in brackets: 'KEUKA INLET (KEUKA LAKE)' reads Keuka Lake.
+    bracket_names_lake = any(has_any(b, LAKE_NOUNS) and name_match(lake["name"], b) for b in re.findall(r"\(([^)]*)\)", name))
+    # A lake-type site named as an inlet or inflow ('GGB right inflow') may read the lake's inlet arm or the stream.
+    lake_inflow = bool(inflow) and site["siteType"] == "LK" and not bracket_names_lake
     kinds = {LEVEL_PARAMS[s["param"]][1] for s in site["series"]}
     ev = []
     if nm:
@@ -469,7 +481,9 @@ def relation(lake: dict, site: dict, pos: dict) -> tuple[str, str, list[str]]:
                 return "ON_LAKE_REVIEW", "WEAK", ev + [LAKE_INFLOW_NOTE]
             return "ON_LAKE", "STRONG" if (nm or site["siteType"] == "LK") else "MODERATE", ev + [
                 "on the shoreline/dam (within 300 m of the water polygon)"]
-        if (d <= NAME_MATCH_M and nm or d <= NAME_MATCH_FAR_M and nm_subject) and (pool or site["siteType"] == "LK") and not tail and not stream and not names_other_lake:
+        named = d <= NAME_MATCH_M and nm or d <= NAME_MATCH_FAR_M and nm_subject and site["siteType"] == "LK"
+        if (named and (pool or site["siteType"] == "LK") and not tail and not stream and not names_other_lake
+                and not stream_words):
             return "ON_LAKE_REVIEW", "MODERATE" if d <= NAME_MATCH_M else "WEAK", ev + [
                 "outside the 300 m shoreline band but the station name and type identify this lake: check the published coordinates"
                 + (f" (coordinate accuracy code {site['coordAccuracy']})" if site.get("coordAccuracy") else "")]
@@ -478,13 +492,15 @@ def relation(lake: dict, site: dict, pos: dict) -> tuple[str, str, list[str]]:
         return None, None, ev
     d = pos["distanceToPointM"]
     ev.insert(0, f"{d} m from the directory point (no Registry outline for this lake)")
-    if d <= POINT_ONLY_M and nm and (pool or site["siteType"] == "LK") and not tail and not stream and not names_other_lake:
+    if (d <= POINT_ONLY_M and nm and (pool or site["siteType"] == "LK") and not tail and not stream and not names_other_lake
+            and not stream_words):
         return "ON_LAKE_REVIEW", "WEAK", ev + ["point-only lake: identity rests on the name and distance; confirm by hand"]
     if d <= POINT_ONLY_M:
         return "NOT_ON_LAKE", "WEAK", ev
     return None, None, ev
 
 
+REREG_WORDS = ["re regulation", "reregulation", "rereg", "regulating", "afterbay"]
 LAKE_INFLOW_NOTE = ("lake-type site named as an inlet or inflow: it may read the lake's inlet arm or the inflowing stream; check")
 OTHER_LAKE_NOTE = ("the station names a lake or reservoir that is not this one (no distinctive name word in common, or a reservoir "
                    "named for a creek this lake's name lacks): possibly a neighbouring lake")
@@ -719,15 +735,20 @@ def bound_site_check(lakes: list[dict], rows: list[dict], sites: dict[str, dict]
 
 
 def write_csv(rows: list[dict], path: str) -> tuple[str, str]:
-    """Writes the CSV gzip-compressed (no name, mtime 0, as `gzip -n`), so the file is reproducible and under the repo's 1 MB
-    limit. Returns (sha256 of the uncompressed CSV, sha256 of the .gz file)."""
+    """Writes the CSV gzip-compressed (no name, mtime 0, OS byte 255), so the file is reproducible on any platform and under the
+    repo's 1 MB limit. Returns (sha256 of the uncompressed CSV, sha256 of the .gz file)."""
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=CSV_COLUMNS, lineterminator="\n")
     w.writeheader()
     for r in rows:
         w.writerow({k: ("" if r.get(k) is None else r.get(k, "")) for k in CSV_COLUMNS})
     data = buf.getvalue().encode("utf-8")
-    gz = gzip.compress(data, compresslevel=9, mtime=0)
+    # GzipFile writes no file name, the given mtime and OS byte 255 on every platform, so the .gz bytes do not depend on the
+    # machine (gzip.compress with mtime=0 copies zlib's OS byte, which differs between macOS and Linux).
+    out = io.BytesIO()
+    with gzip.GzipFile(filename="", mode="wb", fileobj=out, compresslevel=9, mtime=0) as g:
+        g.write(data)
+    gz = out.getvalue()
     open(path, "wb").write(gz if str(path).endswith(".gz") else data)
     return sha256_bytes(data), sha256_bytes(gz)
 

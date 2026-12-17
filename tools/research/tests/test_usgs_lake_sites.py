@@ -297,8 +297,10 @@ def test_inlet_named_with_the_lake_word_is_inflow():
     assert rel("TESTLAKE LAKE INLET AT CT HIGHWAY A NR TESTTOWN, ZZ", lat=SHORE) == ["NOT_ON_LAKE"]
 
 
-def test_lake_type_site_named_as_inlet_needs_review():
-    assert rel("TESTLAKE INLET (TESTLAKE LAKE) AT TESTTOWN ZZ", tp="LK") == ["ON_LAKE_REVIEW"]
+def test_lake_type_site_named_as_inlet_needs_review_unless_the_bracket_names_the_lake():
+    assert rel("GGB RIGHT INFLOW AT BRIDGE (GI-R)", tp="LK") == ["ON_LAKE_REVIEW"]
+    # NWIS brackets name the water body measured (Keuka 04232450, Cayuga 04233500)
+    assert rel("TESTLAKE INLET (TESTLAKE LAKE) AT TESTTOWN ZZ", tp="LK") == ["ON_LAKE"]
 
 
 def test_what_the_station_measures_is_the_last_water_word():
@@ -367,3 +369,38 @@ def test_bound_site_check_lists_bound_sites_not_on_lake():
 def test_scope_counts_fifty_states_and_dc():
     r = rows_for(lake(), rdb({"lat": "36.5"}))
     assert "50 states + DC queried" in r[0]["searched"]
+
+
+def test_far_name_search_is_for_lake_type_sites_only():
+    # review of v2: Hebgen 06037600 'Madison R ab Hebgen Lake', Eleven Mile 06695000 'S PLATTE RIV AB 11-MILE CANYON RES'
+    assert U.subject("MADISON R AB HEBGEN LAKE NR WEST YELLOWSTONE MT") == "MADISON R"
+    assert rel("OTHER R AB TESTLAKE LAKE NR TESTTOWN, ZZ", lat="35.025") == ["NOT_ON_LAKE"]
+    assert rel("TESTLAKE LAKE NR TESTTOWN, ZZ", tp="ST", lat="35.044") == ["NONE_FOUND"]
+
+
+def test_re_regulation_lake_is_another_lake():
+    # Carters 02382400 'CARTERS RE-REGULATION LAKE'
+    assert rel("TESTLAKE RE-REGULATION LAKE NEAR TESTTOWN, ZZ", tp="LK", p="62614") == ["ON_LAKE_REVIEW"]
+    assert rel("TESTLAKE RE-REGULATION LAKE NEAR TESTTOWN, ZZ", tp="LK", p="62614", lat="35.044") == ["NONE_FOUND"]
+
+
+def test_creek_arm_sample_site_in_the_lake_is_not_another_lake():
+    # Pomona 383935095343003 '110 MILE C IN POMONA RES': the creek is not part of a reservoir name here
+    r = rows_for(lake(), rdb({"name": "110 MILE C IN TESTLAKE RES, ZZ", "dt": "qw", "p": "00065"}))
+    assert "not this one" not in r[0]["identity_check"]
+
+
+def test_gzip_bytes_do_not_depend_on_the_platform(tmp_path):
+    U.write_csv(rows_for(lake(), rdb({})), tmp_path / "a.csv.gz")
+    head = (tmp_path / "a.csv.gz").read_bytes()[:10]
+    assert head[:4] == b"\x1f\x8b\x08\x00" and head[4:8] == b"\0\0\0\0" and head[9] == 255
+
+
+def test_tributary_mentioning_the_lake_is_not_identified_by_name_off_the_outline():
+    # Lake Oahe 06361045 'UNNAMED TRIB SWIFT BIRD BAY LAKE OAHE', Scituate 01115120, Tahoe 10336790 'TROUT C A SOUTH LAKE TAHOE'
+    assert rel("UNNAMED TRIB SWIFT BAY TESTLAKE LAKE NR TESTTOWN", lat="35.018") == ["NOT_ON_LAKE"]
+    # a creek word that is part of the lake's own name does not count
+    lk = lake(name="Testcreek Creek Lake")
+    assert rel("TESTCREEK CREEK LAKE NR TESTTOWN, ZZ", tp="LK", lat="35.018", lk=lk) == ["ON_LAKE_REVIEW"]
+    # a lake-type site named for the river at the dam stays a review (Dannelly 02427505 'ALABAMA RIVER AT MILLERS FERRY DAM')
+    assert rel("TESTRIVER RIVER AT TESTLAKE DAM, ZZ", tp="LK", lat="35.018", p="62614") == ["ON_LAKE_REVIEW"]
