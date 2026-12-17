@@ -207,7 +207,7 @@ def test_clarity_that_stops_passing_gets_unknown_once():
 WT_NOW = dt.datetime(2026, 7, 15, 3, 0, tzinfo=dt.timezone.utc)
 
 
-#: The fixture's Guntersville sensor, as a verified own sensor (the real list verifies none yet).
+#: The fixture's Guntersville sensor, as a verified own sensor (the real list does not include Guntersville).
 OWN = {"Guntersville|AL": "USGS:03573500"}
 
 
@@ -368,10 +368,45 @@ def test_a_missing_or_malformed_own_sensor_list_withdraws_stored_copies_and_is_r
     assert wt_plan(previous={**before, **writes}, own=None)[0] == {}
 
 
-def test_the_shipped_own_sensor_list_verifies_no_lake_yet_so_every_lake_stays_model_only():
-    """Prepared, not enabled: the real list has every directory sensor UNVERIFIED, so with the switch on and BETA every lake would still
-    get no copy. Verifying a lake is a reviewed change to customer_water_temp_own_sensors.json (update this pin in that PR)."""
-    assert WT.own_sensors() == {}
+# The site check of 2026-12-16 (Engine night 2, docs/brains/WATER_TEMP_OWN_SENSOR_SITE_CHECK_2026-12-16.md): IN_LAKE sites only.
+VERIFIED_OWN_SENSOR_LAKES = {
+    "Assawompset Pond|MA",
+    "Calcasieu Lake|LA",
+    "Cheney Reservoir|KS",
+    "Clarks Hill / J.S. Thurmond|GA",
+    "Deep Creek Lake|MD",
+    "Detroit Lake|OR",
+    "Dworshak Reservoir|ID",
+    "Falls Lake|NC",
+    "Great Salt Lake|UT",
+    "Hoover Reservoir|OH",
+    "Indian Lake|OH",
+    "Lake Champlain|VT",
+    "Lake Darling|ND",
+    "Lake Gogebic|MI",
+    "Lake Mattamuskeet|NC",
+    "Lake Monona|WI",
+    "Lake Russell (R.B. Russell)|GA",
+    "Lake Strom Thurmond (Clarks Hill)|SC",
+    "Lake Union|WA",
+    "Malheur Lake|OR",
+    "Milford Lake|KS",
+    "Storm Lake|IA",
+    "Upper Klamath Lake|OR",
+    "Walker Lake|NV",
+    "West Grand Lake|ME",
+}
+
+
+def test_the_shipped_own_sensor_list_verifies_only_the_checked_in_lake_sites():
+    """Only sites with clear IN_LAKE evidence, or an owner-accepted exception (Great Salt Lake), are verified; UNCLEAR sites stay
+    unverified. The switch and readiness are unchanged, so nothing is published. Changing a lake's verification is a reviewed change to customer_water_temp_own_sensors.json (update this pin)."""
+    own = WT.own_sensors()
+    assert set(own) == VERIFIED_OWN_SENSOR_LAKES
+    assert not {"Lake Pend Oreille|ID", "Okatibbee Lake|MS", "Rend Lake|IL", "Wappapello Lake|MO"} & set(own)
+    doc = json.load(open(WT.OWN_SENSORS_FILE))
+    assert all(e["siteCheck"].startswith("IN_LAKE") for e in doc["sensors"] if e["verified"])
+    assert all(e["siteCheck"].startswith("PENDING (UNCLEAR") for e in doc["sensors"] if not e["verified"])
     writes, why = WT.plan(WT_GOLDEN, {}, readiness="BETA", now=WT_NOW, env=ON, **RUN)
     assert writes == {} and why["Guntersville|AL"] == "NOT_OWN_SENSOR"
 
