@@ -582,7 +582,7 @@ public enum LakeBrainRunner {
         return entry
     }
 
-    struct ValidationSummary: Codable, Equatable {
+    struct ValidationSummary: Codable, Equatable, Sendable {
         var brainId: String
         var modelVersion: String
         var validationVersion: String
@@ -594,12 +594,16 @@ public enum LakeBrainRunner {
         var notes: [String]
     }
 
-    static func validationSummary(result: LakeBrainRunResult, now: Date) -> ValidationSummary {
-        ValidationSummary(brainId: LakeBrainSpec.brainId, modelVersion: LakeBrainSpec.modelVersion, validationVersion: "none",
-                          status: "NOT_VALIDATED", lastRunAt: BrainPlatform.iso(now), holdoutType: "none", sampleCount: 0,
-                          lakeCount: result.lakes.filter { $0.state != nil }.count,
-                          notes: ["No classification checks exist yet; readiness is capped at BETA.",
-                                  "Method cross-check (not a validation): Lake Hartwell's computed seasonal band is compared with the CWMS-published percentile series in the pilot report."])
+    /// NOT_VALIDATED unless a committed result passed and the owner approved it (LakeValidationGate; both are nil today).
+    static func validationSummary(result: LakeBrainRunResult, now: Date, evidence: LakeValidationEvidence? = LakeValidationGate.committed,
+                                  approval: LakeValidationApproval? = LakeValidationGate.approval) -> ValidationSummary {
+        if case .publish(let summary) = LakeValidationGate.decide(evidence: evidence, approval: approval, brainId: LakeBrainSpec.brainId,
+                                                                  modelVersion: LakeBrainSpec.modelVersion, now: now) { return summary }
+        return ValidationSummary(brainId: LakeBrainSpec.brainId, modelVersion: LakeBrainSpec.modelVersion, validationVersion: "none",
+                                 status: "NOT_VALIDATED", lastRunAt: BrainPlatform.iso(now), holdoutType: "none", sampleCount: 0,
+                                 lakeCount: result.lakes.filter { $0.state != nil }.count,
+                                 notes: ["No classification checks exist yet; readiness is capped at BETA.",
+                                         "Method cross-check (not a validation): Lake Hartwell's computed seasonal band is compared with the CWMS-published percentile series in the pilot report."])
     }
 
     static func sourceRecords(_ lakes: [LakeBrainLakeResult], now: Date) -> [String: (BrainDataSourceStatus, BrainSourceHealth)] {
