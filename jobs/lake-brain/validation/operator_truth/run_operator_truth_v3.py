@@ -719,8 +719,6 @@ def evaluate_all(sample: dict, stores: dict) -> dict:
             r = evaluate_pair(lake, c, pobs, perr, tobs, terr, is_truth)
             r["lakeStatus"], r["reasons"] = lake["status"], c.get("reasons") or []
             (verdict_rows if is_truth else report_rows).append(r)
-        if truth is not None and not truth_seen:
-            raise SystemExit(f"REFUSED: {lake['lakeId']}: the frozen truth is not among its candidates")
     key = lambda x: (x["lakeId"], x["truthSource"], x["truthSeries"])
     verdict_rows.sort(key=key)
     report_rows.sort(key=key)
@@ -743,6 +741,8 @@ def preflight(sample: dict, stores: dict) -> list[str]:
             if c["status"] in RUN_STATUSES and c.get("datumConstantFt") is not None:
                 problems.append(f"{lake['lakeId']} {c['series']}: datumConstantFt is not applied by this evaluation")
         if lake["status"] == "VERDICT":
+            if lake["truth"] not in lake["candidates"]:
+                problems.append(f"{lake['lakeId']}: the frozen truth is not among its candidates")
             if (lake["lakeId"], BS3.series_id(lake["primary"])) not in stores["bound"]["index"]:
                 problems.append(f"{lake['lakeId']}: value series not in the bound store")
             t = lake["truth"]
@@ -869,9 +869,11 @@ def result_step(ledger, out: str, inputs: dict, compute, write, sleep=time.sleep
             await_listed(lambda: ledger.confirm_started(EVAL_STEP, EVAL_KEY), sleep=sleep)
         result = compute(run)
         computed = True
-        outputs = write(result, run)
-        with signals_blocked():
+        with signals_blocked():                       # held from here until complete() returns: no window to leave it open
+            outputs = write(result, run)
             retry_ledger(lambda: ledger.record_outputs(EVAL_STEP, EVAL_KEY, outputs), "record_outputs", sleep=sleep)
+            small = result_summary(result)
+            retry_ledger(lambda: ledger.complete(EVAL_STEP, EVAL_KEY, outputs=outputs, result=small), "complete", sleep=sleep)
     except BaseException as e:                        # noqa: BLE001 - Ctrl-C and signals too
         if not computed:
             with signals_blocked():
@@ -880,9 +882,6 @@ def result_step(ledger, out: str, inputs: dict, compute, write, sleep=time.sleep
                 except Exception as e2:               # noqa: BLE001
                     print(f"abort_before_result failed: {e2}", flush=True)
         raise
-    small = result_summary(result)
-    with signals_blocked():
-        retry_ledger(lambda: ledger.complete(EVAL_STEP, EVAL_KEY, outputs=outputs, result=small), "complete", sleep=sleep)
     publish(out, "result", ledger.result_text(EVAL_STEP, EVAL_KEY), run)
     try:
         with signals_blocked():
