@@ -9,14 +9,17 @@ in Sector_Engine #328. No manual, gauge page or level was opened.
 
 ## 1. What is searched
 
-Two work lists, built by script from run 2's rows and the committed bindings, then committed before the first search:
+Two work lists, built by script from run 2's rows, the committed bindings and the bound gauges' coordinates and datum (the metadata lookup in section 9,
+step 3 of the draft), then committed before the first search:
 
 - **List O (who owns it):** every `USACE_UNLABELLED` CWMS or a2w series that would pass rules 1 and 3 to 7 of section 4 if its owner, and the owner of the
-  series it is compared with, were known. It covers candidates and value series. A value series is listed when its lake has at least one such candidate.
+  series it is compared with, were known. It covers candidates and value series. A value series is listed when its lake has at least one candidate **of any provider** (USGS included) that would pass on
+  the same terms.
   Rule 6's unknown-fallback test is treated as passed here, because list R settles it. A series is listed once, whatever the number of lakes.
 - **List R (what it relays):** every bound fallback with no known location (`nwps`, `tva`, `hads`) on an evaluable lake.
 
-Each list is in ascending text order of `provider`, `station`, `series`. A cwms and an a2w entry for the same office and series id are one entry.
+Each list is in ascending text order of `provider`, `station`, `series`. A cwms and an a2w entry for the same office and series id are one
+entry, written `cwms`, `<office>`, `<series>`.
 
 ## 2. Sources for list O
 
@@ -46,46 +49,58 @@ All must hold:
    maintains** the gauge.
 2. The quote, or the table or heading it sits under, shows that the gauge measures **this lake's pool** (pool, headwater, forebay, reservoir or lake level, at
    this dam).
-3. Nothing opened for this series names anyone else as owner, operator or maintainer of a pool gauge on this lake. This includes USGS running a gauge
+3. The document ties that gauge to **this series' own CWMS location**: it gives the same CWMS location id, NWS id, GOES platform id or USGS number as the
+   O1 record, or coordinates within 300 m of it. A sentence about "the pool gauge" without such a tie is not enough, even if only one gauge is known.
+4. Nothing opened for this series names anyone else as owner, operator or maintainer of a pool gauge on this lake. This includes USGS running a gauge
    the Corps pays for.
-4. The series' own version label does not name another owner (a power company, a water district, TVA).
+5. The series' own version label does not name another owner (a power company, a water district, TVA).
 
-Paying for a gauge, publishing its data, using it, or owning the dam is not enough. Anything else is `NOT_FOUND`, with one reason:
-`NOTHING_OPENED`, `NO_OWNER_NAMED`, `OTHER_OWNER_NAMED`, `CONFLICT` (condition 3 fails although condition 1 holds), `LABEL_NAMES_OTHER`.
+Paying for a gauge, publishing its data, using it, or owning the dam is not enough. Anything else is `NOT_FOUND`, with the first reason
+that applies: `LABEL_NAMES_OTHER` (condition 5), `NOTHING_OPENED`, `CONFLICT` (condition 4 fails and 1 holds), `OTHER_OWNER_NAMED` (4 fails, 1 does not hold),
+`NO_OWNER_NAMED` (1), `NOT_THIS_POOL` (2), `GAUGE_NOT_IDENTIFIED` (3). A reason never stops the remaining steps.
 
 The document's date is recorded with every `FOUND`. An old document still counts; the report gives the number of `FOUND` entries older than 10 years.
 
 ## 4. Source and rule for list R
 
 One source: the NWS HADS platform definitions, `https://hads.ncep.noaa.gov/compressed_defs/all_dcp_defs.txt`, fetched once for the whole list. It holds platform
-records, not levels. NWPS and `tva.com` are never read. If this file cannot be read, or its fields cannot be told apart from the format HADS publishes, every entry is `NOT_FOUND`.
+records, not levels. NWPS and `tva.com` are never read. The census lists HADS as a source it does not query and never counts as truth. That stands: here HADS
+only identifies a platform, outside the census, and is never truth.
 
-An entry is `FOUND` only when the file has **exactly one** platform under the fallback's NWS location id and that record gives its coordinates, its
+The parser is written from the format HADS publishes, with each field's position and the owner-code table (that of `LAF-2026-12-16.2` in Sector_Engine #328)
+fixed in code, and is reviewed and committed before the file is fetched. If the file cannot be read or does not fit that format, every entry is `NOT_FOUND`.
+
+An entry is `FOUND` only when the fallback's series ends in `RG` (sent by GOES satellite, which is what HADS lists; other codes may come from somewhere
+else) and the file has **exactly one** platform under the fallback's NWS location id and that record gives its coordinates, its
 owner and the fallback's physical element (the first two letters of its series, e.g. `HP`). `relays` is then the platform's id, owner, name and
 coordinates. Every `tva` entry is `NOT_FOUND`, because no readable source exists.
 
-`FOUND` does not clear a candidate by itself. Rule 4.6 still compares the named platform with the candidate, and bars the candidate as the same gauge
-when it is within 300 m, or when the platform's name or record gives the candidate's USGS site or CWMS location.
+`FOUND` does not clear a candidate by itself. Rule 4.6 of the draft still compares the named platform with the candidate, with a wider distance when both
+belong to the same agency or the platform's owner code is not in the table.
 
 ## 5. Access
 
-GET only, with no login. robots.txt is read per host and followed as the census follows it (RFC 9309; 401, 403, 429, 5xx or no answer means do not read). One request
-per second per host, at most 2 retries. Refusals are logged as `ROBOTS`, failures as `UNREACHABLE`, unreadable files as `UNREADABLE`.
+GET only, with no login. robots.txt is read per host and followed as the census follows it (RFC 9309; 401, 403, 429, 5xx a redirect or no answer means do not read). Page redirects are not followed. One request
+per second per host, at most 2 retries. Refusals are logged as `ROBOTS`, failures as `UNREACHABLE`, unreadable files as `UNREADABLE`. `usace.army.mil` and
+`hads.ncep.noaa.gov` publish US Government work; a page whose own notice forbids automated use is not read and is logged `TERMS`.
 
 ## 6. Log, check and redo
 
 - **Log,** one line per address, in order: list, entry, step, query, address, UTC time, sha256 of what was read, document date, outcome, and
   `levelShown` (yes if a level for that lake was on the page; the level itself is never written down).
-- **Outputs:** `origin-evidence.v3b.json` (`provider`, `series`, `origin`, `evidence`), `fallback-relays.v3b.json` (`provider`, `series`, `relays`,
+- **Outputs:** `origin-evidence.v3b.json` (`provider`, `station`, `series`, `origin`, `evidence`), `fallback-relays.v3b.json` (`provider`, `station`, `series`, `relays`,
   `evidence`) and the log. `evidence` holds the address, the date read, the document date and the quoted line. Every entry of both work lists appears in the log with its final result.
 - **Stop:** the pass ends when both lists have been gone through once. It may be paused and resumed at the next entry; nothing already done is repeated.
   Nobody counts the qualifying lakes before it ends.
 - **Check and redo:** as in section 5 of the draft. An independent reviewer checks every `FOUND` and repeats 20 `NOT_FOUND` series with this same
-  procedure, and one redo is allowed. For this check, the series string is `provider|station|series`.
+  procedure, and one redo is allowed. The 20 come from **list O only**, and the series string is `cwms|<office>|<series>`. List R is checked in full by
+  re-running the parser on the saved file, matched by its sha256; any difference counts as a failed repeat.
 
 ## 7. Limits
 
 - Search results change from day to day, so a repeat may open other pages. The 20-series repeat is what measures this.
 - A manual can be out of date about who runs a gauge.
-- HADS shows which platform transmits under an NWS id. It does not prove that every NWPS value for that id came through it.
-- Some USACE sites may refuse automated reading. Their gauges then stay `NOT_FOUND`, which can only lower the number of qualifying lakes.
+- HADS shows which platform transmits under an NWS id. It does not prove that every NWPS value for that id came through it. The
+  `RG` condition and the wider same-agency distance lower this risk but do not remove it.
+- Some USACE sites may refuse automated reading. Manuals
+  often name a gauge without an id. Both leave gauges `NOT_FOUND`, which can only lower the number of qualifying lakes.

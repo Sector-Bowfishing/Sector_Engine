@@ -5,7 +5,7 @@ Standards: the Cortex tooling was not available in this cloud session (`CORTEX_H
 Approval: Owner approval 2026-12-17 (Sector_Ops #51 comment 7823195955), which answers the draft's section 10 and names its section 9 as the next step.
 
 ## Done
-- `PREREGISTRATION_v3b.DRAFT.md`: the four answers recorded, and the #324 result named, as the draft requires. No threshold, rule or window changed.
+- `PREREGISTRATION_v3b.DRAFT.md`: the four answers recorded, and the #324 result named, as the draft requires. No threshold or window changed. One rule is stricter: in 4.6, a gauge relayed by a fallback must be at least 1,000 m from the candidate, not 300 m, when their owners are the same or unknown.
 - `ORIGIN_EVIDENCE_PROCEDURE_v3b.md` + `.sha256`: the fixed search for who owns a CWMS gauge and which gauge an NWS fallback relays, committed before census run 2. A test keeps the lock.
 
 ## Choices made
@@ -14,3 +14,6 @@ Approval: Owner approval 2026-12-17 (Sector_Ops #51 comment 7823195955), which a
 
 ## Not done
 No manual, gauge page, level or census metadata was read. Still open from section 9: census run 2 (rules id, per-state budget, ledger binding), the freeze script, the evidence pass, the runner. No census rule, binding, list, score, rubric, status or published value changed.
+
+## Review
+Independent review, round 1 (20953c50): NOT CLEAN, 1 HIGH (evidence was not tied to the series' own gauge), 4 MEDIUM, 7 LOW. All addressed in the next commit, every one in the stricter or clearer direction. Later rounds are on the PR.

@@ -59,7 +59,7 @@ with the reason:
 - TVA-primary lakes (the public feed covers 48 h);
 - NWPS-primary lakes (the NWS redistributes another agency's gauge);
 - a2w-primary lakes whose CWMS office is not evidenced in committed metadata (v2's rule A1);
-- RISE-primary lakes, while `data.usbr.gov`'s robots.txt disallows the host.
+- RISE-primary lakes, while `data.usbr.gov`'s robots.txt disallows `/rise/api`.
 
 ## 4. Which truth may count
 
@@ -89,7 +89,9 @@ A candidate enters the verdict only when all hold:
    - a gauge named in `batch2Check.secondSource`.
 
    A bound fallback whose location is unknown (TVA, NWPS, HADS) could be the candidate itself, so every candidate on that lake is report-only unless a
-   public record, found by the section 5 procedure, names the gauge the fallback relays and it is a different one. Where `corroboratedBy` names an agency (60 reviewed lakes), every candidate from that agency on that lake is report-only, because the record does not say
+   public record, found by the section 5 procedure, names the gauge the fallback relays and it is a different one. "Different" then means more than 300 m away when the two owners are
+   known and differ, and at least 1,000 m away (the census's `otherSiteMinDistanceM`) when they are the same or either is unknown, because published coordinates are not always the
+   sensor's. Where `corroboratedBy` names an agency (60 reviewed lakes), every candidate from that agency on that lake is report-only, because the record does not say
    which gauge was compared. "Recorded" means recorded in `bindings.proposed.v1.json` or `bindings.batch2.v1.json` at the freeze commit. If nothing is
    recorded there, the rule does not apply.
 7. **This lake's gauge, used once.** The census's S7 test, which the census itself applies only to unbound lakes, is applied to every truth across all
@@ -108,7 +110,7 @@ The 7 lakes of v2's verdict set get no special treatment. Their v2 truths are bo
 
 ## 5. Origin evidence
 
-A committed JSON list, `{provider, series, origin, evidence}`, with origin `USACE`. It covers both value series and candidates. Each entry needs a
+A committed JSON list, `{provider, station, series, origin, evidence}`, with origin `USACE`. It covers both value series and candidates. Each entry needs a
 **public document or page from the owning agency** that names who operates the sensor behind that series (a district water-control page, a project data
 sheet), with its URL, the date read and a quoted line. Not evidence: the series name, the office that serves it, closeness of values, or a person's or
 model's inference. If the owner is anyone else (a power company, a water district, TVA), the series stays `UNCERTAIN`. Robots and terms rules are the
@@ -126,7 +128,7 @@ often show current levels, the search itself is fixed so that nobody can stop, o
   `sha256("lake-operator-truth-v3b|" + series)`. If any repeat finds evidence, the pass is void. It may be redone once, in
   full, under a corrected procedure committed first; both logs are kept and published. A second failure ends this protocol id.
 
-Findings about which gauge a fallback relays go in a second list, `{provider, series, relays, evidence}`, with the same URL, date and quote. The evidence
+Findings about which gauge a fallback relays go in a second list, `{provider, station, series, relays, evidence}`, with the same URL, date and quote. The evidence
 file, that list and the log are pinned by sha256 in the registration.
 
 ## 6. Window: nights that have not happened yet
@@ -166,8 +168,8 @@ Answered 2026-12-17 (Owner approval, Sector_Ops #51 comment 7823195955; his "Yes
 1. **Judge independence against the series being tested, not every series bound to the lake (4.1)? Yes.** v3b tests only that series, the gauges that
    helped choose the lake are barred by 4.6, and the other comparisons are still reported.
 2. **May evidence also resolve `-rev` series (case D)? No,** until a USACE source shows what `-rev` is. Allowing it would raise case C's lower figure
-   from 50 lakes to 76. A later yes needs a new answer from Michael before the freeze.
-3. **Leave RISE-primary lakes out while `data.usbr.gov`'s robots.txt disallows the host? Yes.**
+   from 50 lakes to 76.
+3. **Leave RISE-primary lakes out while `data.usbr.gov`'s robots.txt disallows `/rise/api`? Yes.**
 4. **May a v3b `PASS` set `/validation/lake-brain` to `PARTIAL`? No** (#51 comment 7796562874; unchanged).
 
 ## 11. Limitations
