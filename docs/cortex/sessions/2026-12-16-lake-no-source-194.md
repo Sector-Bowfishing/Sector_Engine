@@ -178,3 +178,28 @@ points at the re-run; "exactly" softened; a pointer to the still-open findings 4
 **Round 2** (separate agent): all seven fixes confirmed; minor CHANGES NEEDED, fixed: A rounds to 6.3 with up to one state not observed
 (6.2 from two, 99.3 %); thresholds recorded per state in `no-source-194-rerun-2026-12-17/sweep_by_state.txt`; MHD's channel-capacity
 flow level named. `research-check --closeout`: 0.
+
+## Part 5 (2026-12-17): review findings 4–10 and the LOW items (approved-work runner, cloud)
+
+Standards: the Cortex tooling is not available in this cloud session (`CORTEX_HOME` unset); the repository's CLAUDE.md was followed.
+
+**Request.** The rest of the independent review of #325, left open by part 4. Same approval and limits (#51 comment 7787510262); draft only.
+
+**Work.** Text only. Each finding was checked against this repository (bindings, review protocol, full-pool table, Vegetation knowledge file,
+the group CSV) and the drafts #327 (`ec5dd6c3`) and #328 (`f3adb7b1`). No provider was contacted, no score or rule was re-run, and nothing
+held on the Mac mini was read.
+
+| Finding | Answer |
+|---|---|
+| 4 Riffe | USGS 14234800 named in both reports; reader is the existing CWMS one (NWDP); group CSV label changed to match (no score input changed) |
+| 5 R8 stricter | Stated, with the two precedents |
+| 6 Lillinonah, times | Already live in part 3; the table header now says where the times are |
+| 7 Chicot | R9 marked not independent; LVGA4 recorded as a lead, with its limits |
+| 8 Great East | Terms hold added |
+| 9 Becks Pond | Hard flag added; 6 of 7 DEOS ponds are clean |
+| 10 Operator terms | Four operators moved to "permission needed"; 9 of the 26 lakes |
+| LOW | Nadir count 11 of the 140; Burt Lake R5; Pymatuning "new" scoped; Marion area in the Vegetation file added to the fix list |
+
+The LOW notes on "97 %" and "never moves" were already answered by the part 4 tables.
+
+**Not done.** Gap renumbering (CG-3.1-29 and -30 are also used by #324, #327 and #328): at merge. Scenario B without the 9 lakes was not scored.

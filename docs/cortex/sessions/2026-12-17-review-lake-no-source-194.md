@@ -8,6 +8,9 @@ so they are not edited here; both reports carry a note that points to this file.
 
 N194 = `LAKE_BRAIN_NO_SOURCE_194_2026-12-16.md`, B3 = `LAKE_BRAIN_BATCH3_BINDING_DRAFT_2026-12-16.md`.
 
+**Status, later on 2026-12-17:** findings 1–3 were answered by the re-run (session record of the 194 lakes, part 4), findings 4–10 and the LOW
+items in the text (part 5). Gap renumbering is left for merge. The findings below are kept as written.
+
 ## HIGH
 
 1. **"Plan and flood pool confirmed" is not supported for Mansfield Hollow CT or Marion KS** (checked). B3 lists only Top of Normal and
