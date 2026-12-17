@@ -30,7 +30,7 @@ Under the current rule (`lake-brain-score-v1`, `scoring.score_lake`):
 
 - **Published value: unchanged at 5.0 in every realistic case.** Lake is held at the 5.0 validation cap (`NOT_VALIDATED`); the estimated uncapped value is **6.3**.
 - **Per lake: 188 of the 189 lakes that could be added would lower the uncapped score.** Only **Marion Reservoir KS** raises it (+0.5 × 1000), through its Corps flood pool. Neither Marion nor Mansfield Hollow CT has an operator plan as documented (no zone bottom was found), and Mansfield Hollow publishes no flood-pool bottom either, so it lowers it (−1.2). The reason is the rule itself: the quality dimensions are fleet averages, and today's 294 lakes average 53.5 of the 65 quality points, which a natural lake without an operator plan or flood pool cannot match.
-- **In aggregate, gauge lakes help:** adding the 23 gauge-grade lakes alone lowers the exact uncapped value 6.349 → 6.257 (317 lakes, 48.9 %, just short of the 50 % coverage step). That still rounds to 6.3 only if every one of today's states is `OBSERVED`; at 99 % or less, or if Riffe has no readable history, it is 6.2. Adding all 49 gauge lakes crosses 50 % and gives **6.5**.
+- **In aggregate, gauge lakes help:** adding the 23 gauge-grade lakes alone lowers the exact uncapped value 6.349 → 6.257 (317 lakes, 48.9 %, just short of the 50 % coverage step). That still rounds to 6.3 only while at most one of today's states is not `OBSERVED` (≥ 99.7 %); from two (99.3 %), or if Riffe has no readable history, it is 6.2. Adding all 49 gauge lakes crosses 50 % and gives **6.5**.
 - **Satellite-only lakes pull the uncapped value down to the cap:** adding the 140 satellite-only lakes gives 5.0; adding everything (189) gives 4.987, which still publishes 5.0 down to 93 % of today's states `OBSERVED`; from about 92.5 % (22 of 294 not observed) the published value falls to **4.9** (the scorer rounds each dimension, so the exact value alone does not give the threshold). Once validation is no longer `NOT_VALIDATED`, the same additions would show: 7.1 today vs 5.7 with every lake added.
 
 ## 2. What was searched
@@ -121,7 +121,7 @@ History "at onboarding" is what the engine could read on day one, as measured in
 
 Coverage needs 324 lakes for the 50 % step (30 more) and 486 for 75 % (192 more). C stops at 74.5 %, so the 75 % step (+0.4) is not reached even with every source found here.
 
-**Sensitivity** (`no-source-194-rerun-2026-12-17/sensitivity.txt`): the one assumed fact is the share of today's 294 states that are `OBSERVED`. C still publishes 5.0 down to 93 % (exact 4.9435, checked with the scorer at 1 % steps); from 92.5 % it publishes **4.9** (exact 4.927 at 90 %). D publishes 5.0 down to 90 % (exact 4.956). A and B never move the published value; A's uncapped value is 6.2 at 99 % and below.
+**Sensitivity** (`no-source-194-rerun-2026-12-17/sensitivity.txt`, and per state in `sweep_by_state.txt`): the one assumed fact is the share of today's 294 states that are `OBSERVED`. C still publishes 5.0 with up to 21 states not observed (92.9 %, exact 4.9435); from 22 (92.5 %, exact 4.9414) it publishes **4.9** (exact 4.927 at 90 %). D publishes 5.0 down to 90 % (exact 4.956). A and B never move the published value; A's uncapped value is 6.2 from two states not observed (99.3 %).
 
 ## 5. Decisions for Michael (nothing here is done)
 

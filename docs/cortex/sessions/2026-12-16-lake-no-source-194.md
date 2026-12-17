@@ -174,3 +174,7 @@ logic unchanged. Fixed: C's 4.9 threshold is about 92.5 % `OBSERVED` by the scor
 Mansfield Hollow's levels are all pool stage and its Bottom of Normal (210.01 Nov–Apr, 213.51 May, 211.51 Jun–Oct) makes a zone only
 from November to April; Marion's satellite class in the group CSV is LIKELY (the reports' own outline correction); the scenario caption
 points at the re-run; "exactly" softened; a pointer to the still-open findings 4–10; A's uncapped is 6.2 at 99 % `OBSERVED` and below.
+
+**Round 2** (separate agent): all seven fixes confirmed; minor CHANGES NEEDED, fixed: A rounds to 6.3 with up to one state not observed
+(6.2 from two, 99.3 %); thresholds recorded per state in `no-source-194-rerun-2026-12-17/sweep_by_state.txt`; MHD's channel-capacity
+flow level named. `research-check --closeout`: 0.
