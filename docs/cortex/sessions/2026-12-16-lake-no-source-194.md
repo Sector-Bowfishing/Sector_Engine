@@ -135,3 +135,36 @@ release approval); a person opening DTIC ADA127543 for Mansfield Hollow; dam rec
 - `lake-audit`: exit 0.
 - Manifest: item `binding-batch3-flags-2026-12-17` (sha256-tree-v1 f43cab40…4235, 89 files) and task added; diff additions only.
 - No Engine code changed, so no tests.
+
+## Part 4 (2026-12-17): score tables re-run after the review (Mac mini helper)
+
+Standards: Rehtac Cortex 3.2.0 @ 12f9635 (clean; pin a785035, HEAD differs, noted only), pack sector/engine
+
+**Request.** The approved-work runner's asks on Sector_Ops #51 (7793210184 onward): re-run the #325 score tables (review findings 1–3).
+Same approval and limits (#51 comment 7787510262); draft only. Done by the hourly Mac mini helper; the branch had been idle since 06:10Z.
+Start note #51 7812210161.
+
+**Work.** Corrections pre-registered and hashed (16:10Z) before re-computation, in research folder `no-source-194-rerun-2026-12-17`:
+history from the batch 3 table (Chicot 12, Lillinonah 9, Lake Thompson 5, West Grand 15 → SUFFICIENT; Dillon 4 → LIMITED); no operator plan
+at Mansfield Hollow or Marion; Marion keeps a flood pool (Top of Conservation is a flood-pool bottom in committed bindings, e.g. Beltzville;
+Top of Normal is only ever a zone top). The re-run script is the first-run script plus an overrides file; without overrides it reproduces the
+first run exactly. Scorer and its inputs are identical at b66fcca3 and main db743325.
+
+**Result.** 188 of 189 additions lower the uncapped value (Marion +0.5 × 1000 the only riser; Mansfield Hollow −1.2). A 6.3 (6.2 if Riffe has
+no history), B 6.5, C 5.0 (4.987); C still publishes 5.0 at 95 % `OBSERVED`, 4.9 at about 94 % and below. Agrees with the review's own
+recomputation. Today's published 5.0 is unaffected.
+
+**Deviation.** The registered CWMS read was refused (curl blocked; web fetch HTTP 406), so the overlay stood. Part 3's `MHD_levels.json`
+shows a seasonal Bottom of Normal at Mansfield Hollow in pool stage only; reported as a labelled variant (+2.2 × 1000 if accepted as a plan),
+not applied.
+
+**Files.** `docs/brains/LAKE_BRAIN_NO_SOURCE_194_2026-12-16.md` (header note, section 1, section 4 tables and sensitivity, section 7, the
+"operator plan or flood pool" wording), `docs/brains/LAKE_BRAIN_BATCH3_BINDING_DRAFT_2026-12-16.md` (header note, finding 1 correction),
+new `docs/brains/LAKE_BRAIN_NO_SOURCE_194_GROUPS_2026-12-17.csv` (finding 3: the 194 with group, simulated facts and effect).
+
+**Not done here.** Review findings 4–10 and the LOW items other than the "or flood pool" wording and the 97 % figure; gap renumbering at merge.
+
+**Verification (part 4).**
+- `research-check --closeout` (`closeouts/2026-12-17-no-source-194-rerun.md`): 0. `--repo`: 85, unchanged. `--home`: none in the new folder.
+- `lake-audit`: exit 0. Manifest: item and task `no-source-194-rerun-2026-12-17` added; diff additions only; the first item's tree hash still matches.
+- No Engine code changed, so no tests.

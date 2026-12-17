@@ -1,8 +1,11 @@
 # Lake level: public sources for the 194 lakes with no level source (draft, 2026-12-16)
 
-> **Independent review, 2026-12-17: changes needed.** The score figures below predate the history measured in the batch 3 draft,
-> and the Mansfield Hollow and Marion operating plans are not confirmed. See
-> `docs/cortex/sessions/2026-12-17-review-lake-no-source-194.md`.
+> **Score tables re-run 2026-12-17** after the independent review (`docs/cortex/sessions/2026-12-17-review-lake-no-source-194.md`,
+> findings 1–3). The figures below now use the history measured in the batch 3 draft (Chicot 12, Lillinonah 9, Lake Thompson 5,
+> West Grand 15 complete years; Dillon 4) and no operator plan at Mansfield Hollow or Marion (Marion keeps a flood pool: its Top of
+> Conservation is a flood-pool bottom, as at Beltzville). Re-run files: `SectorResearch/lake-brain/research/no-source-194-rerun-2026-12-17/`
+> (pre-registered and hashed before the run; the re-run script reproduces the first run exactly without the corrections). Per-lake
+> groups: `docs/brains/LAKE_BRAIN_NO_SOURCE_194_GROUPS_2026-12-17.csv`. Today's published 5.0 is unaffected.
 
 **Status: DRAFT research, evidence only.** Nothing here binds a lake, changes the accepted lists, `LakeSourceBindingsGenerated.swift`, a knowledge release, a score, a rubric or the validation status. Labels: `INTERNAL_EXPERIMENTAL`, `NOT_FOR_CUSTOMERS`.
 
@@ -24,9 +27,9 @@
 Under the current rule (`lake-brain-score-v1`, `scoring.score_lake`):
 
 - **Published value: unchanged at 5.0 in every realistic case.** Lake is held at the 5.0 validation cap (`NOT_VALIDATED`); the estimated uncapped value is **6.3**.
-- **Per lake: 187 of the 189 lakes that could be added would lower the uncapped score.** Only **Mansfield Hollow Lake CT** and **Marion Reservoir KS** raise it, and only if their Corps operating plan and flood pool are confirmed. The reason is the rule itself: the quality dimensions are fleet averages, and today's 294 lakes average 53.5 of the 65 quality points, which a natural lake without an operator plan or flood pool cannot match.
-- **In aggregate, gauge lakes help:** adding the 23 gauge-grade lakes alone lowers the uncapped value 6.3 → 6.2 (317 lakes, 48.9 %, just short of the 50 % coverage step). Adding all 49 gauge lakes crosses 50 % and gives **6.4**.
-- **Satellite-only lakes pull the uncapped value down to the cap:** adding the 140 satellite-only lakes gives 5.0; adding everything (189) gives 4.975, which still rounds to 5.0 only if at least 97 % of today's published states are `OBSERVED`. At 95 % the published value would fall to **4.9**. Once validation is no longer `NOT_VALIDATED`, the same additions would show: 7.1 today vs 5.7 with every lake added.
+- **Per lake: 188 of the 189 lakes that could be added would lower the uncapped score.** Only **Marion Reservoir KS** raises it (+0.5 × 1000), through its Corps flood pool. Neither Marion nor Mansfield Hollow CT has an operator plan as documented (no zone bottom was found), and Mansfield Hollow publishes no flood-pool bottom either, so it lowers it (−1.2). The reason is the rule itself: the quality dimensions are fleet averages, and today's 294 lakes average 53.5 of the 65 quality points, which a natural lake without an operator plan or flood pool cannot match.
+- **In aggregate, gauge lakes help:** adding the 23 gauge-grade lakes alone keeps the rounded uncapped value at 6.3 (exact 6.349 → 6.257; 317 lakes, 48.9 %, just short of the 50 % coverage step; 6.2 if Riffe has no readable history). Adding all 49 gauge lakes crosses 50 % and gives **6.5**.
+- **Satellite-only lakes pull the uncapped value down to the cap:** adding the 140 satellite-only lakes gives 5.0; adding everything (189) gives 4.987, which still rounds to 5.0 while at least 95 % of today's published states are `OBSERVED`; below about 94 % the published value would fall to **4.9**. Once validation is no longer `NOT_VALIDATED`, the same additions would show: 7.1 today vs 5.7 with every lake added.
 
 ## 2. What was searched
 
@@ -93,35 +96,36 @@ The tool calls the Engine's own `score_lake` on these facts; it does not re-impl
 
 | Class | Lakes | Effect of adding one (uncapped, × 1000) |
 |---|---|---|
-| Gauge grade, ≥ 5 years history, Corps plan and flood pool (assumed) | 2: Mansfield Hollow CT, Marion KS | **raises** +3.9 |
-| Gauge grade, ≥ 5 years, no plan or flood pool | 9: Dillon CO, Eagle Nest NM, Georgetown MT, Great East NH, Great Salt Lake UT, Lake Union WA, Pymatuning PA, Riffe WA, Salton Sea CA | lowers −1.2 |
-| Gauge grade, no readable history at onboarding | 12: the seven DEOS ponds DE, Chicot AR, Lake Lillinonah CT, Lake Thompson SD, Wallowa OR, West Grand ME | lowers −9.7 |
+| Gauge grade, ≥ 5 years history, Corps flood pool, no operator plan | 1: Marion KS | **raises** +0.5 |
+| Gauge grade, ≥ 5 years, no plan or flood pool | 13: Chicot AR, Eagle Nest NM, Georgetown MT, Great East NH, Great Salt Lake UT, Lake Lillinonah CT, Lake Thompson SD, Lake Union WA, Mansfield Hollow CT, Pymatuning PA, Riffe WA, Salton Sea CA, West Grand ME | lowers −1.2 |
+| Gauge grade, 4 years (LIMITED) | 1: Dillon CO | lowers −6.3 |
+| Gauge grade, no readable history at onboarding | 8: the seven DEOS ponds DE, Wallowa OR (1 year) | lowers −9.7 |
 | Needs work (simulated as if bound) | 26 (Whitefish MT −6.3 with 4 years of logger history; the rest −9.7) | lowers |
 | Satellite only (not a direct source, no history, not `OBSERVED`) | 140 | lowers −18.1 |
 | Nothing | 5 | not profiled, no effect |
 
-History "at onboarding" is what the engine could read on day one. Where the depth of a USGS, CWMS or HADS record was not checked it is entered as none, so some of the 12 may move to the −1.2 row once checked.
+History "at onboarding" is what the engine could read on day one, as measured in the batch 3 draft. Riffe's series was not fetched there; it stays at ≥ 5 years (NWD forebay hourly from 2008), and USGS 14234800 (daily from 1973, silent since 2026-08-24) is a second lead.
 
 **Scenarios** (directory 648; `analysis/score_effect.json`):
 
 | Add | Profiled | Coverage | Uncapped | Published | If validation were PARTIAL |
 |---|---|---|---|---|---|
 | nothing (today) | 294 | 45.4 % | 6.3 | 5.0 | 7.1 |
-| A: 23 gauge grade | 317 | 48.9 % | 6.2 | 5.0 | 7.0 |
-| B: A + 26 needs work | 343 | 52.9 % | 6.4 | 5.0 | 7.2 |
-| C: B + 140 satellite only | 483 | 74.5 % | 5.0 (exact 4.975) | 5.0 | 5.7 |
+| A: 23 gauge grade | 317 | 48.9 % | 6.3 (exact 6.257; 6.2 if Riffe has no history) | 5.0 | 7.0 |
+| B: A + 26 needs work | 343 | 52.9 % | 6.5 | 5.0 | 7.2 |
+| C: B + 140 satellite only | 483 | 74.5 % | 5.0 (exact 4.987) | 5.0 | 5.7 |
 | C, satellite counted as observed (needs a contract change) | 483 | 74.5 % | 5.3 | 5.0 | 6.0 |
 | D: 140 satellite only, alone | 434 | 67.0 % | 5.0 (exact 5.023) | 5.0 | 5.8 |
 
 Coverage needs 324 lakes for the 50 % step (30 more) and 486 for 75 % (192 more). C stops at 74.5 %, so the 75 % step (+0.4) is not reached even with every source found here.
 
-**Sensitivity** (`analysis/sensitivity.txt`): the one assumed fact is the share of today's 294 states that are `OBSERVED`. At 97 % C still publishes 5.0; at 95 % C publishes **4.9** and D publishes 5.0 (exact 4.989); at 90 % C publishes 4.9. A, B and D never move the published value.
+**Sensitivity** (`no-source-194-rerun-2026-12-17/sensitivity.txt`): the one assumed fact is the share of today's 294 states that are `OBSERVED`. At 97 % and 95 % C still publishes 5.0 (exact 4.968 and 4.956); at about 94 % and below C publishes **4.9** (exact 4.950 at 94 %, 4.927 at 90 %). D publishes 5.0 down to 90 % (exact 4.956). A and B never move the published value.
 
 ## 5. Decisions for Michael (nothing here is done)
 
 1. **Binding review for the 23 gauge-grade lakes** (stage B, R1–R9, checks b–d) as a batch-3 draft. Reader work first for DEOS, CO DWR, NH DES and OR WRD (the NW Corps reader exists); Riffe's NWD series is marked PRIVATE in the catalog though it answers anonymously (access decision).
 2. **Satellite source class**: whether Lake may carry a SWOT reading at all, and how (a new `LevelSourceCapability` value and state kind, trend-only like a proxy, or not at all). Without it, the 140 satellite-only lakes stay unbound. If yes, the PLD lookup needs a Hydroweb.next or Earthdata account.
-3. **Score rule**: under `lake-brain-score-v1` every lake without an operator plan lowers the quality average, so honest wider coverage costs score once validation lifts the cap. This is the existing open gap CG-2.8-4 ("make Lake quality shares fleet-weighted so wider profiling is not penalised"); it needs a new rubric version, which is Michael's call.
+3. **Score rule**: under `lake-brain-score-v1` every lake without an operator plan or flood pool lowers the quality average, so honest wider coverage costs score once validation lifts the cap. This is the existing open gap CG-2.8-4 ("make Lake quality shares fleet-weighted so wider profiling is not penalised"); it needs a new rubric version, which is Michael's call.
 4. **Access and terms** for the operator pages: Brookfield SafeWaters (6 lakes), Dominion, ARWA, NJWSA, CWLP, Denver Water, NIPSCO, the Hawaii reservoir viewer (terms click-through not accepted), Onota Lake's shared login, Bantam Lake's LI-COR dashboard, Whitefish Lake Institute.
 5. **Directory data** that looks wrong (November findings, plus two from section 7): Lake Thompson SD full pool 42 ft above the live reading, Becks Pond DE live above full pool, Great East Lake NH about 16 ft apart (datum), Marion Reservoir KS wrong NID dam (and the research outline is Marion County Lake; section 7), West Grand Lake ME full pool 37 ft below the reading (section 7).
 
@@ -133,5 +137,5 @@ No binding, accepted list, generated bindings, knowledge release, score, rubric,
 
 `LAKE_BRAIN_BATCH3_BINDING_DRAFT_2026-12-16.md` ran R1–R9 on the 23 gauge lakes with live data. Three corrections to this report:
 - **Marion Reservoir KS:** the outline behind its 0.565 km² area is Marion County Lake. The reservoir is about 25 km², so its satellite class is LIKELY, not MARGINAL. No scenario count changes, because Marion is counted as a gauge lake.
-- **Mansfield Hollow CT and Marion KS:** their plan and flood pool are no longer only assumed. CWMS publishes them as location levels.
+- **Mansfield Hollow CT and Marion KS:** corrected 2026-12-17 (review finding 1). Neither has an operator plan as documented; Marion has a flood pool (Top of Conservation), Mansfield Hollow does not. Mansfield Hollow's seasonal Bottom of Normal exists only as pool stage; counted as a plan it would raise the uncapped value +2.2 × 1000 (variant `no-source-194-rerun-2026-12-17/score_effect_variant_mhd_plan.json`). Section 4 uses the registered correction.
 - **West Grand Lake ME:** the directory full pool is wrong as well (259 ft against a 296 ft reading); it is now in item 5 of section 5.

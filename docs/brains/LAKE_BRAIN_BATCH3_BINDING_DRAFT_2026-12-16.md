@@ -1,7 +1,7 @@
 # Lake Brain: batch 3 binding check for the 23 gauge lakes (draft, 2026-12-16)
 
-> **Independent review, 2026-12-17: changes needed.** The Mansfield Hollow and Marion operating plans are not confirmed, and
-> several rows need caveats. See
+> **Independent review, 2026-12-17: changes needed.** Several rows need caveats (findings 4–10). Finding 1 (operating plans) is
+> answered in "Corrections to the 194-lake report" below, and the 194-lake score tables were re-run on 2026-12-17. See
 > `docs/cortex/sessions/2026-12-17-review-lake-no-source-194.md`.
 
 **Status: draft for Michael's review. Nothing is bound.** No record was added to `jobs/lake-brain/data/`. `accepted_batch*.json`
@@ -102,11 +102,11 @@ Every other rule passed; the per-rule evidence text is in `out/review.json`.
 ## Corrections to the 194-lake report (same PR)
 
 - **Marion Reservoir KS:** its outline area (0.565 km²) belongs to Marion County Lake. The real reservoir is about 25 km², so its satellite class is LIKELY, not MARGINAL. This does not change any count in the score-effect scenarios.
-- **Mansfield Hollow CT and Marion KS:** the plan and flood pool that the score simulation assumed are now confirmed from CWMS location levels.
-  - Mansfield Hollow publishes Top of Normal and Top of Flood.
-  - Marion publishes Top of Conservation and Top of Flood.
+- **Mansfield Hollow CT and Marion KS (corrected 2026-12-17 after review finding 1):** the plan and flood pool that the first score simulation assumed are **not** both shown. `LAKE_BRAIN_INTEGRATION.md` ("Operator plan evidence") needs a zone with a top and a bottom, and a flood-pool bottom is "Bottom of Flood*" or, as at Beltzville, "Top of Conservation".
+  - Mansfield Hollow (`raw/cwms/MHD_levels.json` of `binding-batch3-flags-2026-12-17`): Top of Normal, Top of Flood, and a **seasonal Bottom of Normal published as pool stage only** (`MHD.Stage-Pool.Inst.0.Bottom of Normal`, 210.01 ft Nov–Mar, 213.51 from 1 May, with the location elevation). That is a zone, but in stage, so a reader would have to convert it; no committed binding does that yet. No flood-pool bottom: Top of Normal is only ever a zone top in the committed bindings.
+  - Marion: Top of Conservation and Top of Flood. Top of Conservation can be the flood-pool bottom; no zone bottom was found, so no plan. (Not re-fetched: a direct CWMS read was refused in the re-run session.)
 
-  These two are still the only additions that would raise the uncapped score.
+  The re-run scores Marion as a flood pool only (+0.5 × 1000, the one addition that raises the uncapped value) and Mansfield Hollow with neither (−1.2). If the stage zone is accepted as a plan, Mansfield Hollow raises it too (+2.2); no scenario changes at one decimal.
 
 ## Decisions for Michael (batched)
 
