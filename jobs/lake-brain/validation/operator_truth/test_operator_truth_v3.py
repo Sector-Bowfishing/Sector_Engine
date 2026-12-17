@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import os
 import sys
@@ -277,10 +278,33 @@ class TestAdapterT1(unittest.TestCase):
         r, ok = self.A.ref_of(dict(base, cadence="OTHER"))
         self.assertEqual((r["kind"], ok), ("other", False))
 
-    def test_pinned_table_refused_on_hash_mismatch(self):
-        spec = dict(self.A.TABLES["t1"], sha256="0" * 64)
+    def test_pinned_table_read_at_its_commit_and_refused_on_hash_mismatch_or_missing_commit(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            git = lambda *a: subprocess.run(["git", "-C", d, *a], check=True, capture_output=True)
+            git("init", "-q")
+            os.makedirs(os.path.join(d, "tbl"))
+            open(os.path.join(d, "tbl", "t.csv"), "wb").write(b"a,b\n1,2\n")
+            git("add", "tbl/t.csv")
+            git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "t")
+            head = git("rev-parse", "HEAD").stdout.decode().strip()
+            open(os.path.join(d, "tbl", "t.csv"), "wb").write(b"changed\n")          # the working tree is never read
+            spec = {"commit": head, "path": "tbl/t.csv", "sha256": hashlib.sha256(b"a,b\n1,2\n").hexdigest()}
+            self.assertEqual(self.A.read_pinned(spec, repo=d), b"a,b\n1,2\n")
+            with self.assertRaises(SystemExit):
+                self.A.read_pinned(dict(spec, sha256="0" * 64), repo=d)
+            with self.assertRaises(SystemExit):
+                self.A.read_pinned(dict(spec, commit="f" * 40), repo=d)
+
+    def test_table_pins_come_from_the_admissions_record(self):
+        adm = json.load(open(self.A.ADMISSIONS, encoding="utf-8"))
+        for key in ("t1", "t2"):
+            row = [t for t in adm["tables"] if t["key"] == key][0]
+            spec = self.A.table_spec(key)
+            self.assertEqual({k: spec[k] for k in self.A.PIN_KEYS}, {k: row[k] for k in self.A.PIN_KEYS})
+            self.assertIn("catalogTime", spec)
         with self.assertRaises(SystemExit):
-            self.A.read_pinned(spec)
+            self.A.table_spec("t3")                                                  # NOT_IN_FRAME, not ADMITTED
 
     def test_plan_refuses_uncommitted_mapping(self):
         import subprocess
@@ -507,7 +531,7 @@ class TestAdapterT2Rows(unittest.TestCase):
             w.writerow({c: r.get(c, "") for c in cols})
         targets = [{"lakeId": "L|XX", "lat": 35.0, "lon": -100.0, "bound": bound}]
         rules, _ = LGC.load_rules()
-        res = A.adapt_t2(buf.getvalue().encode(), A.TABLES["t2"], targets, {"L|XX"}, rules, {"geometry": {"outlines": {}}, "lakes": []}, "/nonexistent")
+        res = A.adapt_t2(buf.getvalue().encode(), A.table_spec("t2"), targets, {"L|XX"}, rules, {"geometry": {"outlines": {}}, "lakes": []}, "/nonexistent")
         return res["rows"]
 
     def test_bound_rise_item_equals_bound(self):

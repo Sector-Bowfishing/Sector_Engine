@@ -35,18 +35,15 @@ import lake_gauge_census as LGC  # noqa: E402
 
 PROTOCOL = "lake-operator-truth-v3"
 
-# Admitted tables, pinned (ADMISSIONS_v3.json holds the same pins).
-TABLES = {
-    "t1": {"pr": "Sector-Bowfishing/Sector_Engine#327", "commit": "9cd5245fa5119b0615bb84f5156b87e8e9b0c7b0",
-           "path": "docs/brains/lake-usgs-sites/LAKE_USGS_SITES_2026-12-16.csv",
-           "sha256": "8779689e1355085c381e7f10be6c978437bc6c9f24928d2deaedaa995de65e12",
-           "catalogTime": "2026-12-16T23:15:09+00:00",
+# Admitted tables. The pins (pr, commit, path, sha256) are read from ADMISSIONS_v3.json, the one record of admission; this module adds
+# only what the adapter needs about each table (its catalog time, notes and the mapping's revisions).
+ADMISSIONS = os.path.join(HERE, "ADMISSIONS_v3.json")
+PIN_KEYS = ("pr", "commit", "path", "sha256")
+TABLE_META = {
+    "t1": {"catalogTime": "2026-12-16T23:15:09+00:00",
            "revisions": ["r2 (2026-12-17, independent review round 4, before any t1 value was opened): the stage gauge-datum altitude is "
                          "recorded as stageDatumAltitudeFt, not as D4's cross-datum constant; robots status parsed strictly"]},
-    "t2": {"pr": "Sector-Bowfishing/Sector_Engine#328", "commit": "3a48ce7e3aabc3d11cd07fc8df0400b638a650cf",
-           "path": "docs/brains/lake-agency-feeds/LAF-2026-12-16.2.table.csv",
-           "sha256": "a29f7dd510a7d8cc0c74b592453cfcb0c88ce4837156144431d8a9259fabc109",
-           "catalogTime": "2026-12-16T23:30:00+00:00",
+    "t2": {"catalogTime": "2026-12-16T23:30:00+00:00",
            "note": "LAF-2026-12-16.2 is the table the session designates; LAF-2026-12-16.1 (same PR) is its superseded run (HADS owner rule)",
            "revisions": ["r2 (2026-12-17, independent review round 5, t2's fetch plan was empty so no t2 value exists): OPERATOR_FEED maps to "
                          "unclear, not not-independent; equalsBound covers rise and tva; the census tier is computed only for providers "
@@ -60,8 +57,21 @@ def sha256_bytes(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
-def read_pinned(spec: dict) -> bytes:
-    body = subprocess.run(["git", "-C", REPO, "show", f"{spec['commit']}:{spec['path']}"], check=True, capture_output=True).stdout
+def table_spec(key: str, admissions: str = ADMISSIONS) -> dict:
+    """The table's pins from ADMISSIONS_v3.json (status ADMITTED only) plus TABLE_META[key]."""
+    rows = [t for t in json.load(open(admissions, encoding="utf-8"))["tables"] if t.get("key") == key]
+    if len(rows) != 1 or rows[0].get("status") != "ADMITTED":
+        raise SystemExit(f"REFUSED: table {key} is not admitted exactly once in {os.path.basename(admissions)}")
+    return {**{k: rows[0][k] for k in PIN_KEYS}, **TABLE_META[key]}
+
+
+def read_pinned(spec: dict, repo: str | None = None) -> bytes:
+    """The table's bytes at its pinned commit (`git show`, never the working tree), refused unless they hash to the pinned sha256."""
+    run = subprocess.run(["git", "-C", repo or REPO, "show", f"{spec['commit']}:{spec['path']}"], capture_output=True)
+    if run.returncode != 0:
+        raise SystemExit(f"REFUSED: {spec['path']}@{spec['commit'][:8]} is not readable in this checkout "
+                         f"(fetch the admitting PR's commit first): {run.stderr.decode('utf-8', 'replace').strip()[:200]}")
+    body = run.stdout
     got = sha256_bytes(body)
     if got != spec["sha256"]:
         raise SystemExit(f"REFUSED: {spec['path']}@{spec['commit'][:8]} sha256 {got} != pinned {spec['sha256']}")
@@ -285,7 +295,7 @@ def adapt_t2(body: bytes, spec: dict, targets: list[dict], frame: set, rules: di
 
 
 def build(key: str, census_dir: str) -> dict:
-    spec = TABLES[key]
+    spec = table_spec(key)
     body = read_pinned(spec)
     rules, rules_sha = LGC.load_rules()
     census_path = os.path.join(census_dir, "census-run-1", "census.json")
@@ -303,7 +313,7 @@ def build(key: str, census_dir: str) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("key", choices=sorted(TABLES))
+    ap.add_argument("key", choices=sorted(TABLE_META))
     ap.add_argument("--census-dir", required=True, help="the LGC-2026-12-01.1 census folder (census-run-1/census.json and cache/)")
     ap.add_argument("--check", action="store_true", help="rebuild and compare with the committed file")
     ap.add_argument("--revise", action="store_true", help="replace the file; only with a new entry in the table's `revisions`")
