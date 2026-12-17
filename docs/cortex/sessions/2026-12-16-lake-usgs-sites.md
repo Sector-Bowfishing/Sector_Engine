@@ -67,10 +67,10 @@ None. This is internal research.
 | # | Action | Target, effect, rollback, risk | Granted (scope) / pending |
 |---|---|---|---|
 | 1 | Push branch, open draft PR, post on #51 | Engine branch `cortex/lake-usgs-sites-2026-12-16` | Granted: the user's request in this session, plus `CLAUDE.md` standing approvals 1, 2 and 7 |
-| 2 | Remove 19 unregistered REMOVABLE_MERGED worktrees | `git worktree remove` (no `--force`) | Pending owner confirmation (DEV-04) |
+| 2 | Remove 19 unregistered REMOVABLE_MERGED worktrees | `git worktree remove` (no `--force`); branches kept | Granted by Michael in chat ("Yes, remove them"), 2026-12-16. Done. |
 
 ## 6a. Cleanup (worktrees and local data)
-Closeout: `lake-brain/closeouts/2026-12-16-usgs-lake-sites.md` (0 findings). Manifest item `usgs-lake-sites-2026-12-16` (RECONSTRUCTABLE, 57 files, 420 MB, sha256-tree-v1 `43ef9778…c5c44b`) and task (DONE). Deleted: four DISPOSABLE intermediate builds written by this task. No worktree created or removed.
+Closeout: `lake-brain/closeouts/2026-12-16-usgs-lake-sites.md` (0 findings). Manifest item `usgs-lake-sites-2026-12-16` (RECONSTRUCTABLE, 57 files, 420 MB, sha256-tree-v1 `43ef9778…c5c44b`) and task (DONE). Deleted: four DISPOSABLE intermediate builds written by this task. No worktree created. Removed, with the owner's confirmation (DEV-04): 19 unregistered worktrees that `worktree-check` rated REMOVABLE_MERGED (clean, HEAD in origin/main, no process). Each was rechecked first: no ignored files other than caches, nothing modified in the previous 2 hours. The removal used `git worktree remove` without `--force`, and their branches were kept. `Sector_Engine-wt-{cwms-yearly, freeze-1215, r7clock, run-1214, usgs-timeout, wind-r7, wind-r7b, wind-r8, wind-r9, wind-r10, wind-r11, wind-r12, wind-r12b, wt-v7, wt-v8, wtsat1-fit2, wtsat1-listfreeze, wtsat1-min10, wtsat1-recorder}`. `worktree-check` afterwards: 6 worktrees (KEEP_MAIN 1, KEEP_ACTIVE 3, KEEP_UNIQUE 1, KEEP_DIRTY 1), none removable.
 
 ## 7. Tested vs. intended
 Tested: the fetch (51 states OK, 0 failed), the offline build, 34 unit tests, reproducibility, and the 6 control sites. Not tested: the identity of the ON_LAKE_REVIEW rows, and operator independence beyond what NWIS metadata and the app's bindings show. No value was read, and nothing in this table is validated.
