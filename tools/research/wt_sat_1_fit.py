@@ -99,6 +99,7 @@ FORCING_DAILY = "temperature_2m_mean,shortwave_radiation_sum,wind_speed_10m_mean
 NIGHT_START_H, NIGHT_END_H = 0, 4
 MIN_VALUES_PER_SERIES_NIGHT = 3
 PUBLICATION_DELAY_NIGHTS = 10
+S_FLOOR_C = 0.0                                                 # S never below 0 C (the draft, Arms, S)
 TAU_GRID = [round(0.5 * k, 1) for k in range(1, 121)]          # 0.5, 1.0, ..., 60.0 days
 MIN_PASS_PAIRS, MIN_PASS_LAKES, MIN_PASS_PER_LAKE, MIN_TAU_PAIRS = 200, 3, 20, 1000
 REQUIRED_MIN_PIXELS = 1
@@ -441,7 +442,8 @@ def mae(errors: list[float]) -> float:
 
 
 def s_value(m: float, sat: float, offset: float, age: int, tau: float) -> float:
-    return m + 2.0 ** (-age / tau) * (sat - offset - m)
+    """The nudge, never below S_FLOOR_C: over ice the satellite sees the ice surface, which can be far below freezing."""
+    return max(S_FLOOR_C, m + 2.0 ** (-age / tau) * (sat - offset - m))
 
 
 def newest_published(sat_nights: list[dt.date], d: dt.date) -> dt.date | None:
@@ -877,6 +879,7 @@ def cmd_fit(rows: list[dict], list_sha: str, list_path: str, freeze_dir: str, tr
                "backfillComplete": coverage["backfillComplete"],
                "trainingLakes": sorted(training), "nights": [FIT_FIRST.isoformat(), FIT_LAST.isoformat()],
                "rules": {"publicationDelayNights": PUBLICATION_DELAY_NIGHTS, "tauGrid": [TAU_GRID[0], TAU_GRID[-1], 0.5],
+                         "sFloorC": S_FLOOR_C,
                          "minValuesPerSeriesNight": MIN_VALUES_PER_SERIES_NIGHT, "mae": "pair-weighted",
                          "minimums": {"passPairs": MIN_PASS_PAIRS, "lakes": MIN_PASS_LAKES, "perLake": MIN_PASS_PER_LAKE,
                                       "tauPairs": MIN_TAU_PAIRS}, "requiredMinPixels": REQUIRED_MIN_PIXELS,

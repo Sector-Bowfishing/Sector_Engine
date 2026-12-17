@@ -181,6 +181,28 @@ def test_fit_tie_takes_smaller_tau():
     assert rec["tau"] == 0.5                                                 # every tau gives MAE 0: the smallest wins
 
 
+def test_s_value_is_never_below_zero_and_is_unchanged_above_it():
+    assert F.S_FLOOR_C == 0.0
+    assert F.s_value(0.5, -15.0, 0.0, 10, 10.0) == 0.0                       # unfloored: 0.5 + 0.5 * -15.5 = -7.25
+    assert F.s_value(10.0, 6.0, 1.0, 10, 10.0) == 7.5                        # 10 + 0.5 * (6 - 1 - 10)
+    assert F.s_value(4.0, -2.0, 0.0, 10, 10.0) == 1.0                        # a sub-zero reading still counts; only S is floored
+
+
+def test_fit_uses_the_floor_but_leaves_the_offset_and_pairs_alone(monkeypatch):
+    truth, m, sat = _synthetic()
+    for lake in truth:
+        for n in truth[lake]:
+            truth[lake][n] = m[lake][n] = 0.0                                # ice-covered: water and model at 0 C
+        sat[lake] = {n: (-20.0 if i % 3 == 0 else 0.0) for i, n in enumerate(sorted(sat[lake]))}
+    rec = F.fit(truth, m, sat)
+    assert rec["status"] == "OK" and rec["offsetC"] == 0.0                   # the median of the raw readings, not floored
+    assert set(rec["maeByTauC"].values()) == {0.0} and rec["tau"] == 0.5     # floored, the ice readings do no harm
+    monkeypatch.setattr(F, "S_FLOOR_C", float("-inf"))
+    unfloored = F.fit(truth, m, sat)
+    assert unfloored["maeByTauC"]["60.0"] > 1.0                              # without the floor they would
+    assert unfloored["offsetC"] == rec["offsetC"] and unfloored["counts"] == rec["counts"]
+
+
 # ---------------------------------------------------------------- archive refusals
 def _archive(tmp_path, day="2020-01-10", min_pixels=1, readings=None, buffer_px=2, products=None,
              date_field=None, rules=None, complete=None):
