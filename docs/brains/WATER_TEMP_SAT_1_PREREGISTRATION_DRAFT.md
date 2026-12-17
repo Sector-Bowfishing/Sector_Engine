@@ -107,9 +107,8 @@ comment 7722552548.
   - **0 °C floor.** S is never below 0 °C: S = max(0, M + w(age) x (satellite - offset - M)), in the fit and in scoring. Over ice
     the satellite sees the ice surface, which can be far below freezing while the water under it stays near 0 °C. M0 already has
     the same floor (`m0_for_date`, 32 °F). The floor acts on S only: the reading, the offset and the pairs are unchanged, and no
-    reading is dropped. (Added 2026-12-17 from reading the rules and code only, not from any lake value. The training inputs had
-    been downloaded by then, with only counts recorded (#51 comment 7788769958), and no fit had been run. Proposal and reasons:
-    #51 comment 7816408475; choice, for Michael's sign-off at freeze.)
+    reading is dropped. (Added 2026-12-17 from reading the rules and code only, not from any lake value; reasons: #51 comment
+    7816408475. It is an exception to the no-change rule under Training: see there. Choice, for Michael's sign-off at freeze.)
   - **Published by D (operational rule).** Neither `skin_temp.py`'s archive nor its search keeps a time at which NASA made a
     granule available, and the 2018-2025 granules have been reprocessed since, so their real first-availability times are
     unknown. A reading of night P therefore counts as published from night P + 10, the top of the 6-10 day latency in
@@ -168,6 +167,11 @@ A failed bar is a failed test: no re-tuning against the scored months. A fix is 
 
 The fleet-wide skin-to-water offset and `tau` are fitted once, by the rules below, then frozen and recorded here with their
 values. Nothing in this section may be changed after any training value has been read.
+
+**One exception, for Michael to accept explicitly (2026-12-17): the 0 °C floor on S** (Arms, S; used by `tau` below). By then the
+tools had already read and stored the training inputs: satellite (#51 comment 7780880326), forcing (7783993704) and sensor truth
+(7788769958). Those records report counts only. No offset, `tau` or error had been computed, and the final archive snapshot was
+still to be taken. Without his explicit yes to this exception, the floor is not used.
 
 - **Lakes and nights.** The 5 **training** lakes of the frozen list only (never a scored lake), nights D from 2018-01-01 to
   2025-12-31 (local dates). Nothing on or after the scoring start is read.
@@ -287,7 +291,7 @@ answers):
 Still needed:
 - Sign-off at freeze on the builder's choices marked "(choice, for Michael's sign-off at freeze)": the 10-day publication
   proxy, NASA day D as the solar date, every other job option at its default, `possibleIce` readings used like any other,
-  the 0 °C floor on S, newest-by-view-time, the truth details (3 values, USGS qualifiers, CWMS versions), the `tau` grid, the pair-weighted reading
+  the 0 °C floor on S (an exception to the no-change rule under Training), newest-by-view-time, the truth details (3 values, USGS qualifiers, CWMS versions), the `tau` grid, the pair-weighted reading
   of "fleet-wide", the fit minimums, `FIT_CRASHED` (including a start with no final) as a terminal status, and posting the
   `FIT_STARTED.json` sha256 on #51 before any result is read, a `FITTED` fit committed late moving only the start to the
   first Thursday strictly after the commit (not redone, with the under-7-weeks clause), and "the scheduled fit (2026-12-22)".

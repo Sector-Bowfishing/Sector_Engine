@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """WT-SAT-1 offset and tau fit (research only). Implements the "Training (before freezing)" section of
 docs/brains/WATER_TEMP_SAT_1_PREREGISTRATION_DRAFT.md as merged in Sector_Engine #292, with every rule marked
-"(choice, for Michael's sign-off at freeze)" in that draft, and the Arms (S) and Truth sections it refers to.
+"(choice, for Michael's sign-off at freeze)" in that draft, and the Arms (S) and Truth sections it refers to. S's 0 C floor was added 2026-12-17.
 
 Training lakes only. Every step takes the frozen lake list (lakes.canonical.tsv, verified against the sha256 given on the
 command line) and uses only the lakes whose split is "training"; any input that names another lake is refused, so no
@@ -24,7 +24,7 @@ Steps (separate subcommands, so each can be reviewed and run on its own; every o
   3. fetch-forcing  Open-Meteo archive daily forcing at each training lake's LakeDirectory point, 2017-11-16 .. 2025-12-31
                     (46 days of model spin-up before the first night, as the protected-truth protocols use).
   4. fit            offset (median of satellite - truth on pass nights), then tau on the grid 0.5 .. 60 d by pair-weighted
-                    MAE with the 10-night publication delay; minimums; status; hashes of every input; how complete the
+                    MAE of S (never below 0 C) with the 10-night publication delay; minimums; status; hashes of every input; how complete the
                     satellite backfill was (backfillComplete, per-product and per-lake coverage). Exit code 3 unless OK.
 
 One fit, final (Michael, chat 2026-12-15, Sector_Ops #51 comment 7722633909; a failed fit is final too, 7723525726): `fit`
@@ -392,6 +392,8 @@ def load_archive(archive: str, training: set, lon: dict, tz: dict) -> tuple[dict
                 if not in_fit_window(night):
                     cov["readingsNightOutsideWindow"] += 1
                     continue
+                if not math.isfinite(float(r["skinTempK"])):     # s_value's max() would turn a NaN into the floor
+                    refuse(f"{day.isoformat()}: {lake} has an OK reading whose skinTempK is not finite")
                 civil = reading_civil_time(day, vh, lon[lake], tz[lake]) if (vh is not None and lake in tz) else None
                 raw.setdefault(lake, {}).setdefault(night, []).append((civil, float(r["skinTempK"]) - 273.15))
                 cov["readingsOk"] += 1

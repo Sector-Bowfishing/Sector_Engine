@@ -6,8 +6,13 @@ Standards: Rehtac Cortex not available in this cloud session (`CORTEX_HOME` unse
 value S has no lower limit, so an ice-surface reading can pull it far below freezing. Michael has until 2026-12-21 to answer.
 This draft is ready to merge if he says yes to the floor. **It must not be merged without his answer**; if he says no, close it.
 
+**It needs an exception to the draft's own rule.** The Training section says nothing in it may change after any training value has
+been read. The tools had already read and stored the training inputs by 2026-12-17; the #51 records show counts only, and no
+offset, `tau` or error had been computed. Michael's yes must accept this exception explicitly. The independent review found this.
+
 **What changes.**
-- `tools/research/wt_sat_1_fit.py`: `s_value` returns at least 0 °C (`S_FLOOR_C`), and the fit record lists the floor under `rules`.
+- `tools/research/wt_sat_1_fit.py`: `s_value` returns at least 0 °C (`S_FLOOR_C`), and the fit record lists the floor under `rules`. An OK
+  satellite reading that is not a finite number is now refused before the fit is claimed, because the floor would hide it.
 - `docs/brains/WATER_TEMP_SAT_1_PREREGISTRATION_DRAFT.md`: the same rule for the fit and the scoring, as a choice for his sign-off.
 
 **What does not change.** The skin-to-water offset, which pairs count, the minimums, the lake list, the dates and the pass bars.

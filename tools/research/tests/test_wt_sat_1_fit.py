@@ -294,6 +294,13 @@ def test_archive_coverage_per_product_and_lake_and_backfill_complete(tmp_path, m
     assert cov["backfillComplete"] is True and cov["perProduct"]["VJ221A1N"]["datesComplete"] == 2
 
 
+def test_archive_refuses_a_reading_that_is_not_finite(tmp_path):
+    arch = _archive(tmp_path, readings=[{"lakeId": "T1|XX", "status": "OK", "skinTempK": float("nan"),
+                                         "viewTimeLocalSolarH": 1.5, "product": "VNP21A1N"}])
+    with pytest.raises(SystemExit, match="not finite"):
+        F.load_archive(arch, {"T1|XX"}, {"T1|XX": -86.0}, {"T1|XX": "America/Chicago"})
+
+
 def test_archive_refuses_scored_lake_reading(tmp_path):
     arch = _archive(tmp_path, readings=[{"lakeId": SCORED, "status": "OK", "skinTempK": 280.0}])
     with pytest.raises(SystemExit, match="not a training lake"):
@@ -688,6 +695,7 @@ def test_fit_end_to_end_on_synthetic_folders(tmp_path, monkeypatch):
             "--archive", arch]
     assert F.main(args + ["--out", str(out)]) == 3                               # a minimum is not met: final, exit 3
     doc = json.loads(out.read_text())
+    assert doc["rules"]["sFloorC"] == 0.0
     assert doc["status"] == "MINIMUM_NOT_MET" and doc["offsetC"] is None and doc["oneFitFinal"]["finalStatus"] == "FIT_FAILED"
     assert doc["backfillComplete"] is False and doc["satelliteCoverage"]["nightsPresent"] == 1
     assert doc["satelliteCoverage"]["perLake"][REAL_T] == {"datesWithAnyRecord": 1, "nightsWithChosenReading": 1}
