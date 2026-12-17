@@ -64,8 +64,8 @@
    "lakeId": "Great Salt Lake|UT",
    "directorySensor": "usgs:405356112205601",
    "sourceId": "USGS:405356112205601",
-   "verified": false,
-   "siteCheck": "PENDING (UNCLEAR, checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK, 'GSL 3510, 6 MI WEST OF ANTELOPE ISLAND', 40.89881, -112.34969; open-water buoy; live temperature series are 'at surface' and 1-27 ft down (the 0.4-4.6 m series last reported in 2015). Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): no outline for this lake in the registry (geometry null), so the required position check cannot be made. The USGS record itself points to the lake; it needs an outline, or an owner-accepted exception, before it can be verified"
+   "verified": true,
+   "siteCheck": "IN_LAKE by owner-accepted exception to the outline rule (Michael, 2026-12-17, Sector_Ops #51 comment 7796562874; checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK, 'GSL 3510, 6 MI WEST OF ANTELOPE ISLAND', 40.89881, -112.34969; open-water buoy; live temperature series are 'at surface' and 1-27 ft down (the 0.4-4.6 m series last reported in 2015). Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): no outline for this lake in the registry (geometry null), so the position check was not made. The USGS record itself (type LK, name, open-water position) places it in the lake"
   },
   {
    "lakeId": "Hoover Reservoir|OH",

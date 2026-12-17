@@ -378,6 +378,7 @@ VERIFIED_OWN_SENSOR_LAKES = {
     "Detroit Lake|OR",
     "Dworshak Reservoir|ID",
     "Falls Lake|NC",
+    "Great Salt Lake|UT",
     "Hoover Reservoir|OH",
     "Indian Lake|OH",
     "Lake Champlain|VT",
@@ -398,11 +399,11 @@ VERIFIED_OWN_SENSOR_LAKES = {
 
 
 def test_the_shipped_own_sensor_list_verifies_only_the_checked_in_lake_sites():
-    """Only sites with clear IN_LAKE evidence are verified; UNCLEAR sites stay unverified. The switch and readiness are unchanged, so
-    nothing is published. Changing a lake's verification is a reviewed change to customer_water_temp_own_sensors.json (update this pin)."""
+    """Only sites with clear IN_LAKE evidence, or an owner-accepted exception (Great Salt Lake), are verified; UNCLEAR sites stay
+    unverified. The switch and readiness are unchanged, so nothing is published. Changing a lake's verification is a reviewed change to customer_water_temp_own_sensors.json (update this pin)."""
     own = WT.own_sensors()
     assert set(own) == VERIFIED_OWN_SENSOR_LAKES
-    assert not {"Great Salt Lake|UT", "Lake Pend Oreille|ID", "Okatibbee Lake|MS", "Rend Lake|IL", "Wappapello Lake|MO"} & set(own)
+    assert not {"Lake Pend Oreille|ID", "Okatibbee Lake|MS", "Rend Lake|IL", "Wappapello Lake|MO"} & set(own)
     doc = json.load(open(WT.OWN_SENSORS_FILE))
     assert all(e["siteCheck"].startswith("IN_LAKE") for e in doc["sensors"] if e["verified"])
     assert all(e["siteCheck"].startswith("PENDING (UNCLEAR") for e in doc["sensors"] if not e["verified"])

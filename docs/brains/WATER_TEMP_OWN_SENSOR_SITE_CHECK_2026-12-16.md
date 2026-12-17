@@ -71,3 +71,9 @@ Engine night 2, item 1 (owner request in chat, 2026-12-16). Rule: Water Temp "ob
 - **No change made:** the publishing switch, readiness and the Pulse job are unchanged. This PR is left open for Michael's sign-off.
 
 **Corrected after the independent review (2026-12-16):** Great Salt Lake moved from IN_LAKE to UNCLEAR, because it did not meet the decision rule above (no outline). The count is now 24 IN_LAKE and 5 UNCLEAR (it was 25 and 4). The Great Salt Lake depth, Lake Gogebic and Lake Union evidence text was corrected from the review's reading of the provider records.
+
+**Owner sign-off (Michael, 2026-12-17, Sector_Ops #51 comment 7796562874):** the check is signed off, and Great Salt Lake is accepted as an exception to the outline rule. Its entry is now `verified: true`, so the list holds **25 verified and 4 unverified** entries. The table and counts above are the check as made on 2026-12-16 and are not rewritten.
+- The position of the Great Salt Lake buoy against an outline has still not been checked; the registry has none. It is verified on the USGS record alone (type LK, name, open-water position).
+- Pend Oreille, Okatibbee, Rend and Wappapello stay `verified: false`. The sign-off accepts an exception for Great Salt Lake only, and nothing new shows where those four sensors are.
+- If the switch were on, up to 17 lakes could have a fresh observed value instead of 16. That is an upper bound: Great Salt Lake is a multi-depth site, and which depth series the Brain reads was not checked.
+- The publishing switch, readiness and the Pulse job are unchanged.
