@@ -104,3 +104,34 @@ Plan and flood pool are confirmed from CWMS location levels for Mansfield Hollow
 - `worktree-check`: this worktree is KEEP_ACTIVE/KEEP_DIRTY until this commit; 19 REMOVABLE_MERGED worktrees of other sessions are left for the owner.
 - Manifest: item and task added; the diff against the earlier copy is additions only.
 - No Engine code changed, so no test run is needed.
+
+## Part 3 (2026-12-17): clearing the group-A flags
+
+Standards: Rehtac Cortex 3.1.6 @ a785035 (clean), pack sector/engine
+
+**Request.** Michael, chat 2026-12-17: "Yes, clear the 6", to "Should a reviewer clear the checks on the 6 closest lakes so they can go
+into batch 3?". Same approval and limits (Sector_Ops #51 comment 7787510262); draft only.
+
+**Routing.** Binding-review protocol R1-R9 as adapted for batch 3; the independent review of #325 (`2026-12-17-review-lake-no-source-194.md`,
+pulled by fast-forward before starting) findings 5 and 6 bear on these lakes. Research home folder `binding-batch3-flags-2026-12-17`.
+
+**Work.** Clearing rules pre-registered and hashed (05:48:07Z) before any fetch; 65 public requests (USGS, CWMS, NWPS, IEM HADS, USGS NHD,
+agency and operator documents); a fact-only `EVIDENCE.md`; verdicts from the gatherer and, separately, from a review agent that did not see
+them; the stricter stands.
+
+**Result.** Ready for batch 3: Pymatuning PA (R8 cleared on precedent; re-check R6 first, the gauge has been silent since 2026-12-15T18:45Z),
+Lake Lillinonah CT (R8 on precedent; live), Great Salt Lake UT (inside the NHD polygon; south arm). Held: Mansfield Hollow CT (R8: datum
+named only in an unreadable 1983 Corps report), Eagle Nest NM (R7: 8,199 vs 8,167, no datum), Georgetown MT (R7: no agency full pool;
+R3 cleared). Details in `docs/brains/LAKE_BRAIN_BATCH3_BINDING_DRAFT_2026-12-16.md`, "Group A flag clearing".
+
+**Files.** `docs/brains/LAKE_BRAIN_BATCH3_BINDING_DRAFT_2026-12-16.md` (new section, decision 1, not-done). No code, data, directory or
+bindings file changed.
+
+**Decisions for Michael.** An accepted-batch-3 PR for the three ready lakes (changes the reviewed set and so the customer list, gated by
+release approval); a person opening DTIC ADA127543 for Mansfield Hollow; dam records for the Eagle Nest and Georgetown full pools.
+
+**Verification (part 3).**
+- `research-check --repo`: 85 findings, unchanged. `--closeout` (`closeouts/2026-12-17-binding-batch3-flags.md`): 0. `--home`: none in the new folder.
+- `lake-audit`: exit 0.
+- Manifest: item `binding-batch3-flags-2026-12-17` (sha256-tree-v1 f43cab40…4235, 89 files) and task added; diff additions only.
+- No Engine code changed, so no tests.

@@ -110,13 +110,9 @@ Every other rule passed; the per-rule evidence text is in `out/review.json`.
 
 ## Decisions for Michael (batched)
 
-1. **Group A (6 lakes):** may a reviewer clear the FLAGs? Each needs one check:
-   - Pymatuning, Mansfield Hollow and Lillinonah: the datum.
-   - Eagle Nest and Georgetown: a full pool value.
-   - Georgetown: also the USGS site type.
-   - Great Salt Lake: an outline and the arm.
-
-   Then they would go into an accepted batch 3, in a separate PR that needs your yes.
+1. **Group A (6 lakes):** Michael answered "Yes, clear the 6" (chat, 2026-12-17). The result is in "Group A flag clearing" below:
+   Pymatuning, Lillinonah and Great Salt Lake are ready for batch 3; Mansfield Hollow, Eagle Nest and Georgetown stay held.
+   Putting the three into an accepted batch 3 is a separate PR that needs your yes.
 2. **Group B (3 lakes):** fix the directory full pool for West Grand and Lake Thompson, and the outline and NID for Marion, then re-run.
    The directory is a public-contract data change, so it needs your approval.
 3. **New readers:** DEOS (7 lakes, no history), NH DES (1), CO DWR (1, and the CO terms need a customer-visible disclaimer), OR WRD (1, terms unclear).
@@ -125,11 +121,33 @@ Every other rule passed; the per-rule evidence text is in `out/review.json`.
 5. **Riffe:** whether to read a series the NWD catalog marks PRIVATE.
 6. **Salton Sea, Chicot, Dillon:** keep held (recommended) until the gauge recovers, a lake-side gauge is found, or you decide on drawdown lakes.
 
+## Group A flag clearing (2026-12-17)
+
+Michael, chat 2026-12-17: "Yes, clear the 6". Same approval and limits; draft only, nothing accepted. Evidence:
+`SectorResearch/lake-brain/research/binding-batch3-flags-2026-12-17/` (rules pre-registered and hashed at 05:48:07Z before any fetch;
+65 public requests 05:48-06:07Z; facts in `EVIDENCE.md`; closeout `closeouts/2026-12-17-binding-batch3-flags.md`). The evidence gatherer and a
+separate review agent each gave verdicts; the reviewer did not see the gatherer's, and where they differ the stricter stands.
+
+| Lake | Flag | Verdict | Outcome |
+|---|---|---|---|
+| Pymatuning Reservoir PA | R8 datum | CLEARED on precedent (USGS 00062 series were accepted before). USGS Water-Data Report 2001: "Datum of gage is sea level", spillway crest 1,008.0 ft; 30-day median 1006.00 (-2.0 ft) | **Ready**, after an R6 re-check: the gauge has sent nothing since 2026-12-15T18:45Z (36 h at 06:07Z; R6 fails at 72 h) |
+| Lake Lillinonah CT | R8 datum; liveness (review finding 6) | CLEARED on precedent (NWPS HPIRZ was accepted on 6 batch-2 and 13 batch-1 rows). FirstLight's summer range is 195.5-200 ft (no datum); median 196.88. Live: the `/stageflow` series the engine reads has a value 19 h old and 29 of 30 days; the NWPS summary field says `obs_not_current`, which is what a summary-only read sees | **Ready** |
+| Great Salt Lake UT | R1 outline; arm | CLEARED: gauge 10010000 is inside the USGS NHD "Great Salt Lake" polygon. Arm: USGS keeps the lake's record (1847-) on 10010000, the south arm; its record low 4188.5 (2022-11-07) is the published one. North arm 10010100 reads 0.4 ft lower (30-day medians) and stays a note | **Ready** |
+| Mansfield Hollow Lake CT | R8 datum | KEPT (reviewer; the gatherer had cleared it on CWMS precedent). No source that could be read names the datum. The Corps' own CWMS levels give Top of Normal 211.51 and Top of Flood 257.01 ft, which match "211.5 ft NGVD" and spillway crest "257" in a 1983 Corps report that refused automated reads (DTIC ADA127543) | Held. A person can open that report; if it says NGVD, R8 clears |
+| Eagle Nest Lake NM | R7 full pool | Not cleared. NM State Parks (2022 draft park plan): "maximum Lake level is 8,199 feet", "normal pool elevation is approximately 8,167 feet", no datum. The median 8159.97 is -39.0 ft from 8,199 and -7.0 ft from 8,167. The storage record (51,230 acre-ft at the 2019 high, record 81,360) puts full pool well above 8,181 | Held. Which figure is the full pool, and its datum, need the dam record (NM OSE / ISC) |
+| Georgetown Lake MT | R3 site type; R7 full pool | R3 CLEARED: the site records only lake-surface elevation 62615, no discharge. R7 KEPT: no agency full pool found; only a non-agency 6430.4 ft NAVD88 (the series' record high is 6430.38) | Held until Montana DNRC or the dam owner gives a full pool |
+
+Corrections found in review and recorded in the research README: batch 2 has 6 NWPS HPIRZ rows, not 8; the CWMS Bottom of Normal at MHD is
+seasonal (210.01 ft in winter, 213.51 from 1 May); the R8 carried by accepted 00062 and HPIRZ rows comes from the earlier research waves, so
+"cleared on precedent" is a lower basis than a named datum. This answers review finding 5 (R8 here was stricter than in batches 1 and 2) for
+Pymatuning and Lillinonah, and finding 6 (Lillinonah's live value). Any full pool found here is evidence only; the directory is unchanged.
+
 ## Not done
 
 - No binding record, accepted list, customer list or release.
 - No reader code.
 - No directory or outline change.
 - No post on Sector_Ops.
+- No accepted batch 3: the three ready lakes need Michael's yes for that PR.
 - No source that needs a login.
 - Riffe was not fetched.
