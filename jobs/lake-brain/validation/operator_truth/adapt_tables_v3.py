@@ -156,6 +156,63 @@ def bound_coords(targets: list[dict], census: dict, usgs_sites: dict) -> dict:
     return coords
 
 
+def bound_key(c: dict) -> tuple | None:
+    """A build_sample_v2 bound candidate as the census keys bound series: (provider, station, series); None for kinds it cannot key."""
+    k, key = c.get("kind"), c.get("key") or [None, None]
+    if k == "usgs":
+        return ("usgs", c.get("station") or key[0], c.get("series") or key[1])
+    if k == "usgsDaily":
+        return ("usgs", c.get("site") or key[0], c.get("param") or key[1])
+    if k == "cwms":
+        return ("cwms", c.get("station") or key[0], c.get("series") or key[1])
+    if k == "cwmsDaily":
+        return ("cwms", c.get("office") or key[0], c.get("series") or key[1])
+    if k == "a2w":
+        return ("a2w", c.get("station"), c.get("series"))
+    return None
+
+
+def bound_tier_lookup(census_dir: str):
+    """Section 3.3 tier 2: f(lake_assignment, bound_candidate) -> the census independence result (lake_gauge_census.independence(), rules
+    LGC-2026-12-01.1) of a bound truth against the lake's OTHER bound live, fallback and history series, from stored metadata only: the
+    census run's targets and CWMS locations, and the pinned t1 table's USGS site coordinates. A candidate that cannot be keyed, is not
+    among the lake's bound series or has no known location gets tier None with a reason (it then stays tier 3). Never fetches."""
+    census_path = os.path.join(census_dir, "census-run-1", "census.json")
+    census = json.load(open(census_path, encoding="utf-8"))
+    if census.get("rulesId") != LGC.RULES_ID:
+        raise SystemExit(f"REFUSED: census run rules {census.get('rulesId')} != {LGC.RULES_ID}")
+    rules, _ = LGC.load_rules()
+    by_lake = {t["lakeId"]: t for t in LGC.load_targets()["lakes"]}
+    rows = list(csv.DictReader(io.StringIO(read_pinned(table_spec("t1")).decode("utf-8"))))
+    usgs_sites = {r["usgs_site_no"]: (float(r["lat"]), float(r["lon"])) for r in rows if r["usgs_site_no"] and r["lat"]}
+    coords = bound_coords(list(by_lake.values()), census, usgs_sites)
+
+    def none(*why):
+        return {"tier": None, "reasons": list(why)}
+
+    def tier(a: dict, c: dict) -> dict:
+        lake = by_lake.get(a["lakeId"])
+        key = bound_key(c)
+        if lake is None:
+            return none("lake not among the census targets")
+        if key is None:
+            return none(f"bound kind {c.get('kind')} has no census key")
+        mine = [b for b in lake["bound"] if (b["provider"], b.get("station"), b.get("series")) == key]
+        if not mine:
+            return none(f"{key} is not among the lake's bound series in the census targets")
+        loc = coords.get(key) or (usgs_sites.get(key[1]) if key[0] == "usgs" else None)
+        if loc is None:
+            return none(f"location of {key[0]}:{key[1]} unknown")
+        others = [b for b in lake["bound"] if (b["provider"], b.get("station"), b.get("series")) != key]
+        if not others:
+            return none("the lake has no other bound series")
+        cand = {"provider": key[0], "station": key[1], "series": key[2],
+                "origin": LGC.bound_origin(rules, {"provider": key[0], "station": key[1], "series": key[2]}),
+                "lat": loc[0], "lon": loc[1]}
+        return LGC.independence(rules, cand, others, coords)
+    return tier
+
+
 # ------------------------------------------------------------------------------------------------ t1: USGS sites table
 def robots_ok(status: str) -> bool | None:
     """The table checked robots.txt for /nwis/site/; the reader fetches /nwis/iv/ and /nwis/dv/. Only a host-wide allow (robots.txt

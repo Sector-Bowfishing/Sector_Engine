@@ -148,6 +148,14 @@ robots states are in the manifest's `robots` block and are checked before the fr
   a gzip copy whose decompressed sha256 equals r2's `8f82c039…70ac`, replacing the JSON.
   CI on `c6b70262`: `python-jobs`, `python-platform` and `lake-geometry` pass. `foundation / architecture` (2 tests) and `registered
   Brains` (P18 architecture gate, baseline drift) fail, all on this one finding.
+- **F1 decided (owner, in this session's chat, 2026-12-17): "This one (#324)".** The evaluation uses this protocol, not v3b (#323).
+- **Tier 2 wired in.** `adapt_tables_v3.bound_tier_lookup()` gives the census independence (`lake_gauge_census.independence()`, LGC-2026-12-01.1)
+  of each bound `CROSS_AGENCY` verdict-eligible truth against the lake's other bound series. It uses stored metadata only: census-run-1 targets
+  and CWMS locations, plus the pinned t1 table's USGS coordinates. `build_sample_v3.py` now freezes only with `--census-dir`. Three truths
+  are affected: Fern Ridge Reservoir OR `usgsDaily:14168000:62614`, Flathead Lake MT `usgsDaily:12371550:00062` and Lake Milton OH
+  `usgsDaily:03091000:62615`. All three are **UNCERTAIN**, because each lake also binds an unlabelled CWMS series (D2(b): any pair with one
+  is UNCERTAIN), and some bound gauge locations are unknown. So they stay tier 3 and the independent subset stays 0. The unlabelled-origin
+  reason alone gives UNCERTAIN, so F6's coordinate question does not change this result.
 - Nothing deleted. No status, score, rubric, binding, accepted list, live setting or database changed. Nothing on the MacBook Pro.
 
 ## Closeout

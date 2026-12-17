@@ -487,6 +487,38 @@ class TestReviewFixes(unittest.TestCase):
         import build_sample_v3 as B3
         self.assertEqual(B3.main([]), 2)
 
+    def test_bound_cross_agency_truth_takes_tier_2_only_when_the_census_says_independent_agency(self):
+        import build_sample_v2 as BS2
+        import build_sample_v3 as B3
+        args = (BS2.load_generated(), BS2.load_accepted(), BS2.load_reviewed(), {})
+        seen = []
+
+        def lookup(tier):
+            def f(a, c):
+                seen.append((a["lakeId"], c["independence"]))
+                return {"tier": tier, "reasons": ["test"]}
+            return f
+        indep = B3.build(*args, census_tier_of_bound=lookup("INDEPENDENT_AGENCY"))
+        self.assertTrue(seen and all(cls == "CROSS_AGENCY" for _, cls in seen))      # asked only for bound CROSS_AGENCY truths
+        bound2 = [l for l in indep["lakes"] if l["truth"] and l["truth"]["source"] == "bound" and l["truth"]["tier"] == 2]
+        self.assertTrue(bound2)
+        for l in bound2:
+            self.assertTrue(l["independent"])
+            self.assertEqual(l["truth"]["censusTier"]["tier"], "INDEPENDENT_AGENCY")
+        for tier in ("INDEPENDENT_SITE", "UNCERTAIN", None):
+            s = B3.build(*args, census_tier_of_bound=lookup(tier))
+            self.assertFalse(any(c["tier"] == 2 for l in s["lakes"] for c in l["candidates"]), tier)
+        none = B3.build(*args)                                                      # preview without a lookup: tier 3, censusTier None
+        self.assertFalse(any(c["tier"] == 2 or c.get("censusTier") for l in none["lakes"] for c in l["candidates"]))
+
+    def test_bound_key_matches_the_census_bound_refs(self):
+        import adapt_tables_v3 as A
+        self.assertEqual(A.bound_key({"kind": "usgsDaily", "key": ["1", "62614"], "site": "1", "param": "62614"}), ("usgs", "1", "62614"))
+        self.assertEqual(A.bound_key({"kind": "usgs", "key": ["1", "00062"], "station": "1", "series": "00062"}), ("usgs", "1", "00062"))
+        self.assertEqual(A.bound_key({"kind": "cwmsDaily", "key": ["LRP", "X.Elev"], "office": "LRP", "series": "X.Elev"}), ("cwms", "LRP", "X.Elev"))
+        self.assertEqual(A.bound_key({"kind": "a2w", "key": ["NWDP", "S"], "station": "NWP:FRN", "series": "S"}), ("a2w", "NWP:FRN", "S"))
+        self.assertIsNone(A.bound_key({"kind": "tvaOperatingGuide"}))
+
     def test_manifest_has_no_reading_counts(self):
         net = FakeNet({"https://waterservices.usgs.gov/robots.txt": [(404, b"")], "https://waterservices.usgs.gov/": [(404, b"")]})
         tr, _ = transport(net)

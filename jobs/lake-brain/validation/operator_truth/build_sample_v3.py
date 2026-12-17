@@ -13,7 +13,7 @@ Normalized discovered row (fields a table does not carry are null, and fail the 
   two datums the constant links; a constant passes D4 only for exactly the row's datum and the lake's value datum), datumConstantSource,
   cadence ("SUB_DAILY"|"DAILY"|null), historyCovers (bool|null), robotsOk (bool|null), readerAvailable (bool)
 
-usage: build_sample_v3.py [--out sample_v3.json] [--check]
+usage: build_sample_v3.py --census-dir DIR [--out sample_v3.json] [--check] | --preview [--census-dir DIR]
 """
 from __future__ import annotations
 
@@ -95,8 +95,9 @@ def screen(row: dict, value_datum, value_readable: bool, value_family: str) -> t
 
 
 def build(generated: dict, accepted: list, reviewed: dict, discovered: dict, census_tier_of_bound=None) -> dict:
-    """``discovered``: {table key: [normalized rows]}. ``census_tier_of_bound(lake_row, cand)`` gives the census tier of a bound CROSS_AGENCY
-    truth against the lake's other bound series (section 3.3 tier 2); None means not computed (the truth then stays tier 3)."""
+    """``discovered``: {table key: [normalized rows]}. ``census_tier_of_bound(lake_row, cand)`` gives the census independence result
+    ({"tier": ..., "reasons": [...]}, adapt_tables_v3.bound_tier_lookup) of a bound CROSS_AGENCY truth against the lake's other bound series
+    (section 3.3 tier 2); a result whose tier is not INDEPENDENT_AGENCY, or no lookup (preview only), leaves the truth at tier 3."""
     frame = set(accepted)
     rows_by_lake: dict = {}
     not_in_frame = []
@@ -116,13 +117,12 @@ def build(generated: dict, accepted: list, reviewed: dict, discovered: dict, cen
         for c in a["candidates"]:
             if c["independence"] == "SAME_SERIES":
                 continue
-            tier = None
+            tier, census = None, None
             if (c["verdictBlock"] is None and c["kind"] in TRUTH_READABLE and readable and p["family"] != "NWS"):
-                if c["independence"] == "CROSS_AGENCY" and census_tier_of_bound is not None and census_tier_of_bound(a, c) == "INDEPENDENT_AGENCY":
-                    tier = 2
-                else:
-                    tier = 3
-            cands.append({"source": "bound", "series": series_id(c), "ref": c, "class": c["independence"], "tier": tier,
+                if c["independence"] == "CROSS_AGENCY" and census_tier_of_bound is not None:
+                    census = census_tier_of_bound(a, c)
+                tier = 2 if census and census.get("tier") == "INDEPENDENT_AGENCY" else 3
+            cands.append({"source": "bound", "series": series_id(c), "ref": c, "class": c["independence"], "tier": tier, "censusTier": census,
                           "status": "VERDICT_CANDIDATE" if tier else "REPORT_ONLY", "cadence": c["cadence"],
                           "reasons": [] if tier else [c["verdictBlock"] or ("not readable or robots-disallowed" if c["kind"] not in TRUTH_READABLE
                                                                             else "class")]})
@@ -184,13 +184,17 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default=OUT)
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--preview", action="store_true", help="print counts only; never writes sample_v3.json")
+    ap.add_argument("--census-dir", help="the LGC-2026-12-01.1 census folder; required except with --preview (section 3.3 tier 2)")
     a = ap.parse_args(argv)
-    if not a.preview:
-        # Section 3.3 tier 2 needs the census tier of each bound CROSS_AGENCY truth (lake_gauge_census.independence() with bound-gauge
-        # coordinates). Until that lookup is wired in, freezing would silently drop tier 2, so the freeze is refused.
-        print("REFUSED: the freeze needs the census tier of bound truths (section 3.3 tier 2), not wired in yet; use --preview")
+    lookup = None
+    if a.census_dir:
+        import adapt_tables_v3 as A                   # imported here: the adapter imports this module
+        lookup = A.bound_tier_lookup(a.census_dir)
+    elif not a.preview:
+        # Without the census tier of each bound CROSS_AGENCY truth, tier 2 would be silently dropped, so the freeze is refused.
+        print("REFUSED: the freeze needs the census tier of bound truths (section 3.3 tier 2): pass --census-dir; or use --preview")
         return 2
-    built = build(BS2.load_generated(), BS2.load_accepted(), BS2.load_reviewed(), load_discovered())
+    built = build(BS2.load_generated(), BS2.load_accepted(), BS2.load_reviewed(), load_discovered(), census_tier_of_bound=lookup)
     if a.preview:
         print(json.dumps({k: built[k] for k in ("frameCount", "verdictSet", "independentSubset", "verdictReachable", "statusCounts")},
                          indent=1, sort_keys=True))
