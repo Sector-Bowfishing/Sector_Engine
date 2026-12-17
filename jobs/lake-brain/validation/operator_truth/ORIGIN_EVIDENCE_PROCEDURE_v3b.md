@@ -76,11 +76,11 @@ owner and the fallback's physical element (the first two letters of its series, 
 coordinates. Every `tva` entry is `NOT_FOUND`, because no readable source exists.
 
 `FOUND` does not clear a candidate by itself. Rule 4.6 of the draft still compares the named platform with the candidate, with a wider distance when both
-belong to the same agency or the platform's owner code is not in the table.
+belong to the same agency or the platform's owner code is not in the table, and bars it at any distance when the record names the candidate.
 
 ## 5. Access
 
-GET only, with no login. robots.txt is read per host and followed as the census follows it (RFC 9309; 401, 403, 429, 5xx a redirect or no answer means do not read). Page redirects are not followed. One request
+GET only, with no login. robots.txt is read per host and followed as the census follows it (RFC 9309; 401, 403, 429, 5xx, a redirect or no answer means do not read). Page redirects are not followed. One request
 per second per host, at most 2 retries. Refusals are logged as `ROBOTS`, failures as `UNREACHABLE`, unreadable files as `UNREADABLE`. `usace.army.mil` and
 `hads.ncep.noaa.gov` publish US Government work; a page whose own notice forbids automated use is not read and is logged `TERMS`.
 
@@ -94,12 +94,16 @@ per second per host, at most 2 retries. Refusals are logged as `ROBOTS`, failure
   Nobody counts the qualifying lakes before it ends.
 - **Check and redo:** as in section 5 of the draft. An independent reviewer checks every `FOUND` and repeats 20 `NOT_FOUND` series with this same
   procedure, and one redo is allowed. The 20 come from **list O only**, and the series string is `cwms|<office>|<series>`. List R is checked in full by
-  re-running the parser on the saved file, matched by its sha256; any difference counts as a failed repeat.
+  re-running the parser on the saved file, matched by its sha256; any difference counts as a failed repeat. The reviewer also reads the raw
+  line by eye for every list R `FOUND`, and for the 20 list R `NOT_FOUND` entries that come first by the same hash of `provider|station|series`; a wrong
+  result there is a failed repeat too. Where a list has fewer than 20 `NOT_FOUND`, all of them are repeated.
 
 ## 7. Limits
 
 - Search results change from day to day, so a repeat may open other pages. The 20-series repeat is what measures this.
 - A manual can be out of date about who runs a gauge.
+- Condition 4 of section 3 blocks a Corps gauge whenever a document names another agency's pool gauge on the same lake, even a legitimate second gauge.
+  That is kept on purpose: it can only lower the number of qualifying lakes.
 - HADS shows which platform transmits under an NWS id. It does not prove that every NWPS value for that id came through it. The
   `RG` condition and the wider same-agency distance lower this risk but do not remove it.
 - Some USACE sites may refuse automated reading. Manuals

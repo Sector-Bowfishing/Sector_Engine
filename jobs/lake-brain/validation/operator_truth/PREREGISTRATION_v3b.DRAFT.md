@@ -89,7 +89,8 @@ A candidate enters the verdict only when all hold:
    - a gauge named in `batch2Check.secondSource`.
 
    A bound fallback whose location is unknown (TVA, NWPS, HADS) could be the candidate itself, so every candidate on that lake is report-only unless a
-   public record, found by the section 5 procedure, names the gauge the fallback relays and it is a different one. "Different" then means more than 300 m away when the two owners are
+   public record, found by the section 5 procedure, names the gauge the fallback relays and it is a different one. "Different" then means that nothing in the platform's record
+   (id, name) identifies the candidate's USGS site or CWMS location, **and** that it is more than 300 m away when the two owners are
    known and differ, and at least 1,000 m away (the census's `otherSiteMinDistanceM`) when they are the same or either is unknown, because published coordinates are not always the
    sensor's. Where `corroboratedBy` names an agency (60 reviewed lakes), every candidate from that agency on that lake is report-only, because the record does not say
    which gauge was compared. "Recorded" means recorded in `bindings.proposed.v1.json` or `bindings.batch2.v1.json` at the freeze commit. If nothing is
@@ -171,6 +172,9 @@ Answered 2026-12-17 (Owner approval, Sector_Ops #51 comment 7823195955; his "Yes
    from 50 lakes to 76.
 3. **Leave RISE-primary lakes out while `data.usbr.gov`'s robots.txt disallows `/rise/api`? Yes.**
 4. **May a v3b `PASS` set `/validation/lake-brain` to `PARTIAL`? No** (#51 comment 7796562874; unchanged).
+
+**Added after his answers, stricter only:** rule 4.6 now says when a relayed gauge counts as "a different one" (1,000 m when the owners are the same or
+unknown). It can only remove candidates. Michael may strike it before registration.
 
 ## 11. Limitations
 
