@@ -58,3 +58,13 @@ def test_it_is_a_draft_with_no_lock():
     assert "DRAFT, NOT REGISTERED" in draft().splitlines()[0]
     assert not os.path.exists(os.path.join(HERE, "PREREGISTRATION_v3b.sha256"))
     assert "pins:begin" not in draft()
+
+
+def test_the_evidence_procedure_is_locked_and_named_by_the_draft():
+    import hashlib
+    name = "ORIGIN_EVIDENCE_PROCEDURE_v3b"
+    with open(os.path.join(HERE, name + ".md"), "rb") as f:
+        digest = hashlib.sha256(f.read()).hexdigest()
+    with open(os.path.join(HERE, name + ".sha256"), encoding="utf-8") as f:
+        assert f.read().split() == [digest, name + ".md"]
+    assert f"({name}.md)" in draft()
