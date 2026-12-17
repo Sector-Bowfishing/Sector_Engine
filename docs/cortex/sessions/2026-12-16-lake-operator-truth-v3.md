@@ -176,11 +176,24 @@ robots states are in the manifest's `robots` block and are checked before the fr
   HADS, RISE) are listed as not run, not INSUFFICIENT; a preflight before `begin` checks value and truth presence and refuses datum
   constants (none exist). 101 tests pass. Blind check, from plans only: every runnable frozen reference (192 value, 186 bound,
   356 t1) equals the reference its fetch plan stored; the bound plan inputs are unchanged and t1 was planned from r1.
+  Verification review of `fb813767`: CLEAN. Its LOWs were applied in `689fff0f`: signals are held from compute to `complete()`, and
+  truth membership is checked in the preflight.
+- **Freeze** (§5.3): `sample_v3.json` (`5fd7921f`, sha256 `83345d05…08e2`) and `FREEZE_v3.json` (`27f41c9c`, sha256 `d30380fb…7338`)
+  were committed and pushed before the evaluation. Stated beforehand: frame 289 lakes, verdict set 5 (a2w 2, cwms 3), independent
+  subset 0, V1 not reachable. `sample_v3.json` is 2.2 MB, so F9 now covers two files.
+- **Evaluation** (§5.4): run 1, counted (ledger `evaluate/all`: STARTED, START_CONFIRMED, OUTPUTS_RECORDED, COMPLETED with counted
+  true, RESULT_CONFIRMED). `Run start:` #51 comment 7796786197 and `Run result:` #51 comment 7796798507 were each posted once. It ran
+  detached on the Mac mini at 05:59–06:00Z. **Verdict INCONCLUSIVE**: V1 is not met on the verdict set (5 scored, need 45) or on the
+  independent subset (0). All 5 verdict lakes PASS, 105 of 105 lake-nights within 0.5 ft: Catahoula LA, Fern Ridge OR, Flathead MT,
+  Kissimmee FL, Lake Milton OH, all tier-3 truths. Report-only, never in the verdict: 525 pairs, 197 PASS, 245 FAIL, 83 INSUFFICIENT. 217 of the 236
+  failing t1 pairs carry a D4 datum flag, and most of the other 19 are gage-height series (stage, not elevation), so these failures
+  mostly measure reference mismatch, not Brain error. No validation value proposed; nothing published or changed. The result folder is
+  registered as research item `operator-truth-v3-result-2026-12-17` (sha256-tree-v1 `f9564aff…bce`); manifest task DONE.
 - Nothing deleted. No status, score, rubric, binding, accepted list, live setting or database changed. Nothing on the MacBook Pro.
 
 ## Closeout
 `lake-brain/closeouts/2026-12-16-operator-truth-v3.md` in the research home (written 23:20Z, updated 2026-12-17T01:30Z with the t1 and t2 steps;
-research-check --closeout: 0 findings; task OPEN: waiting on the census tier wiring and F1).
+research-check --closeout: 0 findings; updated after the evaluation, research-check --closeout: 0 findings; task DONE).
 
 ## Cortex gaps
 CG-3.1-29 (below, in `CORTEX_GAPS.md`).
