@@ -62,7 +62,12 @@ def table_spec(key: str, admissions: str = ADMISSIONS) -> dict:
     rows = [t for t in json.load(open(admissions, encoding="utf-8"))["tables"] if t.get("key") == key]
     if len(rows) != 1 or rows[0].get("status") != "ADMITTED":
         raise SystemExit(f"REFUSED: table {key} is not admitted exactly once in {os.path.basename(admissions)}")
-    return {**{k: rows[0][k] for k in PIN_KEYS}, **TABLE_META[key]}
+    missing = [k for k in PIN_KEYS if not rows[0].get(k)]
+    if missing:
+        raise SystemExit(f"REFUSED: table {key} in {os.path.basename(admissions)} lacks pin(s) {missing}")
+    if set(PIN_KEYS) & set(TABLE_META[key]):
+        raise SystemExit(f"REFUSED: TABLE_META[{key!r}] may not carry a pin ({sorted(set(PIN_KEYS) & set(TABLE_META[key]))})")
+    return {**TABLE_META[key], **{k: rows[0][k] for k in PIN_KEYS}}
 
 
 def read_pinned(spec: dict, repo: str | None = None) -> bytes:

@@ -286,7 +286,7 @@ class TestAdapterT1(unittest.TestCase):
             os.makedirs(os.path.join(d, "tbl"))
             open(os.path.join(d, "tbl", "t.csv"), "wb").write(b"a,b\n1,2\n")
             git("add", "tbl/t.csv")
-            git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "t")
+            git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "t")
             head = git("rev-parse", "HEAD").stdout.decode().strip()
             open(os.path.join(d, "tbl", "t.csv"), "wb").write(b"changed\n")          # the working tree is never read
             spec = {"commit": head, "path": "tbl/t.csv", "sha256": hashlib.sha256(b"a,b\n1,2\n").hexdigest()}
@@ -305,6 +305,13 @@ class TestAdapterT1(unittest.TestCase):
             self.assertIn("catalogTime", spec)
         with self.assertRaises(SystemExit):
             self.A.table_spec("t3")                                                  # NOT_IN_FRAME, not ADMITTED
+        with tempfile.TemporaryDirectory() as d:
+            bad = os.path.join(d, "adm.json")
+            row = dict([t for t in adm["tables"] if t["key"] == "t1"][0])
+            del row["sha256"]
+            json.dump({"tables": [row]}, open(bad, "w"))
+            with self.assertRaises(SystemExit):
+                self.A.table_spec("t1", admissions=bad)                              # a missing pin is refused, not a KeyError
 
     def test_plan_refuses_uncommitted_mapping(self):
         import subprocess

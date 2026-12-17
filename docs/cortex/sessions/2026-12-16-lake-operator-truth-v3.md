@@ -138,6 +138,9 @@ robots states are in the manifest's `robots` block and are checked before the fr
   `read_pinned` turns a missing commit into a REFUSED message. (b) `foundation / architecture`: invariant 8, the adapter held the tables'
   `docs/brains/…` paths as literals. The pins (pr, commit, path, sha256) are now read from `ADMISSIONS_v3.json`, which already held
   them, so the duplicate is gone. Both `--check`s are unchanged, byte for byte, and 82 operator-truth tests pass.
+  Independent review of `c4f94de8`: CLEAN (same spec content, non-ADMITTED and duplicate rows refused, no leftover name). Its three
+  LOWs were applied: pins now take precedence over the adapter's metadata and an overlap is refused; a missing pin is a REFUSED message,
+  not a KeyError; the test repo commits with `commit.gpgsign=false`.
 - **F9 (decision for Michael): `discovered_t1.json` is 2.8 MB**, over invariant 15's 1 MB limit; 2.3 MB even as compact JSON. The
   exception schema allows only `LEGACY_BASELINE` (untrue) or `APPROVED` (Michael's). Shrinking or compressing it would remove a tracked,
   hash-pinned file that the t1 fetch's provenance names, and this run is told not to delete anything. So the check stays red on this
