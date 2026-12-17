@@ -43,7 +43,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import urllib.robotparser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -287,6 +286,65 @@ class CatalogUnavailable(Exception):
 NEVER_HOSTS = {"tva.com", "www.tva.com", "api.water.noaa.gov", "mesonet.agron.iastate.edu"}
 
 
+def _robots_norm(path: str) -> str:
+    """RFC 9309 2.2.2: compare percent-encoded octets. Non-ASCII is encoded, %-escapes of unreserved characters are decoded, the rest
+    are upper-cased; '*' and '$' stay as written."""
+    path = urllib.parse.quote(path, safe="%/?#[]@!$&'()*+,;=:~")
+    def one(m):
+        c = chr(int(m.group(1), 16))
+        return c if c.isascii() and (c.isalnum() or c in "-._~") else m.group(0).upper()
+    return re.sub(r"%([0-9A-Fa-f]{2})", one, path)
+
+
+def _robots_match(pattern: str, path: str) -> bool:
+    """`*` matches any run of characters, a final `$` anchors the end, otherwise a prefix match. No regex: linear, no backtracking."""
+    anchored = pattern.endswith("$")
+    first, *rest = (pattern[:-1] if anchored else pattern).split("*")
+    if not path.startswith(first):
+        return False
+    if not rest:
+        return not anchored or path == first
+    pos = len(first)
+    for part in rest[:-1] if anchored else rest:
+        i = path.find(part, pos)
+        if i < 0:
+            return False
+        pos = i + len(part)
+    return not anchored or (len(path) - pos >= len(rest[-1]) and path.endswith(rest[-1]))
+
+
+class RobotsRules:
+    """robots.txt with RFC 9309 matching: `*` and `$`, the longest matching rule wins, Allow wins a tie, every group for our product
+    token (else every `*` group) applies, and blank lines do not end a group. Python's urllib.robotparser ignores wildcards: it read
+    api.waterdata.usgs.gov's `Disallow: /ogcapi/*/collections/*/items*` as disallowing nothing, so census run 1 requested those paths."""
+
+    def __init__(self, text: str, user_agent: str):
+        token = re.match(r"[A-Za-z_-]*", user_agent).group(0).lower()
+        groups, agents, rules = [], [], []
+        for raw in text.lstrip("\ufeff").splitlines():
+            key, sep, value = raw.split("#", 1)[0].partition(":")
+            key, value = key.strip().lower(), value.strip()
+            if not sep:
+                continue
+            if key == "user-agent":
+                if rules or not groups:      # the first agent line after rules starts a new group
+                    agents, rules = [], []
+                    groups.append((agents, rules))
+                agents.append("*" if value.startswith("*") else re.match(r"[A-Za-z_-]*", value).group(0).lower())
+            elif key in ("allow", "disallow") and groups:
+                rules.append((key == "allow", _robots_norm(value)))   # an empty value is kept: it ends the agent list, matches nothing
+        mine = [r for a, r in groups if token and token in a] or [r for a, r in groups if "*" in a]
+        self.rules = [(allow, pat) for r in mine for allow, pat in r if pat]
+
+    def allows(self, url: str) -> bool:
+        u = urllib.parse.urlsplit(url)
+        path = _robots_norm((u.path or "/") + (f"?{u.query}" if u.query else ""))
+        if path == "/robots.txt":
+            return True
+        hits = [(len(pat), allow) for allow, pat in self.rules if _robots_match(pat, path)]
+        return max(hits)[1] if hits else True   # longest first; True > False, so Allow wins a tie
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # never follow; the 3xx is returned as an error
         return None
@@ -375,24 +433,23 @@ class Fetcher:
         return status, body
 
     def robots_ok(self, url: str) -> bool:
-        """RFC 9309, conservative: 2xx parsed; 401/403/429 disallow all; other 4xx allow all; 5xx, a redirect or no answer disallow all."""
+        """RFC 9309, conservative: 2xx parsed (RobotsRules); 401/403/429 disallow all; other 4xx allow all; 5xx, a redirect or no answer disallow all."""
         parts = urllib.parse.urlsplit(url)
         host = parts.hostname
         if host not in self.robots:
             status, body = self._raw(f"{parts.scheme}://{host}/robots.txt", {})
-            rp = urllib.robotparser.RobotFileParser()
             if 200 <= status < 300:
-                rp.parse(body.decode("utf-8", "replace").splitlines())
+                rp = RobotsRules(body.decode("utf-8", "replace"), self.ua)
                 state = "PARSED"
             elif 400 <= status < 500 and status not in (401, 403, 429):
-                rp.allow_all = True
+                rp = RobotsRules("", self.ua)
                 state = f"HTTP_{status}_ALLOW_ALL"
             else:
-                rp.disallow_all = True
+                rp = RobotsRules("User-agent: *\nDisallow: /", self.ua)
                 state = f"HTTP_{status}_DISALLOW_ALL" if status > 0 else "UNREACHABLE_DISALLOW_ALL"
             self.robots[host] = {"parser": rp, "state": state, "sha256": sha256_bytes(body) if 200 <= status < 300 else None, "disallowed": []}
         r = self.robots[host]
-        ok = r["parser"].can_fetch(self.ua, url)
+        ok = r["parser"].allows(url)
         if not ok and parts.path not in r["disallowed"]:
             r["disallowed"].append(parts.path)
         return ok

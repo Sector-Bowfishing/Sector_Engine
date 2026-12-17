@@ -465,6 +465,50 @@ def test_robots_status_follows_rfc9309(tmp_path, status, allowed):
         assert {"code": "ROBOTS_DISALLOWED", "host": "data.usbr.gov", "path": "/rise/api/location"} in f.robots_disallowed()
 
 
+#: the rule api.waterdata.usgs.gov publishes (read 2026-12-16, Sector_Engine #327): the OGC items paths are off limits
+USGS_OGC_ROBOTS = "User-agent: *\nDisallow: /ogcapi/*/collections/*/items*\n"
+
+
+@pytest.mark.parametrize("robots,path,allowed", [
+    (USGS_OGC_ROBOTS, "/ogcapi/v0/collections/monitoring-locations/items?bbox=1,2,3,4&f=json", False),
+    (USGS_OGC_ROBOTS, "/ogcapi/v0/collections/time-series-metadata/items", False),
+    (USGS_OGC_ROBOTS, "/ogcapi/v0/collections/monitoring-locations", True),
+    ("User-agent: *\nDisallow: /", "/robots.txt", True),
+    ("User-agent: *\nDisallow:", "/a", True),                                               # an empty Disallow allows everything
+    ("User-agent: *\nDisallow: /a\nAllow: /a/b", "/a/b/c", True),                           # the longest match wins, in any order
+    ("User-agent: *\nAllow: /a\nDisallow: /a/b", "/a/b/c", False),
+    ("User-agent: *\nDisallow: /a\nAllow: /a", "/a", True),                                 # Allow wins a tie
+    ("User-agent: *\nDisallow: /*.json$", "/x/y.json", False),                              # $ anchors the end
+    ("User-agent: *\nDisallow: /*.json$", "/x/y.json?z=1", True),
+    ("User-agent: *\nDisallow: /*ab$", "/ab/ab", False),                                    # the last part matches at the end
+    ("User-agent: *\nDisallow: /a*a$", "/a", True),                                         # and never overlaps the part before it
+    ("User-agent: *\nDisallow: /a$", "/ab", True),
+    ("User-agent: *\nDisallow: /*?f=json", "/q?f=json", False),                             # the query is part of what is matched
+    ("User-agent: *\nDisallow: /a%7eb/%c3%a9", "/a~b/\u00e9", False),                       # percent-encoding is normalised
+    ("User-agent: *\n\nDisallow: /a", "/a", False),                                         # a blank line does not end a group
+    ("User-agent: x\nUser-agent: *\nCrawl-delay: 5\nDisallow: /a", "/a", False),           # agents share the rules that follow
+    ("User-agent: *\nDisallow: /a\nUser-agent: x\nDisallow: /b\nUser-agent: *\nDisallow: /c", "/c", False),   # same-agent groups add up
+    ("User-agent: *\nDisallow: /a\nUser-agent: x\nDisallow: /b", "/b", True),              # another agent's rules are not ours
+    ("User-agent: *\nDisallow: /\nUser-agent: sector-lakegaugecensus/1.0\nDisallow: /b", "/a", True),           # our own group replaces *
+    ("User-agent: *\nAllow: /\nUser-agent: Sector-LakeGaugeCensus\nDisallow: /b", "/b", False),
+    ("\ufeffUser-agent: *  # all\r\nDisallow: /a # no\r\n", "/a", False),                  # BOM, CRLF and comments
+])
+def test_robots_rules_match_per_rfc9309(robots, path, allowed):
+    assert G.RobotsRules(robots, RULES["fetch"]["userAgent"]).allows("https://h.example" + path) is allowed
+
+
+def test_the_ogc_fallback_is_never_requested_where_robots_disallows_it(tmp_path):
+    """Run 1's defect: urllib.robotparser ignores '*', so the fallback's requests went to disallowed paths."""
+    w = World(robots={"api.waterdata.usgs.gov": USGS_OGC_ROBOTS}, ws_status=500)
+    f = fetcher(tmp_path, w)
+    c = G.Census(RULES, f, NOW)
+    lake = {"lakeId": "Testa Reservoir|ZZ", "lat": 35.0, "lon": -97.0}
+    c.discover(lake)
+    assert [u for u in w.calls if "api.waterdata.usgs.gov" in u] == ["https://api.waterdata.usgs.gov/robots.txt"]
+    assert f.robots_report()["api.waterdata.usgs.gov"]["disallowedPaths"] == ["/ogcapi/v0/collections/monitoring-locations/items"]
+    assert {"USGS_SITE_ERROR", "PROVIDER_FAILED:usgs"} <= set(c.incomplete[lake["lakeId"]])   # visibly incomplete, never "no gauge"
+
+
 def test_redirects_are_refused(tmp_path):
     f = fetcher(tmp_path, lambda url, h: (404, b"") if url.endswith("robots.txt") else (302, b""))
     with pytest.raises(G.Refused, match="redirect 302"):

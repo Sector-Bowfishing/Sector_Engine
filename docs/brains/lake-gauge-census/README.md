@@ -27,6 +27,15 @@ for every bound lake it lists series that are **not** the lake's bound primary, 
 | `tools/research/lake_gauge_census.py` | The census (GET only, metadata only) |
 | `tools/research/tests/test_lake_gauge_census.py` + `fixtures/lake_gauge_census/world.json` | 115 offline tests on a synthetic world (with a synthetic #51 for the ledger trail) (plus `tva_robots.txt`, TVA's `Disallow: /` file) |
 
+## robots.txt correction (2026-12-17)
+
+Run 1 (LGC-2026-12-01.1) read robots.txt with Python's `urllib.robotparser`, which ignores `*`. It therefore recorded
+`api.waterdata.usgs.gov` as having no disallowed paths and sent about 9,700 requests to its OGC `items` paths, which that host's
+robots.txt disallows (`/ogcapi/*/collections/*/items*`; found in Sector_Engine #327, finding F3). The tool now matches per RFC 9309
+(`RobotsRules`), so those paths are refused. While that rule stands, **the OGC fallback described below is unavailable**: a lake whose
+WaterServices lookup fails is marked `USGS_SITE_ERROR` and `PROVIDER_FAILED:usgs` (incomplete), never "no candidate". The run 2 rules
+must not rely on the fallback.
+
 ## How the census works
 
 1. **Targets** (offline, committed files only): the 621 lakes of `brains/moon/runtime/knowledge/lakes-directory.json`; purpose `BINDING`
