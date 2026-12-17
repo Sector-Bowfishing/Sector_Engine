@@ -111,11 +111,11 @@ never a gate). The hand reading below is a note for the binding review, not a ru
 
 | Lake | Operator | NWS id | Origin (HADS owner) | Hand reading |
 |---|---|---|---|---|
-| Dworshak Reservoir ID | USACE Walla Walla | DWRI1 | NWS | **hand review**: series code `HFIRX`, not the DCP's own (see "Limits") |
+| Dworshak Reservoir ID | USACE Walla Walla | DWRI1 | NWS | **hand review**: series code `HFIRX`, may not be the DCP's own (see "Limits") |
 | Henrys Lake ID | irrigation district | HLKI1 | USBR | plausible: in lake |
 | John Martin Reservoir CO | USACE Albuquerque | JMCC2 | Colorado DWR (`SOCDWR`) | plausible: same reservoir |
 | Lake Darling ND | USFWS | DARN8 | USACE | plausible: in lake |
-| Lake Wateree SC | Duke Energy | WATS1 | NWS | **hand review**: series code `HPIRZ`, not the DCP's own (see "Limits") |
+| Lake Wateree SC | Duke Energy | WATS1 | NWS | **hand review**: series code `HPIRZ`, may not be the DCP's own (see "Limits") |
 | Savage River Reservoir MD | Upper Potomac River Comm. | SRDM2 | USACE | plausible: at the dam |
 | Lake Taneycomo MO | Empire/Liberty | PSZM7, SOGM7 | USACE | plausible: Ozark Beach Dam and Point Lookout are on Taneycomo |
 | Lake Taneycomo MO | Empire/Liberty | FORM7 | USACE | **adjacent reservoir** (Table Rock Lake) |
@@ -134,7 +134,7 @@ needs its own pre-registration that cites this table's sha256.
 - **Origin is inferred from the DCP owner.** 33 of the 334 active lake-level rows have a HADS owner but a SHEF code that does not end in
   `RG` (the GOES, i.e. DCP, source code). Their series may come from somewhere else, including the operator. Dworshak and Lake Wateree are
   two of them, so they are hand review, not credible independent gauges. The SHEF reading was not checked against the NWS manual.
-- **`NONE_FOUND` does not mean "nothing exists".** It means no lake-level row. Of the 179 lakes, 120 have another row (a source with no
+- **`NONE_FOUND` does not mean "nothing exists".** It means no lake-level or stage row and no TVA or RISE operator row. Of the 179 lakes, 120 have another row (a source with no
   feed, on HOLD or disabled, or a tailwater or other gauge) and 59 have none. 14 are Great Lakes entries whose CO-OPS family was disabled; the rules
   call that incomplete, never "none found", so the label is wrong for them. 32 of the 179 already have a USGS or USACE binding. Changing
   the label needs a new registration.
