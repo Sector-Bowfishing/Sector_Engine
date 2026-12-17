@@ -293,7 +293,8 @@ def _octets(text: str) -> bytes:
 
 
 def _robots_pattern(value: str) -> tuple[int, list[bytes], bool]:
-    """(length, the parts between `*`, whether a final `$` anchors the end). `%2A` and `%24` are the literal characters."""
+    """(length, the parts between `*`, whether a final `$` anchors the end). `%2A` and `%24` are the literal characters.
+    The length counts the octets a rule stands for, not its encoded spelling."""
     anchored = value.endswith("$")
     parts = [_octets(p) for p in (value[:-1] if anchored else value).split("*")]
     return sum(map(len, parts)) + len(parts) - 1 + anchored, parts, anchored
@@ -339,6 +340,8 @@ class RobotsRules:
         self.rules = [(allow, *_robots_pattern(value)) for r in mine for allow, value in r if value]
 
     def allows(self, url: str) -> bool:
+        if re.search(r"[\s\x00-\x1f]", url):   # urllib strips these before sending, so the path judged would not be the path requested
+            return False
         path = re.sub(r"^[a-z]+://[^/?#]*", "", url, flags=re.I).split("#", 1)[0]   # path and query, a bare `?` included
         path = _octets(path if path.startswith("/") else "/" + path)
         if path == b"/robots.txt":

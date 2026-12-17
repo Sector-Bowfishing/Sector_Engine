@@ -504,10 +504,20 @@ USGS_OGC_ROBOTS = "User-agent: *\nDisallow: /ogcapi/*/collections/*/items*\n"
     ("User-agent: Sector-LakeGaugeCensus\nDisallow: /a\nUser-agent: Sector-LakeGaugeCensus\nDisallow: /b", "/b", False),
     ("User-agent: x\nDisallow:\nUser-agent: *\nDisallow: /a", "/a", False),
     ("User-agent: Sector-LakeGaugeCensus\nDisallow:\nUser-agent: x\nDisallow: /a", "/a", True),   # an empty rule ends the agent list
+    ("User-agent: *\nCrawl-delay: 5\nUser-agent: x\nDisallow: /a", "/a", False),           # Crawl-delay does not end the agent list
+    ("User-agent: *\nDisallow: /*.json$", "/x.json ", False),                               # whitespace is refused, never reinterpreted
     ("\ufeffUser-agent: *  # all\r\nDisallow: /a # no\r\n", "/a", False),                  # BOM, CRLF and comments
 ])
 def test_robots_rules_match_per_rfc9309(robots, path, allowed):
     assert G.RobotsRules(robots, RULES["fetch"]["userAgent"]).allows("https://h.example" + path) is allowed
+
+
+@pytest.mark.parametrize("lead", [" ", "\n", "\t"])
+def test_a_url_with_whitespace_never_slips_past_robots(tmp_path, lead):
+    w = World(robots={"api.waterdata.usgs.gov": USGS_OGC_ROBOTS})
+    with pytest.raises(G.Refused):
+        fetcher(tmp_path, w).get(lead + "https://api.waterdata.usgs.gov/ogcapi/v0/collections/x/items")
+    assert not [u for u in w.calls if "/items" in u]
 
 
 def test_the_fetcher_applies_the_robots_group_for_its_own_user_agent(tmp_path):
