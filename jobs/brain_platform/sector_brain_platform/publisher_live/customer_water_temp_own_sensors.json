@@ -8,204 +8,204 @@
    "lakeId": "Assawompset Pond|MA",
    "directorySensor": "usgs:415026070563603",
    "sourceId": "USGS:415026070563603",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'PUMPHOUSE ON ASSAWOMPSET POND NEAR LAKEVILLE, MA', 41.84056, -70.94333. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): inside the outline, 3 m from shore."
   },
   {
    "lakeId": "Calcasieu Lake|LA",
    "directorySensor": "usgs:08017095",
    "sourceId": "USGS:08017095",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'North Calcasieu Lake near Hackberry, LA', 30.03188, -93.2996. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): inside, 1.8 km from shore. Estuarine lake."
   },
   {
    "lakeId": "Cheney Reservoir|KS",
    "directorySensor": "usgs:07144790",
    "sourceId": "USGS:07144790",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'CHENEY RE NR CHENEY, KS', 37.72612, -97.79422. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): 33 m outside the outline, within USGS coordinate precision; type LK puts it on the reservoir side of the dam."
   },
   {
    "lakeId": "Clarks Hill / J.S. Thurmond|GA",
    "directorySensor": "usgs:02193900",
    "sourceId": "USGS:02193900",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'THURMOND LAKE NEAR PLUM BRANCH, SC', 33.84167, -82.345. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): 43 m outside the outline (shore-mounted gauge), about 25 km up-lake from Thurmond Dam."
   },
   {
    "lakeId": "Deep Creek Lake|MD",
    "directorySensor": "usgs:03075871",
    "sourceId": "USGS:03075871",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'DEEP CREEK LAKE NEAR THAYERVILLE, MD', 39.51125, -79.29839. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): inside, 11 m from shore."
   },
   {
    "lakeId": "Detroit Lake|OR",
    "directorySensor": "usgs:444306122144600",
    "sourceId": "USGS:444306122144600",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'DETROIT LAKE AT LOG BOOM BEHIND DETROIT DAM, OR', 44.71832, -122.24614. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): inside, 208 m from shore; 'behind the dam' = forebay, above the dam."
   },
   {
    "lakeId": "Dworshak Reservoir|ID",
    "directorySensor": "cwms:NWDP:DWR_S1-D0,5m.Temp-Water.Inst.1Hour.0.Best",
    "sourceId": "CWMS:DWR_S1-D0,5m.Temp-Water.Inst.1Hour.0.Best",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): CWMS location record (cwms-data.usace.army.mil/cwms-data/locations, retrieved 2026-12-16T05:20Z): DWR_S1-D0,5m, 'DWR-S1 WQ 0.5 m', type WQ site, 46.51599, -116.29439. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): inside, 139 m from shore, in the forebay above Dworshak Dam (project point 46.51, -116.296 is 388 m away, outside the pool)"
   },
   {
    "lakeId": "Falls Lake|NC",
    "directorySensor": "usgs:02087182",
    "sourceId": "USGS:02087182",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'FALLS LAKE ABOVE DAM NR FALLS, NC', 35.94111, -78.58333. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): inside, 9 m from shore; 'above dam' = forebay."
   },
   {
    "lakeId": "Great Salt Lake|UT",
    "directorySensor": "usgs:405356112205601",
    "sourceId": "USGS:405356112205601",
    "verified": false,
-   "siteCheck": "PENDING"
+   "siteCheck": "PENDING (UNCLEAR, checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK, 'GSL 3510, 6 MI WEST OF ANTELOPE ISLAND', 40.89881, -112.34969; open-water buoy; live temperature series are 'at surface' and 1-27 ft down (the 0.4-4.6 m series last reported in 2015). Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): no outline for this lake in the registry (geometry null), so the required position check cannot be made. The USGS record itself points to the lake; it needs an outline, or an owner-accepted exception, before it can be verified"
   },
   {
    "lakeId": "Hoover Reservoir|OH",
    "directorySensor": "usgs:03228400",
    "sourceId": "USGS:03228400",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'Hoover Reservoir at Central College OH', 40.1084, -82.88296. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): inside, 5 m from shore, at the dam on the reservoir side; USGS method 'water temperature 2 ft below surface'."
   },
   {
    "lakeId": "Indian Lake|OH",
    "directorySensor": "usgs:03260500",
    "sourceId": "USGS:03260500",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'Indian Lake at Russells Point OH', 40.46694, -83.87667. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): 26 m outside the outline (shore gauge at Russells Point, on the lake). Flagged as suspect in an earlier review; the USGS type is LK, not a stream."
   },
   {
    "lakeId": "Lake Champlain|VT",
    "directorySensor": "usgs:04294413",
    "sourceId": "USGS:04294413",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'LAKE CHAMPLAIN AT PORT HENRY NY', 44.05275, -73.4535. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): 16 m outside the outline (shore gauge); natural lake."
   },
   {
    "lakeId": "Lake Darling|ND",
    "directorySensor": "usgs:05115500",
    "sourceId": "USGS:05115500",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'LAKE DARLING NEAR FOXHOLM, ND', 48.45806, -101.58333. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): inside, 4 m from shore, above Lake Darling Dam."
   },
   {
    "lakeId": "Lake Gogebic|MI",
    "directorySensor": "usgs:04035995",
    "sourceId": "USGS:04035995",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'LAKE GOGEBIC NEAR BERGLAND, MI', 46.58856, -89.54793. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): 42 m outside the outline (shore gauge); natural lake. All 670 readings in the last 7 days are -999999 (no valid value; USGS qualifier 'Dis': record discontinued at the site, so it will probably never give a value)."
   },
   {
    "lakeId": "Lake Mattamuskeet|NC",
    "directorySensor": "usgs:0208458893",
    "sourceId": "USGS:0208458893",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'LAKE MATTAMUSKEET E OF NC HWY 94 NR FAIRFIELD, NC', 35.50639, -76.18389. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): inside, 2.8 km from shore."
   },
   {
    "lakeId": "Lake Monona|WI",
    "directorySensor": "usgs:05429000",
    "sourceId": "USGS:05429000",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'LAKE MONONA AT MADISON, WI', 43.06333, -89.39706. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): inside, 3 m from shore."
   },
   {
    "lakeId": "Lake Pend Oreille|ID",
    "directorySensor": "cwms:NWDP:BYVI.Temp-Water.Inst.1Hour.0.NWSRADIO-REV",
    "sourceId": "CWMS:BYVI.Temp-Water.Inst.1Hour.0.NWSRADIO-REV",
    "verified": false,
-   "siteCheck": "PENDING"
+   "siteCheck": "PENDING (UNCLEAR, checked 2026-12-16, Engine night 2): CWMS location record (cwms-data.usace.army.mil/cwms-data/locations, retrieved 2026-12-16T05:20Z): BYVI, 'Pend Oreille Lake @ Bayview', location type 'Weather', coordinates given only to 0.01 degree (47.98, -116.55). Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): that point is inside, 346 m from shore, but at 0.01 degree precision the sensor position is not established"
   },
   {
    "lakeId": "Lake Russell (R.B. Russell)|GA",
    "directorySensor": "usgs:02188100",
    "sourceId": "USGS:02188100",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'RUSSELL LAKE ABOVE CALHOUN FALLS, SC', 34.10111, -82.61806. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): inside, 35 m from shore, about 8 km up-lake (north) of Richard B. Russell Dam. Flagged as suspect in an earlier review; it is in the pool, not the tailwater."
   },
   {
    "lakeId": "Lake Strom Thurmond (Clarks Hill)|SC",
    "directorySensor": "usgs:02193900",
    "sourceId": "USGS:02193900",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'THURMOND LAKE NEAR PLUM BRANCH, SC', 33.84167, -82.345. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): 43 m outside the outline of the same lake (registry id Clarks Hill / J.S. Thurmond|GA), about 25 km up-lake from Thurmond Dam."
   },
   {
    "lakeId": "Lake Union|WA",
    "directorySensor": "cwms:NWDP:GWLW_S1-D3,0ft.Temp-Water.Inst.1Hour.0.NWSRADIO-REV",
    "sourceId": "CWMS:GWLW_S1-D3,0ft.Temp-Water.Inst.1Hour.0.NWSRADIO-REV",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): CWMS location record (cwms-data.usace.army.mil/cwms-data/locations, retrieved 2026-12-16T05:20Z): GWLW_S1-D3,0ft, 'Gasworks Temp String D3,0ft', type WQ site, 47.63414, -122.33053. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): inside, 207 m from shore (thermistor string named for Gas Works; the point is about 1.2 km south of Gas Works Park)"
   },
   {
    "lakeId": "Malheur Lake|OR",
    "directorySensor": "usgs:432004118453400",
    "sourceId": "USGS:432004118453400",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'MALHEUR LAKE - MAL-NE', 43.33453, -118.75947. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): inside, 1.8 km from shore."
   },
   {
    "lakeId": "Milford Lake|KS",
    "directorySensor": "usgs:391259097001800",
    "sourceId": "USGS:391259097001800",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'MILFORD LAKE NEAR WAKEFIELD, KS', 39.21636, -97.00499. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): inside, 107 m from shore."
   },
   {
    "lakeId": "Okatibbee Lake|MS",
    "directorySensor": "cwms:SAM:Okatibbee.Temp-Water.Inst.15Minutes.0.Raw-LRIT",
    "sourceId": "CWMS:Okatibbee.Temp-Water.Inst.15Minutes.0.Raw-LRIT",
    "verified": false,
-   "siteCheck": "PENDING"
+   "siteCheck": "PENDING (UNCLEAR, checked 2026-12-16, Engine night 2): CWMS location record (cwms-data.usace.army.mil/cwms-data/locations, retrieved 2026-12-16T05:20Z): the series is on location 'Okatibbee', kind PROJECT ('Corps Reservoir'), 32.4749, -88.79725, which is the project point, not a sensor position. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): that point is 20 m outside the outline, at the dam. Whether the sensor is in the pool or in the outlet works is not recorded"
   },
   {
    "lakeId": "Rend Lake|IL",
    "directorySensor": "cwms:MVS:Sesser-Jackie Branch.Temp-Water.Inst.30Minutes.0.lrgsShef-raw-D1",
    "sourceId": "CWMS:Sesser-Jackie Branch.Temp-Water.Inst.30Minutes.0.lrgsShef-raw-D1",
    "verified": false,
-   "siteCheck": "PENDING"
+   "siteCheck": "PENDING (UNCLEAR, checked 2026-12-16, Engine night 2): CWMS location record (cwms-data.usace.army.mil/cwms-data/locations, retrieved 2026-12-16T05:20Z): 'Sesser-Jackie Branch', 'Jackie Branch', kind STREAM_LOCATION, 38.09764, -88.99545. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): 18 m outside the outline at the Jackie Branch arm. The provider classes it as a stream location; whether the sensor is in the lake arm or the creek is not recorded"
   },
   {
    "lakeId": "Storm Lake|IA",
    "directorySensor": "usgs:05482140",
    "sourceId": "USGS:05482140",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'Storm Lake at Storm Lake, IA', 42.62415, -95.17527. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): 23 m outside the outline (shore gauge); natural lake."
   },
   {
    "lakeId": "Upper Klamath Lake|OR",
    "directorySensor": "usgs:422719121571400",
    "sourceId": "USGS:422719121571400",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'WILLIAMSON RIVER OUTLET - WMR', 42.45525, -121.9549. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): inside, 1.0 km from shore. 'Outlet' is where the Williamson River enters the lake; the station is in the lake but near the inflow, so its reading may run toward river temperature."
   },
   {
    "lakeId": "Walker Lake|NV",
    "directorySensor": "usgs:384506118433001",
    "sourceId": "USGS:384506118433001",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'WALKER LAKE 4 NORTH NDOW', 38.75169, -118.725. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): inside, 2.2 km from shore; multi-depth profile 1.75-24.25 ft."
   },
   {
    "lakeId": "Wappapello Lake|MO",
    "directorySensor": "cwms:MVS:Wappapello Lk-St Francis.Temp-Water.Inst.30Minutes.0.lrgsShef-raw-D1",
    "sourceId": "CWMS:Wappapello Lk-St Francis.Temp-Water.Inst.30Minutes.0.lrgsShef-raw-D1",
    "verified": false,
-   "siteCheck": "PENDING"
+   "siteCheck": "PENDING (UNCLEAR, checked 2026-12-16, Engine night 2): CWMS location record (cwms-data.usace.army.mil/cwms-data/locations, retrieved 2026-12-16T05:20Z): 'Wappapello Lk-St Francis', public name 'Wappapello Pool', kind STREAM_LOCATION, 36.9277, -90.28436; description: 'in gate house on south side', river mile 213.2. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): 14 m outside the outline, at the dam. A gate-house sensor may read the pool intake or the outflow; the record does not say which"
   },
   {
    "lakeId": "West Grand Lake|ME",
    "directorySensor": "usgs:01018900",
    "sourceId": "USGS:01018900",
-   "verified": false,
-   "siteCheck": "PENDING"
+   "verified": true,
+   "siteCheck": "IN_LAKE (checked 2026-12-16, Engine night 2): USGS site file (waterservices.usgs.gov/nwis/site, siteOutput=expanded, retrieved 2026-12-16T05:16Z): type LK (lake/reservoir), 'West Grand Lake at Grand Lake Stream, Maine', 45.18111, -67.77806. Sector Lake Registry outline (lakes.v1.json, NHD-HR shoreline, analysis tolerance 25 m): 38 m outside the outline at the outlet dam; type LK = the lake (forebay) side, not Grand Lake Stream below the dam."
   }
  ]
 }

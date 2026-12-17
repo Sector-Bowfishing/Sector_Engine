@@ -46,7 +46,7 @@ class FakeDb:
 
 @pytest.fixture(autouse=True)
 def _fixture_own_sensor(monkeypatch):
-    """The fixture's Guntersville sensor as a verified own sensor (the shipped list verifies none yet)."""
+    """The fixture's Guntersville sensor as a verified own sensor (the shipped list does not include Guntersville)."""
     monkeypatch.setattr(WT, "own_sensors", lambda path=WT.OWN_SENSORS_FILE: {"Guntersville|AL": "USGS:03573500"})
 
 

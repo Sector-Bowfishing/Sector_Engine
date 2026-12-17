@@ -23,8 +23,8 @@ in the same write set). Gates, all fail closed:
 
 Own sensor only (owner approval, Michael, 2026-12-15, Sector_Ops #51 comment 7750480813): "observed" means the lake's own sensor. A
 nearby lake gauge, or any river or tailwater reading, does not count as observed, so that lake stays model-only (no customer copy). The
-own-sensor list starts with every directory-configured sensor UNVERIFIED: no lake passes 4b until its site is checked and a reviewed PR
-sets verified=true. The switch (gate 0) and readiness (gate 1) are unchanged and stay off / below BETA.
+own-sensor list holds every directory-configured sensor: a lake passes 4b only once its site is checked and a reviewed PR sets
+verified=true. The switch (gate 0) is off by default. Readiness (gate 1) is the registry `status`, which the Brain writes as BETA.
 
 Observed only (owner direction, Michael, 2026-11-29): customer copies carry real values only. A lake with no fresh observed value
 shows nothing and is never filled. The modeled "Estimate" copy of owner P4 (Sector_Ops #51, 2026-11-15) is no longer written; a stored
