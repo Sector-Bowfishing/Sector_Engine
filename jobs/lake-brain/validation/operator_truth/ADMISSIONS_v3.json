@@ -23,7 +23,7 @@
    "sha256": "a29f7dd510a7d8cc0c74b592453cfcb0c88ce4837156144431d8a9259fabc109",
    "admittedUtc": "2026-12-17T00:05Z",
    "status": "ADMITTED",
-   "mapping": "discovered_t2.json (adapt_tables_v3.py t2), committed before its (empty) fetch step",
+   "mapping": "discovered_t2.json r2 (adapt_tables_v3.py t2; r1 952f3de0 committed 0c437bd4, r2 after review round 5; t2's fetch plan is empty in both)",
    "note": "1,560 rows: 420 no series, 496 outside the frame, 644 in frame. No committed v3 reader for any t2 publisher; NWPS rows are NWS redistribution under the census rule. LAF-2026-12-16.1 in the same PR is the session's superseded run, not admitted."
   },
   {

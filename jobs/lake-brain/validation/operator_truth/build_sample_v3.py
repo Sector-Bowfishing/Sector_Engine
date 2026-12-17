@@ -9,7 +9,8 @@ Normalized discovered row (fields a table does not carry are null, and fail the 
   lakeId, table ("t1"|"t2"), ref {kind, key, ...: a series the runner can read, or kind "other" with a publisher name},
   sessionOnLake ("ON_LAKE"|"NOT_ON_LAKE"|null), sessionIndependence ("independent"|"unclear"|"not independent"|null), sessionReason,
   censusClass ("POOL"|"TAILWATER"|"RIVER"|"RULE_CURVE"|"UNKNOWN"|null), censusTier ("INDEPENDENT_AGENCY"|"INDEPENDENT_SITE"|"UNCERTAIN"|
-  "NOT_INDEPENDENT"|null), equalsBound (bool), datum (str|null), datumConstantFt (float|null, agency-published), datumConstantSource,
+  "NOT_INDEPENDENT"|null), equalsBound (bool), datum (str|null), datumConstantFt (float|null, agency-published), datumConstantLinks ([datum A, datum B]: the
+  two datums the constant links; a constant passes D4 only for exactly the row's datum and the lake's value datum), datumConstantSource,
   cadence ("SUB_DAILY"|"DAILY"|null), historyCovers (bool|null), robotsOk (bool|null), readerAvailable (bool)
 
 usage: build_sample_v3.py [--out sample_v3.json] [--check]
@@ -64,7 +65,8 @@ def screen(row: dict, value_datum, value_readable: bool, value_family: str) -> t
         return "EXCLUDED", ["D1 census: not a lake/pool series"]
     # readability
     if row.get("robotsOk") is not True:
-        return "NOT_EVALUABLE_ROBOTS", ["D5 robots.txt " + ("disallows the series" if row.get("robotsOk") is False else "status unknown")]
+        return "NOT_EVALUABLE_ROBOTS", ["D5 access: " + ("robots.txt or the publisher's terms disallow automated reads" if row.get("robotsOk") is False
+                                                         else "automated reads not confirmed (robots.txt or terms)")]
     if not row.get("readerAvailable") or (row.get("ref") or {}).get("kind") not in RUNNER_READABLE:
         return "NOT_EVALUABLE_READER", ["D5 no reader committed for this publisher"]
     if not value_readable:
@@ -81,7 +83,7 @@ def screen(row: dict, value_datum, value_readable: bool, value_family: str) -> t
         reasons.append("D4 datum unknown")
     elif not value_datum:
         reasons.append("D4 the lake's value datum is unknown")
-    elif d != value_datum and row.get("datumConstantFt") is None:
+    elif d != value_datum and not (row.get("datumConstantFt") is not None and set(row.get("datumConstantLinks") or []) == {d, value_datum}):
         reasons.append(f"D4 datum {d} vs value {value_datum} without an agency-published constant")
     if row.get("historyCovers") is not True:
         reasons.append("D5 history coverage of the fetch range not shown")

@@ -47,7 +47,10 @@ TABLES = {
            "path": "docs/brains/lake-agency-feeds/LAF-2026-12-16.2.table.csv",
            "sha256": "a29f7dd510a7d8cc0c74b592453cfcb0c88ce4837156144431d8a9259fabc109",
            "catalogTime": "2026-12-16T23:30:00+00:00",
-           "note": "LAF-2026-12-16.2 is the table the session designates; LAF-2026-12-16.1 (same PR) is its superseded run (HADS owner rule)"},
+           "note": "LAF-2026-12-16.2 is the table the session designates; LAF-2026-12-16.1 (same PR) is its superseded run (HADS owner rule)",
+           "revisions": ["r2 (2026-12-17, independent review round 5, t2's fetch plan was empty so no t2 value exists): OPERATOR_FEED maps to "
+                         "unclear, not not-independent; equalsBound covers rise and tva; the census tier is computed only for providers "
+                         "the census rules give an origin (others stay None)"]},
 }
 STAGE_PARAMS = {"00065", "30207"}          # gage height: value = stage above the gauge datum; elevation = stage + the site's alt_va
 FETCH_BEGIN, FETCH_END = dt.date(2026, 11, 19), dt.date(2026, 12, 16)   # section 4 fetch range (UTC dates; lake-local differs by < 1 day)
@@ -211,7 +214,8 @@ def adapt_t1(body: bytes, spec: dict, targets: list[dict], frame: set, rules: di
 
 # ------------------------------------------------------------------------------------------------ t2: non-USGS agency feeds table (LAF)
 T2_INDEPENDENCE = {"INDEPENDENT_AGENCY": "independent", "UNCERTAIN": "unclear", "NO_OPERATOR_FEED": "unclear",
-                   "NOT_INDEPENDENT": "not independent", "COPY_OF_USGS": "not independent", "OPERATOR_FEED": "not independent"}
+                   "NOT_INDEPENDENT": "not independent", "COPY_OF_USGS": "not independent",
+                   "OPERATOR_FEED": "unclear"}   # the operator's own feed: a separate LAF label, not an exclusion (review round 5)
 T2_NO_SERIES = {"NONE_FOUND", "NO_FEED"}
 T2_ROBOTS = {"READ": True, "USABLE": True, "FORBIDDEN": False, "PROVIDER_DISABLED": False, "NEVER_CONTACTED": False}   # HOLD: unknown
 T2_PROVIDER_ORIGIN = {"nwps": "NWS_REDISTRIBUTION", "hads": "NWS_REDISTRIBUTION", "rise": "RISE_UNCONFIRMED", "tva": "TVA"}  # census rule
@@ -247,16 +251,19 @@ def adapt_t2(body: bytes, spec: dict, targets: list[dict], frame: set, rules: di
         ref = ({"kind": "nwps", "family": "NWS", "key": [r["stationId"]]} if prov == "nwps"
                else {"kind": "other", "publisher": prov, "key": [r["stationId"] or r["lakeId"]], "endpoint": r["endpoint"] or None})
         cls = tier = None
+        known_origin = T2_PROVIDER_ORIGIN.get(prov)
         cls_why, tier_reasons, tier_ev, pos = [], [], {}, None
         if r["lat"] and r["lon"]:
             lat, lon = float(r["lat"]), float(r["lon"])
             pos = LGC.position(lake, lat, lon)
             cls, cls_why = LGC.classify(rules, r["stationName"], pos, latest=r["lastObservedUtc"] or None, now=now)
-            origin = T2_PROVIDER_ORIGIN.get(prov, f"OTHER:{prov}")
-            ind = LGC.independence(rules, {"provider": prov, "station": r["stationId"], "series": None, "origin": origin, "lat": lat, "lon": lon},
-                                   lake["bound"], coords)
-            tier, tier_reasons = ind["tier"], ind["reasons"]
-            tier_ev = {k: v for k, v in ind.items() if k not in ("tier", "reasons")}
+            if known_origin:
+                ind = LGC.independence(rules, {"provider": prov, "station": r["stationId"], "series": None, "origin": known_origin,
+                                               "lat": lat, "lon": lon}, lake["bound"], coords)
+                tier, tier_reasons = ind["tier"], ind["reasons"]
+                tier_ev = {k: v for k, v in ind.items() if k not in ("tier", "reasons")}
+            else:   # the census rules define no origin for this publisher; an invented one could read as a different agency
+                tier_reasons = [f"census rules LGC-2026-12-01.1 name no origin agency for provider {prov}; tier not computed"]
         out.append({
             "lakeId": r["lakeId"], "table": "t2", "ref": ref,
             "sessionOnLake": t2_on_lake(r), "sessionRelation": f"{r['identity'] or '-'}/{r['seriesClass'] or '-'}",
@@ -264,8 +271,9 @@ def adapt_t2(body: bytes, spec: dict, targets: list[dict], frame: set, rules: di
             "sessionOrigin": r["origin"] or None, "sessionAccess": r["access"], "sessionActivity": r["activity"] or None,
             "censusClass": cls, "censusClassWhy": cls_why, "censusPosition": pos,
             "censusTier": tier, "censusTierReasons": tier_reasons, "censusTierEvidence": tier_ev,
-            "equalsBound": prov in ("nwps", "hads") and any(b["provider"] in ("nwps", "hads") and b.get("station") == r["stationId"]
-                                                            for b in lake["bound"]),
+            "equalsBound": bool(r["stationId"]) and any(
+                (b["provider"] in ("nwps", "hads") if prov in ("nwps", "hads") else b["provider"] == prov) and str(b.get("station")) == r["stationId"]
+                for b in lake["bound"]),
             "datum": None, "datumConstantFt": None,
             "cadence": None, "historyCovers": None,
             "robotsOk": T2_ROBOTS.get(r["access"]),

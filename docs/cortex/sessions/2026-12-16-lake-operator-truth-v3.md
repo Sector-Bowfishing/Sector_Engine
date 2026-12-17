@@ -113,6 +113,12 @@ robots states are in the manifest's `robots` block and are checked before the fr
   NOT_EVALUABLE_ROBOTS, 18 NOT_EVALUABLE_READER (no committed v3 reader for any t2 publisher; the few the session found usable, TWDB and
   Colorado CDSS, are `UNCERTAIN` by its own mark, so a reader could not make them verdict truths). The `t2` fetch step ran with an empty
   plan (DONE, 0 requests). **All three tables are admitted; no discovered row is a verdict candidate.**
+- **Review round 5** (independent agent, on `8c1fd4b1` and `0c437bd4`): no HIGH. MEDIUM, t2's `OPERATOR_FEED` label was turned into an
+  exclusion, hiding usable operator feeds from the report (now `unclear`, report-only or not-evaluable). LOWs: `equalsBound` now covers
+  rise/tva; the census tier is computed only for providers the census rules give an origin (no invented origin); D5 access wording; D4 now
+  accepts a constant only when it names exactly the two datums (`datumConstantLinks`; latent, no row has one); the fetch plan requires every
+  input module and the rules to be committed; `unittest.main()` moved to the end. `discovered_t2.json` revised as r2 (sha256 `2a421c28…8dc8`);
+  t1's mapping is unchanged (`--check`); plans unchanged (t1 356 series, t2 none); verdict set 5, independent 0.
 - **F7 (updated): CG-3.1-29 was used three times** on 2026-12-16 (this session, #327 and #328). Their adapters, fetches, the freeze and the evaluation follow as they land
   (admission deadline 2026-12-21T00:00Z), and the evaluation waits on F1.
 - Nothing deleted. No status, score, rubric, binding, accepted list, live setting or database changed. Nothing on the MacBook Pro.

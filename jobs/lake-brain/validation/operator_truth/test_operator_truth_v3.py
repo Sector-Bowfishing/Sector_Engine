@@ -335,16 +335,12 @@ class TestAdapterT2(unittest.TestCase):
         self.assertIsNone(f({"seriesClass": "LAKE_LEVEL", "identity": "NEAR_POINT"}))  # point-only match: unconfirmed
 
     def test_independence_and_access_maps_are_strict(self):
-        self.assertEqual(self.A.T2_INDEPENDENCE["OPERATOR_FEED"], "not independent")
+        self.assertEqual(self.A.T2_INDEPENDENCE["OPERATOR_FEED"], "unclear")
         self.assertEqual(self.A.T2_INDEPENDENCE["COPY_OF_USGS"], "not independent")
         self.assertEqual(self.A.T2_INDEPENDENCE["NO_OPERATOR_FEED"], "unclear")
         self.assertIsNone(self.A.T2_ROBOTS.get("HOLD"))
         self.assertFalse(self.A.T2_ROBOTS["PROVIDER_DISABLED"])
         self.assertEqual(self.A.T2_PROVIDER_ORIGIN["nwps"], "NWS_REDISTRIBUTION")
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class TestFreezeScreens(unittest.TestCase):
@@ -379,7 +375,11 @@ class TestFreezeScreens(unittest.TestCase):
             self.assertEqual(self.s(**kw), "REPORT_ONLY", kw)
 
     def test_published_datum_constant_allows_a_different_datum(self):
-        self.assertEqual(self.s(datum="LOCAL", datumConstantFt=500.0), "VERDICT_CANDIDATE")
+        self.assertEqual(self.s(datum="LOCAL", datumConstantFt=500.0, datumConstantLinks=["LOCAL", "NGVD29"]), "VERDICT_CANDIDATE")
+
+    def test_datum_constant_must_name_the_two_datums(self):
+        self.assertEqual(self.s(datum="LOCAL", datumConstantFt=500.0), "REPORT_ONLY")
+        self.assertEqual(self.s(datum="NAVD88", datumConstantFt=500.0, datumConstantLinks=["LOCAL", "NGVD29"]), "REPORT_ONLY")
 
     def test_not_evaluable(self):
         self.assertEqual(self.s(robotsOk=False), "NOT_EVALUABLE_ROBOTS")
@@ -487,3 +487,45 @@ class TestReviewRound2(unittest.TestCase):
         with R3.signals_blocked():
             self.assertIn(signal.SIGTERM, signal.pthread_sigmask(signal.SIG_BLOCK, set()))
         self.assertEqual(signal.pthread_sigmask(signal.SIG_BLOCK, set()), before)
+
+
+
+class TestAdapterT2Rows(unittest.TestCase):
+    """adapt_t2 on synthetic rows: bound-series match per provider, no invented census origin, operator feed kept visible."""
+
+    def run_rows(self, rows, bound):
+        import csv as _csv, io as _io
+        import adapt_tables_v3 as A
+        import lake_gauge_census as LGC
+        cols = ["lakeId", "name", "state", "operator", "operatorFamily", "bindingStatus", "boundFamilies", "family", "provider", "stationId",
+                "stationName", "lat", "lon", "basis", "identity", "distanceToOutlineM", "distanceToPointM", "shefCode", "seriesClass", "nameMatch",
+                "shared", "lastObservedUtc", "activity", "origin", "originEvidence", "independence", "access", "accessEvidence", "endpoint", "note"]
+        buf = _io.StringIO()
+        w = _csv.DictWriter(buf, fieldnames=cols)
+        w.writeheader()
+        for r in rows:
+            w.writerow({c: r.get(c, "") for c in cols})
+        targets = [{"lakeId": "L|XX", "lat": 35.0, "lon": -100.0, "bound": bound}]
+        rules, _ = LGC.load_rules()
+        res = A.adapt_t2(buf.getvalue().encode(), A.TABLES["t2"], targets, {"L|XX"}, rules, {"geometry": {"outlines": {}}, "lakes": []}, "/nonexistent")
+        return res["rows"]
+
+    def test_bound_rise_item_equals_bound(self):
+        out = self.run_rows([{"lakeId": "L|XX", "provider": "rise", "stationId": "114", "access": "PROVIDER_DISABLED"}],
+                            [{"provider": "rise", "station": "114", "series": "114", "role": "primary"}])
+        self.assertTrue(out[0]["equalsBound"])
+
+    def test_unknown_provider_gets_no_census_tier(self):
+        out = self.run_rows([{"lakeId": "L|XX", "provider": "tx-twdb", "stationId": "X1", "lat": "35.01", "lon": "-100.0",
+                              "seriesClass": "LAKE_LEVEL", "identity": "IN_LAKE", "independence": "INDEPENDENT_AGENCY", "access": "USABLE"}],
+                            [{"provider": "cwms", "station": "SWF", "series": "X.Elev.Inst.1Hour.0.Raw", "role": "primary"}])
+        self.assertIsNone(out[0]["censusTier"])
+        self.assertFalse(out[0]["equalsBound"])
+
+    def test_operator_feed_is_unclear_not_excluded(self):
+        out = self.run_rows([{"lakeId": "L|XX", "provider": "usbr-lc-accumweb", "stationId": "H", "independence": "OPERATOR_FEED", "access": "USABLE"}], [])
+        self.assertEqual(out[0]["sessionIndependence"], "unclear")
+
+
+if __name__ == "__main__":
+    unittest.main()
