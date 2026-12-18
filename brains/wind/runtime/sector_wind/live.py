@@ -141,7 +141,7 @@ def run_hourly(store, cfg: dict, now: datetime | None = None, leads=DEFAULT_LEAD
                         ingest_nbm_cycle(store, cfg, newest, leads, True, points_only=True, **kw)
             if iso(q) not in summary["rtma"]:
                 kw = cutouts("rtma", _rtma_key, q)
-                if kw:
+                if kw and not budget.exhausted():  # the checks above can use up the rest of the cap
                     with budget:
                         ingest_rtma(store, cfg, q, points_only=True, **kw)
         except Exception as e:

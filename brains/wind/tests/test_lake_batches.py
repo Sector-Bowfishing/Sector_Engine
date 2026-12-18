@@ -700,3 +700,20 @@ def test_the_point_only_re_read_stops_downloading_at_the_cap(tmp_path, monkeypat
     files = {u.split("/")[-1] for u, _, _ in reads}
     assert files == {f"blend.t{TB.NOW:%H}z.{kind}.f001.co.grib2" for kind in ("core", "qmd")}      # the first lead only, and no RTMA read after it
     assert s["errors"] == [] and s["pointErrors"] and _live_objects(st) == before and st.list("nbm/Point_Lake_AL/") == []
+
+
+def test_no_rtma_re_read_when_the_checks_use_up_the_cap(tmp_path, monkeypatch):
+    clock = _Clock()
+
+    class SlowCheck(LocalStore):
+        def exists(self, key):
+            if key.startswith("rtma/Point_Lake_AL"):
+                clock.t += 150
+            return super().exists(key)
+    st = SlowCheck(str(tmp_path))
+    _grib_world(monkeypatch)
+    _hourly(st, [])
+    reads = _grib_world(monkeypatch)
+    monkeypatch.setattr(LB, "point_budget", lambda env=None: LB.PointBudget(100, clock=clock))
+    s = _hourly(st, ["batch-a"])
+    assert reads and not [u for u, _, _ in reads if "rtma" in u] and s["errors"] == []   # NBM was read for the point lake, RTMA was not

@@ -37,7 +37,7 @@ sealed to direct mode and turn a batch off in the same step, or those states are
 Point lakes are not back-filled, so for about 12 h after enabling, the steady-wind duration is only a lower bound. Until the missing hours no longer
 matter, their surface and exposure are withheld (contract.SHORT_HISTORY_FLAG) instead of reading low (lakes with a fetch table only).
 On Cloud Run the time spent on point lakes is capped (PointBudget), so that the task's own limit does not cut off the live lakes' fleet, registry and
-health records, which are written after the point states. It is checked between lakes and between downloads made for point lakes alone, so one slow call
+health records, which are written after the point states. It is checked between lakes and between the forecast hours read for point lakes alone, so one slow call
 can still overrun it. A lake left out of publishing is handled like any lake without a state this run. Anywhere else there is no cap.
 """
 from __future__ import annotations
