@@ -48,6 +48,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 PLATFORM = os.path.join(ROOT, "jobs", "brain_platform")
+HYDROLOGY = os.path.join(ROOT, "jobs", "hydrology-hourly")   # usgs_flow.py: the shared Water Data API reader
 if PLATFORM not in sys.path:
     sys.path.insert(0, PLATFORM)
 from sector_brain_platform.keys import lake_key   # noqa: E402
@@ -80,6 +81,17 @@ def latest_cwms(office: str, series: str):
     return (vals[-1][1] * k) if vals else None
 
 
+def latest_usgs_v1(site: str, param: str, get=None):
+    """The same reading from the USGS Water Data API (ogcapi/v1): one sensor, picked as the Engine does, never merged. Raises when the
+    answer can't be trusted (another gauge, not feet, several sensors without details)."""
+    if HYDROLOGY not in sys.path:
+        sys.path.insert(0, HYDROLOGY)
+    import usgs_flow
+    points = usgs_flow.read_v1(site, get or usgs_flow.v1_get, parameter=param, unit="ft", window="PT24H")
+    good = [v for _, _, v in points if v is not None and v == v and v != -999999]
+    return good[-1] if good else None
+
+
 def latest_usgs(site: str, param: str):
     raw = _get(f"https://waterservices.usgs.gov/nwis/iv/?format=json&sites={site}&parameterCd={param}&period=PT24H")
     for ts in (raw.get("value") or {}).get("timeSeries") or []:
@@ -98,12 +110,12 @@ def latest_nwps(lid: str):
     return float(vals[-1]) if vals else None
 
 
-def fallback_reading(live: dict):
+def fallback_reading(live: dict, usgs_api: str = "legacy"):
     p, st, se = live.get("provider"), live.get("station"), live.get("series")
     if p == "cwms" and st and se:
         v = latest_cwms(st, se)
     elif p == "usgs" and st and se:
-        v = latest_usgs(st, se)
+        v = latest_usgs_v1(st, se) if usgs_api == "v1" else latest_usgs(st, se)
     elif p == "nwps" and st:
         v = latest_nwps(st)
     else:
@@ -175,7 +187,7 @@ def check_lake(lake_id: str, binding: dict, state: dict | None, args, today: dt.
     if network and isinstance(v, (int, float)) and others and len(binding.get("live") or []) > 1:
         for live in others:
             try:
-                fb, label = fallback_reading(live)
+                fb, label = fallback_reading(live, args.usgs_api)
             except Exception as e:                                   # noqa: BLE001 - a fetch failure is n/a, not a binding failure
                 fb, label = None, f"n/a ({live.get('provider')}: {type(e).__name__})"
             if fb is None:
@@ -212,6 +224,9 @@ def main(argv=None) -> int:
     ap.add_argument("--history-ft", type=float, default=5.0)
     ap.add_argument("--history-days", type=int, default=7, help="recent daily values the history check compares against")
     ap.add_argument("--full-pool-ft", type=float, default=25.0)
+    ap.add_argument("--usgs-api", choices=("legacy", "v1"), default="legacy",
+                    help="where check (b) reads USGS: legacy WaterServices (default; USGS shuts it down on 2027-02-22) or the Water Data API "
+                         "(v1; not tried live yet, and its robots.txt disallows automated reads of this path: owner's yes first)")
     ap.add_argument("--no-network", action="store_true", help="skip check (b)")
     ap.add_argument("--csv", help="also write the table as CSV")
     a = ap.parse_args(argv)

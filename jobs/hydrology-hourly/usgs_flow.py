@@ -94,8 +94,8 @@ def _items(collection, **query):
     return f"{V1}/{collection}/items?" + urllib.parse.urlencode({"f": "json", **query})
 
 
-def v1_url(site):
-    return _items("continuous", monitoring_location_id=f"USGS-{site}", parameter_code=PARAMETER, time="PT3H", limit=10000,
+def v1_url(site, parameter=PARAMETER, window="PT3H"):
+    return _items("continuous", monitoring_location_id=f"USGS-{site}", parameter_code=parameter, time=window, limit=10000,
                   properties="time_series_id,monitoring_location_id,parameter_code,time,value,unit_of_measure")
 
 
@@ -106,12 +106,13 @@ def _when(s):
     return t
 
 
-def read_v1(site, get=v1_get):
-    """One sensor's last 3 hours, oldest first: [(time, "time as sent", cfs or None)]. Raises V1Error when it can't be trusted.
+def read_v1(site, get=v1_get, parameter=PARAMETER, unit=UNIT, window="PT3H"):
+    """One sensor's last `window`, oldest first: [(time, "time as sent", value or None)]. Raises V1Error when it can't be trusted.
+    The defaults are this job's (discharge, 3 hours); tools/ops/lake_binding_dryrun_check.py reads lake levels with it.
 
     With several sensors at the gauge, the pick is the Engine's (USGSWaterData.assemble): Primary, then the one at the site itself,
     then the longest-running, then the id. They are never merged, and nothing is picked when their details did not load."""
-    url, pages, series = v1_url(site), 0, {}
+    url, pages, series = v1_url(site, parameter, window), 0, {}
     while url:
         if pages == MAX_PAGES:
             raise V1Error("too-many-pages")
@@ -120,9 +121,9 @@ def read_v1(site, get=v1_get):
         try:
             for f in d["features"]:
                 p = f["properties"]
-                if p["monitoring_location_id"] != f"USGS-{site}" or p["parameter_code"] != PARAMETER:
+                if p["monitoring_location_id"] != f"USGS-{site}" or p["parameter_code"] != parameter:
                     raise V1Error("another-gauge")
-                if p["unit_of_measure"] != UNIT:
+                if p["unit_of_measure"] != unit:
                     raise V1Error("another-unit")
                 cfs = None if p["value"] is None else float(p["value"])
                 if cfs is not None and math.isinf(cfs):

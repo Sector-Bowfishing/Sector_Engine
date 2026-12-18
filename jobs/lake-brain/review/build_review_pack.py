@@ -359,8 +359,8 @@ def source_links(inp, prov, station, series, loc, cj_hint=None, lat=None, lon=No
     q = urllib.parse.quote
     links = []
     if prov == "usgs":
-        links.append(("USGS station page (click to see the real gauge)", f"https://waterdata.usgs.gov/monitoring-location/{station}/"))
-        links.append(("USGS data query (last 2 days, parameter " + str(series) + ")", f"https://waterservices.usgs.gov/nwis/iv/?format=json&sites={station}&parameterCd={series}&period=P2D"))
+        links.append(("USGS station page (click to see the real gauge)", f"https://waterdata.usgs.gov/monitoring-location/USGS-{station}/"))
+        links.append(("USGS graph (last 7 days, parameter " + str(series) + ")", f"https://waterdata.usgs.gov/monitoring-location/USGS-{station}/#dataTypeId=continuous-{series}-0&period=P7D"))
     elif prov in ("cwms", "cwms-saw"):
         office, _ = station_office_and_loc({"station": station, "loc": loc})
         links.append(("USACE CWMS data query (last 24 h, in feet)", f"https://cwms-data.usace.army.mil/cwms-data/timeseries?office={q(office)}&name={q(series)}&unit=EN"))

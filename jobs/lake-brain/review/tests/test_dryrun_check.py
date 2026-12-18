@@ -1,8 +1,12 @@
 """The read-only dry-run gauge check (tools/ops/lake_binding_dryrun_check.py): a normal seasonal drawdown must not fail it (2026-11-21)."""
 import datetime as dt
 import importlib.util
+import json
 import os
 import types
+import urllib.parse
+
+import pytest
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
 _spec = importlib.util.spec_from_file_location("lake_binding_dryrun_check", os.path.join(ROOT, "tools", "ops", "lake_binding_dryrun_check.py"))
@@ -24,7 +28,7 @@ def _archive(tmp_path, rows):
 
 
 def _args(archive):
-    return types.SimpleNamespace(archive=archive, history_ft=5.0, history_days=7, full_pool_ft=25.0, fallback_ft=0.5)
+    return types.SimpleNamespace(archive=archive, history_ft=5.0, history_days=7, full_pool_ft=25.0, fallback_ft=0.5, usgs_api="legacy")
 
 
 def _state(ft, **extra):
@@ -63,3 +67,87 @@ def test_a_drawdown_inside_its_operating_zone_passes_the_reference_check(tmp_pat
     st = _state(1598.06, operatingZone={"bottomFt": 1574.4, "topFt": 1652.0}, differenceFromNormalPoolFt=-53.9)
     row = chk.check_lake(LAKE, {"provider": "cwms", "live": [{"provider": "cwms"}]}, st, _args(None), TODAY, False)
     assert row["d"].startswith("PASS") and row["result"] == "PASS"
+
+
+# ── check (b) on the USGS Water Data API (--usgs-api v1): the 2026-10-07 recordings of both services at the same moment
+
+FIX = os.path.join(ROOT, "Tests", "SectorEngineTests", "Fixtures", "USGS", "fortworth-level-")
+
+
+def _fix(name):
+    with open(FIX + name + ".json", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _v1_get(url):
+    q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+    if "/time-series-metadata/" in url:
+        return {"features": [f for f in _fix("metadata")["features"] if f["id"] in q["id"].split(",")]}
+    assert "/continuous/" in url and q["time"] == "PT24H"
+    return {"features": [f for f in _fix("continuous")["features"] if f["properties"]["monitoring_location_id"] == q["monitoring_location_id"]
+                         and f["properties"]["parameter_code"] == q["parameter_code"]], "links": []}
+
+
+def _legacy(site):
+    return {"value": {"timeSeries": [t for t in _fix("legacy")["value"]["timeSeries"] if t["sourceInfo"]["siteCode"][0]["value"] == site]}}
+
+
+def _single_sensor_sites():
+    """{(site, parameter)} where each gauge has one sensor; three of them are lake elevations (62614), the rest gage heights (00065)."""
+    seen = {}
+    for f in _fix("continuous")["features"]:
+        p = f["properties"]
+        seen.setdefault(p["monitoring_location_id"][5:], set()).add((p["time_series_id"], p["parameter_code"]))
+    return [(s, next(iter(ids))[1]) for s, ids in seen.items() if len(ids) == 1]
+
+
+def test_both_usgs_services_give_the_check_the_same_level(monkeypatch):
+    sites = _single_sensor_sites()
+    assert len(sites) == 12 and sum(p == "62614" for _, p in sites) == 3
+    for site, param in sites:
+        monkeypatch.setattr(chk, "_get", lambda url, site=site: _legacy(site))
+        # 0.05 ft: one gauge's newest reading differs between the two recordings by one 15-minute step
+        assert abs(chk.latest_usgs_v1(site, param, _v1_get) - chk.latest_usgs(site, param)) <= 0.05, site
+
+
+def test_v1_reads_the_primary_sensor_not_the_other_one():
+    meta = {f["id"]: f["properties"]["primary"] for f in _fix("metadata")["features"]}
+    rows = [f["properties"] for f in _fix("continuous")["features"] if f["properties"]["monitoring_location_id"] == "USGS-08062095"]
+    assert len({r["time_series_id"] for r in rows}) == 2
+    newest = max((r for r in rows if meta[r["time_series_id"]] == "Primary"), key=lambda r: r["time"])
+    assert chk.latest_usgs_v1("08062095", "00065", _v1_get) == float(newest["value"])
+
+
+def _one(value, unit="ft", hour=1):
+    return {"properties": {"time_series_id": "a", "monitoring_location_id": "USGS-1", "parameter_code": "62614",
+                           "time": f"2026-12-18T0{hour}:00:00+00:00", "value": value, "unit_of_measure": unit}}
+
+
+def test_v1_skips_missing_values_and_refuses_another_unit():
+    assert chk.latest_usgs_v1("1", "62614", lambda u: {"features": [_one("595.12"), _one(None, hour=2), _one("-999999", hour=3)]}) == 595.12
+    assert chk.latest_usgs_v1("1", "62614", lambda u: {"features": []}) is None
+    with pytest.raises(Exception, match="another-unit"):
+        chk.latest_usgs_v1("1", "62614", lambda u: {"features": [_one("181.4", "m")]})
+
+
+@pytest.mark.parametrize("api,expected", [("legacy", "old"), ("v1", "new")])
+def test_the_flag_chooses_the_service(monkeypatch, api, expected):
+    asked = []
+    monkeypatch.setattr(chk, "latest_usgs", lambda s, p: asked.append("old") or 1598.0)
+    monkeypatch.setattr(chk, "latest_usgs_v1", lambda s, p: asked.append("new") or 1598.0)
+    args = _args(None)
+    args.usgs_api = api
+    binding = {"provider": "cwms", "live": [{"provider": "cwms"}, {"provider": "usgs", "station": "1", "series": "62614"}]}
+    row = chk.check_lake(LAKE, binding, _state(1598.06), args, TODAY, True)
+    assert asked == [expected] and row["b"].startswith("PASS")
+
+
+def test_the_command_line_default_is_the_old_service(monkeypatch, tmp_path):
+    files = {"b": {"bindings": [{"lakeId": LAKE}]}, "a": {"lakeIds": [LAKE]}}
+    for k, v in files.items():
+        (tmp_path / k).write_text(json.dumps(v), encoding="utf-8")
+    seen = []
+    real = chk.check_lake
+    monkeypatch.setattr(chk, "check_lake", lambda *a: seen.append(a[3].usgs_api) or real(*a))
+    chk.main(["--dry-run", str(tmp_path), "--bindings", str(tmp_path / "b"), "--accepted", str(tmp_path / "a"), "--no-network"])
+    assert seen == ["legacy"]
