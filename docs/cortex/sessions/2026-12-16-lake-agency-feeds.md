@@ -30,7 +30,7 @@ survey: robots.txt, terms, endpoint, origin). USGS and CWMS stay with LGC-2026-1
 | `8e0e349c` | Run 1 of .1 (23:15:25Z–23:18:26Z): table, sha256 `96be184b…`, summary, desk `SOURCES.md`; kept as run |
 | `0d47b134` | LAF-2026-12-16.2 rules + sidecar, committed alone (23:20:57Z), superseding .1 only in the HADS owner rule |
 | `11d8cddc` | Tool reads .2 (`--rules-id`), .1 stays reproducible; 82 offline tests |
-| (this PR) | Run 1 of .2: table, sha256, summary; README results; this record; CORTEX_GAPS CG-3.1-29/30 |
+| (this PR) | Run 1 of .2: table, sha256, summary; README results; this record; CORTEX_GAPS CG-3.1-32/33 |
 
 ## Findings
 
@@ -107,7 +107,7 @@ Not done: no value read (by design); TVA, RISE and CO-OPS endpoints not contacte
 
 ## Cortex gaps
 
-CG-3.1-29 (owner allow-list vs robots.txt), CG-3.1-30 (format probe before registering a catalog parse rule).
+CG-3.1-32 (owner allow-list vs robots.txt), CG-3.1-33 (format probe before registering a catalog parse rule).
 
 ## Next step
 
@@ -122,5 +122,5 @@ repository. Table, rules and tool are unchanged. README corrected:
 
 This supersedes the "about 7 lakes" line above.
 
-Open, for whoever merges: CG-3.1-29 and CG-3.1-30 are also used, with other meanings, by #325 and #327 (and -29 by #324).
-Renumber at merge; `CORTEX_GAPS.md` conflicts with #327.
+Done at merge (2026-12-18, approved-work runner): CG-3.1-29 and CG-3.1-30 were also used, with other meanings, by #325 and #327
+(and -29 by #324). This PR's gaps are now CG-3.1-32 and CG-3.1-33.
