@@ -219,30 +219,34 @@ def publish(store, cfg, writer, now: datetime | None = None, run_summary: dict |
     except Exception as e:
         points = {}; point_errors.append(f"point batches: {e!r}")
     dir_by_id = {l["id"]: l for l in directory} if points else {}
-    for k, p in sorted(points.items()):
-        lid = p["lakeId"]
-        why = LB.check_directory(p, dir_by_id.get(lid)) or (None if keys.get(lid) == k else "lake key mismatch")
-        if why:
-            point_errors.append(f"point {lid}: {why}"); continue
-        try:
-            m = national.get(lid)
-            fetch_obj = store.get_json(f"fetch/national/{m['slug']}.windfetch.json.gz") if m else None
-            state, rows, meta = build_state(store, cfg, k, lid, dir_by_id[lid], now, fetch_obj, proc, withhold_short_history=True)
-            LB.mark_point_state(state, p, m)
-            writer.patch({f"lakes/{k}/states/{C.SLOT}": state, f"snapshots/{k}/latest/{C.SNAPSHOT_FIELD}": state,
-                          f"snapshots/{k}/latest/lakeId": lid, f"snapshots/{k}/latest/brainVersions/{C.BRAIN_ID}": C.BRAIN_VERSION})
-            point_written.add(k); rep["writes"] += 1
-            if rows:
-                try:
-                    store.put_json(f"brain/wind/latest/{k}.json.gz", {"lakeId": lid, "generatedAt": now_iso, "model": C.CANDIDATE_MODEL,
-                                                                       "wind": {kk: state[kk] for kk in ("kind", "sustainedMph", "directionDeg")},
-                                                                       "note": "physical per-bank surface for the current wind; not a recommendation", "banks": rows})
-                except Exception as e:
-                    point_errors.append(f"bank detail {lid}: {e!r}")
-            readiness[lid] = LB.READINESS; kinds[meta["kind"]] += 1        # staleness: breakdowns.pointState only, never Wind's health
-            point_meta[lid] = {**meta, "batch": p["batch"]}
-        except Exception as e:
-            point_errors.append(f"point {lid}: {e!r}")
+    budget = LB.point_budget()                                           # capped on Cloud Run only: sections 2 to 5 (fleet, registry, health) must always get their turn
+    with budget:
+        for n, (k, p) in enumerate(sorted(points.items())):
+            if budget.exhausted():
+                point_errors.append(f"point lakes: time budget used up, {len(points) - n} lakes left out"); break
+            lid = p["lakeId"]
+            why = LB.check_directory(p, dir_by_id.get(lid)) or (None if keys.get(lid) == k else "lake key mismatch")
+            if why:
+                point_errors.append(f"point {lid}: {why}"); continue
+            try:
+                m = national.get(lid)
+                fetch_obj = store.get_json(f"fetch/national/{m['slug']}.windfetch.json.gz") if m else None
+                state, rows, meta = build_state(store, cfg, k, lid, dir_by_id[lid], now, fetch_obj, proc, withhold_short_history=True)
+                LB.mark_point_state(state, p, m)
+                writer.patch({f"lakes/{k}/states/{C.SLOT}": state, f"snapshots/{k}/latest/{C.SNAPSHOT_FIELD}": state,
+                              f"snapshots/{k}/latest/lakeId": lid, f"snapshots/{k}/latest/brainVersions/{C.BRAIN_ID}": C.BRAIN_VERSION})
+                point_written.add(k); rep["writes"] += 1
+                if rows:
+                    try:
+                        store.put_json(f"brain/wind/latest/{k}.json.gz", {"lakeId": lid, "generatedAt": now_iso, "model": C.CANDIDATE_MODEL,
+                                                                           "wind": {kk: state[kk] for kk in ("kind", "sustainedMph", "directionDeg")},
+                                                                           "note": "physical per-bank surface for the current wind; not a recommendation", "banks": rows})
+                    except Exception as e:
+                        point_errors.append(f"bank detail {lid}: {e!r}")
+                readiness[lid] = LB.READINESS; kinds[meta["kind"]] += 1        # staleness: breakdowns.pointState only, never Wind's health
+                point_meta[lid] = {**meta, "batch": p["batch"]}
+            except Exception as e:
+                point_errors.append(f"point {lid}: {e!r}")
 
     # A point state that nothing refreshes is removed, never left looking current: every lake whose point state was live (remembered by lake key, so it
     # does not matter why it stopped: batch off, batch refused, lake moved to another batch) and every lake of an enabled batch, when it got no state

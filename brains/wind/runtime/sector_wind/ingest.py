@@ -130,19 +130,29 @@ class PointCutouts:
     first, and the cells of a lake are read once per cycle. Their ledger rows carry their own product names, so the live lakes' source health and
     failure counts never see them."""
 
-    def __init__(self, store, product: str, lakes: dict, errors: list):
+    def __init__(self, store, product: str, lakes: dict, errors: list, budget=None):
+        if budget is None:
+            from .brain.lake_batches import PointBudget           # here, not at the top: lake_batches reads this module's knowledge release
+            budget = PointBudget(None)
+        self.budget = budget
         self.store, self.product, self.lakes, self.errors = store, product, dict(lakes), errors
         self.cells, self.steps, self.status = {}, {k: [] for k in self.lakes}, {}
 
     def _each(self, what: str, fn) -> None:
-        for lake in list(self.lakes):
-            if lake in self.status:                               # already failed in this cycle: not retried until the next run
-                continue
-            try:
-                fn(lake)
-            except Exception as e:
-                self.status[lake] = "failed"
-                self.errors.append(f"point {self.product} {what} {lake}: {e!r}"[:300])
+        with self.budget:
+            for lake in list(self.lakes):
+                if lake in self.status:                           # already failed in this cycle: not retried until the next run
+                    continue
+                if self.budget.exhausted():                       # no more time for point lakes this run (brain/lake_batches.py PointBudget)
+                    left = [k for k in self.lakes if k not in self.status]
+                    self.status.update({k: "failed" for k in left})
+                    self.errors.append(f"point {self.product} {what}: time budget used up, {len(left)} lakes left out")
+                    return
+                try:
+                    fn(lake)
+                except Exception as e:
+                    self.status[lake] = "failed"
+                    self.errors.append(f"point {self.product} {what} {lake}: {e!r}"[:300])
 
     def _cells(self, lake: str, grid_key: str):
         if lake not in self.cells:
@@ -190,6 +200,8 @@ def ingest_nbm_cycle(store, cfg: dict, init: datetime, leads=DEFAULT_LEADS, with
     per_lake = {k: [] for k in lakes}
     missing = []
     for f in leads:
+        if points_only and points.budget.exhausted():             # this read serves the point lakes alone: stop downloading once their time is up
+            break
         url = NBM_CORE.format(d=f"{init:%Y%m%d}", h=init.hour, f=f)
         try:
             ent = read_idx(url)

@@ -36,6 +36,9 @@ breakdowns.pointState.lakeKeys), so a refused hand-off is retried. A run in dire
 sealed to direct mode and turn a batch off in the same step, or those states are not found.
 Point lakes are not back-filled, so for about 12 h after enabling, the steady-wind duration is only a lower bound. Until the missing hours no longer
 matter, their surface and exposure are withheld (contract.SHORT_HISTORY_FLAG) instead of reading low (lakes with a fetch table only).
+On Cloud Run the time spent on point lakes is capped (PointBudget), so that the task's own limit does not cut off the live lakes' fleet, registry and
+health records, which are written after the point states. It is checked between lakes and between the forecast hours read for point lakes alone, so one slow call
+can still overrun it. A lake left out of publishing is handled like any lake without a state this run. Anywhere else there is no cap.
 """
 from __future__ import annotations
 
@@ -43,6 +46,7 @@ import json
 import math
 import os
 import re
+import time
 
 from .contract import SLOT, lake_key
 from .lakes import WIND_LAKE_IDS
@@ -61,10 +65,42 @@ READINESS_DEFINITION = ("Point wind state (lake batch): the NBM v5.0 forecast an
                         "cut from the same grids as the live lakes. Not a lake-wide box analysis; no local station validation; exposure only "
                         "where a frozen national fetch table exists.")
 SPATIAL_BASIS = "POINT"
+CLOUD_BUDGET_S = 150.0                                      # seconds of point-lake work per phase (ingest, publish) on Cloud Run: 900 s task limit, ~200 s for the live lakes
 
 
 class BatchError(RuntimeError):
     pass
+
+
+class PointBudget:
+    """Time allowed for point-lake work in one phase of a run. `with budget:` counts the time inside (nesting counts once); exhausted() is asked between
+    lakes, so one slow call can overrun it but no new lake starts. limit_s None = no cap."""
+
+    def __init__(self, limit_s: float | None, clock=time.monotonic):
+        self.limit_s, self._clock = limit_s, clock
+        self._spent, self._depth, self._since = 0.0, 0, 0.0
+
+    def __enter__(self):
+        if not self._depth:
+            self._since = self._clock()
+        self._depth += 1
+        return self
+
+    def __exit__(self, *exc):
+        self._depth -= 1
+        if not self._depth:
+            self._spent += self._clock() - self._since
+        return False
+
+    def exhausted(self) -> bool:
+        if self.limit_s is None:
+            return False
+        return self._spent + (self._clock() - self._since if self._depth else 0.0) >= self.limit_s
+
+
+def point_budget(env=os.environ) -> PointBudget:
+    """Capped inside a Cloud Run job (which sets CLOUD_RUN_JOB), uncapped anywhere else."""
+    return PointBudget(CLOUD_BUDGET_S if env.get("CLOUD_RUN_JOB") else None)
 
 
 def enable_list(env=os.environ) -> list[str]:

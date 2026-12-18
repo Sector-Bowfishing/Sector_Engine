@@ -26,6 +26,7 @@ Also: CG-3.1-17 closed (registered in Cortex 3.2.0), and the ownership matrix no
 ## Still open before batch 1
 
 - Cloud Run only: write the live lakes' fleet, registry and health records before the point states, or cap the time spent on point lakes.
+  **Done:** the time is capped (`2026-12-18-wind-point-time-budget.md`).
 - Do not switch from sealed to direct mode and turn a batch off in the same step: direct mode has its own memory and would miss those states.
 - `assessment/build.py` describes a withheld state as "no analysis history" and assumes 6 h of steady wind. Only tests and scenarios use it today.
 - Owner steps: the batch OK, the `POINT_STATE` readiness value and the knowledge release. Approving a batch now also means accepting that turning it off

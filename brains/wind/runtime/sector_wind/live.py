@@ -49,6 +49,7 @@ def run_hourly(store, cfg: dict, now: datetime | None = None, leads=DEFAULT_LEAD
     summary = {"schema": SCHEMA, "runAt": iso(now), "decoderVersion": DECODER_VERSION, "nbm": {}, "rtma": {}, "metar": {}, "errors": []}
     plakes: dict = {}                            # point cut-outs of enabled batches: {} (the default) leaves every path below as it was
     perr: list = []
+    budget = lake_batches.point_budget()         # capped on Cloud Run only; spent on point lakes alone, never on the live lakes
     try:
         pts = lake_batches.active_lakes(point_batches)
         if pts:
@@ -60,13 +61,17 @@ def run_hourly(store, cfg: dict, now: datetime | None = None, leads=DEFAULT_LEAD
 
     def cutouts(product, key_of, t):             # the point lakes that do not hold this cycle yet, as ingest keyword arguments ({} when none)
         todo = {}
-        for k, v in plakes.items():
-            try:
-                if not (_complete(store, key_of(k, t)) if product == "nbm" else store.exists(key_of(k, t))):
-                    todo[k] = v
-            except Exception as e:
-                perr.append(f"point {product} {k}: {e!r}"[:300])
-        return {"points": PointCutouts(store, product, todo, perr)} if todo else {}
+        with budget:
+            for k, v in plakes.items():
+                if budget.exhausted():
+                    perr.append(f"point {product} {iso(t)}: time budget used up, not every point lake was checked")
+                    break
+                try:
+                    if not (_complete(store, key_of(k, t)) if product == "nbm" else store.exists(key_of(k, t))):
+                        todo[k] = v
+                except Exception as e:
+                    perr.append(f"point {product} {k}: {e!r}"[:300])
+        return {"points": PointCutouts(store, product, todo, perr, budget)} if todo else {}
     lakes = list(cfg["lakes"])
     # NBM: newest published cycle, plus any of the previous hours not yet archived for every lake.
     # Early exit (cost work 2026-10-13): a cycle whose archive object is `complete` for every lake — the
@@ -132,11 +137,13 @@ def run_hourly(store, cfg: dict, now: datetime | None = None, leads=DEFAULT_LEAD
             if newest and iso(newest) in summary["nbmSkipped"]:
                 kw = cutouts("nbm", _nbm_key, newest)
                 if kw:
-                    ingest_nbm_cycle(store, cfg, newest, leads, True, points_only=True, **kw)
+                    with budget:                 # this re-read is for the point lakes only, so its downloads count too
+                        ingest_nbm_cycle(store, cfg, newest, leads, True, points_only=True, **kw)
             if iso(q) not in summary["rtma"]:
                 kw = cutouts("rtma", _rtma_key, q)
-                if kw:
-                    ingest_rtma(store, cfg, q, points_only=True, **kw)
+                if kw and not budget.exhausted():  # the checks above can use up the rest of the cap
+                    with budget:
+                        ingest_rtma(store, cfg, q, points_only=True, **kw)
         except Exception as e:
             perr.append(f"point catch-up: {e!r}"[:300])
     if perr:
