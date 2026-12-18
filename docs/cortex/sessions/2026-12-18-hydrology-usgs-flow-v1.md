@@ -37,3 +37,9 @@ but it is classified research, so which rule covers it is his call. It only matt
 
 - P2 to P6: offline and research tools still use only the legacy service (they fail by 2027-02-22).
 - Resuming the job at all is a separate owner decision (cost freeze).
+
+## Review
+
+Round 1 (e59a713d): CHANGES NEEDED, 0 HIGH, 1 MEDIUM, 3 LOW; the legacy default was the same as main on 18 answers. In `v1`, some malformed answers crashed the job
+instead of falling back; every failure now falls back to legacy. An empty page link and an infinite value are refused, and the tests now cover the switch, the
+redirect guard, the time limit, the tolerance and the job's own call.

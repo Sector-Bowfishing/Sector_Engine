@@ -1,5 +1,5 @@
 """The gauge reader, on answers both USGS services gave at the same moment (2026-10-07, recorded for the Engine's own tests)."""
-import io, json, os, urllib.error, urllib.request
+import email, io, json, os, urllib.error, urllib.request, urllib.response
 import pytest
 import usgs_flow as U
 
@@ -73,11 +73,41 @@ def test_v1_newest_missing_or_negative_reading_is_no_value(last):
 @pytest.mark.parametrize("bad,reason", [
     (doc(obs("1", monitoring_location_id="USGS-1")), "another-gauge"), (doc(obs("1", parameter_code="00065")), "another-gauge"),
     (doc(obs("1", unit_of_measure="m^3/s")), "another-unit"), (doc(obs("wet")), "unexpected-answer"),
+    (doc(obs("Infinity")), "unexpected-answer"), (doc(obs("1"), next=5), "bad-page-link"),
+    ({"features": [obs("1")], "links": [{"rel": "next", "href": None}]}, "bad-page-link"),
+    (doc(obs("1", sid=None), obs("2", sid="b")), "TypeError"),
     (doc(obs("1", t="2026-10-07T19:45:00")), "unexpected-answer"), ({"code": "x"}, "unexpected-answer"), (None, "unexpected-answer"),
     (doc(obs("1"), next=U.v1_url(S)), "too-many-pages")])
 def test_v1_answer_that_cannot_be_trusted_falls_back_to_legacy(bad, reason):
     out, lines = run("v1", legacy_doc(S), lambda u: bad)
     assert out["cfs"] == 2.82 and lines == [f"[usgs-hydrology] site={S} v1=rejected reason={reason}"]
+
+
+def test_a_malformed_page_link_or_body_falls_back_too():
+    def first_then_real(u):
+        return doc(obs("1"), next="https://[x/") if u == U.v1_url(S) else U.v1_get(u, opener=Opener())
+    out, lines = run("v1", legacy_doc(S), first_then_real)
+    assert out["cfs"] == 2.82 and "v1=rejected" in lines[0]
+    def too_deep(u): raise RecursionError
+    out, lines = run("v1", legacy_doc(S), too_deep)
+    assert out["cfs"] == 2.82 and lines[0].endswith("reason=RecursionError")
+
+
+def test_the_environment_switch_is_what_the_job_uses(monkeypatch):
+    monkeypatch.setenv("HYDROLOGY_USGS_API", "v1")
+    assert U.latest(S, never, get=lambda u: v1_doc(S), log=never)["at"].endswith("+00:00")
+    monkeypatch.delenv("HYDROLOGY_USGS_API")
+    assert U.latest(S, lambda u: legacy_doc(S), get=never, log=never)["at"].endswith("-04:00")
+
+
+def test_the_job_reads_gauges_through_the_switch(monkeypatch):
+    here = os.path.dirname(os.path.abspath(__file__))
+    monkeypatch.syspath_prepend(os.path.join(here, "../../scripts/hydrology"))     # deploy-job.sh copies catchment_rain.py from there
+    monkeypatch.delenv("HYDROLOGY_USGS_API", raising=False)
+    import hourly
+    asked = []
+    monkeypatch.setattr(hourly, "get_json", lambda u: asked.append(u) or legacy_doc(S))
+    assert hourly.usgs_latest(S)["cfs"] == 2.82 and asked == [U.legacy_url(S)]
 
 
 def test_v1_follows_pages():
@@ -125,15 +155,23 @@ def test_shadow_always_serves_legacy():
 
 @pytest.mark.parametrize("features,reason", [
     ([obs("2.82", t="2026-10-07T19:30:00+00:00")], "v1-older"), ([obs("2.82", t="2026-10-07T21:46:00+00:00")], "v1-newer-than-2h"),
-    ([obs("2.82", t="2026-10-07T20:00:00+00:00")], "time-missing-in-v1"), ([obs("2.9", t="2026-10-07T20:00:00+00:00"), obs("3.8")], "-")])
+    ([obs("2.82", t="2026-10-07T20:00:00+00:00")], "time-missing-in-v1"), ([obs("2.9", t="2026-10-07T20:00:00+00:00"), obs("3.8")], "-"),
+    ([obs("3.9")], "value")])
 def test_shadow_rule(features, reason):
     _, lines = run("shadow", legacy_doc(S), lambda u: doc(*features))
     assert f"reason={reason} " in lines[0]
 
 
+@pytest.mark.parametrize("v1,verdict", [("2010", "agree"), ("2011", "disagree")])      # 0.5 % of 2000 is 10
+def test_shadow_tolerance_on_a_big_river(v1, verdict):
+    points = U.read_v1(S, lambda u: doc(obs(v1)))
+    assert f"verdict={verdict} " in U.shadow_line(S, True, {"cfs": 2000.0, "at": "2026-10-07T15:45:00.000-04:00", "site": S}, points)
+
+
 class Opener:
     def __init__(self, *answers): self.answers, self.requests = list(answers), []
     def open(self, req, timeout):
+        assert timeout == 20
         self.requests.append(req); a = self.answers.pop(0)
         if isinstance(a, Exception): raise a
         return io.BytesIO(a)
@@ -155,6 +193,21 @@ def test_the_key_never_leaves_the_api():
             U.v1_get(url, opener=Opener())
         with pytest.raises(U.V1Error, match="redirected-away"):
             U._SameHost().redirect_request(urllib.request.Request(U.V1), None, 302, "", {}, url)
+
+
+def test_the_default_opener_refuses_a_redirect_that_leaves_the_api(monkeypatch):
+    sent = []
+    class Redirecting(urllib.request.HTTPSHandler):
+        def https_open(self, req):
+            sent.append(req.full_url)
+            head = email.message_from_string("Location: https://evil.example/\n\n")
+            r = urllib.response.addinfourl(io.BytesIO(b""), head, req.full_url, 302); r.msg = "Found"
+            return r
+    real = urllib.request.build_opener
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *h: real(urllib.request.ProxyHandler({}), Redirecting, *h))
+    with pytest.raises(U.V1Error, match="redirected-away"):
+        U.v1_get(U.v1_url(S))
+    assert sent == [U.v1_url(S)]
 
 
 @pytest.mark.parametrize("answers,reason", [([http(429), http(503)], "http-503"), ([http(404)], "http-404"), ([OSError(), TimeoutError()], "unreachable"),

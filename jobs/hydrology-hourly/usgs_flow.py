@@ -11,7 +11,7 @@ number from the Water Data API (ogcapi/v1), behind a switch that defaults to leg
 
 "The gauge has no reading" is an answer, not a failure: v1 returns None and does not ask legacy.
 """
-import os, json, time, datetime as dt, urllib.error, urllib.parse, urllib.request
+import os, json, math, time, datetime as dt, urllib.error, urllib.parse, urllib.request
 
 V1_HOST = "api.waterdata.usgs.gov"
 V1 = f"https://{V1_HOST}/ogcapi/v1/collections"
@@ -125,8 +125,13 @@ def read_v1(site, get=v1_get):
                 if p["unit_of_measure"] != UNIT:
                     raise V1Error("another-unit")
                 cfs = None if p["value"] is None else float(p["value"])
+                if cfs is not None and math.isinf(cfs):
+                    raise V1Error("unexpected-answer")
                 series.setdefault(p["time_series_id"], []).append((_when(p["time"]), p["time"], cfs))
-            url = next((l["href"] for l in d.get("links") or [] if l.get("rel") == "next"), None) if d["features"] else None
+            more = [l["href"] for l in d.get("links") or [] if l.get("rel") == "next"] if d["features"] else []
+            if more and not (isinstance(more[0], str) and more[0]):
+                raise V1Error("bad-page-link")
+            url = more[0] if more else None
         except V1Error:
             raise
         except Exception:
@@ -193,6 +198,8 @@ def latest(site, get_json, api=None, get=v1_get, log=lambda s: print(s, flush=Tr
             return latest_v1(read_v1(site, get), site)
         except V1Error as e:
             log(f"[usgs-hydrology] site={site} v1=rejected reason={e}")
+        except Exception as e:                       # whatever v1 sends, the job still gets legacy's answer
+            log(f"[usgs-hydrology] site={site} v1=rejected reason={type(e).__name__}")
     d = get_json(legacy_url(site))
     served = parse_legacy(d, site)
     if api == "shadow":
