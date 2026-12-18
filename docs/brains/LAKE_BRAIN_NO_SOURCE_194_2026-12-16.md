@@ -51,7 +51,7 @@ Direct `curl` from the Mac mini was refused by the session's permission settings
 | Pymatuning Reservoir PA | USGS 03100500 at the dam, reservoir elevation every 15 min since 2008 (latest seen 1006.63 ft, 2026-12-15 13:45 EST). The new USGS site page wrongly shows it inactive, which is likely why it was missed. New to the binding research only: the repository already had its full pool (`docs/data/full_pool.csv`) | Gauge grade |
 | Bantam Lake CT | Lake association LI-COR Cloud dashboard, relative level (0.00 ≈ 893.25 ft by the association's own rough estimate); values did not load | Needs work |
 | Wilson Lake / Kaelepulu Pond HI | USGS 16249250 Kaelepulu Canal near mouth, gage height every 5 min since 2026-06; tidal when the sand berm is open | Needs work |
-| Lake Freeman IN | NIPSCO hydro page, Oakdale lake level 610.39 ft at 2026-12-16 17:34; current value only (NIPSCO failed the provider rule in batch 1) | Needs work |
+| Lake Freeman IN | NIPSCO hydro page, Oakdale lake level, current value only; reading not shown because NIPSCO's terms forbid this use (NIPSCO failed the provider rule in batch 1) | Needs work |
 | Lake Wawasee IN | Conservancy-district station (eciwaterdata.com) "Water Level (ft MSL)", hourly per the page; value not seen | Needs work |
 | Lake Arthur PA | USGS 03106280, continuous lake elevation since 2007, silent since 2026-10-06 | Partial (gauge grade if it reports again) |
 | Burt Lake MI | USGS 04129950 Mullett Lake at outlet (the next lake down, same Cheboygan dam). It is already Mullett Lake's bound primary gauge, so R5 (unique) applies | Partial (proxy), not bindable to Burt as it stands |

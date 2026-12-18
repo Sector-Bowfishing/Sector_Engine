@@ -93,9 +93,9 @@ exact times are in `out/review.json`. Median = the 30-day median. Full pool = th
 | Red Mill Pond DE | DEOS DRDM NAVD88 (new) | 5.99 | +1.3 | NONE | MACHINE_VERIFIED |
 | Trap Pond DE | DEOS DTRP NAVD88 (new) | 31.73 | +0.3 | NONE | MACHINE_VERIFIED |
 | Wagamons Pond DE | DEOS DWAG NAVD88 (new) | 7.24 | +0.8 | NONE | MACHINE_VERIFIED |
-| Dillon Reservoir CO | CO DWR DILRESCO ELEV hourly (new) | 8973.69 (12-15 07:00Z) | −42.0 | LIMITED 4 | FAIL R7; FLAG R8 |
-| Great East Lake NH | NH DES GELNH PELV hourly (new) | 571.69 | −15.9 | SUFFICIENT 10 | FLAG R8; terms unconfirmed (caveat 3) |
-| Wallowa Lake OR | OR WRD 13326000 stage-as-elevation (new) | 4365.37 | −6.5 | INSUFFICIENT 1 | FLAG R8; terms UNCLEAR |
+| Dillon Reservoir CO | CO DWR DILRESCO ELEV hourly (new) | not shown (terms) | −42.0 | LIMITED 4 | FAIL R7; FLAG R8 |
+| Great East Lake NH | NH DES GELNH PELV hourly (new) | not shown (terms) | −15.9 | SUFFICIENT 10 | FLAG R8; terms unconfirmed (caveat 3) |
+| Wallowa Lake OR | OR WRD 13326000 stage-as-elevation (new) | not shown (terms) | −6.5 | INSUFFICIENT 1 | FLAG R8; terms UNCLEAR |
 | Riffe Lake WA | NWD MOS.Elev-Forebay (cwms, office NWDP; access decision) | not fetched | | | NOT RUN |
 
 Every other rule passed; the per-rule evidence text is in `out/review.json`.

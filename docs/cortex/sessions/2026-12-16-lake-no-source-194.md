@@ -35,8 +35,8 @@ Task router rows: Lake Brain (lake.md LC-01…LC-14), Sector research (research.
 | 26 have a live source that needs work or an owner decision | PARTIAL | same |
 | 140 have only a satellite option; SWOT cannot be bound under the current contract | FAIL against the contract as written (decision for Michael) | `LakeBrainContract.swift:42-60`; report §3 |
 | 5 have nothing public | — | report §1 |
-| Published score under the current rule | 5.0 in scenarios A, B, D at any observed share; C (all 189) drops to 4.9 if ≥ 5 % of today's states are not OBSERVED | `analysis/score_effect.json`, `analysis/sensitivity.txt` |
-| Per-lake uncapped effect | 187 of 189 lower it; Mansfield Hollow CT and Marion KS raise it if their Corps plan and flood pool are confirmed | `analysis/score_effect.json` |
+| Published score under the current rule | 5.0 in scenarios A, B, D at any observed share; C (all 189) drops to 4.9 if ≥ 5 % of today's states are not OBSERVED (superseded by part 4) | `analysis/score_effect.json`, `analysis/sensitivity.txt` |
+| Per-lake uncapped effect | 187 of 189 lower it; Mansfield Hollow CT and Marion KS raise it if their Corps plan and flood pool are confirmed (superseded by part 4: 188 of 189, only Marion raises it) | `analysis/score_effect.json` |
 | Uncapped baseline | 6.3 (estimate from committed bindings, trend share assumed 100 %) | NOT_VERIFIED against production (no production read) |
 
 ## Verification
@@ -84,7 +84,7 @@ Closeout: `SectorResearch/lake-brain/closeouts/2026-12-16-no-source-194.md`. Cor
 - Great East and Wallowa have FLAGs and need new readers.
 - 4 lakes have real problems: Salton Sea's gauge is stale, Chicot's gauge is on the outlet, Lake Union's gauge is at the Locks (a pool shared with Lake Washington), and Dillon is 42 ft down.
 
-Plan and flood pool are confirmed from CWMS location levels for Mansfield Hollow and Marion. The part-1 report gained a section 7 with three corrections.
+Plan and flood pool are confirmed from CWMS location levels for Mansfield Hollow and Marion (superseded by part 4). The part-1 report gained a section 7 with three corrections.
 
 **Files.** `docs/brains/LAKE_BRAIN_BATCH3_BINDING_DRAFT_2026-12-16.md` (new); `docs/brains/LAKE_BRAIN_NO_SOURCE_194_2026-12-16.md` (section 7, and directory item 5). No code, data or bindings file changed.
 
