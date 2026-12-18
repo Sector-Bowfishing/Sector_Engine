@@ -15,7 +15,7 @@ Standards: Rehtac Cortex 3.2.0 @ 12f9635 (clean), pack sector/engine. The repo p
 | Cloud Billing report by SKU | **No** | No billing read for any account this session can use |
 | RTDB data and profiler | **No** | No approved RTDB read token on this host for `sector-9393c-default-rtdb`. The profiler needs Michael's login. |
 | GitHub workflow runs, logs and #51 history | Yes | `gh`, read-only |
-| Code: Sector_Engine, Sector-Pulse (local); iOS_Sector, Android_Sector, Web_Sector, Sector_Ops (shallow clones in the session scratchpad, deleted at closeout) | Yes | Read-only. Three code-search agents plus my own spot checks. |
+| Code: Sector_Engine, Sector-Pulse (local); iOS_Sector, Android_Sector, Web_Sector, Sector_Ops (shallow clones in the session scratchpad) | Yes | Read-only. Three code-search agents plus my own spot checks. |
 | Firebase pricing pages | Yes | firebase.google.com/pricing and docs/database/usage/billing |
 
 ## Findings
@@ -51,6 +51,6 @@ Per-client read maps (paths, listener types, file:line) are in the #51 post of 2
 - **Manifests updated:** none.
 - **Candidate knowledge:** none.
 - **Backups verified:** none needed.
-- **Deleted:** DISPOSABLE shallow clones in the session scratchpad.
+- **Deleted:** nothing. Deleting the DISPOSABLE shallow clones in the session scratchpad was refused by this session's permissions; they stay in the scratchpad, which is cleared automatically, and hold only public-to-the-org code.
 - **Worktrees:** `rtdb-download-overage-2026-12-17`, removed after push (`git worktree remove`, no `--force`).
 - **Blockers:** no Monitoring, Billing or RTDB-profiler access. These are batched for Michael.
