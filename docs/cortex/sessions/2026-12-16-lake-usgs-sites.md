@@ -29,7 +29,7 @@ Repository: Sector-Bowfishing/Sector_Engine · Branch: cortex/lake-usgs-sites-20
 |---|---|---|---|---|
 | New metadata-only inventory tool. Its fetcher allows only `waterservices.usgs.gov/nwis/site/` with catalog or inventory output, so the value services cannot be reached; GET only; no redirects; rate limited; write-once responses; RFC 9309 robots check. Offline build. | Safe (additive research tool) | F1–F4 | `tools/research/usgs_lake_sites.py`, `tools/research/tests/test_usgs_lake_sites.py` | this branch |
 | The table (CSV + Markdown) | Safe (requested research output) | F1, F2, F6 | `docs/brains/lake-usgs-sites/` | this branch |
-| Records | Safe | all | this record, `docs/cortex/CORTEX_GAPS.md` (CG-3.1-29, CG-3.1-30) | this branch |
+| Records | Safe | all | this record, `docs/cortex/CORTEX_GAPS.md` (CG-3.1-30, CG-3.1-31) | this branch |
 
 Not changed, as the task requires: no binding, reviewed set, score, rubric, validation status, Remote Config, live setting, Firebase or bucket write. The census tool's robots defect (F3) is recorded, not fixed here; the other session said it is fixing it in its ULI work.
 
@@ -76,7 +76,7 @@ Closeout: `lake-brain/closeouts/2026-12-16-usgs-lake-sites.md` (0 findings). Man
 Tested: the fetch (51 states OK, 0 failed), the offline build, 34 unit tests, reproducibility, and the 6 control sites. Not tested: the identity of the ON_LAKE_REVIEW rows, and operator independence beyond what NWIS metadata and the app's bindings show. No value was read, and nothing in this table is validated.
 
 ## 8. Cortex gaps
-CG-3.1-29 (robots.txt matching is unspecified; wildcard handling); CG-3.1-30 (concurrent sessions in one checkout).
+CG-3.1-30 (robots.txt matching is unspecified; wildcard handling); CG-3.1-31 (concurrent sessions in one checkout).
 
 ## 9. Next step
 The v3 operator-truth session ingests this CSV (by its sha256) as t1.

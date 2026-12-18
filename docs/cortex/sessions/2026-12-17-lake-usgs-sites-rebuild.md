@@ -77,7 +77,8 @@ Schema is now `sector-lake-usgs-sites-v2` (one added column, `series_status`). #
 ## 5. Open items
 - Station remarks for the `unclear` rows (unchanged from v1).
 - Hand review of the 229 ON_LAKE_REVIEW (lake, site) pairs; Houghton's published coordinates.
-- At merge, #324, #325, #327 and #328 reuse Cortex gap numbers CG-3.1-29/-30 (runner note): renumber then.
+- Done at merge (2026-12-18, approved-work runner): the Cortex gap numbers CG-3.1-29/-30 were shared by #324, #325, #327 and #328. This PR's
+  gaps are now CG-3.1-30 and CG-3.1-31; #328 takes -32/-33, #325 takes -34/-35, and #324 keeps -29.
 
 ## 6. Approvals
 | # | Action | Granted / pending |

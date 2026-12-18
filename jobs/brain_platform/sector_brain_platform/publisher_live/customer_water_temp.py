@@ -15,7 +15,8 @@ in the same write set). Gates, all fail closed:
                  provenance names exactly ONE lake-sensor source and it has that entry's sourceId, and the Brain did not flag the reading
                  as `measurementFromNearbyGauge`. Anything else (a nearby lake gauge, a river or tailwater site, another lake's sensor, two
                  lake sensors, an unverified or missing entry) gets no copy: NOT_OWN_SENSOR. When the list itself is missing or malformed
-                 no lake has an own sensor, and the reason is OWN_SENSOR_LIST_INVALID (the pass still runs, so stored copies are withdrawn)
+                 no lake has an own sensor, and every lake's reason is OWN_SENSOR_LIST_INVALID, whatever gate it would have stopped at (the pass
+                 still runs, so stored copies are withdrawn)
   5. value       currentTempF is a finite number and `unit` is exactly "degF" (a missing or other unit is refused, never converted)
   6. not expired lastObservationAt is not more than 10 minutes in the future, and observedAt + staleAfterHours (the Brain's own rule) is not before now; that sum is the copy's freshUntil
   7. same reading the own-sensor source's lastObservationAt is the state's lastObservationAt, so the value is that sensor's reading:
@@ -23,8 +24,8 @@ in the same write set). Gates, all fail closed:
 
 Own sensor only (owner approval, Michael, 2026-12-15, Sector_Ops #51 comment 7750480813): "observed" means the lake's own sensor. A
 nearby lake gauge, or any river or tailwater reading, does not count as observed, so that lake stays model-only (no customer copy). The
-own-sensor list starts with every directory-configured sensor UNVERIFIED: no lake passes 4b until its site is checked and a reviewed PR
-sets verified=true. The switch (gate 0) and readiness (gate 1) are unchanged and stay off / below BETA.
+own-sensor list holds every directory-configured sensor: a lake passes 4b only once its site is checked and a reviewed PR sets
+verified=true. The switch (gate 0) is off by default. Readiness (gate 1) is the registry `status`, which the Brain writes as BETA.
 
 Observed only (owner direction, Michael, 2026-11-29): customer copies carry real values only. A lake with no fresh observed value
 shows nothing and is never filled. The modeled "Estimate" copy of owner P4 (Sector_Ops #51, 2026-11-15) is no longer written; a stored
@@ -36,6 +37,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import re
 
 from ..keys import lake_key
 from . import customer_copies as CC
@@ -52,6 +54,8 @@ NOT_OWN_SENSOR = "NOT_OWN_SENSOR"
 OWN_SENSOR_LIST_INVALID = "OWN_SENSOR_LIST_INVALID"
 #: The Brain's flag for a reading taken from a nearby USGS lake gauge rather than the lake's configured sensor.
 NEARBY_FLAG = "measurementFromNearbyGauge"
+#: The only siteCheck verdict that counts as a checked site (customer_water_temp_own_sensors.json, howToVerify).
+SITE_CHECKED = re.compile(r"\s*IN_LAKE[ :]\s*\S")
 OWN_SENSORS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "customer_water_temp_own_sensors.json")
 
 
@@ -60,9 +64,10 @@ class OwnSensorListError(ValueError):
 
 
 def _site_checked(entry: dict) -> bool:
-    """True when siteCheck records evidence (not missing, blank, PENDING or REJECTED)."""
+    """True when siteCheck starts with IN_LAKE (then a space or colon) and says why. Anything else (missing, blank, PENDING, REJECTED, TODO, or a bare
+    IN_LAKE with no evidence) is not a site check."""
     check = entry.get("siteCheck")
-    return isinstance(check, str) and bool(check.strip()) and not check.strip().upper().startswith(("PENDING", "REJECTED"))
+    return isinstance(check, str) and SITE_CHECKED.match(check) is not None
 
 
 def own_sensors(path: str = OWN_SENSORS_FILE) -> dict:
@@ -168,6 +173,6 @@ def plan(updates: dict, previous: dict, *, readiness: str | None, runner: str, p
                                     copy_for=lambda lid: copy_for(states.get(lid), lid, readiness=readiness, stale_hours=hours, runner=runner,
                                                                   publish_id=publish_id, now=now, own=own),
                                     unknown_for=lambda lid: unknown_copy(lid, runner=runner, publish_id=publish_id))
-    if list_error:                               # reported through the pass's reason counts (customer_lane.write_pass)
-        reasons = {lid: OWN_SENSOR_LIST_INVALID if why == NOT_OWN_SENSOR else why for lid, why in reasons.items()}
+    if list_error:                               # a fault of the whole pass: shown on every lake, so an earlier gate (a stale reading) can't hide it
+        reasons = {lid: OWN_SENSOR_LIST_INVALID for lid in reasons}
     return writes, reasons
