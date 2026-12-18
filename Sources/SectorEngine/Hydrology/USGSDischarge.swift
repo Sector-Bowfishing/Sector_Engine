@@ -69,6 +69,7 @@ enum USGSDischarge {
 
     static let legacyFetch: Fetch = { url, timeout in
         let r = try await HTTP.get(url, timeout: timeout)
+        if r.status == 404 { return Data() }      // how WaterServices says "no data": parses to no readings
         guard r.isSuccess else { throw WaterLevelError.requestFailed }
         return r.body
     }
@@ -87,6 +88,7 @@ enum USGSDischarge {
             do {
                 return try await readV1(site: site, window: window, fetch: v1)
             } catch {
+                log("[usgs-flow] site=\(site) window=\(window.label) v1=rejected reason=\(reason(error))")
                 let left = totalBudget - Date().timeIntervalSince(started)
                 guard !Task.isCancelled, left >= minimumFallback else { return [] }
                 return await readLegacy(site: site, window: window, timeout: left, fetch: legacy) ?? []
@@ -95,11 +97,25 @@ enum USGSDischarge {
             let served = await readLegacy(site: site, window: window, timeout: totalBudget, fetch: legacy)
             if !Task.isCancelled {
                 Task.detached(priority: .background) {
-                    let other = try? await readV1(site: site, window: window, fetch: v1)
-                    log(shadowLine(site: site, window: window, legacy: served, v1: other))
+                    do {
+                        let other = try await readV1(site: site, window: window, fetch: v1)
+                        log(shadowLine(site: site, window: window, legacy: served, v1: other))
+                    } catch {
+                        log(shadowLine(site: site, window: window, legacy: served, v1: nil) + " v1Error=\(reason(error))")
+                    }
                 }
             }
             return served ?? []
+        }
+    }
+
+    /// A short label, never an error's own text (it can echo a URL).
+    private static func reason(_ error: Error) -> String {
+        switch error {
+        case WaterLevelError.requestFailed: return "request-failed"
+        case WaterLevelError.decodingFailed: return "answer-refused"
+        case WaterLevelError.invalidURL: return "invalid-url"
+        default: return HTTP.errorLabel(error)
         }
     }
 
@@ -131,7 +147,8 @@ enum USGSDischarge {
         return c?.url
     }
 
-    /// One sensor's readings, never a merge of several: with more than one at the gauge, the pick is `USGSWaterData.assemble`'s
+    /// One sensor's readings for THIS window, never a merge of several. Clarity joins two windows, and each makes its own pick, so a
+    /// sensor silent in one of them can still put two sensors in the joined record (legacy has the same gap). With more than one at the gauge, the pick is `USGSWaterData.assemble`'s
     /// (Primary first), and a pick that can't be made because the sensor details did not load is a failure. So is an answer cut
     /// short, about another gauge, or in another unit. Negative discharge is dropped, as `parseUSGS` does.
     static func readV1(site: String, window: Window, fetch: Fetch) async throws -> [Point] {
@@ -145,7 +162,7 @@ enum USGSDischarge {
         var observations: [USGSWaterData.Observation] = []
         var pages = 0
         while let url = next {
-            // The key travels with the request, so a page link to any other host is not followed.
+            // The key travels with the request, so a page LINK to another host is refused (redirects are HTTP.get's business).
             guard pages < USGSWaterData.maxPages, url.scheme == "https", url.host == "api.waterdata.usgs.gov" else {
                 throw WaterLevelError.requestFailed
             }
@@ -176,10 +193,12 @@ enum USGSDischarge {
 
     /// The migration plan's rule for live discharge (§5, 2026-11-22), fixed before any run: the latest times are equal or v1 is
     /// newer by at most 2 h; v1 agrees at legacy's latest time; at least 99 % of the common times agree. Two values agree within
-    /// the larger of 1 cfs and 0.5 %. A legacy read that failed is not counted against v1.
+    /// the larger of 1 cfs and 0.5 %. A legacy read that failed is not counted against v1. The rule looks at common times only, so
+    /// `missingInV1` counts the legacy times v1 lacks: read it beside the verdict before switching to `v1`.
     static func shadowLine(site: String, window: Window, legacy: [Point]?, v1: [Point]?) -> String {
         var verdict = "agree", reason = "-"
         var maxDelta: Double?, tsDelta: Double?
+        let missing = Set((legacy ?? []).map(\.0)).subtracting((v1 ?? []).map(\.0)).count
         func differs(_ why: String) { verdict = "disagree"; reason = why }
 
         if legacy == nil {
@@ -212,6 +231,6 @@ enum USGSDischarge {
         }
         func n(_ x: Double?, _ format: String) -> String { x.map { String(format: format, $0) } ?? "-" }
         return "[usgs-flow-shadow] site=\(site) param=00060 window=\(window.label) verdict=\(verdict) reason=\(reason) "
-            + "legacyN=\(legacy?.count ?? 0) v1N=\(v1?.count ?? 0) maxAbsDelta=\(n(maxDelta, "%.3f")) tsDeltaS=\(n(tsDelta, "%.0f"))"
+            + "legacyN=\(legacy?.count ?? 0) v1N=\(v1?.count ?? 0) missingInV1=\(missing) maxAbsDelta=\(n(maxDelta, "%.3f")) tsDeltaS=\(n(tsDelta, "%.0f"))"
     }
 }

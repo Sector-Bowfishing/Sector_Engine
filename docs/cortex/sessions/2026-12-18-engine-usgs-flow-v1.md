@@ -16,11 +16,16 @@ Cortex tooling was not available in this cloud session, so the briefing, `ops-ch
   - `v1`: the Water Data API, then legacy if that fails, inside the same 8 s in total. An empty answer is an answer and does not fall back.
   - `shadow`: the legacy answer is returned without waiting; v1 is read afterwards and compared by the plan's §5 discharge rule, one `[usgs-flow-shadow]`
     log line per read.
-- v1 never merges sensors: with several at a gauge it uses the Engine's existing pick (`USGSWaterData.assemble`, Primary first) and refuses when the
+- v1 never merges sensors within one window: with several at a gauge it uses the Engine's existing pick (`USGSWaterData.assemble`, Primary first) and refuses when the
   sensor details did not load. It also refuses a cut-short answer, another gauge, another unit, or a page link to another host.
 
 ## Limits
 
+- Clarity joins two windows (now, and around the pass), and each picks its sensor on its own. A sensor silent in one window can still put two sensors in the
+  joined record. Legacy has the same gap. Check how many sensors the bound gauges have during `shadow`.
+- The plan's agreement rule looks at common times only. The log line adds `missingInV1`; it should be near 0 before switching to `v1`.
+- v1 gets 2.5 s per request. Once legacy is too slow (2027-01-11) there is no useful fallback, so check v1's real latency during `shadow`.
+- `HTTP.get` follows redirects, and it was not confirmed that the key header is dropped when one leaves USGS. This is already so for the existing USGS reads.
 - No Swift toolchain here: build and tests ran in CI only. USGS's API could not be called from here either.
 - The 12 recorded gauges (2026-10-07) were recorded with a box query and cut down to one gauge for the tests. The site-pinned request itself has not been
   tried against the live API.
@@ -31,4 +36,11 @@ Cortex tooling was not available in this cloud session, so the briefing, `ops-ch
 
 - `WaterLevelService` reads by site or site type (the lake temperature sensor, `ClarityGauge`), `jobs/hydrology-hourly/hourly.py` (fails from 2027-02-01)
   and the research tools still use only the legacy service.
-- Owner steps: merge, deploy, `shadow` for at least 7 clean days, then `v1`.
+- The `ClarityPrecompute` job (paused) runs the same code in its own environment. Its deploy script sets neither the switch nor `USGS_API_KEY`.
+- Owner steps: merge, deploy, `shadow` for at least 7 clean days, then `v1`. The 7 days must end before 2027-01-11; after that legacy has no answer to
+  compare with.
+
+## Review
+
+Round 1 (0c15a612): no defect in the default path. One blocker (the engineering-status records were stale; regenerated) and 7 LOW: two wording fixes,
+`missingInV1`, a legacy 404 read as "no data", a reason in the log when v1 is rejected, stronger tests, and the limits above.

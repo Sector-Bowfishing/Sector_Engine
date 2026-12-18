@@ -151,7 +151,7 @@ final class USGSDischargeTests: XCTestCase {
             ("another unit", [try page(one, unit: "m^3/s")]),
             ("notice page", [Data("<html>blackout</html>".utf8)]),
             ("second page lost", [endless, nil]),
-            ("more pages than the cap", Array(repeating: endless, count: USGSWaterData.maxPages + 1)),
+            ("more pages than the cap", Array(repeating: endless, count: USGSWaterData.maxPages) + [try page(one)]),
             ("page link to another host", [try page(one, next: "https://example.com/next"), try page(one)]),
         ]
         for (why, bodies) in cases {
@@ -185,11 +185,26 @@ final class USGSDischargeTests: XCTestCase {
         XCTAssertEqual(quiet.urls, [])
     }
 
+    func testTheFallbackGetsOnlyWhatV1LeftOfTheEightSeconds() async throws {
+        let body = try recorded("02397000").legacy
+        let v1 = Calls(), legacy = Calls()
+        let pts = await USGSDischarge.points(site: "02397000", window: .last13Hours, mode: .v1, legacy: script(legacy, [body]),
+                                             v1: { url, timeout in
+                                                 v1.add(url, timeout)
+                                                 try await Task.sleep(nanoseconds: 500_000_000)
+                                                 throw Down()
+                                             })
+        XCTAssertEqual(pts.count, 46)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(v1.timeouts.first), WaterLevelService.usgsHopTimeout)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(legacy.timeouts.first), HTTP.maxTimeout - 0.49)
+    }
+
     // MARK: Shadow
 
     func testShadowServesLegacyWhateverV1SaysAndLogsOneLine() async throws {
         let body = try recorded("02397000")
-        for (v1, verdict) in [(body.v1, "verdict=agree reason=- legacyN=46 v1N=46"), (nil, "verdict=disagree reason=v1-failed")] as [(Data?, String)] {
+        let wrong = try page([("a", "2026-10-07T19:45:00+00:00", "9")], site: "02397000")
+        for (v1, verdict) in [(wrong, "verdict=disagree reason=latest-value legacyN=46 v1N=1 missingInV1=45"), (body.v1, "verdict=agree reason=- legacyN=46 v1N=46 missingInV1=0"), (nil, "verdict=disagree reason=v1-failed")] as [(Data?, String)] {
             let logged = expectation(description: "shadow line")
             let pts = await USGSDischarge.points(site: "02397000", window: .last13Hours, mode: .shadow,
                                                  legacy: script(Calls(), [body.legacy]), v1: script(Calls(), [v1]),
