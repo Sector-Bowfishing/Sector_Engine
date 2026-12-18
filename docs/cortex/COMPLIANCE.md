@@ -209,6 +209,10 @@ Rows evaluated for `wind` only:
 - data-check: 2 new findings vs `origin/main` (543 vs 541), both static-heuristic false positives: `/activity` (a test's path-prefix filter, `brains/wind/tests/test_live_previous.py`) and `/lakes` (the Engine HTTP endpoint named in `tools/ops/wind_watchdog_lakes.py` help text). CG-3.1-24.
 - mission-audit: no Wind finding (4 pre-existing: LEGACY_COMBINED fish; UNREGISTERED_BRAIN generation, moon, weather). ops-check `--repo`: 0 findings.
 
+### 2026-12-18 · sessions/2026-12-18-rtdb-read-reduction.md (sector-brain download reduction, fixes 1 and 3)
+- data-check: 197 findings on `origin/main` and on the branch; 2 new information lines only (test fixture `/health/brains` in `jobs/brain-orchestrator/tests/test_cycle_reads.py`). No new data path: the change reuses reads the cycle already made and opens fewer connections.
+- ops-check `--repo`: 0 findings. Publisher readback (PL-19 / FD-15) unchanged: still one GET per key, compared byte for byte in the replay.
+
 ## 2026-12-18 addendum: Water Temp score v2 DRAFT and dry run (sessions/2026-12-18-water-temp-score-v2-draft.md)
 
 Rows evaluated for `water-temp` only; nothing adopted, the authoritative score is unchanged (3.0 FROZEN):
