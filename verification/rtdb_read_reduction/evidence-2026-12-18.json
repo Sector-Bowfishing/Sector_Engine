@@ -152,10 +152,26 @@
   }
  },
  "sensitivity": {
-  "finalTreeIdentical": false,
-  "outputIdentical": false,
-  "patchesIdentical": false,
-  "what": "the branch with the reset after the execute stage removed, busy scenario: the replay must report a difference"
+  "reading": "A single missing post-stage reset is NOT detected: the later resets also clear every copy and nothing cached is read in between, so each one alone is redundant in this replay. With all three removed, the stale /brains, /health/brains, /jobs and /scores copies change the writes, the final tree and the log, so the replay is not vacuous. A first sensitivity run recorded in 80be17db used a partial copy of the repository and is withdrawn (independent review round 2).",
+  "runs": [
+   {
+    "cycleGets": 623,
+    "cyclePatchesSha256": "fd12c0ee23b25b402ccbdf2153969eed337a47e8ee0315b21763dbf7b1c45948",
+    "finalTreeIdentical": true,
+    "mutant": "the reset after the execute stage removed",
+    "outputIdentical": true,
+    "patchesIdentical": true
+   },
+   {
+    "cycleGets": 619,
+    "cyclePatchesSha256": "9142a146009b9c497bb80aafba781bde09664aaeb827b41f5f9993a8eb9811cc",
+    "finalTreeIdentical": false,
+    "mutant": "the resets after the execute, publication and scorer stages all removed",
+    "outputIdentical": false,
+    "patchesIdentical": false
+   }
+  ],
+  "what": "Busy scenario against main, with the branch (git archive HEAD, full copy) changed only as stated: each live.new_phase() named is replaced by the statement pass."
  },
  "what": "Offline before/after replay (verification/rtdb_read_reduction/replay_cycle.py). before = origin/main f913dfaf, after = this branch. busy: 4 Brains started, each writing its registry row and health through its own client during the cycle. quiet: one unmeasured warm-up cycle, then the measured cycle (nothing started, scorer skipped). Full result files are not committed (about 2 MB each); these are their digests and counts."
 }

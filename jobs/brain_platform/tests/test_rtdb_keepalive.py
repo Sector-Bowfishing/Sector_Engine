@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import threading
+import urllib.error
 import urllib.parse
 
 import pytest
@@ -246,8 +247,9 @@ def test_a_timeout_drops_the_connection_and_the_next_request_is_fresh(srv):
         _t.sleep(1.0)
         return self.do_GET_orig()
     srv.httpd.RequestHandlerClass.do_GET = slow
-    with pytest.raises(OSError):
+    with pytest.raises(OSError) as e:
         keep.transport("GET", f"{srv.url}/ok.json?access_token=t0k", None)
+    assert not isinstance(e.value, urllib.error.URLError)                      # a read-side failure stays bare, as in urllib
     assert getattr(keep.transport._local, "conn", None) is None
     srv.httpd.RequestHandlerClass.do_GET = srv.httpd.RequestHandlerClass.do_GET_orig
     keep.transport.timeout_s = 10.0

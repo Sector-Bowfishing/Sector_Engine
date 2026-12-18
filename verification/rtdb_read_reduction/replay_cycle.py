@@ -7,7 +7,8 @@ multi-path PATCH, HTTP/1.1 keep-alive allowed). Against it this script runs, wit
   cycle      orchestrate.main(["--publish-health", "--publish-engineering-status"]) with the real BrainRtdb client, the real sync_jobs, the real
              control plane, health plane and record, and the REAL scorer (score_brains.main, run in-process instead of as a subprocess so the network
              guard covers it). Cloud Run / Scheduler answers and Brain plans are fixed stand-ins; a started Brain writes its registry row and
-             health through its OWN client while the cycle runs (as a real Brain job does), so a stale reuse after a Brain write would show.
+             health through its OWN client while the cycle runs (as a real Brain job does). A copy kept across ALL the post-stage resets shows;
+             a single missing reset does not, because the later ones clear the same copies (see evidence-2026-12-18.json, sensitivity).
              The clock is frozen. `--warm-up` runs one unmeasured cycle first, so the measured one is a quiet hour (nothing new to score).
   publisher  a Lake-sized plan applied through RtdbRestPublisherClient.update (its key guard and failure mapping; keys the guard refuses are
              left out and counted), with the authoritative readback (publisher_live.apply.readback) before and after. Only the success path.

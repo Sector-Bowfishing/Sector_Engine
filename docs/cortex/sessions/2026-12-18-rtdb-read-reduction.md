@@ -33,7 +33,7 @@ Compared and identical in both scenarios, byte for byte:
 - the Publisher's PATCH and final tree;
 - its readback result before and after the apply.
 
-**Sensitivity.** The replay does catch a missing reset: with the reset after the execute stage removed, the writes, tree and log all differ. Digests are in `verification/rtdb_read_reduction/evidence-2026-12-18.json`.
+**Sensitivity, and its limit.** With the resets after the execute, publication and scorer stages all removed, the replay reports different writes, tree and log, so it is not vacuous. With only one of them removed it reports nothing: the later resets clear the same copies and nothing cached is read in between, so each one alone is redundant here. The unit tests and the source test pin every reset. A first sensitivity result in 80be17db came from a partial copy of the repository and is withdrawn. Digests are in `verification/rtdb_read_reduction/evidence-2026-12-18.json`.
 
 | | before | after |
 | --- | --- | --- |
@@ -63,6 +63,12 @@ Independent review round 1 (c4b0dd9e): NOT CLEAN, 2 MEDIUM and 4 LOW. All are fi
 - **L2:** the proof claimed more than it showed. Fixed with a DNS guard, Brains that really write, a real quiet hour, the Publisher's guarded client, and a sensitivity run.
 - **L3:** test gaps. Added tests for 3xx/4xx/5xx single sends, error text, a stale fresh connection, a timeout, an injected clock, and the new reset.
 - **L4:** real Firebase timing is not measured. It is disclosed above.
+
+Round 2 (80be17db): NOT CLEAN.
+- **MEDIUM:** the recorded sensitivity result did not reproduce. The single-reset mutant is identical; the first run used a partial copy. Corrected above and in the evidence file.
+- **LOW:** the timeout test did not pin that read errors stay bare. Now asserted.
+- M1, M2 and L1–L3 were verified fixed.
+- The engineering-status record was regenerated after the code change (CI's per-commit certification check); every Kit V1 outcome is unchanged.
 
 ## Checks
 - Suites (Python 3.12, as CI):
