@@ -42,8 +42,8 @@ def run_hourly(store, cfg: dict, now: datetime | None = None, leads=DEFAULT_LEAD
     """point_batches: the enabled lake batches (brain/lake_batches.py); None reads the single setting WIND_POINT_BATCHES (default empty = all off).
     With none enabled nothing below changes. With some, the live lakes decide what is fetched exactly as without them, and the point cut-outs ride on
     those SAME downloads. Only when the live lakes already hold the newest cycle / quarter-hour and a point lake does not (the first run after a batch
-    is enabled, or a failed point write) is that ONE cycle / quarter-hour re-read for the point lakes, after all the live lakes' work; older cycles are
-    never back-filled for them. Point errors go to summary["pointErrors"], never to summary["errors"]."""
+    is enabled, or a failed point write) is that ONE cycle / quarter-hour re-read for the point lakes, after the live lakes' ingest (publishing
+    comes later, so that run publishes a few minutes later); older cycles are never back-filled for them. Point errors go to summary["pointErrors"], never to summary["errors"]."""
     now = now or datetime.now(timezone.utc)
     t0 = time.time()
     summary = {"schema": SCHEMA, "runAt": iso(now), "decoderVersion": DECODER_VERSION, "nbm": {}, "rtma": {}, "metar": {}, "errors": []}

@@ -46,7 +46,7 @@ invariant 7). `lake_batches.json` is not in Wind's knowledge release; the packag
 
 ## Decisions for Michael (batched)
 
-1. **Each batch** (1 to 11): enabling needs ONE reviewed PR that adds the batch to `APPROVED_BATCHES`, regenerates `lake_batches.json` and regenerates the Wind knowledge release that lists it (splitting these stops every Wind run), then `WIND_POINT_BATCHES` on the runner. All gated.
+1. **Each batch** (1 to 11): enabling needs ONE reviewed PR that adds the batch to `APPROVED_BATCHES`, regenerates `lake_batches.json` and makes a new Wind knowledge release that lists it (its path is added to `knowledge-release.json` by hand; splitting these stops every Wind run), then `WIND_POINT_BATCHES` on the runner. All gated.
 2. **Readiness value `POINT_STATE`** (new value in `lakeFleet/{k}/readiness/wind`, defined in the registry only when a batch is on). Ops renders readiness verbatim; confirm before batch 1.
 3. **AK/HI** (21 lakes, incl. 3 national tables) are batch 11 (outside the NBM CONUS / RTMA-RU grids): recommended to stay off until a regional grid exists.
 
@@ -74,5 +74,12 @@ could not affect the live lakes was wrong. Fixed here:
 **Still open, needed before batch 1 (no effect while off):**
 
 1. Turning a batch off, or a point lake that keeps failing, leaves the last written states in the database. A removal step has to be built.
-2. The cost estimate covers the local archive (Pulse). On Cloud Run every existence check and read is a bucket request: for NBM, up to about 5 checks
-   plus 2 reads per point lake per hourly run; for RTMA, 12 existence checks. Not measured; measure before enabling a batch on the cloud job.
+2. The cost estimate covers the local archive (Pulse). The reviewer counted the calls for one steady hour of one
+   point lake: roughly 50 bucket requests on Cloud Run, so (estimate) about 2,500 an hour for batch 1 and over 30,000 for all 644 lakes, against a
+   900 s task limit. Point states are also written before the live lakes' fleet, registry and health records. Before any cloud use, write the live
+   records first or cap the time spent on point lakes.
+3. For about 12 h after a batch is enabled, its lakes' steady-wind duration is too short (no back-fill), so modelled waves can read low with no flag.
+   Only lakes with a fetch table (batches 1 and 2). Add a flag, or leave exposure empty until 12 h are archived.
+
+**Review result:** round 2 CLEAN on 8559efa9, with five LOW notes, all about wording or an enabled batch; they are applied or listed above.
+Wind suite 333 passed, 6 skipped (this environment also has the research-tool packages, hence more tests than above).

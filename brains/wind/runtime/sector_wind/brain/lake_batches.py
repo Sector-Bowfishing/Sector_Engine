@@ -23,12 +23,15 @@ validation_evidence.json only). Loading it from the packaged location therefore 
 tools) is read as given, like ingest.load_config(path).
 
 Turning a batch on, in order:
-  1. ONE PR adds the batch id to APPROVED_BATCHES in tools/ops/wind_lake_batches.py, regenerates this file (--write) AND regenerates the knowledge
-     release that lists it. Never split these: a release whose digest no longer matches this file stops the WHOLE Wind run, live lakes included
+  1. ONE PR adds the batch id to APPROVED_BATCHES in tools/ops/wind_lake_batches.py, regenerates this file (--write) AND makes a new
+     knowledge release that lists it: add this file's path to `files` in knowledge-release.json by hand, with a new release id and approval record,
+     then build_release_manifest.py --write (which only re-hashes files already listed). Never split these: a release whose digest no longer matches this file stops the WHOLE Wind run, live lakes included
      (BR-11). The tests that pin "every batch is off" are updated in that PR on purpose.
   2. After it is deployed, the runner's WIND_POINT_BATCHES names the batch.
 Turning a batch off removes it from the setting. NOT BUILT YET, and needed before batch 1: the states already written for its lakes stay in the
 database with their last values (their generatedAt ages; nothing rewrites or deletes them). The same holds for a point lake that keeps failing.
+Also before batch 1: point lakes are not back-filled, so for about 12 h after enabling, their steady-wind duration is too short and modelled waves
+can read low without a flag (lakes with a fetch table only).
 """
 from __future__ import annotations
 
