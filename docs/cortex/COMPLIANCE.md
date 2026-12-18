@@ -208,3 +208,18 @@ Rows evaluated for `wind` only:
 - Watchdog scope, W-H3: PASS (staged). `tools/ops/hybrid-stage/wind.json` pins all 621 directory lakes; `brains/wind/tests/test_watchdog_scope.py` proves every lake key of a sealed write set is on it and that D3's live + national list alone is not enough.
 - data-check: 2 new findings vs `origin/main` (543 vs 541), both static-heuristic false positives: `/activity` (a test's path-prefix filter, `brains/wind/tests/test_live_previous.py`) and `/lakes` (the Engine HTTP endpoint named in `tools/ops/wind_watchdog_lakes.py` help text). CG-3.1-24.
 - mission-audit: no Wind finding (4 pre-existing: LEGACY_COMBINED fish; UNREGISTERED_BRAIN generation, moon, weather). ops-check `--repo`: 0 findings.
+
+## 2026-12-18 addendum: Water Temp score v2 DRAFT and dry run (sessions/2026-12-18-water-temp-score-v2-draft.md)
+
+Rows evaluated for `water-temp` only; nothing adopted, the authoritative score is unchanged (3.0 FROZEN):
+- SC-02 (version id and comparability): PASS for the draft. `water-temp-score-v2` DRAFT, `adoption.comparable: false`, replaces nothing until approved.
+- SC-04 (only the shared scorer computes): PASS. The dry-run runner writes an evidence file with a candidate; it writes no score block and the scorer does not load drafts (`test_draft_rubrics_not_loaded.py`, 6 passed).
+- SC-09 (classification): PASS. Every dimension carries PRED/VAL/COV; download-movable ones (COV) are marked.
+- SC-10 (candidate format): PASS. Result and report state rubricId, scale, class, derivation per dimension, baseline 3.0 and candidate 2.5 as non-authoritative.
+- SC-11 (no typed constants): PASS. The integrity gate refuses a typed value; dry-run dimensions are MEASURED, RECORDED (with source) or UNKNOWN.
+- SC-14 (missing evidence never 0): PASS. Three dimensions UNKNOWN, excluded from completeness (75 %).
+- SC-15 (separation statement): PASS. In the rubric, the protocol and the result.
+- SC-16 (gating rule restated in Engine): FAIL unchanged for v1 (CG-3.1-23); the v2 draft restates its own gates in the Engine.
+- RS-18 (pre-registration before data read): PASS. #51 comment 7831985711 (06:09Z) with every hash; commit `dcbb060b` precedes the run.
+- RS-30 (method change after inspecting results): PASS. The seasonalBias revision is recorded as proposed, not applied.
+- RS-45 (run ledger): PARTIAL. Write-once result with posted hashes instead of the shared ledger (CG-3.2-4).
