@@ -81,5 +81,5 @@ could not affect the live lakes was wrong. Fixed here:
 3. For about 12 h after a batch is enabled, its lakes' steady-wind duration is too short (no back-fill), so modelled waves can read low with no flag.
    Only lakes with a fetch table (batches 1 and 2). Add a flag, or leave exposure empty until 12 h are archived.
 
-**Review result:** round 2 CLEAN on 8559efa9, with five LOW notes, all about wording or an enabled batch; they are applied or listed above.
+**Review result:** round 2 CLEAN on 8559efaa, with five LOW notes, all about wording or an enabled batch; they are applied or listed above.
 Wind suite 333 passed, 6 skipped (this environment also has the research-tool packages, hence more tests than above).
