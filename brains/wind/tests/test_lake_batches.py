@@ -697,5 +697,6 @@ def test_the_point_only_re_read_stops_downloading_at_the_cap(tmp_path, monkeypat
     monkeypatch.setattr(ingest, "_field", slow)
     monkeypatch.setattr(LB, "point_budget", lambda env=None: LB.PointBudget(50, clock=clock))
     s = live.run_hourly(st, LIVE_CFG, TB.NOW, leads=list(range(1, 33)), point_batches=["batch-a"])
-    assert reads and {u for u, _, _ in reads if "blend" in u} == {u for u, _, _ in reads} and len({u.split("/")[-1] for u, _, _ in reads}) == 1   # one lead, then stop
+    files = {u.split("/")[-1] for u, _, _ in reads}
+    assert files == {f"blend.t{TB.NOW:%H}z.{kind}.f001.co.grib2" for kind in ("core", "qmd")}      # the first lead only, and no RTMA read after it
     assert s["errors"] == [] and s["pointErrors"] and _live_objects(st) == before and st.list("nbm/Point_Lake_AL/") == []
