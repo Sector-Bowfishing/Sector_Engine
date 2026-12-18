@@ -74,7 +74,8 @@ def _scan_files():
 def test_no_scorer_code_or_config_names_a_draft_rubric_or_the_drafts_folder():
     """Code AND config (job manifests, workflows, Dockerfiles, deploy scripts): no draft scoreVersion, file name or drafts/ path glob."""
     offenders = []
-    needles = list(DRAFTS.values()) + list(DRAFT_PATH_MARKERS)
+    # water-temp stays frozen (not in DRAFTS: it has a frozen-scores entry); its DRAFT rubric version must still be unknown to the scorer.
+    needles = list(DRAFTS.values()) + ["water-temp-score-v2"] + list(DRAFT_PATH_MARKERS)
     for p in _scan_files():
         with open(p, encoding="utf-8", errors="replace") as fh:
             text = fh.read()

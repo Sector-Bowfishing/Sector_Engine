@@ -220,7 +220,7 @@ Rows evaluated for `water-temp` only; nothing adopted, the authoritative score i
 - SC-04 (only the shared scorer computes): PASS. The dry-run runner writes an evidence file with a candidate; it writes no score block and the scorer does not load drafts (`test_draft_rubrics_not_loaded.py`, 6 passed).
 - SC-09 (classification): PASS. Every dimension carries PRED/VAL/COV; download-movable ones (COV) are marked.
 - SC-10 (candidate format): PASS. Result and report state rubricId, scale, class, derivation per dimension, baseline 3.0 and candidate 2.5 as non-authoritative.
-- SC-11 (no typed constants): PASS. The integrity gate refuses a typed value; dry-run dimensions are MEASURED, RECORDED (with source) or UNKNOWN.
+- SC-11 (no typed constants): PASS. The rubric declares an integrity gate (REFUSE_TO_PUBLISH on a typed value); the dry-run runner asserts that every dimension is MEASURED, RECORDED with named evidence, or UNKNOWN (added after review round 1).
 - SC-14 (missing evidence never 0): PASS. Three dimensions UNKNOWN, excluded from completeness (75 %).
 - SC-15 (separation statement): PASS. In the rubric, the protocol and the result.
 - SC-16 (gating rule restated in Engine): FAIL unchanged for v1 (CG-3.1-23); the v2 draft restates its own gates in the Engine.

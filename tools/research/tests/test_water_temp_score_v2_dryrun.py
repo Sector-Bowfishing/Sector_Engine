@@ -78,10 +78,11 @@ def _rubric():
 
 
 def test_night_rule_median_of_at_least_three_local_readings_drops_markers_and_daytime():
-    nights, desc = R.site_nights(_iv("x", 3, offset_c=1.0))
+    nights, desc, dropped = R.site_nights(_iv("x", 3, offset_c=1.0))
+    assert dropped == 0
     assert len(nights) == 3 and all(abs(v - 17.0) < 1e-9 for v in nights.values())
     assert "0.5 m" in desc
-    few, _ = R.site_nights(_iv("x", 2, offset_c=0.0, per_night=2))          # 2 readings a night: below the minimum
+    few, _, _ = R.site_nights(_iv("x", 2, offset_c=0.0, per_night=2))          # 2 readings a night: below the minimum
     assert few == {}
 
 
@@ -89,7 +90,7 @@ def test_shallowest_series_is_chosen():
     deep = json.loads(_iv("x", 2, offset_c=5.0, depth_desc="Temperature, water, 10 m below surface"))["value"]["timeSeries"][0]
     shallow = json.loads(_iv("x", 2, offset_c=0.0, depth_desc="Temperature, water, 1 ft below surface"))["value"]["timeSeries"][0]
     body = json.dumps({"value": {"timeSeries": [deep, shallow]}})
-    nights, desc = R.site_nights(body)
+    nights, desc, _ = R.site_nights(body)
     assert "1 ft" in desc and all(abs(v - 16.0) < 1e-9 for v in nights.values())
 
 
@@ -162,3 +163,48 @@ def test_draft_rubric_is_well_formed_and_not_loaded_anywhere():
     assert frozen["water-temp"]["scoreVersion"] == "water-temp-level-ladder-v1" and frozen["water-temp"]["value"] == 3.0
     for p in ("jobs/brain-scores/score_brains.py", "jobs/brain_platform/sector_brain_platform/scoring.py"):
         assert "water-temp-score-v2" not in open(os.path.join(ROOT, p), encoding="utf-8").read()
+
+
+def test_out_of_range_night_is_dropped_and_counted():
+    nights, _, dropped = R.site_nights(_iv("x", 3, offset_c=30.0))          # 46 C medians: outside -1..40 C
+    assert nights == {} and dropped == 3
+
+
+def test_lake_night_is_the_median_across_sites_and_bias_is_model_minus_obs():
+    a, _, _ = R.site_nights(_iv("a", 2, offset_c=0.0))                       # 16.0
+    b, _, _ = R.site_nights(_iv("b", 2, offset_c=2.0))                       # 18.0
+    c, _, _ = R.site_nights(_iv("c", 1, offset_c=10.0))                      # 26.0 on the first night only
+    ln = R.lake_nights([a, b, c])
+    d0, d1 = sorted(ln)
+    assert abs(ln[d0] - 18.0) < 1e-9 and abs(ln[d1] - 17.0) < 1e-9           # median of 3, then of 2
+    m = R.metrics([("2026-01-01", 10.0, 12.0), ("2026-01-02", 10.0, 12.0)])  # (date, obs, model)
+    assert m["biasC"] == 2.0 and m["rmseC"] == 2.0 and m["maeC"] == 2.0 and m["n"] == 2
+
+
+def test_publication_gate_fires_only_on_a_measured_zero(t1, facts):
+    none_known = dict(facts, lakesWithFreshRealValue=None)
+    res = R.evaluate(t1, _rubric(), json.load(open(EXCL)), none_known, ("2025-11-01", "2026-10-25"))
+    assert "publication" not in [g["gate"] for g in res["score"]["gatesFired"]]
+    zero = dict(facts, lakesWithFreshRealValue=0)
+    res = R.evaluate(t1, _rubric(), json.load(open(EXCL)), zero, ("2025-11-01", "2026-10-25"))
+    assert [g["gate"] for g in res["score"]["gatesFired"]] == ["publication"] and res["score"]["value"] <= 3.0
+    dims = {d["id"]: d for d in res["dimensions"]}
+    assert dims["freshValueCoverage"]["status"] == "SCORED" and dims["freshValueCoverage"]["value"] == 0.0 and dims["freshValueCoverage"]["derivation"] == "RECORDED"
+
+
+def test_window_filter_limits_the_paired_nights(t1, facts):
+    full = R.evaluate(t1, _rubric(), json.load(open(EXCL)), facts, ("2025-11-01", "2026-10-25"))
+    narrow = R.evaluate(t1, _rubric(), json.load(open(EXCL)), facts, ("2025-11-01", "2025-12-31"))
+    assert full["lakes"]["Fake Lake 0|ZZ"]["n"] == 90
+    assert narrow["lakes"]["Fake Lake 0|ZZ"]["n"] == 61 and narrow["lakes"]["Fake Lake 0|ZZ"]["last"] == "2025-12-31"
+    assert full["lakes"]["Fake Lake 0|ZZ"]["droppedOutOfRangeNights"] == 0
+
+
+def test_a_variant_spelling_of_a_sealed_lake_refuses_to_run(t1, facts):
+    sel_path = os.path.join(t1, "out", "selection.json")
+    sel = json.load(open(sel_path))
+    sel["lakes"]["Cheney  Reservoir |KS"] = sel["lakes"].pop("Cheney Reservoir|KS")          # same lake, different spelling
+    json.dump(sel, open(sel_path, "w"))
+    with pytest.raises(SystemExit, match="REFUSED"):
+        R.evaluate(t1, _rubric(), json.load(open(EXCL)), facts, ("2025-11-01", "2026-10-25"))
+    assert R.normalise_lake_id("Lake Murray (SC)|SC") == "lakemurraysc"

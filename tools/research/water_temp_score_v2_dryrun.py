@@ -99,8 +99,28 @@ def depth_m(desc: str) -> float | None:
     return min(float(x) * (0.3048 if u.lower().startswith("f") else 1.0) for x, u in m)
 
 
-def site_nights(body: str) -> tuple[dict, str]:
-    """{date: night median C} for the shallowest 00010 series of a USGS IV JSON body, by the rubric's night rule.
+def normalise_lake_id(lake_id: str) -> str:
+    """Lower-case, letters and digits only, state suffix dropped: for the sealed-lake spelling check (never for selection)."""
+    base = lake_id.split("|")[0].lower()
+    return re.sub(r"[^a-z0-9]", "", base)
+
+
+def check_sealed_spellings(selection_ids, excluded_lakes: dict) -> None:
+    """Refuse to run if a selection id matches a sealed lake's base name without being an exact match (a variant spelling would
+    otherwise open a sealed file silently)."""
+    sealed_norm = {normalise_lake_id(k): k for k in excluded_lakes}
+    for lid in selection_ids:
+        if lid in excluded_lakes:
+            continue
+        n = normalise_lake_id(lid)
+        if n in sealed_norm:
+            raise SystemExit(f"REFUSED: selection id {lid!r} matches sealed lake {sealed_norm[n]!r} with a different spelling; "
+                             f"fix the exclusions before running")
+
+
+def site_nights(body: str) -> tuple[dict, str, int]:
+    """({date: night median C}, series description, nights dropped as out of -1..40 C) for the shallowest 00010 series of a USGS IV
+    JSON body, by the rubric's night rule.
 
     Local time is the offset USGS reports with each reading (its local standard time). A night is the readings whose local clock time is
     in [00:00, 04:00) on lake-local date D, at least 3 of them; the value is their median. No-data markers are dropped before counting."""
@@ -117,7 +137,7 @@ def site_nights(body: str) -> tuple[dict, str]:
             if best is None or key < best[0]:
                 best = (key, desc, vals)
     if best is None:
-        return {}, ""
+        return {}, "", 0
     acc: dict[str, list[float]] = {}
     for x in best[2]:
         t = dt.datetime.fromisoformat(x["dateTime"])         # keeps the reading's own offset
@@ -128,13 +148,15 @@ def site_nights(body: str) -> tuple[dict, str]:
         except (TypeError, ValueError):
             continue
         acc.setdefault(t.date().isoformat(), []).append(val)
-    out = {}
+    out, dropped = {}, 0
     for d, vs in acc.items():
         if len(vs) >= NIGHT_MIN_READINGS:
             med = statistics.median(vs)
             if PHYSICAL_C[0] <= med <= PHYSICAL_C[1]:
                 out[d] = med
-    return out, best[1]
+            else:
+                dropped += 1                                     # the rubric's night rule: dropped and counted
+    return out, best[1], dropped
 
 
 def lake_nights(site_values: list[dict]) -> dict:
@@ -166,6 +188,8 @@ def evaluate(t1: str, rubric: dict, exclusions: dict, facts: dict, window: tuple
     rules = rubric["rules"]
     per_lake_min = int(rules["perLakeMinimumNights"])
 
+    check_sealed_spellings(sel, excluded_lakes)
+
     lakes_out, left_out, inputs = {}, [], {}
     for lake_id in sorted(sel):
         if lake_id in excluded_lakes:
@@ -179,14 +203,15 @@ def evaluate(t1: str, rubric: dict, exclusions: dict, facts: dict, window: tuple
             continue
         inputs[os.path.relpath(forc_path, t1)] = sha256(forc_path)
         forc = m0_daily(json.loads(fb)["daily"])
-        site_vals, descs, site_ids = [], [], []
+        site_vals, descs, site_ids, dropped_nights = [], [], [], 0
         for s in sites:
             p = os.path.join(t1, "cache", f"iv-{s['site']}.json.gz")
             body = cached_body(p)
             if body is None:
                 continue
             inputs[os.path.relpath(p, t1)] = sha256(p)
-            nights, desc = site_nights(body)
+            nights, desc, dropped = site_nights(body)
+            dropped_nights += dropped
             if nights:
                 site_vals.append(nights)
                 descs.append(desc)
@@ -206,6 +231,7 @@ def evaluate(t1: str, rubric: dict, exclusions: dict, facts: dict, window: tuple
             continue
         m["sites"] = site_ids
         m["seriesDescription"] = descs
+        m["droppedOutOfRangeNights"] = dropped_nights
         m["set"] = "IN_SAMPLE" if in_sample else "HELD_BACK"
         m["pairs"] = pairs
         lakes_out[lake_id] = m
@@ -236,6 +262,10 @@ def evaluate(t1: str, rubric: dict, exclusions: dict, facts: dict, window: tuple
 
     def add(id_, value, derivation, evidence):
         w = dims_cfg[id_]["weight"]
+        # SC-11: a dimension is MEASURED here, RECORDED from a named fact (with evidence), or UNKNOWN; nothing else exists.
+        assert derivation in ("MEASURED", "RECORDED", "UNKNOWN"), (id_, derivation)
+        if derivation == "RECORDED":
+            assert value is not None and evidence, (id_, "RECORDED needs a value and its evidence")
         if value is None:
             dims.append({"id": id_, "weight": w, "status": "UNKNOWN", "derivation": derivation, "evidence": evidence})
         else:

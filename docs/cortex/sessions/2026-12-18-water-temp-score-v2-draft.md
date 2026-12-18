@@ -53,6 +53,9 @@ Repository: github.com/Sector-Bowfishing/Sector_Engine · Branch: cortex/water-t
 | Dry run | `water_temp_score_v2_dryrun.py` once, under the registered protocol | wrote result.json/lakes.csv/pairs.csv.gz; a second run refuses (write-once, exit 3) |
 Not run: Swift tests (no Swift change); `data-check` (no data path change).
 
+### Independent review
+Round 1 (separate review agent, read-only, on `e7ef76a6`/`20179338`): **CLEAN for scope and scoring integrity**; 2 MEDIUM (write-up "3 of 10" breadth points should be 2; rubric `heldBackNights` wording conflicted with the lake-level rule the runner applies), 8 LOW (SC-11 claim stronger than the code, dropped out-of-range nights not counted, 5.54 rounding, unsourced TVA history claim and Ops snapshot figures, reachable-maximum wording, exact-string sealed-lake check, missing runner tests, not-loaded test unaware of the v2 version). All applied in the next commit; the rubric and runner hashes therefore differ from the registered ones (wording, reporting fields, an assertion and a refusal only; no computation changed). `result.json` keeps the hashes of what ran. Recorded in the write-up §7.
+
 ## 5. Open items
 ### Current release blockers
 none: this is a proposal. The authoritative score is unchanged.

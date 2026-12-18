@@ -18,7 +18,7 @@
   "rules": {
     "truth": "A real sensor in the lake itself: the lake's verified own sensor (publisher_live/customer_water_temp_own_sensors.json, verified=true), or any USGS 00010 instantaneous series at a site of type LK inside the lake's outline, or a USACE CWMS Temp-Water pool/forebay series of the lake's own project, or a TVA in-lake temperature series if TVA publishes one. River, tailwater, outflow and other-lake sites are never truth.",
     "night": "The lake's night value on lake-local date D is the median of the readings whose local clock time (the offset the provider reports) is in [00:00, 04:00) on D, at least 3 readings; several series: median across the series that have a value; a night median outside -1..40 C is dropped and counted. It is paired with the Brain's value for D (in a dry run: production M0 from archived forcing; in production: the Brain's own modelCurrentF from a dry-run artifact, as WT-SAT-1 defines arm M).",
-    "heldBackNights": "A lake-night counts only if the model was not tuned on it: the lake's sensor is not in the M0 calibration set (validation/campaign-2026-10-22/wt_w5_sensor_snapshot.json inM0CalibrationSet, plus any lake a record names as a calibration or regression-test lake), or the night is after the model's last calibration date (2026-09-23 for surface-energy-balance-v2). Lakes whose sensor is in the calibration set are reported in a separate IN_SAMPLE table and never counted in a dimension.",
+    "heldBackNights": "A lake counts only if the model was not tuned on it: none of the lake's sensors is in the M0 calibration set (validation/campaign-2026-10-22/wt_w5_sensor_snapshot.json inM0CalibrationSet, plus any lake a record names as a calibration or regression-test lake). The rule is lake-level: a calibration-set lake is reported in a separate IN_SAMPLE table and never counted in a dimension, whatever the night's date (nights after the model's last calibration date, 2026-09-23 for surface-energy-balance-v2, are not treated as held back).",
     "window": "Rolling: the 12 lake-local months ending 30 days before the scoring run (the archive lag). A dry run states its window.",
     "perLakeMinimumNights": 60,
     "perLakeMinimumRule": "A lake with fewer than perLakeMinimumNights paired held-back nights in the window is LEFT OUT: it is listed by name with its count and reason, and it does not enter any dimension or gate. It never caps or lowers the score.",
@@ -34,7 +34,32 @@
       "class": "PRED",
       "weight": 30,
       "fact": "median over checked lakes of RMSE(model - sensor night median), C",
-      "scale": {"kind": "steps", "steps": [[1.5, 10], [2.0, 8], [2.5, 6], [3.0, 4], [4.0, 2]], "above": 0},
+      "scale": {
+        "kind": "steps",
+        "steps": [
+          [
+            1.5,
+            10
+          ],
+          [
+            2.0,
+            8
+          ],
+          [
+            2.5,
+            6
+          ],
+          [
+            3.0,
+            4
+          ],
+          [
+            4.0,
+            2
+          ]
+        ],
+        "above": 0
+      },
       "why": "The charter's fit-for-purpose target is RMSE <= 2.0 C (half a species band): 2.0 earns 8 of 10. Measured on nights the model never saw, at every lake with a sensor, not on four lakes.",
       "canMoveBy": "new held-back nights or lakes; a model change that is independently validated. Never by a download alone."
     },
@@ -53,7 +78,24 @@
       "class": "PRED",
       "weight": 10,
       "fact": "max |mean(model - obs)| over DJF/MAM/JJA/SON with >= seasonMinimumLakeNights held-back lake-nights",
-      "scale": {"kind": "steps", "steps": [[0.5, 10], [1.0, 7], [1.5, 4]], "above": 0},
+      "scale": {
+        "kind": "steps",
+        "steps": [
+          [
+            0.5,
+            10
+          ],
+          [
+            1.0,
+            7
+          ],
+          [
+            1.5,
+            4
+          ]
+        ],
+        "above": 0
+      },
       "why": "Gap WATER-CAL-001: a spring-cold or autumn-warm model moves the spawn window the wrong way. UNKNOWN when no season reaches the minimum."
     },
     {
@@ -62,7 +104,27 @@
       "class": "VAL",
       "weight": 10,
       "fact": "share of held-back lake-nights inside the published 80% band",
-      "scale": {"kind": "ranges", "ranges": [[0.75, 0.85, 10], [0.70, 0.90, 6], [0.65, 0.95, 3]], "outside": 0},
+      "scale": {
+        "kind": "ranges",
+        "ranges": [
+          [
+            0.75,
+            0.85,
+            10
+          ],
+          [
+            0.7,
+            0.9,
+            6
+          ],
+          [
+            0.65,
+            0.95,
+            3
+          ]
+        ],
+        "outside": 0
+      },
       "why": "Charter target: a stated 80% range must hold the truth about 80% of the time (gap WATER-UNC-001). UNKNOWN while the Brain publishes no band (the app shows Estimate with no range); it is never scored against a private or unpublished band."
     },
     {
@@ -71,7 +133,32 @@
       "class": "VAL",
       "weight": 10,
       "fact": "count of held-back lakes at or above the per-lake minimum",
-      "scale": {"kind": "breadth", "steps": [[80, 10], [40, 8], [20, 6], [10, 4], [5, 2]], "below": 0},
+      "scale": {
+        "kind": "breadth",
+        "steps": [
+          [
+            80,
+            10
+          ],
+          [
+            40,
+            8
+          ],
+          [
+            20,
+            6
+          ],
+          [
+            10,
+            4
+          ],
+          [
+            5,
+            2
+          ]
+        ],
+        "below": 0
+      },
       "why": "Michael's rule: a score must not hinge on two or four lakes when there are hundreds. Breadth earns points on its own and is reported as a plain count."
     },
     {
@@ -103,12 +190,26 @@
     }
   ],
   "gates": [
-    {"id": "breadth", "when": "fewer than minLakesChecked held-back lakes reach the per-lake minimum", "minLakesChecked": 10, "cap": 5.0,
-     "why": "Below ten lakes an accuracy figure is an anecdote. This is the only accuracy-related gate, and it is about count, not about which lakes."},
-    {"id": "publication", "when": "no directory lake has a fresh real value", "cap": 3.0,
-     "why": "A Brain that publishes nothing fresh serves no bowfisher, whatever its accuracy on paper."},
-    {"id": "integrity", "when": "any dimension value is typed rather than computed or recorded from a named fact", "cap": null, "action": "REFUSE_TO_PUBLISH",
-     "why": "SC-11: a typed constant is never a result."}
+    {
+      "id": "breadth",
+      "when": "fewer than minLakesChecked held-back lakes reach the per-lake minimum",
+      "minLakesChecked": 10,
+      "cap": 5.0,
+      "why": "Below ten lakes an accuracy figure is an anecdote. This is the only accuracy-related gate, and it is about count, not about which lakes."
+    },
+    {
+      "id": "publication",
+      "when": "no directory lake has a fresh real value",
+      "cap": 3.0,
+      "why": "A Brain that publishes nothing fresh serves no bowfisher, whatever its accuracy on paper."
+    },
+    {
+      "id": "integrity",
+      "when": "any dimension value is typed rather than computed or recorded from a named fact",
+      "cap": null,
+      "action": "REFUSE_TO_PUBLISH",
+      "why": "SC-11: a typed constant is never a result."
+    }
   ],
   "unknownPolicy": "A dimension whose fact is not measurable at scoring time is UNKNOWN: it contributes 0 and is excluded from completenessPct, which is shown with the score. Missing evidence is never scored as 0 (SC-14). RECORDED values name the record and its date, and the live node is marked NOT_VERIFIED until read.",
   "freshnessAtScoringTime": "Coverage dimensions judge each lake's published state when the scorer runs, by the Brain's own stale rule (WATER_TEMP_BRAIN.md vocabularies). Accuracy dimensions use the rolling window in rules.window.",

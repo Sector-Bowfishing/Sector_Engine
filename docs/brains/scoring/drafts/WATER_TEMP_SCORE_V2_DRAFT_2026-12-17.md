@@ -15,7 +15,7 @@ drafting only; Mac mini). Companion files in this folder: `water-temp-score-v2.j
 | The deployed orchestrator lineage (commit `53e5b225`, per #51 2026-12-18 05:06Z) | the same block, byte-identical in value, version, basis and blocker | `git show 53e5b225:docs/brains/scoring/frozen-scores.json` |
 | The publication: `/scores/water-temp` (canonical), `/control/overview/brains/water-temp.score`, `/scores/engine` (`specialistBrainMaturity` mean includes 3.0) | written hourly by `score_brains.py --write --if-changed` from the baked file, verbatim (`SCORE_ARTIFACT_DURABILITY.md` §1) | **NOT_VERIFIED live**: no RTDB read token on this host; ops-status prints no scores; a credentialed production read is owner-gated |
 | Last recorded readback | `jobs/brain_platform/tests/score_explanation_live_2026-10-19.json`: `/scores/water-temp` 3.0 FROZEN, completeness 100; `verification/fixtures/scores/score_baseline.json` blockSha256 `526b2d17…` | read; `score_baseline.py --check` on this branch: `water-temp=3.0/10` OK |
-| Ops | `src/lib/scoreSource.ts`: `/scores/{brainId}` is the only authoritative record; shown on the Engine Score page (`EngineScore.tsx`). The Brain-readiness panel shows **Water Temperature 67 %** (4 of 6 gates; `validation GLOBAL_HOLDOUT_ONLY`), a readiness percentage, not the score | Sector_Ops tree at HEAD; snapshot `brain-readiness-gates-2026-12-16.json` |
+| Ops | `src/lib/scoreSource.ts`: `/scores/{brainId}` is the only authoritative record; shown on the Engine Score page (`EngineScore.tsx`). The Brain-readiness panel shows **Water Temperature 67 %** (4 of 6 gates; `validation GLOBAL_HOLDOUT_ONLY`), a readiness percentage, not the score | Sector_Ops tree at HEAD; snapshot `brain-readiness-gates-2026-12-16.json` (a Sector_Ops file, not committed in the Engine: NOT_VERIFIED from this repository) |
 | Other statements | `SCORING.md` frozen table 3 / 10; `BRAIN_OPERATING_CONTRACT.md` §16 (ENGINE_READINESS_SCORE, frozen); `BRAIN_MIGRATION_CHECKLIST.md` FROZEN 3.0; `score_improvements_v1.json` one entry `gate:level4ProtectedTruth`; `WaterTemperatureBrain.swift` readiness text "Level-4 protected validation not passed" | read |
 
 **No source disagrees with 3.0.** The only different numbers are different measurements: 67 % readiness (Ops gates), LOLO RMSE 3.40 °F
@@ -65,14 +65,16 @@ Rules that answer Michael's points directly:
 - **Held-back nights only:** sensors in the M0 calibration set are shown in a separate IN_SAMPLE table and never counted.
 - **One odd water cannot sink it:** the median per-lake RMSE scores; the equal-lake and all-nights RMSE are shown beside it.
 - **Gates are about count and publication, never about which lakes:** fewer than 10 lakes checked → cap 5.0; no lake with a fresh value → cap
-  3.0; a typed value → the score is not published (SC-11).
-- **Unknown stays unknown:** an unmeasurable dimension is UNKNOWN, excluded from completeness, never 0 and never typed (SC-14).
+  3.0; the rubric declares an integrity gate (REFUSE_TO_PUBLISH on a typed value) and the dry-run runner asserts that every
+  dimension is MEASURED, RECORDED with named evidence, or UNKNOWN (SC-11).
+- **Unknown stays unknown:** an unmeasurable dimension is UNKNOWN, excluded from completeness, never scored as 0 and never typed (SC-14). It
+  adds nothing, so the reachable maximum falls with it; the completeness figure shown beside the score says by how much.
 - **Scorer authority (SC-04):** a registered, read-only runner writes an evidence file with every input hash; only the shared scorer turns it
   into a score block. The dry-run runner is `tools/research/water_temp_score_v2_dryrun.py`.
 
 What the proposal **cannot grade directly today** (stated in the rubric's `cannotGradeDirectlyToday`): the published band (none exists; the
 app shows "Estimate" with no range), satellite coverage (WT-SAT-1), the live coverage facts (need a credentialed read of the published
-states), TVA lakes (no in-lake TVA temperature series is bound anywhere in the Engine; TVA keeps about 8 h of history per dam) and the two
+states), TVA lakes (no in-lake TVA temperature series is bound anywhere in the Engine; no TVA temperature history is bound either; the launch-readiness note of 2026-11-10 records "TVA keeps no temperature history", and how many hours TVA's own pages hold is NOT_VERIFIED) and the two
 CWMS own-sensor lakes (Dworshak, Lake Union: no local night data).
 
 ## 4. The dry run: what v2 would give today (task 4)
@@ -82,7 +84,7 @@ exclusions and facts hashes **before any sensor value was read**. Input: the fro
 archive forcing for the 28 catalog lakes T1 selected; nothing downloaded). Model: production M0 from archived forcing. Window
 2025-11-01 → 2026-10-25. Result `WT-SCORE-V2-DRYRUN-1.result.json` (sha256 `5a3a77bb…06a`), folder item `score-v2-dryrun-2026-12-18`.
 
-**Candidate: 2.5 of 10** (uncapped 2.5; completeness 75 %; the breadth gate fired, cap 5.0, not binding). `{rubricId:
+**Candidate: 2.5 of 10** (of a reachable 7.5 while 25 % of the weight is UNKNOWN; uncapped 2.5; completeness 75 %; the breadth gate fired, cap 5.0, not binding). `{rubricId:
 water-temp-score-v2 (DRAFT), scale: 10, class: PRED/VAL/COV, derivation: MEASURED + RECORDED + UNKNOWN, baseline: 3.0 under
 water-temp-level-ladder-v1 (a different rubric; not comparable), candidate: 2.5}`.
 
@@ -94,7 +96,7 @@ water-temp-level-ladder-v1 (a different rubric; not comparable), candidate: 2.5}
 | bandCalibration | — | UNKNOWN | — | no published band |
 | validationBreadth | 7 lakes | 2 | MEASURED | |
 | observedCoverage | 16 of 648 (2.5 %) | 1 | RECORDED (#319 check 2026-12-16; live node not read) | |
-| freshValueCoverage | — | UNKNOWN | two records disagree (5 pilot lakes vs "66 published"); live node not read | |
+| freshValueCoverage | — | UNKNOWN | two records disagree (5 pilot lakes in the Engine vs "Publisher published 66" in the Sector_Ops snapshot, NOT_VERIFIED here); live node not read | |
 | satelliteCoverage | — | UNKNOWN | WT-SAT-1 reports 2027-05-07 | |
 
 **Lakes actually checked (HELD_BACK, 7):**
@@ -110,7 +112,7 @@ water-temp-level-ladder-v1 (a different rubric; not comparable), candidate: 2.5}
 | Lake Taneycomo, MO | 241 | **13.60** | **+10.61** | full |
 
 Lake Taneycomo is a cold tailwater below Table Rock Dam that the directory lists as a lake; the model cannot know about deep-release
-water, and it is why the median (2.12) and the equal-lake pooled RMSE (5.54) differ so much. The rubric does not special-case it: the median
+water, and it is why the median (2.12) and the equal-lake pooled RMSE (5.53) differ so much. The rubric does not special-case it: the median
 absorbs it, as designed. It **does** dominate the pooled seasonal bias (JJA +2.59, SON +2.49), which the rubric did not foresee: see §6.
 
 **Reported, not scored (IN_SAMPLE, 6 lakes, 1,746 nights):** Thurmond 0.98, Marion 0.85, Hoover 1.47, Deep Creek 1.75, Upper Klamath 1.78,
@@ -124,7 +126,7 @@ one each) contain **no time series at all** (`timeSeries: []`), so the frozen 20
 T1 reported them from a different fetch or found the same. The cause is not a night-rule difference. Nothing else about them was examined.
 
 **Why 2.5 is lower than 3.0 and what that means.** The two numbers are different rubrics and are not comparable (CG-2.8-1). v2 is low
-today for three reasons that have nothing to do with four protected lakes: only 7 lakes could be checked (3 of 10 points, and the gate), 10
+today for three reasons that have nothing to do with four protected lakes: only 7 lakes could be checked (2 of 10 points, and the gate), 10
 sensor lakes are reserved by WT-SAT-1 until May, and two of the three coverage dimensions could not be read. On the 7 lakes it could check,
 the model's typical miss is 2.1 °C, just over the charter's 2.0 target; where the model was tuned it is 1.6 °C.
 
@@ -184,3 +186,18 @@ Every step below is required by Cortex or by the Engine's own scoring plumbing. 
 
 Not done, by rule: no change to `frozen-scores.json`, any rubric in use, any score, validation status, switch or customer-visible setting;
 no WT-SAT-1 lake or sealed result read; the WT-SAT-1 fit not started.
+
+## 7. Independent review and what changed after the registered run
+
+Round 1 (separate review agent, 2026-12-18): CLEAN for scope and scoring integrity; 2 MEDIUM, 8 LOW findings, all applied in the
+commit after the run. Two of them changed registered files **after** the dry run, so their hashes differ from the ones posted on #51 and
+recorded in `WT-SCORE-V2-DRYRUN-1.result.json`; the result file itself is untouched and keeps the hashes of what actually ran:
+- `water-temp-score-v2.json`: the `heldBackNights` rule was worded as "calibration sensor **or** night after 2026-09-23" while the runner
+  and protocol apply the lake-level rule only. The wording now states the lake-level rule. No number, weight, step or gate changed.
+- `water_temp_score_v2_dryrun.py`: now reports `droppedOutOfRangeNights` per lake (the rubric said "dropped and counted"; the run dropped
+  none), asserts every dimension's derivation (SC-11), and refuses to run when a selection id matches a sealed lake under a different
+  spelling. No computation changed; the registered run's numbers would be identical.
+Also fixed: "3 of 10" → "2 of 10" breadth points, 5.54 → 5.53, NOT_VERIFIED labels on the Ops snapshot figures and the TVA history claim,
+the reachable-maximum wording, and five new runner tests (bias sign, multi-site median, out-of-range drop, publication gate, window,
+spelling refusal).
+
