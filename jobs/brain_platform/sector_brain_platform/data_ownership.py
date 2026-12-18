@@ -279,8 +279,11 @@ def _cortex_git(data_dir: str, *args: str) -> str:
 def build_mirror(data_dir: str) -> dict:
     """The mirror document Cortex's `projects/sector/shared/data` directory implies. Reads Cortex, writes nothing. Refuses sources with uncommitted changes (the recorded
     commit would be false) and sources without the expected columns."""
-    if _cortex_git(data_dir, "status", "--porcelain", "--", *CORTEX_SOURCES):
-        raise SystemExit(f"{data_dir}: the Cortex registry files have uncommitted changes; sync only from a committed Cortex version")
+    missing = [n for n in CORTEX_SOURCES if not os.path.isfile(os.path.join(data_dir, n))]
+    if missing:
+        raise SystemExit(f"{data_dir} has no {' or '.join(missing)}; pass the Cortex checkout's projects/sector/shared/data directory")
+    if _cortex_git(data_dir, "status", "--porcelain", "--", *CORTEX_SOURCES, ":(top)VERSION"):
+        raise SystemExit(f"{data_dir}: the Cortex registry files or VERSION have uncommitted changes; sync only from a committed Cortex version")
     contracts, arch = (json.load(open(os.path.join(data_dir, n), encoding="utf-8")) for n in CORTEX_SOURCES)
     version = open(os.path.join(_cortex_git(data_dir, "rev-parse", "--show-toplevel"), "VERSION"), encoding="utf-8").read().strip()
     try:
@@ -291,6 +294,9 @@ def build_mirror(data_dir: str) -> dict:
         raise SystemExit(f"{data_dir}: the Cortex registry has no {e} column; its schema changed, so update the mirror code first")
     if not families or not brains:
         raise SystemExit(f"{data_dir}: the Cortex registry lists no families or no Brains")
+    for rows in (families, brains, legacy):                                            # mirror_changes compares rows by id, so a repeated id would hide a change
+        if len({x["id"] for x in rows}) != len(rows):
+            raise SystemExit(f"{data_dir}: the Cortex registry repeats an id; fix it in Cortex before syncing")
     old = mirror()
     return {"schema": old["schema"], "note": old["note"], "cortexVersionAtSync": f"{version} ({_cortex_git(data_dir, 'rev-parse', '--short=7', 'HEAD')})",
             "registryAsOf": as_of, "families": families, "targetBrains": brains, "legacyIdentities": legacy}
@@ -317,7 +323,7 @@ def main(argv=None) -> int:
     with open(path + ".tmp", "w", encoding="utf-8") as fh:
         fh.write(json.dumps(new, indent=1, ensure_ascii=False) + "\n")
     os.replace(path + ".tmp", path)
-    print("\n".join([f"data_ownership.json: Cortex {old['cortexVersionAtSync']} -> {new['cortexVersionAtSync']}", *(mirror_changes(old, new) or ["no row changed"])]))
+    print("\n".join([f"data_ownership.json: Cortex {old['cortexVersionAtSync']} -> {new['cortexVersionAtSync']}", *(mirror_changes(old, new) or ["no row changed (the version, date or row order did)"])]))
     return 0
 
 

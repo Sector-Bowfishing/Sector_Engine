@@ -158,3 +158,34 @@ def test_sync_refuses_uncommitted_incomplete_or_non_git_sources_and_writes_nothi
     with pytest.raises(SystemExit):
         DO.main([])                                                                                # no silent no-op: that is how the missing command went unnoticed
     assert _bytes() == before
+
+
+@pytest.mark.parametrize("change,message", [(lambda fams: fams.clear(), "no families"), (lambda fams: fams.append({**fams[0], "writer": "brain.wind"}), "repeats an id")])
+def test_sync_refuses_an_empty_registry_and_a_repeated_id(cortex, change, message):
+    before = _bytes()
+    _edit_families(cortex, change)
+    _git(cortex, "commit", "-qam", "c2")
+    with pytest.raises(SystemExit, match=message):
+        DO.main(["--sync", str(cortex)])
+    assert _bytes() == before
+
+
+def test_sync_refuses_an_uncommitted_version_and_the_wrong_folder(cortex):
+    before, root = _bytes(), cortex.parents[3]
+    with pytest.raises(SystemExit, match="has no firebase-data-contracts.json"):
+        DO.main(["--sync", str(root)])
+    (root / "VERSION").write_text("10.0.0\n")
+    with pytest.raises(SystemExit, match="uncommitted changes"):
+        DO.main(["--sync", str(cortex)])
+    assert _bytes() == before
+
+
+def test_sync_takes_the_registry_date_from_cortex_and_keeps_text_readable(cortex):
+    p = cortex / "firebase-data-contracts.json"
+    d = json.loads(p.read_text())
+    d["asOf"] = "2099-01-01"
+    d["families"][0]["status"] = "é"
+    p.write_text(json.dumps(d))
+    _git(cortex, "commit", "-qam", "c2")
+    DO.main(["--sync", str(cortex)])
+    assert DO.mirror()["registryAsOf"] == "2099-01-01" and "é".encode() in _bytes()
