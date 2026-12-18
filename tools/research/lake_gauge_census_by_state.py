@@ -72,6 +72,7 @@ It never writes Firebase, buckets, bindings, accepted lists, the knowledge relea
 from __future__ import annotations
 
 import argparse
+import contextlib
 import copy
 import datetime as dt
 import glob
@@ -560,7 +561,9 @@ def manifest(rules: dict, digest: str, out: str, groups: dict[str, list[str]], n
 
 def run_by_state(rules: dict, digest: str, out: str, now: dt.datetime, registry: str | None = LGC.REGISTRY_BASE, usgs_api: str = "auto",
                  transport=None, sleep=time.sleep, states: list[str] | None = None, max_states: int | None = None,
-                 targets_table: dict | None = None, evidence: dict | None = None, skip_controls: bool = False, clock=None) -> dict:
+                 targets_table: dict | None = None, evidence: dict | None = None, skip_controls: bool = False, clock=None,
+                 locked: bool = False) -> dict:
+    """`locked`: the caller already holds Lock(out) (census_step holds it for the whole census)."""
     per_state(rules)
     max_attempts(rules)
     max_stalled(rules)
@@ -575,7 +578,7 @@ def run_by_state(rules: dict, digest: str, out: str, now: dt.datetime, registry:
     if unknown:
         raise Refusal(f"REFUSED: no directory lakes in state(s) {unknown}")
     os.makedirs(out, exist_ok=True)
-    with Lock(out):
+    with contextlib.nullcontext() if locked else Lock(out):
         check_binding(out, binding(rules, digest, tt, registry, usgs_api, evidence))
         ctl = controls(rules, out, now, registry, usgs_api, tt, transport, sleep, skip=skip_controls, clock=clock)
         disabled = dict(ctl.get("disabledByControls") or {})
@@ -722,7 +725,7 @@ def census_passes(rules: dict, digest: str, out: str, clock, registry: str, usgs
     n_max, wait = _positive_int(rules, "maxPasses", None), _positive_int(rules, "passWaitSeconds", None)
     for n in range(1, n_max + 1):
         doc = run_by_state(rules, digest, out, clock(), registry=registry, usgs_api=usgs_api, transport=transport, sleep=sleep,
-                           targets_table=tt, clock=clock)
+                           targets_table=tt, clock=clock, locked=True)
         left = [st for st, r in doc["states"].items() if r["status"] not in TERMINAL]
         print(f"  pass {n}: {doc['totals']['byStatus']}", file=sys.stderr)
         if not left:
@@ -733,10 +736,12 @@ def census_passes(rules: dict, digest: str, out: str, clock, registry: str, usgs
 
 
 def combined_summary(rules: dict, out: str, doc: dict, tt: dict) -> dict:
-    """The fleet summary over the lakes of DONE states only, with the cross-state S7 rejections applied."""
+    """The fleet summary over the lakes of DONE states only, with the last pass's cross-state S7 file applied. That file compares every
+    state with an output, so a station nearer a lake of a state that is not DONE is rejected too (conservative)."""
     done = sorted(st for st, r in doc["states"].items() if r["status"] == "DONE")
     docs = {st: census_doc(out, st, doc["states"][st]["attempt"]) for st in done}
-    s7 = cross_state_s7(docs)
+    with open(os.path.join(out, f"s7-cross-state-{doc['invocation']}.json"), encoding="utf-8") as fh:
+        s7 = [r for r in json.load(fh)["rejected"] if r["state"] in done]
     gone = {(r["lakeId"], LGC.series_key(r["provider"], r["station"], r["series"])): r["reason"] for r in s7}
     lakes = []
     for st in done:
@@ -761,9 +766,16 @@ def combined_summary(rules: dict, out: str, doc: dict, tt: dict) -> dict:
 
 
 def census_step(rules: dict, digest: str, clock, transport=None, sleep=time.sleep, poster=None) -> int:
+    """The census, in one ledger attempt, holding the folder lock from before `begin` to the end (a lock found later would be terminal)."""
     led = LGC.open_ledger(rules, digest)
-    base, fixed, tt = LGC.run_folder(led, rules), rules["runBinding"]["fixedArguments"], LGC.load_targets()
+    base = LGC.run_folder(led, rules)
     check_controls(led, base)
+    with Lock(base):
+        return _census_locked(led, rules, digest, clock, transport, sleep, poster)
+
+
+def _census_locked(led, rules: dict, digest: str, clock, transport, sleep, poster) -> int:
+    base, fixed, tt = LGC.run_folder(led, rules), rules["runBinding"]["fixedArguments"], LGC.load_targets()
     check_binding(base, binding(rules, digest, tt, fixed["registry"], fixed["usgsApi"]))
     if os.path.exists(os.path.join(base, "states")):
         raise LGC.LedgerRefusal(f"{base}/states already exists: states were run before this census began")

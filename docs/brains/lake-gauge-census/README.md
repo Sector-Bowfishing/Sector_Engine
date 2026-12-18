@@ -1,12 +1,12 @@
 # Lake gauge census (run 1: LGC-2026-12-01.1; run 2: LGC-2026-12-18.1)
 
-> **Run 2 is registered, not run:** [`LGC-2026-12-18.1.rules.json`](LGC-2026-12-18.1.rules.json), sha256 `926a3aaf3825b55d462c00883ab3894d19868a6b9ddb3288ff83e51e3a1995ff`, run by
+> **Run 2 is a DRAFT registration, blocked (see the request) and not run:** [`LGC-2026-12-18.1.rules.json`](LGC-2026-12-18.1.rules.json), sha256 `3043c7b5a367a8cf669dcf9df27d72768726558490539a8e4e7c322ff86227ea`, run by
 > `tools/research/lake_gauge_census_by_state.py` on the Mac mini ([request](MINI_REQUEST_RUN2.md)). Every lake, one state at a time, each
 > with its own 3,000-request budget, in one process and one ledger attempt. Everything that decides a verdict is run 1's, word for word;
 > `changesFromRun1` in the rules lists what differs. The USGS OGC API is never contacted, so the OGC fallback below does not apply to run 2.
 > The rest of this page describes run 1 and the shared method.
 
-Status: tool and pre-registered rules only. Under `.6` only the positive controls ran (2026-12-01, controls-run-1). **Census run 1 spent its request budget after 152 of 648 lakes; run 2 is registered and has not run.** No binding, accepted list, `LakeSourceBindingsGenerated.swift`,
+Status: tool and pre-registered rules only. Under `.6` only the positive controls ran (2026-12-01, controls-run-1). **Census run 1 spent its request budget after 152 of 648 lakes; run 2 is a draft and has not run.** No binding, accepted list, `LakeSourceBindingsGenerated.swift`,
 knowledge release, score or rubric changes here.
 
 ## Why

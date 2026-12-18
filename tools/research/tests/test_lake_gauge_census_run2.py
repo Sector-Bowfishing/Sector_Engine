@@ -165,8 +165,8 @@ def test_a_state_that_never_completes_is_reported_and_its_lakes_are_not_results(
     assert cli(env, "census", Flaky(env, 10 ** 6)) == 0
     res = env["ledger"]().require("census", "all")["result"]
     assert res["statesByStatus"] == {"GAVE_UP": 2} and res["lakesInDoneStates"] == 0 and res["lakesInStatesNotDone"] == 3
-    assert res["passes"] == 12                  # one counted attempt, maxStalledAttemptsPerState stalled ones, then the pass that writes GAVE_UP...
-    assert env["naps"].count(RULES["fetch"]["passWaitSeconds"]) == 10          # ...without waiting for it
+    assert res["passes"] == 14                  # one counted attempt, maxStalledAttemptsPerState stalled ones, then the pass that writes GAVE_UP...
+    assert env["naps"].count(RULES["fetch"]["passWaitSeconds"]) == 12          # ...without waiting for it
     assert combined(env)["summary"]["binding"]["lakes"] == 0
 
 
@@ -217,8 +217,13 @@ def test_the_combined_summary_applies_the_cross_state_rule(tmp_path, monkeypatch
     monkeypatch.setattr(S, "census_doc", lambda out, st, n: docs[st])
     man = {"rulesId": "x", "rulesSha256": "y", "valuesRead": "none",
            "states": {"AA": {"status": "DONE", "attempt": 1}, "BB": {"status": "DONE", "attempt": 1}, "CC": {"status": "GAVE_UP", "attempt": 3}}}
+    man["invocation"], every = 1, S.cross_state_s7(docs)
+    (tmp_path / "s7-cross-state-1.json").write_text(json.dumps({"rejected": S.cross_state_s7({k: docs[k] for k in ("AA", "BB")})}))
     out = S.combined_summary(RULES, str(tmp_path), man, {"lakes": [{"lakeId": x, "reviewed": False} for x in ("a|AA", "b|BB", "c|CC")]})
-    assert out["summary"]["binding"]["withShortlist"] == 1 and out["crossStateS7Rejected"] == 1       # CC is not a result, so it rejects nothing
+    assert out["summary"]["binding"]["withShortlist"] == 1 and out["crossStateS7Rejected"] == 1
+    (tmp_path / "s7-cross-state-1.json").write_text(json.dumps({"rejected": every}))
+    full = S.combined_summary(RULES, str(tmp_path), man, {"lakes": [{"lakeId": x, "reviewed": False} for x in ("a|AA", "b|BB", "c|CC")]})
+    assert full["summary"]["binding"]["withShortlist"] == 0 and full["crossStateS7Rejected"] == 2     # CC is nearer, though it is not DONE
     assert out["statesNotDone"] == {"CC": "GAVE_UP"} and out["lakesInStatesNotDone"] == 1 and out["errorsByStage"] == {"usgs": 2}
 
 
@@ -226,3 +231,19 @@ def test_the_tool_hashes_are_those_of_the_loaded_code(monkeypatch):
     before = S.tool_hashes()
     monkeypatch.setattr(G, "sha256_file", lambda p: "0" * 64)                  # the checkout changed under a running census
     assert S.tool_hashes() == before and set(before) == {"lake_gauge_census.py", "lake_gauge_census_by_state.py"}
+
+
+def test_a_leftover_lock_refuses_before_the_attempt_begins(env):
+    ready(env)
+    lock = os.path.join(env["base"], ".lock")
+    open(lock, "w").close()
+    assert cli(env, "census") == 2 and statuses(env, "census") == []
+    os.unlink(lock)
+    assert cli(env, "census") == 0 and not os.path.exists(lock)
+
+
+def test_the_text_to_post_is_flushed(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr("builtins.print", lambda *a, **k: seen.append(k.get("flush")))
+    G._emit(str(tmp_path), "run-start.txt", "Run start: x\n")
+    assert seen == [True]

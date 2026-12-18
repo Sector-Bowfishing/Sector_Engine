@@ -1834,7 +1834,7 @@ def _emit(folder: str, name: str, text: str, poster=None):
     path = os.path.join(folder, name)
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(text)
-    print(f"--- post on Sector_Ops #51 as a research record (no Owner header, never edit): {path}\n{text}---")
+    print(f"--- post on Sector_Ops #51 as a research record (no Owner header, never edit): {path}\n{text}---", flush=True)  # a log file is block-buffered: unflushed, nobody could post it
     if poster:
         poster(text)
     return path
