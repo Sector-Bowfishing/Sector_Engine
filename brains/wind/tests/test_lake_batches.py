@@ -207,7 +207,8 @@ def test_enabled_batch_writes_point_states_for_exactly_its_lakes(tmp_path, monke
     assert flat["lakeFleet/Lake_Point_OK/readiness/wind"] == "DISCOVERED" and flat["lakeFleet/Lake_St_Clair_MI/readiness/wind"] == "PROFILED"
     reg = flat["brains/wind"]
     assert reg["readinessCounts"]["POINT_STATE"] == 2 and reg["supportedLakeCount"] == 6 and "POINT_STATE" in reg["readinessDefinitions"]
-    assert reg["breakdowns"]["pointState"] == {"batches": {"batch-a": 2}, "lakes": 2, "stale": 0, "errors": 0, "latestError": None}
+    assert reg["breakdowns"]["pointState"] == {"batches": {"batch-a": 2}, "lakes": 2, "stale": 0, "errors": 0, "latestError": None,
+                                               "lakeKeys": ["Canyon_Lake_TX", "Wilson_Lake_KS"]}
     # Wind-owned paths only: the adapter's isolation rule, the Publisher's Wind schemas (nothing unsupported) and the staged watchdog bound.
     assert not [p for p in flat if not TB._allowed(p)]
     assert built.artifact and built.unsupported == []
@@ -237,7 +238,7 @@ def test_moved_directory_coordinate_is_refused(tmp_path, monkeypatch):
     next(d for d in moved if d["id"] == "Canyon Lake|TX")["lat"] += 0.2
     rep, patches, _ = F.seal(_store_x(tmp_path), moved, point_batches=["batch-a"])
     assert rep["ok"] and set(rep["points"]) == {"Wilson Lake|KS"} and "moved" in rep["pointErrors"][0]
-    assert "lakes/Canyon_Lake_TX/states/wind" not in _flat(patches)
+    assert _flat(patches)["lakes/Canyon_Lake_TX/states/wind"] is None                 # no state for a lake that moved; an old one is removed
 
 
 # ── ingest: point cut-outs ride on the SAME GRIB reads ───────────────────────────────────────────────────────────────────────────────────────────
@@ -426,3 +427,177 @@ def test_the_generator_turns_on_only_approved_batches():
     assert [b["id"] for b in G.build(approved=["batch-02-national-flagged"])["batches"] if b["enabled"]] == ["batch-02-national-flagged"]
     with pytest.raises(SystemExit, match="do not exist"):
         G.build(approved=["batch-99"])
+
+
+# ── turning a batch off, failing lakes, short wind history (needed before batch 1) ───────────────────────────────────────────────────────────────
+POINT_NODES = ("lakes/{k}/states/wind", "lakeFleet/{k}/slots/wind", "lakeFleet/{k}/modelVersions/wind")
+
+
+def _tree_after(patches, tree=None):
+    tree = dict(tree or {})
+    for p in patches:
+        for k, v in p.items():
+            tree.pop(k, None) if v is None else tree.__setitem__(k, v)
+    return tree
+
+
+def _deletes(built):
+    return {m["path"]: m["reason"] for s in built.artifact["sections"] for m in s["mutations"] if m["op"] == "DELETE"}
+
+
+def _prev(tree):
+    """previous() for a run after `tree` was accepted, through the real live reader."""
+    from sector_wind.brain.live_previous import live_previous
+
+    class Db:
+        def get(self, path, shallow=False):
+            return tree.get(path)
+    return live_previous(Db())
+
+
+def test_turning_a_batch_off_removes_exactly_its_states_then_goes_quiet(tmp_path, monkeypatch):
+    doc = _test_doc()
+    monkeypatch.setattr(LB, "load", lambda path=None: (LB.validate(doc), doc)[1])
+    _, p1, _ = F.seal(_store_x(tmp_path / "1"), DIRECTORY_X, point_batches=["batch-a", "batch-b"])
+    tree = _tree_after(p1)
+    doc["batches"][0]["enabled"] = False                                               # off in the file too: removal does not need it approved
+    rep, p2, b2 = F.seal(_store_x(tmp_path / "2"), DIRECTORY_X, point_batches=["batch-b"], previous=_prev(tree))
+    assert rep["ok"] and rep["pointErrors"] == [] and rep["pointRemoved"] == ["Canyon_Lake_TX", "Wilson_Lake_KS"]
+    want = {"/" + n.format(k=k): "LAKE_LEFT_FLEET" for k in ("Canyon_Lake_TX", "Wilson_Lake_KS") for n in POINT_NODES}
+    assert {k: v for k, v in _deletes(b2).items() if "lastError" not in k} == want
+    after = _tree_after(p2, tree)
+    left = {k for k in after if "/wind" in k and ("Canyon_Lake_TX" in k or "Wilson_Lake_KS" in k)}
+    assert left == {"lakeFleet/Canyon_Lake_TX/readiness/wind", "lakeFleet/Wilson_Lake_KS/readiness/wind", "lakes/Wilson_Lake_KS/profiles/wind"}
+    assert after["lakeFleet/Canyon_Lake_TX/readiness/wind"] == "DISCOVERED" and after["lakeFleet/Wilson_Lake_KS/readiness/wind"] == "PROFILED"
+    assert after["snapshots/Canyon_Lake_TX/latest/lakeId"] == "Canyon Lake|TX"         # shared identity is not Wind's to remove
+    assert "lakes/Lake_Point_OK/states/wind" in after and all(f"lakes/{k}/states/wind" in after for k in LIVE_KEYS)
+    # the last batch off: removed once, and from the next run Wind's output is that of a run that never had a batch
+    rep3, p3, _ = F.seal(_store_x(tmp_path / "3"), DIRECTORY_X, point_batches=[], previous=_prev(after))
+    assert rep3["pointRemoved"] == ["Lake_Point_OK"] and "pointState" not in _flat(p3)["brains/wind"]["breakdowns"]
+    final = _tree_after(p3, after)
+    monkeypatch.setattr(LB, "load", lambda path=None: (_ for _ in ()).throw(AssertionError("read")))
+    rep4, p4, _ = F.seal(_store_x(tmp_path / "4"), DIRECTORY_X, point_batches=[], previous=_prev(final))
+    assert "pointRemoved" not in rep4 and not [k for k, v in _flat(p4).items() if v is None]
+
+
+def test_the_runner_path_seals_the_removals(tmp_path, monkeypatch):
+    """artifact_entry.build itself (F.seal without options), driven by the setting and the local bookkeeping."""
+    doc = _test_doc()
+    monkeypatch.setattr(LB, "load", lambda path=None: doc)
+    st = _store_x(tmp_path)
+    monkeypatch.setenv(LB.ENV, "batch-a")
+    F.seal(st, DIRECTORY_X)
+    assert st.get_json("brain/wind/last_publish.json")["pointLakeKeys"] == ["Canyon_Lake_TX", "Wilson_Lake_KS"]
+    monkeypatch.setenv(LB.ENV, "")
+    _, _, built = F.seal(st, DIRECTORY_X)
+    assert {k for k in _deletes(built) if "lastError" not in k} == {"/" + n.format(k=k) for k in ("Canyon_Lake_TX", "Wilson_Lake_KS") for n in POINT_NODES}
+    assert "pointLakeKeys" not in st.get_json("brain/wind/last_publish.json")
+
+
+def test_a_lake_that_leaves_a_batch_that_stays_on_is_removed_and_a_moved_one_is_kept(tmp_path, monkeypatch):
+    doc = _test_doc()
+    monkeypatch.setattr(LB, "load", lambda path=None: doc)
+    tree = _tree_after(F.seal(_store_x(tmp_path / "1"), DIRECTORY_X, point_batches=["batch-a", "batch-b"])[1])
+    a, b, c = (x["lakes"] for x in doc["batches"])
+    c.append(a.pop(1))                                                                 # Canyon Lake: to a batch that is off
+    b.append(a.pop(0)); a.append(b.pop(0))                                             # Wilson Lake and Lake Point swap batches
+    rep, patches, built = F.seal(_store_x(tmp_path / "2"), DIRECTORY_X, point_batches=["batch-b"], previous=_prev(tree))
+    assert rep["ok"] and built.artifact and rep["pointRemoved"] == ["Canyon_Lake_TX", "Lake_Point_OK"]
+    assert _flat(patches)["lakes/Wilson_Lake_KS/states/wind"]["pointState"]["batchId"] == "batch-b"   # its old batch is off, its new one on: never removed
+
+
+def test_a_refused_setting_removes_the_point_states_and_never_the_live_lakes(tmp_path, monkeypatch):
+    doc = _test_doc()
+    monkeypatch.setattr(LB, "load", lambda path=None: doc)
+    tree = _tree_after(F.seal(_store_x(tmp_path / "1"), DIRECTORY_X, point_batches=["batch-a"])[1])
+    tree["brains/wind"]["breakdowns"]["pointState"]["lakeKeys"].append("Guntersville_AL")     # even a wrong memory cannot name a live lake
+    rep, patches, built = F.seal(_store_x(tmp_path / "2"), DIRECTORY_X, point_batches=["batch-a", "typo"], previous=_prev(tree))
+    assert rep["ok"] and built.artifact and "unknown batch" in rep["pointErrors"][0] and rep["pointRemoved"] == ["Canyon_Lake_TX", "Wilson_Lake_KS"]
+    assert all(_flat(patches)[f"lakes/{k}/states/wind"] for k in LIVE_KEYS)
+
+
+def test_a_failed_removal_is_remembered_and_tried_again(tmp_path, monkeypatch):
+    from sector_wind.brain.publish import safe_publish
+    from sector_wind.brain.writer import DryRunWriter, WriteError
+    doc = _test_doc()
+    monkeypatch.setattr(LB, "load", lambda path=None: doc)
+    st = _store_x(tmp_path)
+
+    class NoDelete(DryRunWriter):
+        def patch(self, updates):
+            if "lakes/Canyon_Lake_TX/states/wind" in updates and updates["lakes/Canyon_Lake_TX/states/wind"] is None:
+                raise WriteError("503")
+            super().patch(updates)
+
+    def run(writer, batches):
+        return safe_publish(st, TB.CFG, writer, now=TB.NOW, directory=DIRECTORY_X, point_batches=batches), writer
+    run(DryRunWriter(), ["batch-a"])
+    rep, w = run(NoDelete(), [])
+    assert rep["ok"] and "503" in rep["pointErrors"][0] and "pointRemovals" not in rep
+    assert _flat(w.patches)["brains/wind"]["breakdowns"]["pointState"]["lakeKeys"] == ["Canyon_Lake_TX", "Wilson_Lake_KS"]
+    rep, _ = run(DryRunWriter(), [])
+    assert rep["pointRemoved"] == ["Canyon_Lake_TX", "Wilson_Lake_KS"] and "pointLakeKeys" not in st.get_json("brain/wind/last_publish.json")
+
+
+def test_a_failing_or_departed_point_lake_loses_its_old_state(tmp_path, monkeypatch):
+    doc = _test_doc()
+    monkeypatch.setattr(LB, "load", lambda path=None: doc)
+    gone = [d for d in DIRECTORY_X if d["id"] != "Canyon Lake|TX"]
+    rep, patches, built = F.seal(_store_x(tmp_path), gone, point_batches=["batch-a"])
+    assert rep["ok"] and rep["pointRemoved"] == ["Canyon_Lake_TX"] and set(rep["points"]) == {"Wilson Lake|KS"}
+    got = {k: v for k, v in _deletes(built).items() if "lastError" not in k}
+    assert got == {"/" + n.format(k="Canyon_Lake_TX"): "EVIDENCE_REMOVED" for n in POINT_NODES + ("lakeFleet/{k}/readiness/wind",)}   # left the directory
+
+
+def test_the_publisher_accepts_the_removals_and_derives_the_snapshot_ones(tmp_path, monkeypatch):
+    from sector_brain_platform.publisher import MemoryObjectStore, PublishHistory, ShadowPublisher, ShadowSink, default_registry
+    doc = _test_doc()
+    monkeypatch.setattr(LB, "load", lambda path=None: doc)
+    tree = _tree_after(F.seal(_store_x(tmp_path / "1"), DIRECTORY_X, point_batches=["batch-a"])[1])
+    _, _, built = F.seal(_store_x(tmp_path / "2"), DIRECTORY_X, point_batches=[], previous=_prev(tree))
+    pub = ShadowPublisher(default_registry(), PublishHistory(MemoryObjectStore()), ShadowSink(), clock=lambda: TB.NOW)
+    res = pub.evaluate(built.artifact, producer="wind")
+    assert res.result.value == "SHADOW_READY", res
+    nulls = {k for k, v in res.plan.updates.items() if v is None}
+    for k in ("Canyon_Lake_TX", "Wilson_Lake_KS"):
+        assert {n.format(k=k) for n in POINT_NODES} | {f"snapshots/{k}/latest/wind", f"snapshots/{k}/latest/brainVersions/wind"} <= nulls
+    assert all("Canyon_Lake_TX" in n or "Wilson_Lake_KS" in n or n == "brains/wind/lastError" for n in nulls)   # nothing else is removed
+
+
+def test_short_wind_history_withholds_the_surface_instead_of_reading_low(tmp_path, monkeypatch):
+    from sector_wind.brain.state import duration_cut_by_gap, frozen_duration_h
+    doc = _test_doc()
+    monkeypatch.setattr(LB, "load", lambda path=None: doc)
+    st = _store_x(tmp_path)
+    now = TB.NOW.replace(minute=15)
+    for q in range(5 * 4, 14 * 4):                                                     # only the last ~5 h are archived (a batch just enabled)
+        ts = now - timedelta(minutes=15 * q)
+        p = os.path.join(st.root, f"rtma/Wilson_Lake_KS/{ts:%Y%m%d}/{ts:%H%M}.json.gz")
+        if os.path.exists(p):
+            os.remove(p)
+    rep, patches, _ = F.seal(st, DIRECTORY_X, point_batches=["batch-a"])
+    s = _flat(patches)["lakes/Wilson_Lake_KS/states/wind"]
+    assert rep["ok"] and s["kind"] == "analysis" and s["sustainedMph"] is not None     # the wind itself is still published
+    assert s["surfaceState"] is s["exposure"] is s["surfaceCondition"] is s["bankDetailRef"] is None and s["pointState"]["exposure"] is None
+    assert C.SHORT_HISTORY_FLAG in s["provenance"]["qualityFlags"] and "surfaceModelNotFieldValidated" not in s["provenance"]["qualityFlags"]
+    d = next(x for x in DIRECTORY_X if x["id"] == "Wilson Lake|KS")                    # without the option (the live lakes) the frozen rule is as it was
+    table = st.get_json("fetch/national/wilson-lake-ks.windfetch.json.gz")
+    plain, _, meta = build_state(st, TB.CFG, "Wilson_Lake_KS", d["id"], d, TB.NOW, table, "test")
+    assert plain["surfaceState"] and meta["durationH"] < 12 and C.SHORT_HISTORY_FLAG not in plain["provenance"]["qualityFlags"]
+    for k in st.list("rtma/Wilson_Lake_KS/"):                                          # no analysis: a forecast value has no duration to cut, so nothing is withheld
+        os.remove(os.path.join(st.root, k))
+    fc, _, meta = build_state(st, TB.CFG, "Wilson_Lake_KS", d["id"], d, TB.NOW, table, "test", withhold_short_history=True)
+    assert meta["kind"] == "forecast" and fc["surfaceState"] and C.SHORT_HISTORY_FLAG not in fc["provenance"]["qualityFlags"]
+    steady, gap = (5.0, 180.0), (None, None)
+    assert duration_cut_by_gap([gap] * 8 + [steady] * 5) and frozen_duration_h([gap] * 8 + [steady] * 5) == 5.0
+    assert not duration_cut_by_gap([gap] * 7 + [(5.0, 20.0)] + [steady] * 5)           # the wind turned: the duration is known
+    assert not duration_cut_by_gap([gap] + [steady] * 12) and not duration_cut_by_gap([steady] * 13)
+    assert not duration_cut_by_gap([gap] * 12 + [(0.4, None)]) and not duration_cut_by_gap([steady, gap]) and not duration_cut_by_gap([])
+
+
+@pytest.mark.parametrize("bad", [True, 7, "Canyon_Lake_TX", [None, 3, {"a": 1}, "a-b", "a b", "a/b", "", "a.b", "Canyon_Lake_TX"], {"0": "Canyon_Lake_TX"}])
+def test_a_damaged_memory_never_stops_the_run(tmp_path, bad):
+    tree = {"brains/wind": {"version": C.BRAIN_VERSION, "breakdowns": {"pointState": {"lakeKeys": bad}}}}
+    rep, patches, built = F.seal(_store_x(tmp_path), DIRECTORY_X, point_batches=[], previous=_prev(tree))
+    assert rep["ok"] and built.artifact and all(_flat(patches)[f"lakes/{k}/states/wind"] for k in LIVE_KEYS)
+    assert rep.get("pointRemoved") == (["Canyon_Lake_TX"] if isinstance(bad, (list, dict)) else None)

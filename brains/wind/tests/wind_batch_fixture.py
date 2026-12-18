@@ -68,7 +68,7 @@ def seal(store, directory, **publish_kwargs):
         ctx = A.BuildContext(generated_at=TB.C.iso(TB.NOW), execution_id=EXECUTION_ID, code_version="wind@test",
                              evidence_sha256=_h.sha256(open(E.EVIDENCE, "rb").read()).hexdigest(), knowledge_release=kr, manifest_ref=mref,
                              manifest_sha256=msha)
-        return rep, w.patches, A.build_artifacts(w.patches, ctx)
+        return rep, w.patches, A.build_artifacts(w.patches, ctx, removals=rep.get("pointRemovals") or ())
     captured = {}
     import sector_wind.brain.writer as W
     real = W.DryRunWriter

@@ -39,6 +39,25 @@ def frozen_duration_h(series: list[tuple[float | None, float | None]]) -> float 
     return min(DUR_MAX_H, max(DUR_MIN_H, float(n)))
 
 
+def duration_cut_by_gap(series: list[tuple[float | None, float | None]]) -> bool:
+    """True when frozen_duration_h stopped counting because an hour is MISSING, not because the wind changed, so the duration is only a lower bound and
+    the waves modelled from it can read too low. A run already at the rule's cap is not cut."""
+    if not series or series[-1][0] is None:
+        return False
+    s0, d0 = series[-1]; n = 0
+    if d0 is None or s0 < DUR_MIN_MS:
+        return False
+    for sp, d in reversed(series):
+        if n >= DUR_MAX_H:
+            return False
+        if sp is None:
+            return True
+        if d is None or sp < DUR_MIN_MS or sp < DUR_BAND[0] * s0 or sp > DUR_BAND[1] * s0 or _circ(d, d0) > DUR_TOL_DEG:
+            return False
+        n += 1
+    return n < DUR_MAX_H
+
+
 def decode_fetch_table(obj: dict) -> tuple[list[dict], np.ndarray]:
     banks = obj["banks"]; raw = base64.b64decode(obj["tableBase64"]); n = len(raw) // 2
     return banks, np.array(struct.unpack(f"<{n}H", raw), dtype=float).reshape(len(banks), BF.NB) * 10.0
@@ -151,8 +170,11 @@ def surface_summary(u, d, dur_h, banks, table):
     return {"summary": summary, "exposure": exposure}, rows
 
 
-def build_state(store, cfg, wl, lake_id, dir_lake, now, fetch_obj=None, processing_version=None):
-    """Returns (state, bank_rows | None, meta). Never raises for missing data: unknown stays null with a quality flag."""
+def build_state(store, cfg, wl, lake_id, dir_lake, now, fetch_obj=None, processing_version=None, withhold_short_history=False):
+    """Returns (state, bank_rows | None, meta). Never raises for missing data: unknown stays null with a quality flag.
+
+    withhold_short_history (point lakes only): with missing hours in the wind history, publish no surface or exposure rather than one that can read
+    low. The live lakes keep the frozen rule as it is."""
     lk = C.lake_key(lake_id); flags: list[str] = []; stale_reasons: list[str] = []
     lat, lon = dir_lake["lat"], dir_lake["lon"]
     stations = {s: v for s, v in cfg["stations"].items() if v.get("lake") == wl}
@@ -250,11 +272,14 @@ def build_state(store, cfg, wl, lake_id, dir_lake, now, fetch_obj=None, processi
             sp, dr, _ = _point(o, wt_r) if wt_r else (None, None, None)
             ser.append((sp, dr))
         dur_h = frozen_duration_h(ser) if kind == "analysis" else None
-        banks, table = decode_fetch_table(fetch_obj)
-        res, bank_rows = surface_summary(cur_s, surf_dir, dur_h, banks, table)
-        if res:
-            surface_state, exposure = res["summary"], res["exposure"]
-        flags.append("surfaceModelNotFieldValidated")
+        if withhold_short_history and kind == "analysis" and duration_cut_by_gap(ser):
+            flags.append(C.SHORT_HISTORY_FLAG)
+        else:
+            banks, table = decode_fetch_table(fetch_obj)
+            res, bank_rows = surface_summary(cur_s, surf_dir, dur_h, banks, table)
+            if res:
+                surface_state, exposure = res["summary"], res["exposure"]
+            flags.append("surfaceModelNotFieldValidated")
     elif not fetch_obj:
         flags.append("fetchTablesUnavailable")
     flags.append("landOnlyAtmosphericValidation")
