@@ -70,6 +70,8 @@ Round 2 (80be17db): NOT CLEAN.
 - M1, M2 and L1–L3 were verified fixed.
 - The engineering-status record was regenerated after the code change (CI's per-commit certification check); every Kit V1 outcome is unchanged.
 
+Round 3 (a9f33dc3): NOT CLEAN, one MEDIUM. CI's `python-platform` job failed on `test_stale_connection_patch_is_not_resent_by_the_transport`. On Linux the closed connection can show while the PATCH is being sent (`URLError`, as urllib wraps it), not only while the answer is read. The transport was right and did not resend; the test now accepts both forms and checks the cause. The sensitivity correction, the timeout test and the regenerated records were verified.
+
 ## Checks
 - Suites (Python 3.12, as CI):
   - `jobs/brain_platform`: 1127 passed, 1 failed. The failure is `test_the_engine_mirror_matches_cortex_when_cortex_is_present`. It fails identically on unmodified `origin/main`, because the local Cortex is not at the pin. CI has no Cortex and skips it.

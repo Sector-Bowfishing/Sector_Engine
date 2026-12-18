@@ -151,8 +151,11 @@ def test_stale_connection_patch_is_not_resent_by_the_transport(srv):
     keep = db(srv)
     srv.drop_after = 1
     keep.get("ok")
-    with pytest.raises(R.KeepAliveTransport.STALE):
+    # The closed connection shows while sending (URLError, as urllib wraps it) or while reading the answer (bare): which one is network timing.
+    with pytest.raises((*R.KeepAliveTransport.STALE, urllib.error.URLError)) as e:
         keep.transport("PATCH", f"{srv.url}/.json?access_token=t0k&print=silent", b'{"a":1}')
+    cause = e.value.reason if isinstance(e.value, urllib.error.URLError) else e.value
+    assert isinstance(cause, R.KeepAliveTransport.STALE)
     assert [r for r in srv.requests if r[0] == "PATCH"] == []                   # never reached the server; BrainRtdb's own retry decides
 
 
