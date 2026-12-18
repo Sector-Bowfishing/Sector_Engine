@@ -149,6 +149,9 @@ def test_a_relayed_gauge_clears_the_candidate_only_when_it_is_a_different_one():
     assert named("?", al=None)                                                          # its aliases were never looked up: not ruled out
     assert not named("KAWEAH DAMSITE") and not named("KEYSTONE LAKE DAM")
     rock = dict(c, series="Table_Rock_Dam-Headwater.Elev.Inst.1Hour.0.OBS")
+    for loc, name in (("McNary-Forebay", "MCNARY DAM"), ("DeGray_Dam-Headwater", "DEGRAY LAKE NR ARKADELPHIA"), ("AlumCr-Lake", "ALUMCR LAKE"),
+                      ("TableRock-Lake", "TABLE ROCK DAM")):
+        assert named(name, dict(c, series=f"{loc}.Elev.Inst.1Hour.0.OBS")), loc
     assert named("TABLE ROCK LAKE NR BRANSON", rock) and not named("ROCK CREEK", rock)
     assert not named("ANY LAKE DAM", dict(c, series="Lake-Pool.Elev.Inst.1Hour.0.OBS"))       # no distinctive word
 
@@ -266,7 +269,17 @@ def test_the_freeze_picks_one_truth_by_the_drafts_order_and_reports_the_rest():
     assert d["byStatus"] == {"NOT_DISCOVERED": 1, "VERDICT": 1} and d["goNoGo"] == "INCONCLUSIVE_IN_ADVANCE" and a["discoveryGaps"] == []
 
 
+def test_a_station_near_a_lake_added_after_the_census_is_report_only():
+    t, c = lake(), cand()
+    cen = dict(census({t["lakeId"]: [c]}), missing=["New|KS"])              # every state is DONE, one lake is not in it
+    for near, want in ((["New|KS"], ["STATE_NOT_DONE"]), ([], [])):
+        m = dict(meta(), stations={"usgs|09999999": {"state": "KS", "nearMissingLakes": near}})
+        assert F.Judge(RULES, {"lakes": [t]}, cen, m, AT, evidence=OWNED).blocks(t, c)[0] == want
+
+
 def test_the_truth_order_is_the_drafts():
+    ties = [F.truth_order(cand(station=s, series=p), V.TIERS[0]) for s, p in (("1", "62614"), ("1", "62615"), ("2", "62614"))]
+    assert ties == sorted(ties) and len(set(ties)) == 3
     out = dict(cand()["position"], inside=False, distanceToOutlineM=9)
     cw = lambda interval: cand("cwms", series=f"Other.Elev.Inst.{interval}.0.OBS")  # noqa: E731
     A, B = V.TIERS

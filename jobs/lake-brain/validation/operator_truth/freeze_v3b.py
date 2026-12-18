@@ -63,7 +63,7 @@ OPEN_CASES = [
     "4.6: a bound USGS, CWMS, a2w or RISE fallback whose location the lookup did not return is treated like a TVA, NWPS or HADS one; list R never clears it",
     "4.6: a series with a recorded offset, or a second source, whose location is unknown makes the lake's candidates report-only",
     "4.6: a platform record identifies the candidate when one of its ids equals the candidate's USGS site, CWMS location or a CWMS alias value, or its name holds the "
-    "site number or every distinctive word of the CWMS base location (dam, lake, reservoir and the like ignored). A name spelled another way is missed; the distance test still applies",
+    "site number or every distinctive word of the CWMS base location (dam, lake, reservoir and the like ignored). A name spelled another way is missed; the distance test still applies. A CWMS candidate the catalog lookup did not return counts as identified",
     "4.7: a station that two lakes have inside their outlines, or exactly as near, serves neither",
     "4.7: a lake added to the directory after the census is treated like a lake of a state that is not DONE",
     "4.7: near a missing lake without an outline means within 5 km of its directory point (the census's own search box)",
@@ -394,8 +394,9 @@ def names_candidate(relay: dict, c: dict, aliases: list | None) -> bool:
     parts = LGC.cwms_parts(c["series"])
     if ids & ({flat(x) for x in (parts["location"], parts["baseLocation"], *aliases)} - {""}) or flat(parts["location"]) in name:
         return True
-    own = set(LGC._words(re.sub(r"(?<=[a-z])(?=[A-Z])", " ", parts["baseLocation"].replace("_", " ")))) - GENERIC
-    return bool(own) and all(w in words or len(w) > 3 and w in name for w in own)
+    base = parts["baseLocation"].replace("_", " ")              # read whole ("McNary") and split at inner capitals ("TableRock")
+    spelled = [set(LGC._words(x)) - GENERIC for x in (base, re.sub(r"(?<=[a-z])(?=[A-Z])", " ", base))]
+    return any(own and all(w in words or len(w) > 3 and w in name for w in own) for own in spelled)
 
 
 def truth_order(c: dict, tier: str) -> tuple:
@@ -546,7 +547,7 @@ def build_metadata(rules: dict, frame: dict, census: dict, fetcher, registry: st
         st, body = fetcher.get(LGC.USGS_SITE, {"format": "rdb", "sites": ",".join(sites[i:i + 100]), "siteStatus": "all", "siteOutput": "expanded"})
         rows = LGC.parse_rdb(body.decode("utf-8", "replace")) if st == 200 else []
         if not rows or not {"site_no", "dec_lat_va", "dec_long_va", "alt_datum_cd", "state_cd"} <= set(rows[0]):
-            refuse(f"USGS site service: HTTP {st} without the expanded site records asked for")
+            refuse(f"USGS site service: HTTP {st} without the expanded site records asked for (a 200 answer is cached: retry with a new --out folder)")
         for r in rows:
             found[f"usgs|{r['site_no']}"] = {"lat": LGC._f(r["dec_lat_va"]), "lon": LGC._f(r["dec_long_va"]), "datum": (r["alt_datum_cd"] or "").strip() or None,
                                              "state": FIPS.get((r["state_cd"] or "").strip().zfill(2)), "aliases": []}
@@ -579,7 +580,7 @@ def cwms_catalog(fetcher, office: str) -> dict:
         except (ValueError, KeyError, TypeError):
             raw = None
         if raw is None or not (raw or out):
-            refuse(f"CWMS location catalog {office}: HTTP {st} without locations")
+            refuse(f"CWMS location catalog {office}: HTTP {st} without locations (a 200 answer is cached: retry with a new --out folder)")
         rows, page = LGC.parse_cwms_locations(body.decode())
         for e, l in zip(raw, rows, strict=True):
             ids = [x for a in e.get("aliases") or [] for x in ((a.get("value"), a.get("name")) if isinstance(a, dict) else (a,)) if x]
