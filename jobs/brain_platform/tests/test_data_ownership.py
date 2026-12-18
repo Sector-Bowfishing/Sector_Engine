@@ -1,4 +1,9 @@
 """Cortex 3.1 data ownership as the Engine enforces it: Brains produce; the Publisher is the target writer; the Orchestrator owns operational records; the Scorer owns scores."""
+import json
+import os
+import shutil
+import subprocess
+
 import pytest
 
 from sector_brain_platform import data_ownership as DO
@@ -75,3 +80,81 @@ def test_registry_lookup_resolves_children_to_their_family_and_writer():
     assert DO.registered_writer("/scores/wind")["current"] == "platform.scorer"
     assert DO.registered_writer("/health/brains/wind")["target"] == "platform.orchestrator"
     assert DO.registered_writer("/nope")["current"] == "UNREGISTERED"
+
+
+# ---------------------------------------------------------------------------------------------------- python3 -m sector_brain_platform.data_ownership --sync
+def _git(d, *a):
+    subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", *a], check=True, capture_output=True)
+
+
+@pytest.fixture
+def cortex(tmp_path, monkeypatch):
+    """A synthetic Cortex checkout that implies today's mirror, plus a scratch copy of the mirror so no test can write the real one."""
+    here = tmp_path / "pkg"
+    here.mkdir()
+    shutil.copy(os.path.join(DO.HERE, "data_ownership.json"), here)
+    monkeypatch.setattr(DO, "HERE", str(here))
+    m, root = DO.mirror(), tmp_path / "cortex"
+    data = root / "projects/sector/shared/data"
+    data.mkdir(parents=True)
+    (root / "VERSION").write_text("9.9.9\n")
+    (data / "firebase-data-contracts.json").write_text(json.dumps({"asOf": m["registryAsOf"], "families": [{**{k: v for k, v in f.items() if k != "targetWriter" or v}, "notes": "n"} for f in m["families"]]}))
+    (data / "brain-architecture.json").write_text(json.dumps({"brains": [{**b, "mission": "x"} for b in m["targetBrains"]], "legacyIdentities": m["legacyIdentities"]}))
+    _git(tmp_path, "init", "-q", str(root))
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", "c")
+    return data
+
+
+def _edit_families(data, fn):
+    p = data / "firebase-data-contracts.json"
+    d = json.loads(p.read_text())
+    fn(d["families"])
+    p.write_text(json.dumps(d))
+
+
+def _bytes():
+    return open(os.path.join(DO.HERE, "data_ownership.json"), "rb").read()
+
+
+def test_sync_keeps_only_the_mirrored_columns_and_the_file_format(cortex, capsys):
+    before = _bytes()
+    assert DO.main(["--sync", str(cortex)]) == 0
+    sha = subprocess.run(["git", "-C", str(cortex), "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True).stdout.strip()
+    old = json.loads(before)["cortexVersionAtSync"]
+    assert _bytes() == before.replace(old.encode(), f"9.9.9 ({sha})".encode())                     # nothing but the recorded version moved
+    assert "no row changed" in capsys.readouterr().out
+    after = _bytes()
+    assert DO.main(["--sync", str(cortex)]) == 0 and _bytes() == after and "nothing written" in capsys.readouterr().out
+
+
+def test_sync_reports_every_added_removed_and_changed_row(cortex, capsys):
+    def change(fams):
+        gone = fams.pop()
+        next(f for f in fams if f["id"] == "fam.brains")["writer"] = "platform.publisher-live"
+        fams.append({**gone, "id": "fam.new", "pattern": "/new"})
+        change.gone = gone["id"]
+    _edit_families(cortex, change)
+    _git(cortex, "commit", "-qam", "c2")
+    DO.main(["--sync", str(cortex)])
+    out = capsys.readouterr().out
+    for line in ("families: + fam.new", f"families: - {change.gone}", "families: ~ fam.brains.writer: '@owning-brain' -> 'platform.publisher-live'"):
+        assert line in out
+    assert "fam.new" in {f["id"] for f in DO.mirror()["families"]}
+
+
+def test_sync_refuses_uncommitted_incomplete_or_non_git_sources_and_writes_nothing(cortex, tmp_path):
+    before = _bytes()
+    _edit_families(cortex, lambda fams: fams[0].pop("writer"))
+    with pytest.raises(SystemExit, match="uncommitted changes"):
+        DO.main(["--sync", str(cortex)])
+    _git(cortex, "commit", "-qam", "c2")
+    with pytest.raises(SystemExit, match="no 'writer' column"):
+        DO.main(["--sync", str(cortex)])
+    plain = tmp_path / "plain"
+    shutil.copytree(cortex, plain)
+    with pytest.raises(SystemExit, match="not readable as a Cortex git checkout"):
+        DO.main(["--sync", str(plain)])
+    with pytest.raises(SystemExit):
+        DO.main([])                                                                                # no silent no-op: that is how the missing command went unnoticed
+    assert _bytes() == before
