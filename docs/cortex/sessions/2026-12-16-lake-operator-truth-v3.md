@@ -193,6 +193,9 @@ robots states are in the manifest's `robots` block and are checked before the fr
   `discovered_t1.json` and `sample_v3.json`.** Recorded as `APPROVED` with their sha256 in `tools/architecture/large_file_exceptions.json`
   by the approved-work runner (cloud session; Cortex not available there). The report now flags an `APPROVED` file with no pin or with changed
   bytes. The 1 MB rule is unchanged for every other file, and neither data file was touched. He did not approve merging #324.
+  Main was merged in so that the certification record could be re-run. That brings main's robots.txt fix (#326/#329) to
+  `tools/research/lake_gauge_census.py`, so this one file no longer equals its `FREEZE_v3.json` pin. The evaluation was already complete;
+  the exact frozen code is commit `b16997b9`. Nothing was re-run.
 - Nothing deleted. No status, score, rubric, binding, accepted list, live setting or database changed. Nothing on the MacBook Pro.
 
 ## Closeout
