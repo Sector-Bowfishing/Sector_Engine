@@ -154,8 +154,8 @@ Lake research folder only. The runner proposes no status change by itself. No bi
 ## 9. Steps from this draft to a registered v3b
 
 1. ~~Michael answers section 10.~~ Done 2026-12-17.
-2. ~~Commit the evidence search procedure (section 5).~~ Done. Next: register and run census run 2 under its own new rules id: the per-state budget (Sector_Engine #312 suggests 3,000) and the ledger binding that
-   `lake_gauge_census_by_state.py` does not have yet. v3b asks for no other change to it.
+2. ~~Commit the evidence search procedure (section 5).~~ Done. Census run 2 is registered as `LGC-2026-12-18.1`
+   (`docs/brains/lake-gauge-census/`). Next: run it on the Mac mini.
 3. Write the freeze script. It looks up the bound gauges' coordinates and datum (metadata only; the census records them only for bound gauges it
    rediscovers) and applies section 4.
 4. Write and review the origin-evidence file (section 5).
