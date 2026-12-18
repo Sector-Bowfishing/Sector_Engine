@@ -93,10 +93,100 @@ def _field(url, entries, var, tail="", step=None):
     return decode(fetch(url, (e.start, e.end)))
 
 
-def ingest_nbm_cycle(store, cfg: dict, init: datetime, leads=DEFAULT_LEADS, with_qmd: bool = True) -> dict:
-    """Pull one NBM cycle, write one archive object per lake. Returns a summary."""
+def _nbm_step(cells, f: int, init: datetime, spd, dr, gs, q: dict) -> dict:
+    """One lead of one lake's cut-out, from the decoded full-grid fields."""
+    d = dr.values[cells].copy(); s = spd.values[cells]
+    d[s < 0.5] = np.nan  # calm: no direction
+    stepobj = {"leadHours": f, "validTime": iso(init + timedelta(hours=f)),
+               "speedMS": _round(np.where(spd.missing[cells], np.nan, s), 2),
+               "dirFromDeg": _round(np.where(dr.missing[cells], np.nan, d), 0),
+               "gustMS": _round(np.where(gs.missing[cells], np.nan, gs.values[cells]), 2)}
+    for name, fld in q.items():
+        stepobj[name] = _round(np.where(fld.missing[cells], np.nan, fld.values[cells]), 2)
+    return stepobj
+
+
+def _nbm_object(lake: str, init: datetime, retrieved: datetime, steps: list, missing: list) -> dict:
+    status = "complete" if steps and not any("error" in m for m in missing) else ("partial" if steps else "failed")
+    return {"schema": SCHEMA, "kind": "forecast", "model": "NBM", "modelVersion": nbm_version(init),
+            "hasPercentiles": bool(steps) and "speedP10" in steps[0],
+            "lake": lake, "initTime": iso(init), "retrievedAt": iso(retrieved), "decoderVersion": DECODER_VERSION,
+            "source": {"bucket": "noaa-nbm-grib2-pds", "core": NBM_CORE.format(d=f"{init:%Y%m%d}", h=init.hour, f=0).rsplit("/", 1)[0]},
+            "grid": f"grids/nbm/{lake}.json", "status": status, "missing": missing, "steps": steps}
+
+
+def _rtma_object(lake: str, cells, when: datetime, retrieved: datetime, url: str, spd, dr, gs) -> dict:
+    d = dr.values[cells].copy(); s = spd.values[cells]; d[s < 0.5] = np.nan
+    return {"schema": SCHEMA, "kind": "analysis", "product": "RTMA-RU", "lake": lake, "analysisTime": iso(when),
+            "retrievedAt": iso(retrieved), "decoderVersion": DECODER_VERSION, "source": {"bucket": "noaa-rtma-pds", "key": url.split(".com/")[1]},
+            "grid": f"grids/rtma/{lake}.json", "status": "complete",
+            "speedMS": _round(np.where(spd.missing[cells], np.nan, s), 2), "dirFromDeg": _round(np.where(dr.missing[cells], np.nan, d), 0),
+            "gustMS": _round(np.where(gs.missing[cells], np.nan, gs.values[cells]), 2)}
+
+
+class PointCutouts:
+    """The point lakes of enabled batches (brain/lake_batches.py) for one NBM cycle or one RTMA analysis. They only LISTEN to the fields the live
+    lakes' ingest decodes: every error is caught per lake and appended to `errors`, nothing here raises, the live lakes' objects are always written
+    first, and the cells of a lake are read once per cycle. Their ledger rows carry their own product names, so the live lakes' source health and
+    failure counts never see them."""
+
+    def __init__(self, store, product: str, lakes: dict, errors: list):
+        self.store, self.product, self.lakes, self.errors = store, product, dict(lakes), errors
+        self.cells, self.steps, self.status = {}, {k: [] for k in self.lakes}, {}
+
+    def _each(self, what: str, fn) -> None:
+        for lake in list(self.lakes):
+            if lake in self.status:                               # already failed in this cycle: not retried until the next run
+                continue
+            try:
+                fn(lake)
+            except Exception as e:
+                self.status[lake] = "failed"
+                self.errors.append(f"point {self.product} {what} {lake}: {e!r}"[:300])
+
+    def _cells(self, lake: str, grid_key: str):
+        if lake not in self.cells:
+            c = _ensure_grid_manifest(self.store, self.product, lake, self.lakes[lake]["bbox"], grid_key, 2.5)
+            if not len(c):
+                raise DecodeError("no grid cells around this point")
+            self.cells[lake] = c
+        return self.cells[lake]
+
+    def nbm_lead(self, f: int, init: datetime, spd, dr, gs, q: dict) -> None:
+        self._each(f"f{f:03d}", lambda k: self.steps[k].append(_nbm_step(self._cells(k, spd.grid_key), f, init, spd, dr, gs, q)))
+
+    def nbm_write(self, init: datetime, retrieved: datetime, missing: list) -> None:
+        def one(lake):
+            obj = _nbm_object(lake, init, retrieved, self.steps[lake], missing)
+            if obj["steps"]:
+                self.store.put_json(f"nbm/{lake}/{init:%Y%m%d%H}.json.gz", obj)
+            self.status[lake] = obj["status"]
+        self._each("write", one); self._ledger("NBM-POINT", iso(init))
+
+    def rtma_write(self, when: datetime, retrieved: datetime, url: str, spd, dr, gs) -> None:
+        def one(lake):
+            self.store.put_json(f"rtma/{lake}/{when:%Y%m%d}/{when:%H%M}.json.gz",
+                                _rtma_object(lake, self._cells(lake, spd.grid_key), when, retrieved, url, spd, dr, gs))
+            self.status[lake] = "complete"
+        self._each("write", one); self._ledger("RTMA-RU-POINT", iso(when))
+
+    def _ledger(self, product: str, cycle: str) -> None:
+        n = {s: sum(1 for v in self.status.values() if v == s) for s in ("complete", "partial", "failed")}
+        try:
+            self.store.append_ledger({"product": product, "cycle": cycle, "lake": "*", "status": "complete" if n["complete"] == len(self.lakes) else "partial",
+                                      "lakes": n})
+        except Exception as e:
+            self.errors.append(f"point {self.product} ledger: {e!r}"[:300])
+
+
+def ingest_nbm_cycle(store, cfg: dict, init: datetime, leads=DEFAULT_LEADS, with_qmd: bool = True, points: PointCutouts | None = None,
+                     points_only: bool = False) -> dict:
+    """Pull one NBM cycle, write one archive object per lake. Returns a summary.
+
+    points: the point lakes of enabled lake batches, cut from the same fields after the live lakes (PointCutouts). points_only: the live lakes
+    already hold this cycle, so nothing of theirs is extracted, rewritten or logged."""
     retrieved = _now()
-    lakes = cfg["lakes"]
+    lakes = {} if points_only else cfg["lakes"]
     per_lake = {k: [] for k in lakes}
     missing = []
     for f in leads:
@@ -108,7 +198,7 @@ def ingest_nbm_cycle(store, cfg: dict, init: datetime, leads=DEFAULT_LEADS, with
         except (FetchError, DecodeError) as e:
             missing.append({"lead": f, "error": str(e)[:200]}); continue
         nx = int(spd.grid_key.split(":")[1].split("x")[0])
-        any_cells = cells_in_bbox(spd.grid_key, tuple(next(iter(lakes.values()))["bbox"]))
+        any_cells = cells_in_bbox(spd.grid_key, tuple(next(iter(cfg["lakes"].values()))["bbox"]))
         ratio = row_scramble_ratio(spd.values, any_cells, nx)
         if not (ratio < 3.0):   # decoder failure: never publish a cycle that may be mislocated
             missing.append({"lead": f, "error": f"decoder self-check failed (row/col ratio {ratio:.2f})"}); continue
@@ -127,33 +217,24 @@ def ingest_nbm_cycle(store, cfg: dict, init: datetime, leads=DEFAULT_LEADS, with
                 q = {}; missing.append({"lead": f, "qmd": str(e)[:200]})
         for lake, lc in lakes.items():
             cells = _ensure_grid_manifest(store, "nbm", lake, lc["bbox"], spd.grid_key, 2.5)
-            d = dr.values[cells].copy(); s = spd.values[cells]
-            d[s < 0.5] = np.nan  # calm: no direction
-            stepobj = {"leadHours": f, "validTime": iso(init + timedelta(hours=f)),
-                       "speedMS": _round(np.where(spd.missing[cells], np.nan, s), 2),
-                       "dirFromDeg": _round(np.where(dr.missing[cells], np.nan, d), 0),
-                       "gustMS": _round(np.where(gs.missing[cells], np.nan, gs.values[cells]), 2)}
-            for name, fld in q.items():
-                stepobj[name] = _round(np.where(fld.missing[cells], np.nan, fld.values[cells]), 2)
-            per_lake[lake].append(stepobj)
+            per_lake[lake].append(_nbm_step(cells, f, init, spd, dr, gs, q))
+        if points:
+            points.nbm_lead(f, init, spd, dr, gs, q)
     out = {}
     for lake, steps in per_lake.items():
-        status = "complete" if steps and not any("error" in m for m in missing) else ("partial" if steps else "failed")
-        obj = {"schema": SCHEMA, "kind": "forecast", "model": "NBM", "modelVersion": nbm_version(init),
-               "hasPercentiles": bool(steps) and "speedP10" in steps[0],
-               "lake": lake, "initTime": iso(init), "retrievedAt": iso(retrieved), "decoderVersion": DECODER_VERSION,
-               "source": {"bucket": "noaa-nbm-grib2-pds", "core": NBM_CORE.format(d=f"{init:%Y%m%d}", h=init.hour, f=0).rsplit("/", 1)[0]},
-               "grid": f"grids/nbm/{lake}.json", "status": status, "missing": missing, "steps": steps}
+        obj = _nbm_object(lake, init, retrieved, steps, missing); status = obj["status"]
         if steps:
             store.put_json(f"nbm/{lake}/{init:%Y%m%d%H}.json.gz", obj)
         store.append_ledger({"product": "NBM", "cycle": iso(init), "lake": lake, "status": status,
                              "leads": len(steps), "missing": len(missing)})
         out[lake] = status
+    if points:
+        points.nbm_write(init, retrieved, missing)
     return out
 
 
-def ingest_rtma(store, cfg: dict, when: datetime) -> dict:
-    """One RTMA-RU analysis (15-minute cadence). Typed `analysis`, never `observed`."""
+def ingest_rtma(store, cfg: dict, when: datetime, points: PointCutouts | None = None, points_only: bool = False) -> dict:
+    """One RTMA-RU analysis (15-minute cadence). Typed `analysis`, never `observed`. points / points_only: as in ingest_nbm_cycle."""
     retrieved = _now()
     url = RTMA_RU.format(d=f"{when:%Y%m%d}", hm=f"{when:%H%M}")
     out = {}
@@ -165,20 +246,19 @@ def ingest_rtma(store, cfg: dict, when: datetime) -> dict:
         if not (ratio < 3.0):
             raise DecodeError(f"decoder self-check failed (row/col ratio {ratio:.2f})")
     except (FetchError, DecodeError) as e:
+        if points_only:
+            points.errors.append(f"point rtma {iso(when)}: {e!r}"[:300])
+            return {}
         for lake in cfg["lakes"]:
             store.append_ledger({"product": "RTMA-RU", "cycle": iso(when), "lake": lake, "status": "failed", "error": str(e)[:200]})
         return {lake: "failed" for lake in cfg["lakes"]}
-    for lake, lc in cfg["lakes"].items():
+    for lake, lc in ({} if points_only else cfg["lakes"]).items():
         cells = _ensure_grid_manifest(store, "rtma", lake, lc["bbox"], spd.grid_key, 2.5)
-        d = dr.values[cells].copy(); s = spd.values[cells]; d[s < 0.5] = np.nan
-        obj = {"schema": SCHEMA, "kind": "analysis", "product": "RTMA-RU", "lake": lake, "analysisTime": iso(when),
-               "retrievedAt": iso(retrieved), "decoderVersion": DECODER_VERSION, "source": {"bucket": "noaa-rtma-pds", "key": url.split(".com/")[1]},
-               "grid": f"grids/rtma/{lake}.json", "status": "complete",
-               "speedMS": _round(np.where(spd.missing[cells], np.nan, s), 2), "dirFromDeg": _round(np.where(dr.missing[cells], np.nan, d), 0),
-               "gustMS": _round(np.where(gs.missing[cells], np.nan, gs.values[cells]), 2)}
-        store.put_json(f"rtma/{lake}/{when:%Y%m%d}/{when:%H%M}.json.gz", obj)
+        store.put_json(f"rtma/{lake}/{when:%Y%m%d}/{when:%H%M}.json.gz", _rtma_object(lake, cells, when, retrieved, url, spd, dr, gs))
         store.append_ledger({"product": "RTMA-RU", "cycle": iso(when), "lake": lake, "status": "complete"})
         out[lake] = "complete"
+    if points:
+        points.rtma_write(when, retrieved, url, spd, dr, gs)
     return out
 
 
