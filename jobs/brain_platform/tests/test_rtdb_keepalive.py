@@ -18,7 +18,7 @@ class Server:
     that many responses WITHOUT saying so (the client still thinks the connection is reusable: the stale-connection case)."""
 
     def __init__(self, tree):
-        self.tree, self.connections, self.requests, self.drop_after = tree, 0, [], None
+        self.tree, self.connections, self.requests, self.drop_after, self.hang_up = tree, 0, [], None, False
         outer = self
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -46,6 +46,9 @@ class Server:
             def do_GET(self):
                 u = urllib.parse.urlsplit(self.path)
                 outer.requests.append(("GET", self.path, self.headers.get("User-Agent"), self.headers.get("Content-Type")))
+                if outer.hang_up:                                # close without any answer
+                    self.close_connection = True
+                    return
                 p = u.path.strip("/")
                 if p.startswith("db/status/"):
                     code = int(p.split("/")[2].split(".")[0])
@@ -60,6 +63,10 @@ class Server:
             def do_PATCH(self):
                 raw = self.rfile.read(int(self.headers["Content-Length"]))
                 outer.requests.append(("PATCH", self.path, raw))
+                p = urllib.parse.urlsplit(self.path).path.strip("/")
+                if p.startswith("db/status/"):
+                    code = int(p.split("/")[2].split(".")[0])
+                    return self._reply(code, json.dumps({"error": f"e{code}"}).encode(), {"Location": "/db/ok.json"} if 300 <= code < 400 else None)
                 return self._reply(200, raw)
 
         self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
@@ -80,11 +87,11 @@ def srv():
     s.httpd.shutdown()
 
 
-def db(srv, **kw):
+def db(srv, clock=None, **kw):
     """A real BrainRtdb (accepted_url needs "sector-brain" in its URL), then pointed at the local server."""
     d = R.BrainRtdb("http://127.0.0.1:1/sector-brain", Tokens(), sleep=lambda s: None, **kw)
     d.url = srv.url
-    d.transport = kw.get("transport") or R.KeepAliveTransport(d.url, d.timeout_s, d._urllib)
+    d.transport = kw.get("transport") or R.KeepAliveTransport(d.url, d.timeout_s, d._urllib, **({"clock": clock} if clock else {}))
     return d
 
 
@@ -156,12 +163,14 @@ def test_patch_after_stale_connection_succeeds_through_existing_retry(srv):
     assert [r[2] for r in srv.requests if r[0] == "PATCH"] == [b'{"brains/wind/v":3}']   # sent exactly once, on the retry's fresh connection
 
 
-def test_idle_connection_is_reopened(srv, monkeypatch):
-    keep = db(srv)
+def test_idle_connection_is_reopened(srv):
+    t = [0.0]
+    keep = db(srv, clock=lambda: t[0])
     keep.get("ok")
-    t = [1000.0]
-    monkeypatch.setattr(R.time, "monotonic", lambda: t[0])
-    keep.transport._local.last = 0.0
+    t[0] = 10.0
+    keep.get("ok")
+    assert keep.transport.connections_opened == 1
+    t[0] = 10.0 + R.KeepAliveTransport.IDLE_REOPEN_S + 1
     keep.get("ok")
     assert keep.transport.connections_opened == 2
 
@@ -185,3 +194,61 @@ def test_other_host_or_proxy_uses_urllib(srv, monkeypatch):
     assert keep.transport("GET", "http://127.0.0.2:9/x.json", None) == (200, "1")
     monkeypatch.setattr(R.urllib.request, "getproxies", lambda: {"http": "http://proxy:3128"})
     assert keep.transport("GET", f"{srv.url}/ok.json", None) == (200, "1") and len(calls) == 2
+
+
+@pytest.mark.parametrize("method,code", [("PATCH", 307), ("PATCH", 301), ("PATCH", 400), ("PATCH", 403), ("PATCH", 500), ("GET", 304), ("GET", 300)])
+def test_non_followed_statuses_are_sent_once_and_answered_as_urllib(srv, method, code):
+    keep = db(srv)
+    url = f"{srv.url}/status/{code}.json?access_token=t0k"
+    body = b'{"a":1}' if method == "PATCH" else None
+    got = keep.transport(method, url, body)
+    sent_keep = len(srv.requests)
+    want = keep._urllib(method, url, body)
+    assert got == want and got[0] == code
+    assert sent_keep == 1 and len(srv.requests) == 2                            # one send each: the new transport never re-sends these
+
+
+def test_connect_failure_text_matches_urllib():
+    import socket
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()                                                                   # nothing listens here
+    d = R.BrainRtdb("http://127.0.0.1:1/sector-brain", Tokens(), sleep=lambda x: None, attempts=1)
+    d.url = f"http://127.0.0.1:{port}/sector-brain"
+    url = f"{d.url}/.json?access_token=t0k&print=silent"
+    old, new = [], []
+    for transport, out in ((d._urllib, old), (R.KeepAliveTransport(d.url, d.timeout_s, d._urllib), new)):
+        d.transport = transport
+        with pytest.raises(R.BrainRtdbError) as e:
+            d.update({"a": 1})
+        out.append(str(e.value))
+    assert old == new and "urlopen error" in new[0]
+
+
+def test_stale_error_on_a_fresh_connection_is_not_resent(srv):
+    keep = db(srv)
+    srv.hang_up = True                                                          # the server closes without answering
+    with pytest.raises(R.KeepAliveTransport.STALE):
+        keep.transport("GET", f"{srv.url}/ok.json?access_token=t0k", None)
+    assert keep.transport.connections_opened == 1 and len(srv.requests) == 1   # a fresh connection: no second send
+
+
+def test_a_timeout_drops_the_connection_and_the_next_request_is_fresh(srv):
+    keep = db(srv)
+    keep.get("ok")
+    srv.httpd.RequestHandlerClass.do_GET_orig = srv.httpd.RequestHandlerClass.do_GET
+    keep.transport.timeout_s = 0.3
+    keep.transport._drop()
+    import time as _t
+
+    def slow(self):
+        _t.sleep(1.0)
+        return self.do_GET_orig()
+    srv.httpd.RequestHandlerClass.do_GET = slow
+    with pytest.raises(OSError):
+        keep.transport("GET", f"{srv.url}/ok.json?access_token=t0k", None)
+    assert getattr(keep.transport._local, "conn", None) is None
+    srv.httpd.RequestHandlerClass.do_GET = srv.httpd.RequestHandlerClass.do_GET_orig
+    keep.transport.timeout_s = 10.0
+    assert keep.get("ok") == {"fine": True}

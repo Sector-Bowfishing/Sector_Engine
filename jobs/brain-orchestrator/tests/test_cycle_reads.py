@@ -141,6 +141,8 @@ def test_main_resets_after_every_stage_where_another_writer_runs():
     body = src[src.index("def main("):]
     for stage in ('prof.mark("execute")', 'prof.mark("publication")', 'prof.mark("scores")', 'prof.mark("shadowLane")'):
         assert body.index("live.new_phase()", body.index(stage)) - body.index(stage) < 120, stage
+    pair = body.index('brains = live.get("brains") or {}')
+    assert 0 < pair - body.rindex("live.new_phase()", 0, pair) < 200          # registry and health read together, never health from an earlier copy
     mirror = body.index("HM.stage(db")
     assert 0 < mirror - body.rindex("live.new_phase()", 0, mirror) < 200
     assert "live = CycleReads(BrainRtdb(RTDB_URL, tokens, brain_id=WRITER))" in body

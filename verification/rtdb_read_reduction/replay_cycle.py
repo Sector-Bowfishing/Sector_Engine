@@ -6,14 +6,17 @@ multi-path PATCH, HTTP/1.1 keep-alive allowed). Against it this script runs, wit
 
   cycle      orchestrate.main(["--publish-health", "--publish-engineering-status"]) with the real BrainRtdb client, the real sync_jobs, the real
              control plane, health plane and record, and the REAL scorer (score_brains.main, run in-process instead of as a subprocess so the network
-             guard covers it). Cloud Run / Scheduler answers, Brain plans and Brain starts are fixed stand-ins. The clock is frozen.
-  publisher  the Publisher's apply + authoritative readback (publisher_live.apply) through RtdbRestPublisherClient for a Lake-sized plan.
+             guard covers it). Cloud Run / Scheduler answers and Brain plans are fixed stand-ins; a started Brain writes its registry row and
+             health through its OWN client while the cycle runs (as a real Brain job does), so a stale reuse after a Brain write would show.
+             The clock is frozen. `--warm-up` runs one unmeasured cycle first, so the measured one is a quiet hour (nothing new to score).
+  publisher  a Lake-sized plan applied through RtdbRestPublisherClient.update (its key guard and failure mapping; keys the guard refuses are
+             left out and counted), with the authoritative readback (publisher_live.apply.readback) before and after. Only the success path.
 
 It writes one JSON result: every PATCH body in order, the final tree's sha256, the printed output, the GET count by path and the number of TCP
 connections the server accepted. Run it once with main and once with the branch, then `compare`.
 
   python replay_cycle.py build-tree --engine-root ROOT --lakes 294 [--scenario busy|quiet] --out tree.json
-  python replay_cycle.py run --engine-root ROOT --tree tree.json --out result.json
+  python replay_cycle.py run --engine-root ROOT --tree tree.json [--warm-up] --out result.json
   python replay_cycle.py compare before.json after.json
 """
 from __future__ import annotations
@@ -174,7 +177,7 @@ class FakeRtdbServer:
 
 
 def guard_network() -> None:
-    """Refuse every connection that is not to 127.0.0.1 (the scorer has a default-URL write; nothing here may reach production)."""
+    """Refuse every connection and every name lookup that is not 127.0.0.1 (the scorer has a default-URL write; nothing here may reach production)."""
     real = socket.socket.connect
 
     def connect(self, addr):
@@ -182,7 +185,13 @@ def guard_network() -> None:
             raise OSError(f"replay: network refused ({addr!r})")
         return real(self, addr)
     socket.socket.connect = connect
-    socket.getaddrinfo_real = socket.getaddrinfo
+    real_gai = socket.getaddrinfo
+
+    def getaddrinfo(host, *a, **k):
+        if host not in ("127.0.0.1", "localhost"):
+            raise OSError(f"replay: name lookup refused ({host!r})")
+        return real_gai(host, *a, **k)
+    socket.getaddrinfo = getaddrinfo
 
 
 class FrozenDateTime(dt.datetime):
@@ -203,7 +212,7 @@ def frozen_dt_module():
 
 
 # --------------------------------------------------------------------------------------------------------------------------------- the runs
-def run(root: str, tree_path: str) -> dict:
+def run(root: str, tree_path: str, warm_up: bool = False) -> dict:
     tree = json.load(open(tree_path))
     server = FakeRtdbServer(copy.deepcopy(tree))
     guard_network()
@@ -233,8 +242,21 @@ def run(root: str, tree_path: str) -> dict:
     OR.watchdog_stage = lambda *a, **k: {"hold": False}
     OR.cycle_executions_listed = lambda pol, executions, tokens, me=None, sleep=None: executions
     OR.brain_plan = lambda b, timeout=600: {"action": "PUBLISH", "reasons": ["inputs changed"]}
-    OR.start_job = lambda b, tokens: {"brainId": b, "how": "cloud-run-job", "ok": True, "execution": f"x/{b}-replay", "startedAt": iso(NOW)}
-    OR.run_in_process = lambda b, timeout=1800: {"brainId": b, "how": "in-process", "ok": True, "seconds": 1, "tail": ""}
+    from sector_brain_platform.rtdb import BrainRtdb as _Raw       # noqa: E402
+
+    def brain_writes(b):
+        """A Brain's own run, as another client: it publishes its registry row and health while the cycle is under way (one multi-path PATCH)."""
+        _Raw(server.url, brain_id=None).update({f"brains/{b}/lastSuccessfulRun": iso(NOW), f"brains/{b}/replayRun": f"{b}-replay",
+                                                 f"health/brains/{b}/status": "HEALTHY", f"health/brains/{b}/lastRunAt": iso(NOW)})
+
+    def start_job(b, tokens):
+        brain_writes(b)
+        return {"brainId": b, "how": "cloud-run-job", "ok": True, "execution": f"x/{b}-replay", "startedAt": iso(NOW)}
+
+    def run_in_process(b, timeout=1800):
+        brain_writes(b)
+        return {"brainId": b, "how": "in-process", "ok": True, "seconds": 1, "tail": ""}
+    OR.start_job, OR.run_in_process = start_job, run_in_process
     OR.run_shadow = lambda b, timeout=900: {"brainId": b, "ok": False, "exit": 2, "seconds": 0, "output": None}
 
     def scorer_in_process(cmd, capture_output=True, text=True, timeout=None, **kw):
@@ -253,6 +275,13 @@ def run(root: str, tree_path: str) -> dict:
         return types.SimpleNamespace(returncode=rc, stdout=out.getvalue(), stderr=err.getvalue())
     OR.subprocess = types.SimpleNamespace(run=scorer_in_process, TimeoutExpired=OR.subprocess.TimeoutExpired)
 
+    if warm_up:                                                    # a previous hour: its record (lastSeen) makes the measured cycle a quiet one
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            OR.main(["--publish-health", "--publish-engineering-status"])
+        with server.lock:
+            server.patches.clear()
+            server.gets.clear()
+            server.connections = 0
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
         rc = OR.main(["--publish-health", "--publish-engineering-status"])
@@ -273,14 +302,16 @@ def run(root: str, tree_path: str) -> dict:
             if node is not None:
                 plan[path] = {"replay": True, "v": node} if isinstance(node, dict) else node
     client = RtdbRestPublisherClient(pub_server.url, brain_id="lake-brain", armed=True)
+    from sector_brain_platform.publisher_live import security_model as SM   # noqa: E402
+    refused = sorted(k for k in plan if not SM.publisher_key_allowed("lake-brain", k))
+    plan = {k: v for k, v in plan.items() if k not in set(refused)}
     readback_before_apply = AP.readback(client, plan)
-    # apply exactly as the Publisher's single-update path does (the key guard is the Publisher's; bypass it for this synthetic plan)
-    client._db.update(plan)
+    client.update(plan)                                            # the Publisher client: its key guard, its DEFINITE/AMBIGUOUS mapping
     readback_after_apply = AP.readback(client, plan)
-    publisher = {"planKeys": len(plan), "mismatchBeforeApply": len(readback_before_apply), "mismatchAfterApply": readback_after_apply,
+    publisher = {"planKeys": len(plan), "keysRefusedByGuard": len(refused), "mismatchBeforeApply": len(readback_before_apply), "mismatchAfterApply": readback_after_apply,
                  "patches": list(pub_server.patches), "finalTreeSha256": sha(pub_server.tree), "gets": sum(pub_server.gets.values()),
                  "connections": pub_server.connections}
-    return {"engineRoot": root, "tree": os.path.basename(tree_path), "treeSha256": sha(tree), "cycle": cycle, "publisher": publisher}
+    return {"engineRoot": root, "tree": os.path.basename(tree_path), "treeSha256": sha(tree), "warmUp": warm_up, "cycle": cycle, "publisher": publisher}
 
 
 def compare(a: dict, b: dict) -> dict:
@@ -316,6 +347,7 @@ def main(argv=None) -> int:
     r.add_argument("--engine-root", required=True)
     r.add_argument("--tree", required=True)
     r.add_argument("--out", required=True)
+    r.add_argument("--warm-up", action="store_true", help="run one unmeasured cycle first (the quiet scenario)")
     c = sub.add_parser("compare")
     c.add_argument("before")
     c.add_argument("after")
@@ -325,7 +357,7 @@ def main(argv=None) -> int:
         print(f"tree: {a.out} sha256 {sha(json.load(open(a.out)))}")
         return 0
     if a.cmd == "run":
-        res = run(os.path.abspath(a.engine_root), a.tree)
+        res = run(os.path.abspath(a.engine_root), a.tree, a.warm_up)
         json.dump(res, open(a.out, "w"), indent=1, sort_keys=True)
         print(f"{a.out}: cycle exit {res['cycle']['exit']}, {len(res['cycle']['patches'])} writes, {res['cycle']['gets']} GETs, "
               f"{res['cycle']['connections']} connections; publisher {res['publisher']['planKeys']} keys, {res['publisher']['gets']} GETs, "

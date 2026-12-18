@@ -787,6 +787,7 @@ def main(argv=None) -> int:
 
     # 2. plan: the decision model (engine mode, active/parked, dependencies, material change) says what MAY run; the legacy TIME/plan logic only
     #    describes what is stale. Parked Brains are not even asked for a plan (a plan can cost provider/Engine calls).
+    live.new_phase()                                             # registry and health are read together, after the GCP listing and watchdog wait
     brains = live.get("brains") or {}
     health = live.get("health/brains") or {}
     state = live.get("control/orchestrator") or {}
