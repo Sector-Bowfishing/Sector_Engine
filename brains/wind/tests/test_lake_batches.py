@@ -1,0 +1,319 @@
+"""Wind lake batches (sector_wind/brain/lake_batches.py, owner direction Sector_Ops #51 2026-12-17): every batch OFF; point states only for an
+enabled batch. Local only: tmp stores, stubbed GRIB, no network, no database.
+
+(a) with no batch enabled, the write set and the sealed artifact for the existing fixtures (4 live lakes; + national profiled lakes) are byte-for-byte
+    those of main. GOLDEN was produced by wind_batch_fixture.digests() on main f913dfaf, before this change. Regenerate it only together with an
+    INTENDED change to Wind's default output, and say so in that PR.
+(b) enabling a batch (test batch file) produces point states only for that batch's lakes, inside Wind's owned paths and the watchdog list.
+(c) the committed batch file covers every directory lake exactly once and never the 4 live lakes; it is what the generator builds."""
+import copy
+import json
+import os
+import sys
+from datetime import timedelta
+
+import numpy as np
+import pytest
+
+import test_brain as TB
+import wind_batch_fixture as F
+from sector_wind import grib, ingest, live
+from sector_wind.brain import contract as C
+from sector_wind.brain import lake_batches as LB
+from sector_wind.brain.lakes import WIND_LAKE_IDS
+from sector_wind.brain.state import build_state
+from sector_wind.store import LocalStore
+
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+OPS = os.path.join(ROOT, "tools", "ops")
+if os.path.isdir(OPS) and OPS not in sys.path:                                   # absent in the Wind package gate's clean copy: those tests skip
+    sys.path.insert(0, OPS)
+try:
+    import wind_watchdog_lakes as WL                                             # the staged fragment's path comes from its own generator
+    WATCHDOG = WL.STAGE
+except ImportError:
+    WATCHDOG = os.path.join(OPS, "missing")
+LIVE_KEYS = {C.lake_key(lid) for lid in WIND_LAKE_IDS.values()}
+
+GOLDEN = {   # main f913dfaf: wind_batch_fixture.digests(baseline_store(national=...), test_brain.DIRECTORY), SECTOR_WIND_BUILD=wind-batch-test
+    False: {"patches": "50447d9ae806fd5b5f2d62f26b7adafc732ada9e1db1c6f06371785d75d430a8",
+            "artifact": "e009cb8448c2c5012610c6b9061a2b42eddadcf35cf35c21d3f103a55d06a0ee"},
+    True: {"patches": "ad110ee4c14797f8b3e99e4b1ba3e18b79afa45f5e541c525b39fc688a37e410",
+           "artifact": "15c6e3216c27e66327047eb6e278f8567633161ef53c4db69f7814a9f30d88ec"},
+}
+
+
+@pytest.fixture(autouse=True)
+def fixed_env(monkeypatch):
+    monkeypatch.setenv("SECTOR_WIND_BUILD", F.BUILD)
+    monkeypatch.delenv(LB.ENV, raising=False)
+
+
+# ── (a) default OFF: byte-for-byte unchanged versus main ──────────────────────────────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize("national", [False, True])
+def test_default_off_write_set_and_artifact_are_main_byte_for_byte(tmp_path, national, monkeypatch):
+    def no_read(*a, **k):
+        raise AssertionError("with no batch enabled the batch file must not be read")
+    monkeypatch.setattr(LB, "load", no_read)
+    st = F.baseline_store(tmp_path / "a", national)
+    assert F.digests(st, TB.DIRECTORY) == GOLDEN[national]
+    monkeypatch.setenv(LB.ENV, " , ")                                     # an empty setting is still "all off"
+    assert F.digests(F.baseline_store(tmp_path / "b", national), TB.DIRECTORY) == GOLDEN[national]
+    rep, patches, built = F.seal(F.baseline_store(tmp_path / "c", national), TB.DIRECTORY, point_batches=[])
+    assert rep["ok"] and "points" not in rep and "pointErrors" not in rep
+    assert {"patches": F.sha(F._strip(patches)), "artifact": F.sha(built.artifact)} == GOLDEN[national]
+    if national:
+        flat = {k: v for p in patches for k, v in p.items()}
+        assert flat["lakeFleet/Wilson_Lake_KS/readiness/wind"] == "PROFILED" and "lakes/Wilson_Lake_KS/profiles/wind" in flat
+
+
+def test_hourly_ingest_unchanged_when_off(tmp_path, monkeypatch):
+    seen = []
+    _stub_live(monkeypatch, seen)
+    monkeypatch.setattr(LB, "load", lambda *a, **k: (_ for _ in ()).throw(AssertionError("read")))
+    s = live.run_hourly(LocalStore(str(tmp_path)), {"lakes": {"guntersville": {"bbox": [-86.5, 34.3, -85.6, 34.9]}}}, TB.NOW)
+    assert "pointLakes" not in s and "pointErrors" not in s
+    assert {tuple(c) for c in seen} == {("guntersville",), ("bundle", "guntersville")}
+
+
+# ── (c) the committed batch file ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+def _doc():
+    return json.load(open(LB.FILE, encoding="utf-8"))
+
+
+def test_every_batch_is_off_and_the_setting_defaults_empty():
+    doc = _doc()
+    LB.validate(doc)
+    assert doc["batches"] and all(b["enabled"] is False for b in doc["batches"])
+    assert LB.enable_list({}) == [] and LB.enable_list({LB.ENV: ""}) == []
+    assert LB.enable_list({LB.ENV: "batch-01-national-pass, batch-03-northeast-1"}) == ["batch-01-national-pass", "batch-03-northeast-1"]
+    assert LB.active_lakes([]) == {}
+    with pytest.raises(LB.BatchError, match="not approved"):
+        LB.active_lakes(["batch-01-national-pass"], doc=doc)       # listed in the setting, still "enabled": false in the reviewed file
+
+
+def test_packaged_batch_file_is_refused_until_a_release_lists_it():
+    rel = json.load(open(os.path.join(ROOT, "brains", "wind", "runtime", "knowledge-release.json")))
+    assert LB.RELEASE_PATH not in [f["path"] for f in rel["files"]]             # this change does not touch the knowledge release
+    with pytest.raises(LB.BatchError, match="knowledge release"):
+        LB.load()
+
+
+def test_batch_file_covers_every_directory_lake_exactly_once_and_never_a_live_lake():
+    if not os.path.exists(WATCHDOG):
+        pytest.skip("repo tools/ops is not in this copy")
+    doc = _doc()
+    keys = [l["key"] for b in doc["batches"] for l in b["lakes"]]
+    watchdog = json.load(open(WATCHDOG))["watchdog"]["lakes"]
+    assert len(keys) == len(set(keys)) == doc["lakeCount"] == len(watchdog) - 4
+    assert set(keys) == set(watchdog) - LIVE_KEYS
+    assert not set(keys) & LIVE_KEYS and sorted(doc["excludedLive"]) == sorted(LIVE_KEYS)
+    assert all(b["lakeCount"] == len(b["lakes"]) <= 100 for b in doc["batches"])
+    ids = [b["id"] for b in doc["batches"]]
+    assert ids[0] == "batch-01-national-pass" and ids[1] == "batch-02-national-flagged" and ids[-1].endswith("outside-conus")
+    assert {l["state"] for l in doc["batches"][-1]["lakes"]} == {"AK", "HI"} and doc["batches"][-1]["domain"] == LB.DOMAIN_OUTSIDE
+    for b in doc["batches"][2:-1]:                                                 # regional batches keep states whole
+        others = {l["state"] for o in doc["batches"][2:-1] if o is not b for l in o["lakes"]}
+        assert not ({l["state"] for l in b["lakes"]} & others)
+
+
+def test_batch_file_is_what_the_generator_builds():
+    if not os.path.exists(WATCHDOG):
+        pytest.skip("repo tools/ops is not in this copy")
+    import wind_lake_batches as G
+    assert G.main(["--check"]) == 0
+    doc = G.build()
+    nat = json.load(open(G.NATIONAL))
+    passed = {m["lakeId"] for m in nat["lakes"] if m["status"] == "PASS" and m["tableSha256"]}
+    flagged = {m["lakeId"] for m in nat["lakes"] if m["status"] == "FLAGGED" and m["tableSha256"]}
+    b1, b2 = ({l["lakeId"] for l in b["lakes"]} for b in doc["batches"][:2])
+    assert b1 == {x for x in passed if x.split("|")[1] not in ("AK", "HI")}
+    assert b2 == {x for x in flagged if x.split("|")[1] not in ("AK", "HI")}
+
+
+# ── (b) an enabled batch: point states for exactly its lakes ─────────────────────────────────────────────────────────────────────────────────────
+EXTRA = [{"id": "Canyon Lake|TX", "name": "Canyon Lake", "state": "TX", "lat": 29.87, "lon": -98.22},
+         {"id": "Lake Point|OK", "name": "Lake Point", "state": "OK", "lat": 35.5, "lon": -97.5}]
+DIRECTORY_X = TB.DIRECTORY + EXTRA
+
+
+def _entry(d):
+    return {"key": C.lake_key(d["id"]), "lakeId": d["id"], "state": d["state"], "lat": d["lat"], "lon": d["lon"]}
+
+
+def _test_doc():
+    by = {d["id"]: d for d in DIRECTORY_X}
+    batch = lambda bid, en, ids: {"id": bid, "enabled": en, "domain": LB.DOMAIN_CONUS, "why": "test", "lakes": [_entry(by[i]) for i in ids]}  # noqa: E731
+    return {"schema": LB.SCHEMA, "batches": [batch("batch-a", True, ["Wilson Lake|KS", "Canyon Lake|TX"]),
+                                             batch("batch-b", True, ["Lake Point|OK"]),
+                                             batch("batch-c", False, ["Lake St. Clair|MI"])]}
+
+
+def _point_archive(st, d, speed=7.0, direction=180.0):
+    """The archive objects the ingest writes for one point lake (same shapes as test_brain.make_store, under the lake key)."""
+    k = C.lake_key(d["id"])
+    st.put_json(f"grids/nbm/{k}.json", TB._grid(d["lat"], d["lon"])); st.put_json(f"grids/rtma/{k}.json", TB._grid(d["lat"], d["lon"]))
+    init = TB.NOW.replace(minute=0) - timedelta(hours=1)
+    steps = [{"leadHours": L, "validTime": C.iso(init + timedelta(hours=L)), "speedMS": TB._arr(speed), "dirFromDeg": TB._arr(direction),
+              "gustMS": TB._arr(speed + 3)} for L in range(1, 31)]
+    st.put_json(f"nbm/{k}/{init:%Y%m%d%H}.json.gz", {"kind": "forecast", "model": "NBM", "modelVersion": "NBM v5.0", "initTime": C.iso(init),
+                                                     "retrievedAt": C.iso(init + timedelta(minutes=62)), "status": "complete",
+                                                     "grid": f"grids/nbm/{k}.json", "steps": steps})
+    for q in range(0, 14 * 4):
+        ts = TB.NOW.replace(minute=15) - timedelta(minutes=15 * q)
+        st.put_json(f"rtma/{k}/{ts:%Y%m%d}/{ts:%H%M}.json.gz", {"kind": "analysis", "analysisTime": C.iso(ts), "retrievedAt": C.iso(ts + timedelta(minutes=20)),
+                                                                 "grid": f"grids/rtma/{k}.json", "speedMS": TB._arr(speed), "dirFromDeg": TB._arr(direction),
+                                                                 "gustMS": TB._arr(speed + 2)})
+
+
+def _store_x(path):
+    st = TB.make_store(path)
+    F.add_national(st, [("Wilson Lake|KS", "PASS"), ("Lake St. Clair|MI", "FLAGGED")])
+    for d in DIRECTORY_X[4:]:
+        _point_archive(st, d)
+    return st
+
+
+def _flat(patches):
+    return {k: v for p in patches for k, v in p.items()}
+
+
+def test_enabled_batch_writes_point_states_for_exactly_its_lakes(tmp_path, monkeypatch):
+    doc = _test_doc()
+    monkeypatch.setattr(LB, "load", lambda path=None: (LB.validate(doc), doc)[1])
+    rep0, p0, _ = F.seal(_store_x(tmp_path / "off"), DIRECTORY_X, point_batches=[])
+    rep, patches, built = F.seal(_store_x(tmp_path / "on"), DIRECTORY_X, point_batches=["batch-a"])
+    assert rep0["ok"] and rep["ok"], rep.get("errors")
+    assert rep["pointErrors"] == [] and set(rep["points"]) == {"Wilson Lake|KS", "Canyon Lake|TX"}
+    flat, flat0 = _flat(patches), _flat(p0)
+    states = {k.split("/")[1] for k in flat if k.endswith("/states/wind")}
+    assert states == LIVE_KEYS | {"Wilson_Lake_KS", "Canyon_Lake_TX"}               # not Lake_Point_OK (batch-b, not in the setting), not St. Clair
+    for k in LIVE_KEYS:                                                            # the live lakes' states are unchanged by the batch
+        assert flat[f"lakes/{k}/states/wind"] == flat0[f"lakes/{k}/states/wind"]
+    for k in ("Wilson_Lake_KS", "Canyon_Lake_TX"):
+        s = flat[f"lakes/{k}/states/wind"]
+        assert s["stateSchema"] == C.STATE_SCHEMA and set(flat[f"lakes/Wheeler_AL/states/wind"]) <= set(s)   # the live contract, plus the marking
+        assert set(s) - set(flat["lakes/Wheeler_AL/states/wind"]) == {"spatialBasis", "pointState"}
+        assert s["spatialBasis"] == "POINT" and s["pointState"]["batchId"] == "batch-a"
+        assert s["kind"] == "analysis" and s["analysis"]["product"].startswith("RTMA") and s["observation"] is None   # an analysis, never observed
+        assert s["provenance"]["readiness"] == "POINT_STATE" and "pointStateNotLakeBox" in s["provenance"]["qualityFlags"]
+        assert s["sustainedMph"] == pytest.approx(7.0 / 0.44704, abs=0.06)
+        assert flat[f"snapshots/{k}/latest/wind"] == s
+        assert flat[f"lakeFleet/{k}/readiness/wind"] == "POINT_STATE"
+        assert flat[f"lakeFleet/{k}/slots/wind"]["spatialBasis"] == "POINT"
+    kansas, texas = flat["lakes/Wilson_Lake_KS/states/wind"], flat["lakes/Canyon_Lake_TX/states/wind"]
+    assert kansas["exposure"] and kansas["surfaceState"] and kansas["pointState"]["exposure"].startswith("frozen national fetch table")
+    assert texas["exposure"] is None and texas["pointState"]["exposure"] is None and "fetchTablesUnavailable" in texas["provenance"]["qualityFlags"]
+    assert flat["lakeFleet/Lake_Point_OK/readiness/wind"] == "DISCOVERED" and flat["lakeFleet/Lake_St_Clair_MI/readiness/wind"] == "PROFILED"
+    reg = flat["brains/wind"]
+    assert reg["readinessCounts"]["POINT_STATE"] == 2 and reg["supportedLakeCount"] == 6 and "POINT_STATE" in reg["readinessDefinitions"]
+    assert reg["breakdowns"]["pointState"] == {"batches": {"batch-a": 2}, "lakes": 2, "stale": 0, "errors": 0, "latestError": None}
+    # Wind-owned paths only: the adapter's isolation rule, the Publisher's Wind schemas (nothing unsupported) and the staged watchdog bound.
+    assert not [p for p in flat if not TB._allowed(p)]
+    assert built.artifact and built.unsupported == []
+    from sector_brain_platform.cycle_watchdog import LAKE_PATH
+    written = {m.group(1) for s in built.artifact["sections"] for mu in s["mutations"] for m in [LAKE_PATH.match(mu["path"])] if m}
+    assert written <= {C.lake_key(d["id"]) for d in DIRECTORY_X}
+    if os.path.exists(WATCHDOG):
+        real = set(json.load(open(WATCHDOG))["watchdog"]["lakes"])
+        assert all(C.lake_key(l["lakeId"]) in real for b in _doc()["batches"] for l in b["lakes"])   # every real batch lake is on the watchdog list
+
+
+@pytest.mark.parametrize("enabled, why", [(["batch-c"], "not approved"), (["nope"], "unknown batch")])
+def test_refused_batch_never_blocks_the_live_lakes(tmp_path, monkeypatch, enabled, why):
+    doc = _test_doc()
+    monkeypatch.setattr(LB, "load", lambda path=None: doc)
+    rep, patches, built = F.seal(_store_x(tmp_path), DIRECTORY_X, point_batches=enabled)
+    assert rep["ok"] and rep["points"] == {} and why in rep["pointErrors"][0]
+    flat = _flat(patches)
+    assert {k.split("/")[1] for k in flat if k.endswith("/states/wind")} == LIVE_KEYS
+    assert flat["brains/wind"]["breakdowns"]["pointState"]["errors"] == 1 and "POINT_STATE" not in flat["brains/wind"]["readinessDefinitions"]
+
+
+def test_moved_directory_coordinate_is_refused(tmp_path, monkeypatch):
+    doc = _test_doc()
+    monkeypatch.setattr(LB, "load", lambda path=None: doc)
+    moved = [dict(d) for d in DIRECTORY_X]
+    next(d for d in moved if d["id"] == "Canyon Lake|TX")["lat"] += 0.2
+    rep, patches, _ = F.seal(_store_x(tmp_path), moved, point_batches=["batch-a"])
+    assert rep["ok"] and set(rep["points"]) == {"Wilson Lake|KS"} and "moved" in rep["pointErrors"][0]
+    assert "lakes/Canyon_Lake_TX/states/wind" not in _flat(patches)
+
+
+# ── ingest: point cut-outs ride on the SAME GRIB reads ───────────────────────────────────────────────────────────────────────────────────────────
+def _stub_live(monkeypatch, seen):
+    monkeypatch.setattr(live, "latest_nbm_cycle", lambda now=None, max_back_h=4: TB.NOW.replace(minute=0))
+    monkeypatch.setattr(live, "ingest_nbm_cycle", lambda store, cfg, c, leads, q: seen.append(list(cfg["lakes"])) or {})
+    monkeypatch.setattr(live, "ingest_rtma", lambda store, cfg, t: seen.append(list(cfg["lakes"])) or {})
+    monkeypatch.setattr(live, "ingest_metar_day", lambda store, cfg, d: 0)
+    monkeypatch.setattr(live, "write_latest_bundle", lambda store, lake, now: seen.append(("bundle", lake)) or {})
+
+
+def test_hourly_run_adds_enabled_point_lakes_to_the_ingest_only(tmp_path, monkeypatch):
+    doc = _test_doc()
+    monkeypatch.setattr(LB, "load", lambda path=None: doc)
+    seen = []
+    _stub_live(monkeypatch, seen)
+    s = live.run_hourly(LocalStore(str(tmp_path)), {"lakes": {"guntersville": {"bbox": [-86.5, 34.3, -85.6, 34.9]}}}, TB.NOW, point_batches=["batch-a"])
+    ingests = [c for c in seen if c[0] != "bundle"]
+    assert ingests and all(c == ["guntersville", "Canyon_Lake_TX", "Wilson_Lake_KS"] for c in ingests)   # live lake first (decoder self-check box)
+    assert [c for c in seen if c[0] == "bundle"] == [("bundle", "guntersville")]                        # no inspector bundle for point lakes
+    assert s["pointLakes"] == {"batches": ["batch-a"], "lakes": 2, "ingested": 2} and s["errors"] == []
+    s2 = live.run_hourly(LocalStore(str(tmp_path / "x")), {"lakes": {"guntersville": {"bbox": [-86.5, 34.3, -85.6, 34.9]}}}, TB.NOW,
+                         point_batches=["batch-c"])
+    assert "not approved" in s2["pointErrors"][0] and s2["errors"] == []
+
+
+KEY = "lambert:40x40:34.0:-87.0:2500"
+
+
+class _Field:
+    def __init__(self, values):
+        self.values = np.asarray(values, float)
+        self.missing = np.zeros(self.values.size, bool)
+        self.grid_key = KEY
+
+
+def test_ingest_cuts_point_lakes_from_the_same_fields_and_the_state_reads_them(tmp_path, monkeypatch):
+    lat = np.repeat(np.linspace(34.0, 35.0, 40), 40)
+    lon = np.tile(np.linspace(-87.0, -86.0, 40), 40)
+    grib._GRIDS[KEY] = (lat, lon)
+    reads = []
+
+    def field(url, ent, var, tail="", step=None):
+        reads.append((url, var, tail))
+        return _Field(np.full(1600, {"WIND": 6.0, "WDIR": 200.0, "GUST": 9.0}[var]))
+    monkeypatch.setattr(ingest, "read_idx", lambda url: [])
+    monkeypatch.setattr(ingest, "_field", field)
+    monkeypatch.setattr(ingest, "row_scramble_ratio", lambda v, c, nx: 1.0)
+    base = {"lakes": {"guntersville": {"bbox": [-86.459, 34.235, -85.559, 35.088]}}, "stations": {}}
+    pt = {"Point_Lake_AL": {"lakeId": "Point Lake|AL", "lat": 34.5, "lon": -86.5, "state": "AL", "batch": "batch-a", "domain": LB.DOMAIN_CONUS}}
+    init = TB.NOW.replace(minute=0) - timedelta(hours=1)
+    when = TB.NOW.replace(minute=0)
+
+    def run(cfg, root):
+        reads.clear(); st = LocalStore(str(root))
+        ingest.ingest_nbm_cycle(st, cfg, init, leads=[1, 2, 3], with_qmd=False)
+        ingest.ingest_rtma(st, cfg, when)
+        return st, list(reads)
+    _, reads_live = run(base, tmp_path / "live")
+    st, reads_pts = run(LB.ingest_config(base, pt), tmp_path / "pts")
+    assert reads_pts == reads_live                                                  # zero extra GRIB byte-range reads for the point lake
+    g = st.get_json("grids/nbm/Point_Lake_AL.json")
+    assert 4 <= len(g["cells"]) <= 40                                               # a small cut-out around the point, not a lake box
+    assert st.get_json(f"nbm/Point_Lake_AL/{init:%Y%m%d%H}.json.gz")["status"] == "complete"
+    s, _, meta = build_state(st, base, "Point_Lake_AL", "Point Lake|AL", {"lat": 34.5, "lon": -86.5}, TB.NOW, None, "test")
+    assert s["kind"] == "analysis" and s["sustainedMph"] == pytest.approx(6.0 / 0.44704, abs=0.06) and s["directionDeg"] == 200
+
+
+def test_point_bbox_and_outside_conus_lakes_are_not_ingested():
+    w, s, e, n = LB.point_bbox(45.0, -100.0)
+    assert (n - s) == pytest.approx(0.1) and (e - w) == pytest.approx(0.1 / np.cos(np.radians(45.0)), abs=1e-4)
+    pts = {"A_AK": {"lakeId": "A|AK", "lat": 61.0, "lon": -150.0, "batch": "b", "domain": LB.DOMAIN_OUTSIDE},
+           "B_TX": {"lakeId": "B|TX", "lat": 30.0, "lon": -97.0, "batch": "b", "domain": LB.DOMAIN_CONUS}}
+    assert list(LB.ingest_lakes(pts)) == ["B_TX"]
+    with pytest.raises(LB.BatchError):
+        LB.ingest_config({"lakes": {"B_TX": {}}}, pts)
+    bad = copy.deepcopy(_test_doc()); bad["batches"][0]["lakes"].append(_entry(TB.DIRECTORY[0]))     # a live lake in a batch
+    with pytest.raises(LB.BatchError):
+        LB.validate(bad)

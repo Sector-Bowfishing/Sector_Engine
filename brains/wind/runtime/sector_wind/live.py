@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from . import DECODER_VERSION, SCHEMA
 from .ingest import (DEFAULT_LEADS, ingest_metar_day, ingest_nbm_cycle, ingest_rtma, latest_nbm_cycle)
 from . import points, pw15
+from .brain import lake_batches
 from .sample import iso
 
 NBM_CATCHUP_H = 4
@@ -37,11 +38,22 @@ def _complete(store, key) -> bool:
     return bool(o) and o.get("status") == "complete"
 
 
-def run_hourly(store, cfg: dict, now: datetime | None = None, leads=DEFAULT_LEADS) -> dict:
+def run_hourly(store, cfg: dict, now: datetime | None = None, leads=DEFAULT_LEADS, point_batches: list[str] | None = None) -> dict:
+    """point_batches: the enabled lake batches (brain/lake_batches.py); None reads the single setting WIND_POINT_BATCHES (default empty = all off).
+    With none enabled nothing below changes. With some, their point cut-outs ride on the SAME NBM / RTMA-RU downloads (no extra GRIB read)."""
     now = now or datetime.now(timezone.utc)
     t0 = time.time()
-    lakes = list(cfg["lakes"])
     summary = {"schema": SCHEMA, "runAt": iso(now), "decoderVersion": DECODER_VERSION, "nbm": {}, "rtma": {}, "metar": {}, "errors": []}
+    icfg = cfg                                   # the ingest cut-outs: the live lakes, plus point lakes of enabled batches (appended after them)
+    try:
+        pts = lake_batches.active_lakes(point_batches)
+        if pts:
+            icfg = lake_batches.ingest_config(cfg, pts)
+            summary["pointLakes"] = {"batches": sorted({p["batch"] for p in pts.values()}), "lakes": len(pts),
+                                     "ingested": len(icfg["lakes"]) - len(cfg["lakes"])}
+    except Exception as e:                       # a refused / broken batch never stops the live lakes' ingest; it is reported on its own
+        summary["pointErrors"] = [f"point batches: {e!r}"]
+    lakes = list(icfg["lakes"])
     # NBM: newest published cycle, plus any of the previous hours not yet archived for every lake.
     # Early exit (cost work 2026-10-13): a cycle whose archive object is `complete` for every lake — the
     # newest included — is never re-read. One small GET per lake replaces ~3 min of GRIB reads when the
@@ -57,7 +69,7 @@ def run_hourly(store, cfg: dict, now: datetime | None = None, leads=DEFAULT_LEAD
                 summary["nbmSkipped"].append(iso(c))
                 continue
             try:
-                summary["nbm"][iso(c)] = ingest_nbm_cycle(store, cfg, c, leads, True)
+                summary["nbm"][iso(c)] = ingest_nbm_cycle(store, icfg, c, leads, True)
             except Exception as e:
                 summary["errors"].append(f"NBM {iso(c)}: {e!r}")
         summary["newestNbmAlreadyArchived"] = iso(newest) in summary["nbmSkipped"]
@@ -86,7 +98,7 @@ def run_hourly(store, cfg: dict, now: datetime | None = None, leads=DEFAULT_LEAD
         if all(store.exists(_rtma_key(l, t)) for l in lakes):
             continue
         try:
-            summary["rtma"][iso(t)] = ingest_rtma(store, cfg, t)
+            summary["rtma"][iso(t)] = ingest_rtma(store, icfg, t)
         except Exception as e:
             summary["errors"].append(f"RTMA {iso(t)}: {e!r}")
     # METAR: today and (early in the UTC day) yesterday, refreshed every run.
@@ -95,8 +107,8 @@ def run_hourly(store, cfg: dict, now: datetime | None = None, leads=DEFAULT_LEAD
             summary["metar"][str(d)] = ingest_metar_day(store, cfg, datetime(d.year, d.month, d.day, tzinfo=timezone.utc))
         except Exception as e:
             summary["errors"].append(f"METAR {d}: {e!r}")
-    # Latest bundles for the master inspector.
-    for lake in lakes:
+    # Latest bundles for the master inspector (the live lakes only; point lakes have no inspector bundle).
+    for lake in cfg["lakes"]:
         try:
             summary.setdefault("bundles", {})[lake] = write_latest_bundle(store, lake, now)
         except Exception as e:
