@@ -1,4 +1,4 @@
-"""shadow_cycle.py: one hourly cycle of the Wind Pulse shadow (wind-pulse-shadow-v1). Seal (no --emit, --read-rtdb), copy the sealed object to a
+"""tools/ops/wind_shadow_cycle.py: one hourly cycle of the Wind Pulse shadow (wind-pulse-shadow-v1). Seal (no --emit, --read-rtdb), copy the sealed object to a
 plain .json the report can read, then re-seal once per UTC day of the named window. Subprocesses are faked: nothing here runs Wind, reads a
 database or the network."""
 from __future__ import annotations
@@ -6,7 +6,10 @@ from __future__ import annotations
 import json
 import os
 
-import shadow_cycle as C
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import wind_shadow_cycle as C                                                        # noqa: E402
 
 KEY = "artifacts/wind/abc123/artifact.json"
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """One hourly cycle of Wind's 7-day Pulse shadow (protocol wind-pulse-shadow-v1, docs/architecture/production/WIND_PULSE_SHADOW_PROTOCOL_V1.md).
 
-Pulse's sandbox lets a job write only its own run folder and its own data folder, so one job does both things the protocol asks of Pulse:
+Pulse's sandbox lets a job write only its own run folder and its own data folder, so one job does both things the protocol asks of Pulse.
+It lives in tools/ops (beside the runner), not in Wind's shipped runtime, which carries only code its production entry points reach:
 
   1. the shadow seal: `artifact_entry.py --store local:ARCHIVE --artifact-dir ARTIFACTS --read-rtdb`, WITHOUT --emit (no hand-off, no upload),
      then a plain copy of the sealed artifact to SEALS/<artifactId>.json (create-only). The local artifact store keeps each object as
@@ -13,7 +14,7 @@ Pulse's sandbox lets a job write only its own run folder and its own data folder
      when Michael names the start) and seals generated before it are never re-sealed, so a warm-up seal on the start date cannot use up
      that day's re-seal. With no WINDOW_START file the job seals and copies but re-seals nothing.
 
-  python shadow_cycle.py --store local:DIR --artifact-dir DIR --seals DIR --reseals DIR --window-start-file FILE
+  python tools/ops/wind_shadow_cycle.py --store local:DIR --artifact-dir DIR --seals DIR --reseals DIR --window-start-file FILE
 env: BRAIN_ACCESS_TOKEN (the runner's READ token, GET only), SECTOR_ENGINE_COMMIT
 
 Nothing here writes a database, a bucket or a policy, and nothing is handed off: there is no --emit. Both steps are the unchanged Engine code.
@@ -31,7 +32,9 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SHADOW_TOOL = os.path.normpath(os.path.join(HERE, "..", "..", "..", "tools", "ops", "wind_pulse_shadow.py"))
+ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+SHADOW_TOOL = os.path.join(HERE, "wind_pulse_shadow.py")
+ARTIFACT_ENTRY = os.path.join(ROOT, "brains", "wind", "runtime", "artifact_entry.py")
 
 
 def _run(argv: list[str]) -> tuple[int, str]:
@@ -98,7 +101,7 @@ def cycle(store: str, artifact_dir: str, seals: str, reseals: str, window_start_
     if not store.startswith("local:"):
         print("REFUSED: --store must be local:DIR", file=sys.stderr)
         return 2
-    rc, out = run([sys.executable, "-B", os.path.join(HERE, "artifact_entry.py"), "--store", store, "--artifact-dir", artifact_dir, "--read-rtdb"])
+    rc, out = run([sys.executable, "-B", ARTIFACT_ENTRY, "--store", store, "--artifact-dir", artifact_dir, "--read-rtdb"])
     if rc != 0:
         return rc
     ref = _seal_reference(out)
