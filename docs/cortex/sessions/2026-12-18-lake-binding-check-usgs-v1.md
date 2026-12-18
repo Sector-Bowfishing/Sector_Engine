@@ -16,7 +16,7 @@ Cortex tooling was not available in this cloud session, so the briefing, `ops-ch
 On the answers both services gave at the same moment on 2026-10-07, 12 single-sensor gauges (3 of them lake elevations) give the check the same level within 0.05 ft.
 
 **At gauges with several sensors the two can differ by feet.** Of the other 6 recorded gauges, 3 do: 08048922 (v1 6.02, legacy 7.53), 08050350 (3.63, 16.08) and
-08091250 (7.65, 15.93). Legacy takes the first sensor listed; v1 takes the one USGS marks Primary. At 08048922 both are marked Primary, so v1's pick falls to the
+08091250 (7.65, 15.93). Legacy joins the sensors' readings and takes the last sensor listed; v1 takes the one USGS marks Primary. At 08048922 both are marked Primary, so v1's pick falls to the
 sublocation and start date. A result that flips between the two modes at such a gauge needs a look at the station page, not a rebinding.
 
 ## Limits
@@ -39,3 +39,5 @@ sublocation and start date. A result that flips between the two modes at such a 
 
 Round 1 (10b383e8): CLEAN, 0 HIGH, 0 MEDIUM, 6 LOW. Defaults were the same as main on 10 answers in every mode. Fixed: the refusal reason is now shown, the default
 reader is tested, and the multi-sensor and unit limits above were added.
+
+Round 2 (84545f5e): code and tests clean; one wrong sentence about which sensor legacy takes, corrected here as the reviewer worded it.
