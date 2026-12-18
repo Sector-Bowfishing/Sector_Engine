@@ -41,6 +41,32 @@
       "status": "LEGACY_BASELINE",
       "reviewPhase": "Phase 6 (Clarity; RA-17 classification, blocked by D4)",
       "createdBy": "Phase 1B baseline"
+    },
+    {
+      "path": "jobs/lake-brain/validation/operator_truth/discovered_t1.json",
+      "component": "Lake Brain (operator-truth v3, research evidence)",
+      "status": "APPROVED",
+      "reviewPhase": "None planned: frozen evidence. Any change of bytes needs a new owner approval",
+      "createdBy": "Michael, 2026-12-18, Sector_Ops #51 comment 7829886722 (item 3)",
+      "version": "lake-operator-truth-v3",
+      "reason": "Hash-pinned candidate table named by the t1 fetch and the v3 freeze; replacing it would break their provenance.",
+      "source": "The #327 USGS table and census run 1 metadata, pinned in ADMISSIONS_v3.json",
+      "generator": "jobs/lake-brain/validation/operator_truth/adapt_tables_v3.py",
+      "rebuild": "adapt_tables_v3.py t1 --check",
+      "sha256": "8f82c039a4a0736de39d272a909d254e8ee2a75d88c3a9c6192ef26200de70ac"
+    },
+    {
+      "path": "jobs/lake-brain/validation/operator_truth/sample_v3.json",
+      "component": "Lake Brain (operator-truth v3, research evidence)",
+      "status": "APPROVED",
+      "reviewPhase": "None planned: frozen evidence. Any change of bytes needs a new owner approval",
+      "createdBy": "Michael, 2026-12-18, Sector_Ops #51 comment 7829886722 (item 3)",
+      "version": "lake-operator-truth-v3",
+      "reason": "Hash-pinned frozen sample of the v3 evaluation, named by FREEZE_v3.json; replacing it would break its provenance.",
+      "source": "The bound list, the admitted tables and census run 1 metadata",
+      "generator": "jobs/lake-brain/validation/operator_truth/build_sample_v3.py",
+      "rebuild": "build_sample_v3.py --census-dir DIR --check",
+      "sha256": "83345d05dd6efa9e38c37f9b0e53d7ea518b1f73765b229f138e85cffd0db8e2"
     }
   ]
 }

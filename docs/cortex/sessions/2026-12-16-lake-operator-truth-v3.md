@@ -189,6 +189,10 @@ robots states are in the manifest's `robots` block and are checked before the fr
   failing t1 pairs carry a D4 datum flag, and most of the other 19 are gage-height series (stage, not elevation), so these failures
   mostly measure reference mismatch, not Brain error. No validation value proposed; nothing published or changed. The result folder is
   registered as research item `operator-truth-v3-result-2026-12-17` (sha256-tree-v1 `f9564aff…bce`); manifest task DONE.
+- **F9 decided (owner, 2026-12-18, Sector_Ops #51 comment 7829886722, item 3): a hash-pinned exception for exactly
+  `discovered_t1.json` and `sample_v3.json`.** Recorded as `APPROVED` with their sha256 in `tools/architecture/large_file_exceptions.json`
+  by the approved-work runner (cloud session; Cortex not available there). The report now flags an `APPROVED` file with no pin or with changed
+  bytes. The 1 MB rule is unchanged for every other file, and neither data file was touched. He did not approve merging #324.
 - Nothing deleted. No status, score, rubric, binding, accepted list, live setting or database changed. Nothing on the MacBook Pro.
 
 ## Closeout
