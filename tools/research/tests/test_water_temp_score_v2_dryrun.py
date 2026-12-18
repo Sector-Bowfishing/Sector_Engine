@@ -208,3 +208,7 @@ def test_a_variant_spelling_of_a_sealed_lake_refuses_to_run(t1, facts):
     with pytest.raises(SystemExit, match="REFUSED"):
         R.evaluate(t1, _rubric(), json.load(open(EXCL)), facts, ("2025-11-01", "2026-10-25"))
     assert R.normalise_lake_id("Lake Murray (SC)|SC") == "lakemurraysc"
+    sel["lakes"]["Guntersville Lake|AL"] = sel["lakes"].pop("Cheney  Reservoir |KS")          # base name contains a sealed one
+    json.dump(sel, open(sel_path, "w"))
+    with pytest.raises(SystemExit, match="Guntersville"):
+        R.evaluate(t1, _rubric(), json.load(open(EXCL)), facts, ("2025-11-01", "2026-10-25"))

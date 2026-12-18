@@ -46,7 +46,7 @@ Repository: github.com/Sector-Bowfishing/Sector_Engine · Branch: cortex/water-t
 ## 4. Verification
 | Check | Command | Result (actual) |
 |---|---|---|
-| New runner tests | `pytest tools/research/tests/test_water_temp_score_v2_dryrun.py` | 8 passed |
+| New runner tests | `pytest tools/research/tests/test_water_temp_score_v2_dryrun.py` | 8 passed at the registered run; 13 passed after the five tests added in review round 1 |
 | Drafts not loaded, frozen 3.0 unchanged | `pytest jobs/brain-scores/test_draft_rubrics_not_loaded.py` | 6 passed |
 | Research tools | `pytest tools/research` | 1152 passed, 45 skipped |
 | Score publisher | `pytest jobs/brain-scores` | 43 passed |
@@ -54,7 +54,7 @@ Repository: github.com/Sector-Bowfishing/Sector_Engine · Branch: cortex/water-t
 Not run: Swift tests (no Swift change); `data-check` (no data path change).
 
 ### Independent review
-Round 1 (separate review agent, read-only, on `e7ef76a6`/`20179338`): **CLEAN for scope and scoring integrity**; 2 MEDIUM (write-up "3 of 10" breadth points should be 2; rubric `heldBackNights` wording conflicted with the lake-level rule the runner applies), 8 LOW (SC-11 claim stronger than the code, dropped out-of-range nights not counted, 5.54 rounding, unsourced TVA history claim and Ops snapshot figures, reachable-maximum wording, exact-string sealed-lake check, missing runner tests, not-loaded test unaware of the v2 version). All applied in the next commit; the rubric and runner hashes therefore differ from the registered ones (wording, reporting fields, an assertion and a refusal only; no computation changed). `result.json` keeps the hashes of what ran. Recorded in the write-up §7.
+Round 1 (separate review agent, read-only, on `e7ef76a6`/`20179338`): **CLEAN for scope and scoring integrity**; 2 MEDIUM (write-up "3 of 10" breadth points should be 2; rubric `heldBackNights` wording conflicted with the lake-level rule the runner applies), 8 LOW (SC-11 claim stronger than the code, dropped out-of-range nights not counted, 5.54 rounding, unsourced TVA history claim and Ops snapshot figures, reachable-maximum wording, exact-string sealed-lake check, missing runner tests, not-loaded test unaware of the v2 version). All applied in the next commit; the rubric and runner hashes therefore differ from the registered ones (wording, reporting fields, an assertion and a refusal only; no computation changed). `result.json` keeps the hashes of what ran. Recorded in the write-up §7. Round 2 (on `b90a9f51`): **CLEAN**, 2 LOW (sealed-name check should also catch a base name that contains another; stale test count here), both applied in the next commit.
 
 ## 5. Open items
 ### Current release blockers

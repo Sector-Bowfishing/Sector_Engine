@@ -106,16 +106,19 @@ def normalise_lake_id(lake_id: str) -> str:
 
 
 def check_sealed_spellings(selection_ids, excluded_lakes: dict) -> None:
-    """Refuse to run if a selection id matches a sealed lake's base name without being an exact match (a variant spelling would
-    otherwise open a sealed file silently)."""
+    """Refuse to run if a selection id matches a sealed lake's base name without being an exact match, or if one normalised base name
+    contains the other ("Guntersville Lake" vs "Guntersville"). Conservative on purpose: a genuinely different lake that shares a base
+    name with a sealed one (a second "Storm Lake" in another state) is refused too, and the message says so; fix the exclusions by name."""
     sealed_norm = {normalise_lake_id(k): k for k in excluded_lakes}
     for lid in selection_ids:
         if lid in excluded_lakes:
             continue
         n = normalise_lake_id(lid)
-        if n in sealed_norm:
-            raise SystemExit(f"REFUSED: selection id {lid!r} matches sealed lake {sealed_norm[n]!r} with a different spelling; "
-                             f"fix the exclusions before running")
+        for sn, sealed in sealed_norm.items():
+            if n == sn or (len(n) >= 4 and len(sn) >= 4 and (n in sn or sn in n)):
+                raise SystemExit(f"REFUSED: selection id {lid!r} matches sealed lake {sealed!r} by base name ({n!r} vs {sn!r}). "
+                                 f"If it is the same lake, add this spelling to the exclusions; if it is a different lake that shares the "
+                                 f"name, list it under a distinct id in the exclusions' knownDistinct list before running.")
 
 
 def site_nights(body: str) -> tuple[dict, str, int]:
