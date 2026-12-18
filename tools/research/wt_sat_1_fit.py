@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """WT-SAT-1 offset and tau fit (research only). Implements the "Training (before freezing)" section of
 docs/brains/WATER_TEMP_SAT_1_PREREGISTRATION_DRAFT.md as merged in Sector_Engine #292, with every rule marked
-"(choice, for Michael's sign-off at freeze)" in that draft, and the Arms (S) and Truth sections it refers to.
+"(choice, for Michael's sign-off at freeze)" in that draft, and the Arms (S) and Truth sections it refers to. S's 0 C floor was added 2026-12-17.
 
 Training lakes only. Every step takes the frozen lake list (lakes.canonical.tsv, verified against the sha256 given on the
 command line) and uses only the lakes whose split is "training"; any input that names another lake is refused, so no
@@ -24,7 +24,7 @@ Steps (separate subcommands, so each can be reviewed and run on its own; every o
   3. fetch-forcing  Open-Meteo archive daily forcing at each training lake's LakeDirectory point, 2017-11-16 .. 2025-12-31
                     (46 days of model spin-up before the first night, as the protected-truth protocols use).
   4. fit            offset (median of satellite - truth on pass nights), then tau on the grid 0.5 .. 60 d by pair-weighted
-                    MAE with the 10-night publication delay; minimums; status; hashes of every input; how complete the
+                    MAE of S (never below 0 C) with the 10-night publication delay; minimums; status; hashes of every input; how complete the
                     satellite backfill was (backfillComplete, per-product and per-lake coverage). Exit code 3 unless OK.
 
 One fit, final (Michael, chat 2026-12-15, Sector_Ops #51 comment 7722633909; a failed fit is final too, 7723525726): `fit`
@@ -89,13 +89,17 @@ FIT_FIRST, FIT_LAST = dt.date(2018, 1, 1), dt.date(2025, 12, 31)
 READ_FROM_UTC, READ_TO_UTC = "2018-01-01T00:00:00Z", "2025-12-31T23:59:59Z"
 READ_LIMIT_UTC = dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)
 # The USGS continuous API answers at most 3 years per request: one request per UTC calendar year, together exactly 2018-2025.
-USGS_WINDOWS = [(f"{y}-01-01T00:00:00Z", f"{y}-12-31T23:59:59Z") for y in range(FIT_FIRST.year, FIT_LAST.year + 1)]
+# One request (plus its pages) per calendar year, for USGS and CWMS alike: CWMS answers one 8-year request with HTTP 408
+# (Sector_Ops #51 7783993704), and the USGS API allows at most 3 years per request.
+YEAR_WINDOWS = [(f"{y}-01-01T00:00:00Z", f"{y}-12-31T23:59:59Z") for y in range(FIT_FIRST.year, FIT_LAST.year + 1)]
+USGS_WINDOWS = YEAR_WINDOWS
 SPIN_UP_DAYS = 46
 FORCING_START, FORCING_END = FIT_FIRST - dt.timedelta(days=SPIN_UP_DAYS), FIT_LAST
 FORCING_DAILY = "temperature_2m_mean,shortwave_radiation_sum,wind_speed_10m_mean,relative_humidity_2m_mean"
 NIGHT_START_H, NIGHT_END_H = 0, 4
 MIN_VALUES_PER_SERIES_NIGHT = 3
 PUBLICATION_DELAY_NIGHTS = 10
+S_FLOOR_C = 0.0                                                 # S never below 0 C (the draft, Arms, S)
 TAU_GRID = [round(0.5 * k, 1) for k in range(1, 121)]          # 0.5, 1.0, ..., 60.0 days
 MIN_PASS_PAIRS, MIN_PASS_LAKES, MIN_PASS_PER_LAKE, MIN_TAU_PAIRS = 200, 3, 20, 1000
 REQUIRED_MIN_PIXELS = 1
@@ -388,6 +392,8 @@ def load_archive(archive: str, training: set, lon: dict, tz: dict) -> tuple[dict
                 if not in_fit_window(night):
                     cov["readingsNightOutsideWindow"] += 1
                     continue
+                if not math.isfinite(float(r["skinTempK"])):     # s_value's max() would turn a NaN into the floor
+                    refuse(f"{day.isoformat()}: {lake} has an OK reading whose skinTempK is not finite")
                 civil = reading_civil_time(day, vh, lon[lake], tz[lake]) if (vh is not None and lake in tz) else None
                 raw.setdefault(lake, {}).setdefault(night, []).append((civil, float(r["skinTempK"]) - 273.15))
                 cov["readingsOk"] += 1
@@ -438,7 +444,8 @@ def mae(errors: list[float]) -> float:
 
 
 def s_value(m: float, sat: float, offset: float, age: int, tau: float) -> float:
-    return m + 2.0 ** (-age / tau) * (sat - offset - m)
+    """The nudge, never below S_FLOOR_C: over ice the satellite sees the ice surface, which can be far below freezing."""
+    return max(S_FLOOR_C, m + 2.0 ** (-age / tau) * (sat - offset - m))
 
 
 def newest_published(sat_nights: list[dt.date], d: dt.date) -> dt.date | None:
@@ -504,8 +511,8 @@ def check_url(url: str) -> None:
     q = urllib.parse.parse_qs(u.query)
     if u.hostname == "api.waterdata.usgs.gov" and q.get("datetime") not in [[f"{a}/{b}"] for a, b in USGS_WINDOWS]:
         refuse(f"USGS request is not one calendar year of 2018-2025: {q.get('datetime')}")
-    if u.hostname == "cwms-data.usace.army.mil" and (q.get("begin") != [READ_FROM_UTC] or q.get("end") != [READ_TO_UTC]):
-        refuse(f"CWMS request outside 2018-2025: {q.get('begin')} {q.get('end')}")
+    if u.hostname == "cwms-data.usace.army.mil" and (q.get("begin"), q.get("end")) not in [([a], [b]) for a, b in YEAR_WINDOWS]:
+        refuse(f"CWMS request is not one calendar year of 2018-2025: {q.get('begin')} {q.get('end')}")
     if u.hostname == "archive-api.open-meteo.com" and (q.get("start_date") != [FORCING_START.isoformat()]
                                                        or q.get("end_date") != [FORCING_END.isoformat()]):
         refuse(f"forcing request outside {FORCING_START}..{FORCING_END}")
@@ -532,7 +539,7 @@ def http_get(url: str, headers: dict | None = None, tries: int = 6) -> bytes:   
                 body = r.read()
             return gzip.decompress(body) if body[:2] == b"\x1f\x8b" else body
         except urllib.error.HTTPError as e:
-            if e.code not in (429, 500, 502, 503, 504) or attempt == tries - 1:
+            if e.code not in (408, 429, 500, 502, 503, 504) or attempt == tries - 1:
                 raise
             ra = ((e.headers.get("Retry-After") if e.headers else None) or "").strip()
             time.sleep(min(int(ra), 900) if ra.isdigit() else min(300, 15 * 2 ** attempt))
@@ -583,32 +590,39 @@ def usgs_values(series_id: str, fetch, prov: list, windows: list | None = None) 
 
 
 def cwms_values(office: str, name: str, fetch, prov: list) -> list[tuple[dt.datetime, float]]:
-    out, page, pages = [], None, set()
-    while True:
-        q = {"name": name, "office": office, "begin": READ_FROM_UTC, "end": READ_TO_UTC, "unit": "SI", "page-size": 50000}
-        if page:
-            q["page"] = page
-        url = CWMS_TIMESERIES + "?" + urllib.parse.urlencode(q)
-        body = fetch(url)
-        prov.append({"url": url, "sha256": sha256_bytes(body), "bytes": len(body)})
-        d = json.loads(body)
-        if str(d.get("units", "")).replace("deg", "") != "C":
-            refuse(f"CWMS {office} {name} answered in units {d.get('units')!r}, not °C")
-        if not isinstance(d.get("values"), list):
-            refuse(f"CWMS response for {office} {name} has no values list")
-        for row in d["values"]:
-            t = dt.datetime.fromtimestamp(row[0] / 1000, tz=dt.timezone.utc)
-            if t >= READ_LIMIT_UTC:
-                refuse(f"CWMS returned a value after 2025 for {office} {name}")
-            qc = int(row[2]) if len(row) > 2 and row[2] is not None else 0
-            if row[1] is not None and math.isfinite(float(row[1])) and not (qc & CWMS_BAD_QUALITY_BITS):
-                out.append((t, float(row[1])))
-        page = d.get("next-page")
-        if not page:
-            return out                               # an empty page that names a next page is followed, not taken as the end
-        if page in pages:
-            refuse(f"CWMS {office} {name} repeats page {page!r}")
-        pages.add(page)
+    """One request (plus its pages) per calendar year, as usgs_values. A value outside the requested year is refused, so the
+    year windows can neither drop nor double a value."""
+    out = []
+    for start, end in YEAR_WINDOWS:
+        lo, hi, page, pages = parse_utc(start), parse_utc(end), None, set()
+        while True:
+            q = {"name": name, "office": office, "begin": start, "end": end, "unit": "SI", "page-size": 50000}
+            if page:
+                q["page"] = page
+            url = CWMS_TIMESERIES + "?" + urllib.parse.urlencode(q)
+            body = fetch(url)
+            prov.append({"url": url, "sha256": sha256_bytes(body), "bytes": len(body)})
+            d = json.loads(body)
+            if str(d.get("units", "")).replace("deg", "") != "C":
+                refuse(f"CWMS {office} {name} answered in units {d.get('units')!r}, not °C")
+            if not isinstance(d.get("values"), list):
+                refuse(f"CWMS response for {office} {name} has no values list")
+            for row in d["values"]:
+                t = dt.datetime.fromtimestamp(row[0] / 1000, tz=dt.timezone.utc)
+                if t >= READ_LIMIT_UTC:
+                    refuse(f"CWMS returned a value after 2025 for {office} {name}")
+                if not lo <= t <= hi:
+                    refuse(f"CWMS returned {t.isoformat()} for {office} {name}, outside the requested {start}/{end}")
+                qc = int(row[2]) if len(row) > 2 and row[2] is not None else 0
+                if row[1] is not None and math.isfinite(float(row[1])) and not (qc & CWMS_BAD_QUALITY_BITS):
+                    out.append((t, float(row[1])))
+            page = d.get("next-page")
+            if not page:
+                break                                # an empty page that names a next page is followed, not taken as the end
+            if page in pages:
+                refuse(f"CWMS {office} {name} {start[:4]} repeats page {page!r}")
+            pages.add(page)
+    return out
 
 
 def fresh_dir(path: str) -> None:
@@ -867,6 +881,7 @@ def cmd_fit(rows: list[dict], list_sha: str, list_path: str, freeze_dir: str, tr
                "backfillComplete": coverage["backfillComplete"],
                "trainingLakes": sorted(training), "nights": [FIT_FIRST.isoformat(), FIT_LAST.isoformat()],
                "rules": {"publicationDelayNights": PUBLICATION_DELAY_NIGHTS, "tauGrid": [TAU_GRID[0], TAU_GRID[-1], 0.5],
+                         "sFloorC": S_FLOOR_C,
                          "minValuesPerSeriesNight": MIN_VALUES_PER_SERIES_NIGHT, "mae": "pair-weighted",
                          "minimums": {"passPairs": MIN_PASS_PAIRS, "lakes": MIN_PASS_LAKES, "perLake": MIN_PASS_PER_LAKE,
                                       "tauPairs": MIN_TAU_PAIRS}, "requiredMinPixels": REQUIRED_MIN_PIXELS,

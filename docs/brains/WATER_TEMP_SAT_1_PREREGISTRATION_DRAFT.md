@@ -104,6 +104,12 @@ comment 7722552548.
   offset - M), halving every `tau` days (tau fitted on training data, then frozen), i.e. w = 2^(-age/tau) with age = D minus
   the reading's night, in whole nights. Only a reading already available by night D may be used, as a live app would (no
   hindsight; Michael, chat 2026-12-15, #51 comment 7719534068). With no published reading, S = M.
+  - **0 °C floor.** S is never below 0 °C: S = max(0, M + w(age) x (satellite - offset - M)), in the fit and in scoring. Over ice
+    the satellite sees the ice surface, which can be far below freezing while the water under it stays near 0 °C. M0 already has
+    the same floor (`m0_for_date`, 32 °F). The floor acts on S only: the reading, the offset and the pairs are unchanged, and no
+    reading is dropped. (Added 2026-12-17 from reading the rules and code only, not from any lake value; reasons: #51 comment
+    7816408475. It is an exception to the no-change rule under Training: see there. Approved by Michael, 2026-12-18, #51 comment
+    7829886722.)
   - **Published by D (operational rule).** Neither `skin_temp.py`'s archive nor its search keeps a time at which NASA made a
     granule available, and the 2018-2025 granules have been reprocessed since, so their real first-availability times are
     unknown. A reading of night P therefore counts as published from night P + 10, the top of the 6-10 day latency in
@@ -163,6 +169,13 @@ A failed bar is a failed test: no re-tuning against the scored months. A fix is 
 The fleet-wide skin-to-water offset and `tau` are fitted once, by the rules below, then frozen and recorded here with their
 values. Nothing in this section may be changed after any training value has been read.
 
+**One exception, accepted explicitly by Michael (2026-12-18, #51 comment 7829886722): the 0 °C floor on S** (Arms, S; used by
+`tau` below), proposed 2026-12-17. By then the
+tools had already read and stored the training inputs: satellite (#51 comment 7780880326), forcing (7783993704) and sensor truth
+(7788769958). Those records report counts only. No offset, `tau` or error had been computed, and the final archive snapshot was
+still to be taken. The lake list, dates, pass bars, minimums and inputs are unchanged. **The final WT-SAT-1 result must state that
+the 0 °C floor was added after the inputs were read.** This is the only exception; no other training rule may change.
+
 - **Lakes and nights.** The 5 **training** lakes of the frozen list only (never a scored lake), nights D from 2018-01-01 to
   2025-12-31 (local dates). Nothing on or after the scoring start is read.
 - **Satellite.** The job's backfill, with the WT-SAT-1 setting, run as the one-off Sector Pulse job `wt-sat-1-viirs-backfill`
@@ -191,8 +204,8 @@ values. Nothing in this section may be changed after any training value has been
 - **`tau` (fitted second, with the offset fixed).** Scored-like pairs = (training lake, night D) with truth and M on D and at
   least one satellite reading published by D (its night P <= D - 10) within the fit period. S(D) uses the newest such reading
   (the latest P; ties as under Arms, S), with age = D - P. `tau` is the value in {0.5, 1.0, 1.5, ..., 60.0} days that gives
-  the lowest mean absolute error of S against truth; a tie takes the smaller `tau`. A `tau` at either end of the grid is
-  frozen as found and reported. The grid reaches 60 days because with ages of at least 10 days a short `tau` makes S almost
+  the lowest mean absolute error of S (with its 0 °C floor) against truth; a tie takes the smaller `tau`. A `tau` at either end
+  of the grid is frozen as found and reported. The grid reaches 60 days because with ages of at least 10 days a short `tau` makes S almost
   equal to M; the grid is a (choice, for Michael's sign-off at freeze).
 - **Weighting.** Every MAE here is **pair-weighted**: the mean over all (lake, night) pairs pooled, each pair counting once, so
   lakes with more nights count more. That is how this draft reads pass rule 1's "fleet-wide" nightly MAE, and the scored MAE in
@@ -260,7 +273,7 @@ values. Nothing in this section may be changed after any training value has been
 
 ## Owner decisions
 
-Made (by Michael; the comments record his words, the first is an Owner approval, the others are research records of his chat
+Made (by Michael; the comments record his words, the first and the last are Owner approvals, the others are research records of his chat
 answers):
 - 2026-12-14, #51 comment 7711238344 (Owner approval, item 3): pass rule 1 needs at least 10 lakes, not 15.
 - 2026-12-14, #51 comment 7712213680: eligibility uses rule ABCD.
@@ -277,6 +290,8 @@ answers):
   this WT-SAT-1 attempt; any retry is a new pre-registration with new dates.
 - 2026-12-15, #51 research record 7724213844: M is the WaterTempBrainJob dry-run `modelCurrentF` for the scored lakes ("Brain
   job, dry run"), recorded hourly by the recorder; the published RTDB state is not used.
+- 2026-12-18, #51 comment 7829886722 (Owner approval, item 1): the 0 °C floor on S, as the one named exception to the no-change
+  rule under Training; the final result must state that it was added after the inputs were read.
 
 Still needed:
 - Sign-off at freeze on the builder's choices marked "(choice, for Michael's sign-off at freeze)": the 10-day publication
