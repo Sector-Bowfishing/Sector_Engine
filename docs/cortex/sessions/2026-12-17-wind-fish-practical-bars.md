@@ -84,3 +84,21 @@ values before reporting new ones: all-hours direction 0.7583 (n 15,516) and ≥ 
 
 ## 9. Next step
 Michael answers the batch in §6; the cheapest unblocker is A1 (read the execution control) together with A2 (the cost ceiling).
+
+## 10. Continuation, 2026-12-18: Pulse first (Michael's direction of 2026-12-17)
+
+Request (relayed from Michael's chat): every Brain runs on the Mac mini through Pulse, Google Cloud is the backup only; revise the
+Wind plan (Pulse job first, Google backup off with the old scheduler paused, a proposed $5 ceiling not confirmed, login steps in
+one batch with rollback targets); write Wind to the rest of the lakes in batches, all off; freeze the Fish spawn-record list
+after registering its protocol on #51. Not approved and not done: admitting Wind 3.9, any score or rubric change, Fish on, any
+customer-visible flip, deciding what counts as observed wind.
+
+| Item | Result |
+|---|---|
+| Plan | `docs/architecture/production/WIND_ON_SCHEDULE_PLAN_2026-12-17.md` revision 2: Pulse phase P1–P9, Google backup G1–G4 with the cost estimate, Phase B batches, Phase C with the "observed" recommendation, login batch L1–L6 with rollback targets, decisions list |
+| Cortex citation | `platform.md` "Sector Pulse" PL-13 and PL-20. Cortex permits Pulse-first per Brain but states no default: CG-3.2-2 |
+| Pulse archive | Seeded `job-data/wind-shadow/archive` on the Mac mini (83 objects MD5-identical to the 2026-11-23 bucket listing, from the local frozen copy); `wind_archive_continuity.py` CONTINUOUS. Local data only; reversible by deleting the folder |
+| Pulse job | Sector_Engine #337 (`tools/ops/wind_shadow_cycle.py`, 15 tests) and Sector-Pulse #32 (`wind-shadow`, off). Independent review: 6 findings, then 2, all fixed; final pass clean. CI fixes: certification digests re-run (outcomes unchanged); the wrapper moved out of Wind's shipped runtime (packaging test). Found and worked around: the local artifact store names objects `<key>.g<N>`, which the pre-registered report (`*.json`) would not read. Recorded deviation: the shadow archive is `job-data/wind-shadow` until the cutover moves it |
+| Rehearsal seal | Not run: the permission system declined the local live-ingest run. Not retried |
+| Wind lake batches | Sector_Engine #338: 11 batches, 644 lakes, all off (three owner steps per batch); output unchanged with none on (digest-tested); new readiness value `POINT_STATE` for Michael to confirm. Left unmerged: no independent review yet, and it should land before or after the shadow window, not during it |
+| Fish | Protocol (sha256 f46ada87…ab5e, commit 3c64e8d8) registered on #51 (comment 7830625959) before any record was read. List v1 frozen: 94 records, 114 rejected, 198 searches; only common carp meets the minimum. Hashes posted on #51 (comment 7831332988) before any comparison; manifest item `fish-spawn-list-1-v1`; closeout check 0 findings; research-check 187 (all pre-existing). Not scored |
