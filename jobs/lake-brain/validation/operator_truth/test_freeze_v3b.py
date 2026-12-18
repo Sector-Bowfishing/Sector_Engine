@@ -264,6 +264,7 @@ def test_the_freeze_picks_one_truth_by_the_drafts_order_and_reports_the_rest():
     d = F.build_freeze(RULES, {"lakes": [t, gone, lake("New|KS", reviewed=False)]}, census(rows), meta(), AT, OWNED, {})
     a, b = d["lakes"][1], d["lakes"][0]
     assert a["status"] == "VERDICT" and a["truth"]["station"] == "04" and a["otherEligible"] == 2 and a["truth"]["tier"] == "INDEPENDENT_AGENCY"
+    assert a["truth"]["ivAvailable"] is True                                                 # the runner chooses instantaneous or daily values by it
     assert [x["reasons"] for x in a["reportOnly"]] == [["DATUM_UNNAMED"]] and a["rejectedByReason"] == {"NOT_POOL": 1}
     assert b == {"lakeId": "Gone Lake|MO", "status": "NOT_DISCOVERED", "primaryProvider": "cwms", "value": b["value"]}
     assert d["byStatus"] == {"NOT_DISCOVERED": 1, "VERDICT": 1} and d["goNoGo"] == "INCONCLUSIVE_IN_ADVANCE" and a["discoveryGaps"] == []
@@ -492,3 +493,16 @@ def test_the_three_steps_run_end_to_end_and_refuse_changed_inputs(tmp_path, monk
     monkeypatch.setattr(F, "load_frame", lambda: {"lakes": [dict(copy.deepcopy(t), corroboratedBy="usgs")]})
     with pytest.raises(F.Refusal, match="other inputs"):
         F.main(args[:-1] + [p["out"] + "2"], now=later)
+
+
+def test_a_hand_written_pilot_is_read_from_its_own_row(monkeypatch):
+    pilot = "Lake Hartwell|SC"
+    t = lake(pilot, bound=[])
+    t["bound"] = copy.deepcopy(L.PILOTS[pilot])
+    other = {"live": [{"provider": "usgs", "station": "02187010", "series": "00062", "cadenceMin": 1, "lagMin": 1}], "timeZone": "UTC"}
+    assert F.reading_of(t, other) == {"cadenceMin": 60, "lagMin": 120, "timeZone": "America/New_York"}
+    t["bound"][0]["series"] = "Another.Elev.Inst.1Hour.0.OBS"
+    with pytest.raises(F.Refusal, match="hand-written"):
+        F.reading_of(t, other)
+    with pytest.raises(F.Refusal, match="generated"):
+        F.reading_of(lake(), other)
