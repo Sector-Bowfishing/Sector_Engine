@@ -200,7 +200,7 @@ enum USGSWaterData {
         return c?.url
     }
 
-    private static func idQueryURL(_ collection: String, ids: [String], properties: String) -> URL? {
+    static func idQueryURL(_ collection: String, ids: [String], properties: String) -> URL? {
         var c = URLComponents(string: "\(base)/\(collection)/items")
         c?.queryItems = [
             URLQueryItem(name: "f", value: "json"),
@@ -239,6 +239,8 @@ enum USGSWaterData {
         let primary: String?
         let sublocation_identifier: String?
         let begin: String?
+        /// Only asked for by `USGSSiteSeries`: USGS's own words for the series, which can name its depth.
+        var web_description: String? = nil
     }
 
     static func decodePage(_ data: Data) throws -> (observations: [Observation], next: URL?) {

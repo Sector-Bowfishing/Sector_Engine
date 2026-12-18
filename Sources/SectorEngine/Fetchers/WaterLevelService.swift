@@ -133,10 +133,10 @@ package final class WaterLevelService {
         // The USGS Water Data API first; the legacy service only while it still
         // exists (decommissioned Q1 2027), so a 429 or an outage on the new API
         // costs a slower answer instead of the reading.
-        // Only the plain bounding-box query is on the new API. A site-pinned
-        // read (a lake's own sensor, `sites=`) or a siteType filter is a legacy
-        // feature the OGC client doesn't model yet; those stay on the legacy
-        // service so the lake-gauge path keeps exactly its production semantics.
+        // Only the plain bounding-box query is on the new API by default. A
+        // site-pinned read (a lake's own sensor, `sites=`) or a siteType filter
+        // goes through USGSSiteSeries, whose switch (`ENGINE_USGS_SITE_API`)
+        // keeps it on the legacy service until it is set.
         let series: [USGSSeries]
         let started = Date()
         var api = "legacy"
@@ -158,9 +158,15 @@ package final class WaterLevelService {
                                                     sites: sites, sitesPeriod: sitesPeriod)
                 }
             } else {
-                series = try await legacySeries(west: west, south: south, east: east, north: north,
+                let query = USGSSiteSeries.Query(west: west, south: south, east: east, north: north,
+                                                 sites: sites?.split(separator: ",").map(String.init), siteType: siteType,
+                                                 parameterCodes: codes, lookback: sites == nil ? lookbackPeriod : sitesPeriod)
+                let answer = try await USGSSiteSeries.read(query, legacy: {
+                    try await self.legacySeries(west: west, south: south, east: east, north: north,
                                                 parameterCodes: codes, siteType: siteType,
                                                 sites: sites, sitesPeriod: sitesPeriod)
+                })
+                (series, complete, api) = (answer.series, answer.complete, answer.api)
             }
         } catch {
             if Task.isCancelled {
