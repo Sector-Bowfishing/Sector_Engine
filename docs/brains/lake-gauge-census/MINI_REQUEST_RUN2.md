@@ -12,10 +12,10 @@ Use a checkout (or worktree) that nobody else will switch or pull during the run
 `python3 -u tools/research/lake_gauge_census_by_state.py`.
 
 1. Done. USGS's empty answer is a 404 with no body: the rules and the tool now say so, and `controls` checks it. No CWMS office and no other stage
-   failed on every try in run 1. The `usgs-iv` and `bound-usgs-coords` requests have never run live: report any error from them.
-2. `T verify` must print sha256 `1418ed71614029fb9ccb9043dca68b2cff9449b75bb71b1adf70ceb609d78407`.
+   failed on every try in run 1. The `usgs-iv` and `bound-usgs-coords` requests were never sent in run 1; `controls` tries them too.
+2. `T verify` must print sha256 `62afe76ae11cf2ed93c18b97c4c547330055592b48405d4c5005f20962148ffc`.
 3. `T anchor`. Post the printed `Run anchor:` text unchanged on #51.
-4. `T controls`, started the way step 5 describes (it can take over an hour, and stopping it finishes this rules id). Exit 0: go on. Exit 3: it tried three times, 30 minutes apart, and a USGS or CWMS control was not found, or the empty-area check failed. Report `controls-failed-*.json` and the
+4. `T controls`, started the way step 5 describes (it can take over an hour, and stopping it finishes this rules id). Exit 0: go on. Exit 3: it tried three times, 30 minutes apart, and a USGS or CWMS control was not found, or one of the USGS request checks failed. Report `controls-failed-*.json` and the
    statuses in `controls-requests-*.jsonl`, and stop: this rules id is finished.
 5. `T census`, in one process that survives a closed terminal and a sleeping Mac (for example `nohup caffeinate -i ...` with the log in a file). It prints the
    `Run start:` text and waits up to 6 hours: post it unchanged (it is also in `census-run-1-records/run-start.txt`). Nothing is fetched until it is listed.
@@ -25,7 +25,7 @@ Use a checkout (or worktree) that nobody else will switch or pull during the run
 7. Register `gauge-census/LGC-2026-12-18.1/` and `_ledgers/LGC-2026-12-18.1.*` in the research manifest (`cache/` is DISPOSABLE) and write the closeout.
 
 **Report on #51, under 15 lines:** states by status, and each state that is not `DONE`; lakes in `DONE` states of 648; the BINDING counts; the independence tiers and
-v3-eligible lakes; errors by stage and incompleteness codes; requests and passes; sha256 of `combined.summary.json`; links to the three records.
+v3-eligible lakes; errors by stage and incompleteness codes; requests and passes; sha256 of `combined.summary.json`; links to the three records; and how many lakes have no USGS candidate here but an ON_LAKE gauge in the #327 table (a USGS fault during the run could look like "no gauge").
 
 Only rows of `DONE` states are results. `0` v3-eligible lakes is a possible and valid result: do not change a rule and run again.
 

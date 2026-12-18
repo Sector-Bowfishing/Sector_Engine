@@ -52,7 +52,7 @@
     "timeoutSeconds": 60,
     "maxRequests": 3000,
     "robots": "robots.txt is read once per host per state attempt and matched per RFC 9309 (`*`, `$`, longest match, Allow wins a tie): 2xx parsed; 401, 403 and 429 disallow all; other 4xx allow all; 5xx, a redirect or no answer disallow all. A disallowed path is never requested and is recorded ROBOTS_DISALLOWED per host and path",
-    "values": "metadata only. The one data call (USGS instantaneous values, last 12 h) is made only for USGS POOL candidates of BINDING lakes that pass S1-S3 and S6 (the pre-shortlist); it keeps time stamps and drops every value at parse time. Liveness of every other row comes from catalog extents",
+    "values": "metadata only. The one data call (USGS instantaneous values, last 12 h) is made only for USGS POOL candidates of BINDING lakes that pass S1-S3 and S6 (the pre-shortlist); it keeps time stamps and drops every value at parse time. Liveness of every other row comes from catalog extents. The controls step makes the same time-stamp call once for its two control gauges (requestControls)",
     "redirects": "never followed; a 3xx answer is recorded and treated as a failed request",
     "retries": "at most 2 retries (429, 5xx, network error) per request; every attempt counts against the state's budget and is logged",
     "partialOutput": "a failed request, chunk or lake is recorded under errors (by stage) and the state goes on; when a state's budget runs out its attempt ends BUDGET_EXHAUSTED and a later pass resumes it from the cache. Lakes not discovered are never counted as noCandidate",
@@ -390,7 +390,7 @@
     "changed": [
       "budget: fetch.maxRequestsPerState replaces run 1's single 12,000-request budget, with the attempt, stall, pass and cache-age limits under fetch",
       "USGS: api.waterdata.usgs.gov is removed from hosts and added to neverHosts, and the USGS API is fixed to WaterServices. Its robots.txt disallows /ogcapi/*/collections/*/items*, and run 1 sent about 9,700 requests there by mistake (Sector_Engine #327 finding F3, fixed in #329). Most of run 1's budget went on that",
-      "USGS empty answers: a 404 with no body counts as 'no site here' (fetch.usgsEmpty), and the controls check one empty area (emptyAreaControl). Run 1 treated these as errors; this changes which lakes are complete, not how any gauge is judged",
+      "USGS empty answers: a 404 with no body counts as 'no site here' (fetch.usgsEmpty), and the controls check one empty area and the two USGS requests run 1 never reached (requestControls). Run 1 treated these as errors; this changes which lakes are complete, not how any gauge is judged",
       "robots.txt: matched per RFC 9309, wildcards included (#329)",
       "time: each candidate is judged at the time its own response was fetched, not at the start of the run",
       "S7 (one station, one lake) is checked across the whole directory: reviewed-lake claims from every state in each state's output, and a cross-state file for stations nearer a lake of another state",
@@ -410,10 +410,23 @@
     "result": "#51 comment 7588045783: counted, budget exhausted",
     "why": "run 1 covered 152 of 648 lakes. This is a new census of every lake under revised rules, not a recovery or a re-run of run 1: run 1 stays on record as it is, and none of its rows or cached responses is used"
   },
-  "emptyAreaControl": {
-    "provider": "usgs",
-    "bBox": "-159.081561,59.253495,-158.570809,59.470515",
-    "area": "Aleknagik|AK in run 1, HTTP 404 with no body then and on 2026-12-18",
-    "pass": "HTTP 200, or the empty answer fetch.usgsEmpty describes; anything else fails the controls step, before the census can start"
+  "requestControls": {
+    "why": "USGS requests the positive controls do not cover: run 1 misread the empty answer and never sent the other two. One request each, in the controls step; any failure fails that try",
+    "emptyArea": {
+      "bBox": "-159.081561,59.253495,-158.570809,59.470515",
+      "area": "Aleknagik|AK in run 1, HTTP 404 with no body then and on 2026-12-18",
+      "pass": "HTTP 200, or the empty answer fetch.usgsEmpty describes; anything else fails the controls step, before the census can start"
+    },
+    "timeStamps": [
+      {
+        "station": "03012520",
+        "series": "62615"
+      },
+      {
+        "station": "03179800",
+        "series": "62614"
+      }
+    ],
+    "timeStampsPass": "the instantaneous-values request (last 12 h, time stamps kept, values dropped at parse time) and the bound-site coordinate request for these two control gauges are answered and readable; a gauge with no reading is not a failure"
   }
 }

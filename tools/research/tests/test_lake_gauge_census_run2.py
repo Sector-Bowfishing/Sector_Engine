@@ -136,8 +136,16 @@ def test_an_unexpected_empty_answer_fails_the_controls_before_the_census(env):
             st, body = super().__call__(url, headers)
             return (404, b"<html>Not Found</html>") if st == 404 and "bBox=-159" in url else (st, body)
     assert cli(env, "anchor") == 0 and cli(env, "controls", Changed()) == 3
-    assert "empty-area control" in json.load(open(os.path.join(env["base"], "controls-failed-1.json")))["error"]
+    res = json.load(open(os.path.join(env["base"], "controls-failed-1.json")))
+    assert res["requestControlsFailed"][0].startswith("empty area: HTTP 404") and res["results"]["usgs"][0]["found"] is True
     assert cli(env, "census") == 2 and statuses(env, "census") == []
+
+
+def test_a_dead_time_stamp_service_fails_the_controls_before_the_census(env):
+    w = T.World(iv_status=400)
+    assert cli(env, "anchor") == 0 and cli(env, "controls", w) == 3
+    assert json.load(open(os.path.join(env["base"], "controls-failed-1.json")))["requestControlsFailed"] == ["usgs-iv: HTTP 400"]
+    assert any("sites=03012520" in u for u in w.calls) and T.SENTINEL not in open(os.path.join(env["base"], "controls-failed-1.json")).read()
 
 
 def test_a_changed_controls_file_is_refused(env):
