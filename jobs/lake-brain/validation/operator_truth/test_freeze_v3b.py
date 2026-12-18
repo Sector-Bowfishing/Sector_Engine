@@ -264,6 +264,7 @@ def test_the_freeze_picks_one_truth_by_the_drafts_order_and_reports_the_rest():
     d = F.build_freeze(RULES, {"lakes": [t, gone, lake("New|KS", reviewed=False)]}, census(rows), meta(), AT, OWNED, {})
     a, b = d["lakes"][1], d["lakes"][0]
     assert a["status"] == "VERDICT" and a["truth"]["station"] == "04" and a["otherEligible"] == 2 and a["truth"]["tier"] == "INDEPENDENT_AGENCY"
+    assert a["truth"]["ivAvailable"] is True                                                 # the runner chooses instantaneous or daily values by it
     assert [x["reasons"] for x in a["reportOnly"]] == [["DATUM_UNNAMED"]] and a["rejectedByReason"] == {"NOT_POOL": 1}
     assert b == {"lakeId": "Gone Lake|MO", "status": "NOT_DISCOVERED", "primaryProvider": "cwms", "value": b["value"]}
     assert d["byStatus"] == {"NOT_DISCOVERED": 1, "VERDICT": 1} and d["goNoGo"] == "INCONCLUSIVE_IN_ADVANCE" and a["discoveryGaps"] == []

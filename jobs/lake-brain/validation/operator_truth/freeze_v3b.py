@@ -510,7 +510,7 @@ def build_freeze(rules: dict, frame: dict, census: dict, meta: dict, at: dt.date
         ok, report, rejected = [], [], collections.Counter()
         for c in j.candidates(t):
             blocks, tier = j.blocks(t, c)
-            kept = {k: c.get(k) for k in ("provider", "station", "series", "name", "lat", "lon", "datum", "begin", "fetchedAt")}
+            kept = {k: c.get(k) for k in ("provider", "station", "series", "name", "lat", "lon", "datum", "begin", "fetchedAt", "ivAvailable")}
             kept.update(tier=tier, inside=bool(c["position"].get("inside")), distanceToOutlineM=c["position"].get("distanceToOutlineM"))
             if not blocks:
                 others = {"|".join(entry_key(t, b)): j.tier(t, c, b)["tier"] for b in t["bound"] if b is not v}

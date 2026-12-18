@@ -138,6 +138,13 @@ file, that list and the log are pinned by sha256 in the registration.
 before the earliest lake's first `M`, so no scored value exists when the list is frozen. Values are fetched once, from 24 h after the latest lake's
 last `M` and no later than 6 days after it.
 
+**The window has a last possible date.** v2's reader, kept unchanged here, takes every USGS level from `waterservices.usgs.gov`, which USGS
+[closes in the first quarter of 2027](https://waterdata.usgs.gov/blog/api-waterservices-decom). The replacement API's robots.txt disallows the paths
+that serve levels, so it is not used. By the schedule recorded on 2026-11-22 (project migration plan, from USGS's degradation post; to be read again
+at registration) the service is slowed in steps, is off for about 24 h on 2027-01-27 and 48 h on 2027-02-15, and is gone on 2027-02-22. To fetch
+before the second blackout, the first night can be no later than **2027-01-23**, so v3b must be on main by **2027-01-20**. The fetch days must
+also miss 2027-01-27. After that date v3b needs another USGS reader, which would be a change to v2's method and Michael's decision.
+
 ## 7. Matching, per-lake result and fleet verdict: v2's, unchanged
 
 - **Matching and metric:** v2 section 6. PASS: `n >= 14`, at least 90 % of nights within 0.50 ft, and MedAE <= 0.25 ft.
@@ -161,8 +168,10 @@ Lake research folder only. The runner proposes no status change by itself. No bi
    `freeze` applies section 4. Where section 4 leaves a case open, the choice made is listed in the script's `OPEN_CASES`, which every frozen
    list carries. Next, after run 2: `metadata` on the Mac mini, then `worklists`.
 4. Write and review the origin-evidence file (section 5).
-5. Freeze the list. Write the v3b runner and tests, fill in the window, pin every sha256, get an independent review, and merge. Only then is v3b
-   registered.
+5. ~~Write the v3b runner and tests.~~ Done, before run 2 started: `run_operator_truth_v3b.py`. It refuses until the files below exist and match.
+   Left: freeze the list (`frozen_v3b.json`) and commit it with `origin_evidence_v3b.json`, `relays_v3b.json` and `evidence_log_v3b.jsonl`; write
+   `PREREGISTRATION_v3b.md` from this draft with the runner's window and pins blocks, and its `.sha256`; get an independent review, and merge. Only
+   then is v3b registered.
 
 ## 10. Michael's decisions
 
