@@ -136,12 +136,12 @@ def run_hourly(store, cfg: dict, now: datetime | None = None, leads=DEFAULT_LEAD
         try:
             if newest and iso(newest) in summary["nbmSkipped"]:
                 kw = cutouts("nbm", _nbm_key, newest)
-                if kw and not budget.exhausted():
+                if kw:
                     with budget:                 # this re-read is for the point lakes only, so its downloads count too
                         ingest_nbm_cycle(store, cfg, newest, leads, True, points_only=True, **kw)
             if iso(q) not in summary["rtma"]:
                 kw = cutouts("rtma", _rtma_key, q)
-                if kw and not budget.exhausted():
+                if kw:
                     with budget:
                         ingest_rtma(store, cfg, q, points_only=True, **kw)
         except Exception as e:

@@ -683,11 +683,19 @@ def test_ingest_stops_point_work_at_the_cap_and_never_the_live_lakes(tmp_path, m
     assert on.list("nbm/Point_Lake_AL/") == [] and on.list("rtma/Point_Lake_AL/") == []
 
 
-def test_no_point_only_re_read_once_the_cap_is_used_up(tmp_path, monkeypatch):
-    st = LocalStore(str(tmp_path))
+def test_the_point_only_re_read_stops_downloading_at_the_cap(tmp_path, monkeypatch):
+    st, clock = LocalStore(str(tmp_path)), _Clock()
     _grib_world(monkeypatch)
     _hourly(st, [])
+    before = _live_objects(st)
     reads = _grib_world(monkeypatch)
-    monkeypatch.setattr(LB, "point_budget", lambda env=None: LB.PointBudget(0))
-    s = _hourly(st, ["batch-a"])
-    assert reads == [] and s["errors"] == [] and s["pointErrors"]
+    field = ingest._field
+
+    def slow(*a, **k):
+        clock.t += 30                                                                   # only the downloads are slow: they must count against the cap
+        return field(*a, **k)
+    monkeypatch.setattr(ingest, "_field", slow)
+    monkeypatch.setattr(LB, "point_budget", lambda env=None: LB.PointBudget(50, clock=clock))
+    s = live.run_hourly(st, LIVE_CFG, TB.NOW, leads=list(range(1, 33)), point_batches=["batch-a"])
+    assert reads and {u for u, _, _ in reads if "blend" in u} == {u for u, _, _ in reads} and len({u.split("/")[-1] for u, _, _ in reads}) == 1   # one lead, then stop
+    assert s["errors"] == [] and s["pointErrors"] and _live_objects(st) == before and st.list("nbm/Point_Lake_AL/") == []

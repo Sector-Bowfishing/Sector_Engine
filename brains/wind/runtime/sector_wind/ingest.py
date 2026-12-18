@@ -200,6 +200,8 @@ def ingest_nbm_cycle(store, cfg: dict, init: datetime, leads=DEFAULT_LEADS, with
     per_lake = {k: [] for k in lakes}
     missing = []
     for f in leads:
+        if points_only and points.budget.exhausted():             # this read serves the point lakes alone: stop downloading once their time is up
+            break
         url = NBM_CORE.format(d=f"{init:%Y%m%d}", h=init.hour, f=f)
         try:
             ent = read_idx(url)
