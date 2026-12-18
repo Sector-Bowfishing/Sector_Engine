@@ -1,6 +1,6 @@
 # Lake gauge census (run 1: LGC-2026-12-01.1; run 2: LGC-2026-12-18.1)
 
-> **Run 2 is a DRAFT registration, blocked (see the request) and not run:** [`LGC-2026-12-18.1.rules.json`](LGC-2026-12-18.1.rules.json), sha256 `3043c7b5a367a8cf669dcf9df27d72768726558490539a8e4e7c322ff86227ea`, run by
+> **Run 2 is a DRAFT registration, blocked (see the request) and not run:** [`LGC-2026-12-18.1.rules.json`](LGC-2026-12-18.1.rules.json), sha256 `7cb2b43a17fe6d2228cb62019cfdb8a0ff2e29448daab266b211a9c78f1dc2d3`, run by
 > `tools/research/lake_gauge_census_by_state.py` on the Mac mini ([request](MINI_REQUEST_RUN2.md)). Every lake, one state at a time, each
 > with its own 3,000-request budget, in one process and one ledger attempt. Everything that decides a verdict is run 1's, word for word;
 > `changesFromRun1` in the rules lists what differs. The USGS OGC API is never contacted, so the OGC fallback below does not apply to run 2.

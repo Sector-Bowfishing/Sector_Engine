@@ -19,8 +19,9 @@ Use a checkout (or worktree) that nobody else will switch or pull during the run
 
 1. **Check run 1's errors first, before the anchor.** In run 1's `census-run-1/census.json`, list the `errors` by `stage`, and for stage `cwms-locations` by
    `office`. If a CWMS office failed on every try, stop and report it: run 2 marks every lake incomplete while an office is down, so no state
-   could end `DONE`, and the rules would need a new id first. The same goes for any other stage that failed on every try.
-2. `T verify` must print sha256 `3043c7b5a367a8cf669dcf9df27d72768726558490539a8e4e7c322ff86227ea`.
+   could end `DONE`, and the rules would need a new id first. The same goes for any other stage that failed on every try. Ignore errors that say `request budget … exhausted`:
+   a stage with only those was never tested, so report it as untested.
+2. `T verify` must print sha256 `7cb2b43a17fe6d2228cb62019cfdb8a0ff2e29448daab266b211a9c78f1dc2d3`.
 3. `T anchor`. Post the printed `Run anchor:` text unchanged on #51.
 4. `T controls`, started the way step 5 describes (it can take over an hour, and stopping it finishes this rules id). Exit 0: go on. Exit 3: it tried three times, 30 minutes apart, and a USGS or CWMS control was not found. Report `controls-failed-*.json` and the
    statuses in `controls-requests-*.jsonl`, and stop: this rules id is finished.

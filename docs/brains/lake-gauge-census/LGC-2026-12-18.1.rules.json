@@ -79,7 +79,7 @@
     "maxPasses": 48,
     "passWaitSeconds": 1800,
     "controlsMaxTries": 3,
-    "passes": "the census goes through the states in passes, in one process and one ledger attempt. A pass runs every state that is not DONE or GAVE_UP; an outage ends a pass early. If any state can still be run, the next pass starts passWaitSeconds later. A state whose failures never clear is GAVE_UP after maxAttemptsPerState attempts (at least 5.5 hours); a full outage, which is not counted, is waited out up to maxPasses (about a day). The census then completes with every state's status on record"
+    "passes": "the census goes through the states in passes, in one process and one ledger attempt. A pass runs every state that is not DONE or GAVE_UP; an outage ends a pass early. If any state can still be run, the next pass starts passWaitSeconds later. A state whose failures never clear is GAVE_UP after maxAttemptsPerState attempts (at least 5.5 hours); an outage that also takes down robots.txt is not counted and is waited out up to maxPasses (about a day); one that leaves only cached answers ends at maxStalledAttemptsPerState (about 6 hours). The census then completes with every state's status on record"
   },
   "usgs": {
     "parameters": {
