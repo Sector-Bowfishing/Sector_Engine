@@ -601,3 +601,93 @@ def test_a_damaged_memory_never_stops_the_run(tmp_path, bad):
     rep, patches, built = F.seal(_store_x(tmp_path), DIRECTORY_X, point_batches=[], previous=_prev(tree))
     assert rep["ok"] and built.artifact and all(_flat(patches)[f"lakes/{k}/states/wind"] for k in LIVE_KEYS)
     assert rep.get("pointRemoved") == (["Canyon_Lake_TX"] if isinstance(bad, (list, dict)) else None)
+
+
+# ── Cloud Run time cap: point lakes can never use up the job's own time limit ─────────────────────────────────────────────────────────────────────
+class _Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+def test_point_budget_counts_only_its_own_time_and_nests():
+    c = _Clock(); b = LB.PointBudget(10, clock=c)
+    with b:
+        with b:
+            c.t += 4
+        assert not b.exhausted()
+        c.t += 5
+    c.t += 1000                                                                         # the live lakes' time is not counted
+    assert not b.exhausted()
+    with b:
+        c.t += 1
+        assert b.exhausted()                                                            # seen while the block is still open
+    assert b.exhausted()
+    with pytest.raises(ValueError):
+        with b:
+            raise ValueError                                                            # never swallows an error
+    free = LB.PointBudget(None, clock=c)
+    with free:
+        c.t += 1e9
+    assert not free.exhausted()
+
+
+def test_point_budget_applies_on_cloud_run_only():
+    assert LB.point_budget({}).limit_s is None and LB.point_budget({"CLOUD_RUN_JOB": "wind-hourly"}).limit_s == LB.CLOUD_BUDGET_S
+
+
+def _budget(monkeypatch, limit):
+    c = _Clock()
+    monkeypatch.setattr(LB, "point_budget", lambda env=None: LB.PointBudget(limit, clock=c))
+    return c
+
+
+def test_publish_stops_at_the_cap_and_still_writes_the_live_records(tmp_path, monkeypatch):
+    doc = _test_doc()
+    monkeypatch.setattr(LB, "load", lambda path=None: (LB.validate(doc), doc)[1])
+    from sector_wind.brain import publish as P
+    _, p0, _ = F.seal(_store_x(tmp_path / "before"), DIRECTORY_X, point_batches=["batch-a"])
+    clock = _budget(monkeypatch, 100)
+
+    def slow(store, cfg, key, *a, **k):
+        if key in ("Canyon_Lake_TX", "Wilson_Lake_KS"):
+            clock.t += 150                                                              # the first point lake alone uses up the cap
+        return build_state(store, cfg, key, *a, **k)
+    monkeypatch.setattr(P, "build_state", slow)
+    rep, patches, built = F.seal(_store_x(tmp_path / "on"), DIRECTORY_X, point_batches=["batch-a"], previous=_prev(_tree_after(p0)))
+    flat = _flat(patches)
+    assert rep["ok"] and built.artifact and set(rep["points"]) == {"Canyon Lake|TX"}
+    assert rep["pointErrors"] == ["point lakes: time budget used up, 1 lakes left out"]
+    assert {f"lakes/{k}/states/wind" for k in LIVE_KEYS} <= set(flat) and flat["health/brains/wind"]["status"] == flat["brains/wind"]["health"] == "HEALTHY"
+    assert rep["pointRemoved"] == ["Wilson_Lake_KS"] and flat["lakes/Wilson_Lake_KS/states/wind"] is None    # no old state is left looking current
+    assert flat["lakeFleet/Wilson_Lake_KS/readiness/wind"] == "PROFILED"
+
+
+def test_ingest_stops_point_work_at_the_cap_and_never_the_live_lakes(tmp_path, monkeypatch):
+    clock = _Clock()
+
+    class Slow(LocalStore):
+        def put_json(self, key, obj):
+            if "Point_Lake_AL" in key:
+                clock.t += 150
+            return super().put_json(key, obj)
+    _grib_world(monkeypatch)
+    off, on = LocalStore(str(tmp_path / "off")), Slow(str(tmp_path / "on"))
+    s0 = _hourly(off, [])
+    monkeypatch.setattr(LB, "point_budget", lambda env=None: LB.PointBudget(100, clock=clock))
+    s1 = _hourly(on, ["batch-a"])
+    assert _live_objects(on) == _live_objects(off) and s1["errors"] == [] and s1["nbm"] == s0["nbm"] and s1["rtma"] == s0["rtma"]
+    assert s1["pointErrors"] and all("time budget used up" in e for e in s1["pointErrors"])
+    assert on.list("nbm/Point_Lake_AL/") == [] and on.list("rtma/Point_Lake_AL/") == []
+
+
+def test_no_point_only_re_read_once_the_cap_is_used_up(tmp_path, monkeypatch):
+    st = LocalStore(str(tmp_path))
+    _grib_world(monkeypatch)
+    _hourly(st, [])
+    reads = _grib_world(monkeypatch)
+    monkeypatch.setattr(LB, "point_budget", lambda env=None: LB.PointBudget(0))
+    s = _hourly(st, ["batch-a"])
+    assert reads == [] and s["errors"] == [] and s["pointErrors"]
