@@ -593,3 +593,11 @@ def test_short_wind_history_withholds_the_surface_instead_of_reading_low(tmp_pat
     assert not duration_cut_by_gap([gap] * 7 + [(5.0, 20.0)] + [steady] * 5)           # the wind turned: the duration is known
     assert not duration_cut_by_gap([gap] + [steady] * 12) and not duration_cut_by_gap([steady] * 13)
     assert not duration_cut_by_gap([gap] * 12 + [(0.4, None)]) and not duration_cut_by_gap([steady, gap]) and not duration_cut_by_gap([])
+
+
+@pytest.mark.parametrize("bad", [True, 7, "Canyon_Lake_TX", [None, 3, {"a": 1}, "a-b", "a b", "a/b", "", "a.b", "Canyon_Lake_TX"], {"0": "Canyon_Lake_TX"}])
+def test_a_damaged_memory_never_stops_the_run(tmp_path, bad):
+    tree = {"brains/wind": {"version": C.BRAIN_VERSION, "breakdowns": {"pointState": {"lakeKeys": bad}}}}
+    rep, patches, built = F.seal(_store_x(tmp_path), DIRECTORY_X, point_batches=[], previous=_prev(tree))
+    assert rep["ok"] and built.artifact and all(_flat(patches)[f"lakes/{k}/states/wind"] for k in LIVE_KEYS)
+    assert rep.get("pointRemoved") == (["Canyon_Lake_TX"] if isinstance(bad, (list, dict)) else None)

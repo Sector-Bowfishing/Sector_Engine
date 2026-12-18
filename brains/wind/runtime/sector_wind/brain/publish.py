@@ -248,7 +248,7 @@ def publish(store, cfg, writer, now: datetime | None = None, run_summary: dict |
     # does not matter why it stopped: batch off, batch refused, lake moved to another batch) and every lake of an enabled batch, when it got no state
     # this run. rep["pointRemovals"] carries the typed deletes for the sealed artifact (artifact.build_artifacts).
     point_live = set(point_written)                                      # remembered for the next run
-    remembered = set(last.get("pointLakeKeys") or []) - {C.lake_key(lid) for lid in WIND_LAKE_IDS.values()}
+    remembered = LB.clean_keys(last.get("pointLakeKeys")) - {C.lake_key(lid) for lid in WIND_LAKE_IDS.values()}
     gone = sorted((remembered | set(points)) - point_written)
     if gone:
         dir_keys = set(keys.values())
@@ -258,7 +258,7 @@ def publish(store, cfg, writer, now: datetime | None = None, run_summary: dict |
                           **{f"snapshots/{k}/latest/{f}": None for k in gone for f in (C.SNAPSHOT_FIELD, f"brainVersions/{C.BRAIN_ID}")}})
             rep["writes"] += 1; rep["pointRemovals"] = typed; rep["pointRemoved"] = gone
         except Exception as e:
-            point_live |= remembered; point_errors.append(f"point removal: {e!r}")       # tried again next run
+            point_live |= set(gone); point_errors.append(f"point removal: {e!r}")       # tried again next run
     if points or point_errors:
         rep["points"] = {lid: {kk: v.get(kk) for kk in ("batch", "kind", "stale")} for lid, v in point_meta.items()}
         rep["pointErrors"] = point_errors

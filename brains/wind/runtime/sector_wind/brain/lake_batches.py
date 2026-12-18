@@ -42,6 +42,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 
 from .contract import SLOT, lake_key
 from .lakes import WIND_LAKE_IDS
@@ -128,10 +129,19 @@ def active_lakes(enabled: list[str] | None = None, doc: dict | None = None, path
     return out
 
 
+def clean_keys(value) -> set[str]:
+    """The well-formed lake keys in a remembered list (RTDB may return a list as an object). Anything else is ignored: a damaged memory must never stop
+    the live lakes' run."""
+    vals = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+    return {k for k in vals if isinstance(k, str) and re.fullmatch(r"[A-Za-z0-9_]+", k)}
+
+
 def published_lake_keys(registry: dict) -> list[str]:
     """Keys of the lakes whose point states are live, from Wind's published registry node (breakdowns.pointState.lakeKeys)."""
-    ks = ((registry.get("breakdowns") or {}).get("pointState") or {}).get("lakeKeys") or []
-    return sorted(ks.values() if isinstance(ks, dict) else ks)
+    node = registry
+    for part in ("breakdowns", "pointState"):
+        node = node.get(part) if isinstance(node, dict) else None
+    return sorted(clean_keys(node.get("lakeKeys"))) if isinstance(node, dict) else []
 
 
 def point_paths(key: str, in_directory: bool = True) -> list[str]:

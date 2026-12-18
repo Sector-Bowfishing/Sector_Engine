@@ -9,7 +9,7 @@ Cortex tooling was not available in this cloud session, so the briefing, `ops-ch
 ## What changed
 
 1. **Old point states are removed.** Any lake that had a point state and gets none in a run loses the old one: its batch was turned off or refused, it
-   moved to another batch, it left the directory, or it keeps failing. Wind deletes `states/wind`, the fleet slot and the model version; the Publisher
+   moved to another batch, it left the directory, or it failed (one failed run is enough; the state returns when it works again). Wind deletes `states/wind`, the fleet slot and the model version; the Publisher
    derives the snapshot copy. The profile, validation, shared `lakeId` and the per-bank archive file stay.
    - Which lakes have one is read from what Wind itself published (`brains/wind` breakdowns.pointState.lakeKeys), so a refused hand-off is retried and
      no extra database read is added.
@@ -36,3 +36,5 @@ Also: CG-3.1-17 closed (registered in Cortex 3.2.0), and the ownership matrix no
 Round 1 (bcac6e4d): CHANGES NEEDED, 0 HIGH, 2 MEDIUM, 7 LOW; no effect with every batch off. The first version remembered batch ids, so a lake that moved
 out of a batch that stayed on kept its old state for good. It now remembers the lakes. Tests were added for the runner's own path, a failed delete, a lake
 changing batches and the forecast case.
+
+Round 2 (6117b111): CLEAN, 3 LOW. All applied: malformed remembered keys are ignored, a failed delete remembers every lake it was for, and wording.
