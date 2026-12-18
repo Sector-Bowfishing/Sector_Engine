@@ -139,3 +139,20 @@ def test_streaming_run_returns_output_and_code(tmp_path):
     import sys
     rc, out = C._run([sys.executable, "-c", "print('a'); print('b'); raise SystemExit(3)"])
     assert (rc, out) == (3, "a\nb\n")
+
+
+def test_a_restarted_window_on_the_same_day_still_gets_its_reseal(tmp_path):
+    """A voided window's 01Z record on the 18th does not count for a new window that starts at 06Z the same day."""
+    store, art, seals, reseals, ws = dirs(tmp_path, start="2026-12-18T06:00:00Z")
+    os.makedirs(reseals)
+    open(os.path.join(reseals, "2026-12-18T01Z.json"), "w").close()
+    run = FakeRun(art, generated="2026-12-18T06:05:00Z")
+    assert C.cycle(store, art, seals, reseals, ws, run=run) == 0
+    assert len(run.calls) == 2
+
+
+def test_a_malformed_window_start_seals_and_exits_0(tmp_path, capsys):
+    store, art, seals, reseals, ws = dirs(tmp_path, start="tomorrow")
+    run = FakeRun(art)
+    assert C.cycle(store, art, seals, reseals, ws, run=run) == 0 and len(run.calls) == 1
+    assert "resealSkipped" in capsys.readouterr().out

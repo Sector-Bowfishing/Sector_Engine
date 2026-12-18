@@ -85,10 +85,13 @@ def window_start(path: str | None) -> dt.datetime | None:
         return _parse_hour(fh.read())
 
 
-def resealed_on(reseals: str, day: dt.date) -> bool:
+def resealed_on(reseals: str, day: dt.date, start: dt.datetime) -> bool:
+    """A re-seal record of THIS window exists for `day`: records named for an hour before the window start (a voided earlier window
+    restarted on the same UTC date) do not count, because the report drops them too."""
     if not os.path.isdir(reseals):
         return False
-    return any(f.startswith(day.isoformat()) and f.endswith(".json") for f in os.listdir(reseals))
+    floor = f"{start:%Y-%m-%dT%H}"
+    return any(f.endswith(".json") and f[:10] == day.isoformat() and f[:13] >= floor for f in os.listdir(reseals))
 
 
 def cycle(store: str, artifact_dir: str, seals: str, reseals: str, window_start_file: str | None = None, *, run=_run) -> int:
@@ -117,9 +120,9 @@ def cycle(store: str, artifact_dir: str, seals: str, reseals: str, window_start_
     try:
         start = window_start(window_start_file)
     except (OSError, ValueError) as e:
-        print(f"RESEAL_SKIPPED: the window start file is unreadable ({e})", file=sys.stderr)
-        return 4
-    if start is None or generated < start or resealed_on(reseals, generated.date()):
+        print(json.dumps({"resealSkipped": f"the window start file is unreadable ({e})"}))     # exit 0: a retry would only seal again
+        return 0
+    if start is None or generated < start or resealed_on(reseals, generated.date(), start):
         return 0
     os.makedirs(reseals, exist_ok=True)
     record = os.path.join(reseals, f"{generated:%Y-%m-%dT%H}Z.json")
