@@ -45,7 +45,9 @@ def truth(provider="usgs", tier="INDEPENDENT_AGENCY", **kw):
 def row(rec, status="VERDICT", t=None, report=()):
     v = rec["live"][0]
     return {"lakeId": rec["lakeId"], "status": status, "primaryProvider": v["provider"], "discoveryGaps": [], "truth": t, "reportOnly": list(report),
-            "value": {"provider": v["provider"], "station": v["station"], "series": v["series"], "datum": "NAVD88", "offsetFt": v.get("datumOffsetFt") or 0.0}}
+            "value": {"provider": v["provider"], "station": v["station"], "series": v["series"], "datum": "NAVD88", "offsetFt": v.get("datumOffsetFt") or 0.0,
+                      "cwmsOffice": None if v["provider"] == "usgs" else v["station"].split(":")[0],
+                      "reading": {"cadenceMin": 60, "lagMin": 120, "timeZone": rec["timeZone"]}}}
 
 
 def frozen(*rows, **kw):
@@ -98,7 +100,7 @@ def fetcher(reg, net, now):
 
 def result(tmp_path, rows, recs, net):
     fz = frozen(*rows)
-    todo = R.entries(fz, {r["lakeId"]: r for r in recs})
+    todo = R.entries(fz)
     reg = reg_of(todo, fz)
     now = lambda: reg["window"]["fetchFrom"] + dt.timedelta(hours=1)  # noqa: E731
     live = R.Store(str(tmp_path / "s"), fetcher(reg, net, now), reg["window"]["fetchUntil"], now)
@@ -171,17 +173,10 @@ def test_the_thresholds_are_v2s():
     assert shared.NIGHTS[0] == dt.date(2026, 11, 3) and v2.NIGHTS == NIGHTS                 # the shared module is untouched
 
 
-def test_changed_bindings_and_a_late_merge_refuse(monkeypatch):
-    rec = record()
-    fz = frozen(row(rec, t=truth()))
-    monkeypatch.setattr(R.FZ, "load_frame", lambda: {"lakes": []})
-    monkeypatch.setattr(R.BS, "load_generated", lambda: {rec["lakeId"]: rec})
+def test_a_late_merge_refuses(monkeypatch):
+    fz = frozen(row(record(), t=truth()))
     monkeypatch.setattr(R, "read_registration", lambda: {"nights": NIGHTS, "frozen": fz, "sha256": "a", "pins": {}})
     first = dt.datetime(2027, 1, 5, 6, tzinfo=UTC)
-    fz["inputs"]["bindings"] = "other"
-    with pytest.raises(R.Refusal, match="bindings changed"):
-        R.prepare(lambda: first - dt.timedelta(days=9))
-    fz["inputs"]["bindings"] = R.FZ.sha("[]")
     assert R.prepare(lambda: first - dt.timedelta(hours=72))["window"]["firstM"] == first
     with pytest.raises(R.Refusal, match="VOID"):
         R.prepare(lambda: first - dt.timedelta(hours=71, minutes=59))
@@ -224,35 +219,50 @@ def test_truth_references_and_cadence():
             R.truth_ref(bad)
 
 
-def test_the_value_series_must_be_the_frozen_one():
-    rec = record(provider="a2w", history=[{"kind": "cwmsDaily", "office": "LRX", "series": TSID}])
-    rec["live"][0]["station"] = "LRX:1"
-    assert R.value_ref(rec, row(rec)["value"])["key"] == ["LRX", TSID]
-    with pytest.raises(R.Refusal, match="not the frozen one"):
-        R.value_ref(rec, dict(row(rec)["value"], offsetFt=0.1))
-    rec["history"] = []
-    with pytest.raises(R.Refusal, match="office"):
-        R.value_ref(rec, row(rec)["value"])
-    rec = record()
-    del rec["live"][0]["cadenceMin"]
-    with pytest.raises(R.Refusal, match="cadence"):
-        R.value_ref(rec, row(rec)["value"])
+def test_the_value_series_is_read_as_frozen():
+    v = row(record(provider="a2w", offset=-0.18))["value"]
+    got = R.value_ref("A", v)
+    assert (got["kind"], got["key"], got["offsetFt"], got["lagMin"], got["cadenceMin"]) == ("a2w", ["LRX", TSID], -0.18, 120, 60)
+    for change in ({"reading": None}, {"cwmsOffice": None}, {"reading": {"cadenceMin": 60, "timeZone": "America/Chicago"}}):
+        with pytest.raises(R.Refusal, match="A: the frozen value series has no"):
+            R.value_ref("A", dict(v, **change))
+
+
+def test_every_evaluable_lake_of_the_real_frame_can_be_read():
+    """The bindings as the Brain resolves them: a hand-written row (Lake Hartwell|SC) overrides its generated one."""
+    generated, seen = R.BS.load_generated(), 0
+    for t in R.FZ.load_frame()["lakes"]:
+        if not t["reviewed"] or not t["bound"] or R.FZ.not_evaluable(t):
+            assert t["reading"] is None
+            continue
+        v, seen = R.V3B.primary(t), seen + 1
+        office = R.FZ.office_of(t, v) if v["provider"] != "usgs" else None
+        got = R.value_ref(t["lakeId"], {**v, "offsetFt": v.get("offsetFt") or 0.0, "cwmsOffice": office, "reading": t["reading"]})
+        if t["lakeId"] == "Lake Hartwell|SC":
+            assert got["key"] == ["SAS", "Hartwell.Elev-Pool.Inst.1Hour.0.Raw-SHEF_SAS"] and t["reading"] == \
+                {"cadenceMin": 60, "lagMin": 120, "timeZone": "America/New_York"}
+            continue
+        want = R.BS.assign(generated[t["lakeId"]], {})                                       # v2's own reconstruction
+        p = want["primary"]
+        assert [got[k] for k in ("kind", "key", "offsetFt", "lagMin", "cadenceMin")] == [p[k] for k in ("kind", "key", "offsetFt", "lagMin", "cadenceMin")]
+        assert t["reading"]["timeZone"] == want["timeZone"]
+    assert seen == 185
 
 
 def test_only_the_chosen_truth_is_in_the_verdict_set():
     recs = [record("A|KS"), record("B|KS"), record("C|KS")]
     fz = frozen(row(recs[0], t=truth(tier="INDEPENDENT_SITE"), report=[truth("cwms", reasons=["DATUM_UNNAMED"])]),
                 row(recs[1], "REPORT_ONLY", report=[truth(reasons=["VALUE_OFFSET"])]), {"lakeId": "C|KS", "status": "NO_TRUTH"})
-    got = [(e["lakeId"], e["set"], e["independentTruth"]) for e in R.entries(fz, {r["lakeId"]: r for r in recs})]
+    got = [(e["lakeId"], e["set"], e["independentTruth"]) for e in R.entries(fz)]
     assert got == [("A|KS", "verdict", False), ("A|KS", "reportOnly", False), ("B|KS", "reportOnly", False)]
     fz["lakes"][0]["truth"] = None
     with pytest.raises(R.Refusal, match="disagree"):
-        R.entries(fz, {r["lakeId"]: r for r in recs})
+        R.entries(fz)
 
 
 def test_the_window_spans_every_time_zone():
     recs = [record("A|ME", tz="America/New_York"), record("B|WA", tz="America/Los_Angeles")]
-    w = R.window(NIGHTS, R.entries(frozen(*(row(r, t=truth()) for r in recs)), {r["lakeId"]: r for r in recs}))
+    w = R.window(NIGHTS, R.entries(frozen(*(row(r, t=truth()) for r in recs))))
     assert w["firstM"] == dt.datetime(2027, 1, 5, 5, tzinfo=UTC) and w["lastM"] == dt.datetime(2027, 1, 25, 8, tzinfo=UTC)
     assert w["fetchFrom"] == dt.datetime(2027, 1, 26, 8, tzinfo=UTC) and w["fetchUntil"] == dt.datetime(2027, 1, 31, 8, tzinfo=UTC)
 
@@ -262,7 +272,7 @@ def test_the_replay_gives_what_v2_gives_on_the_same_answers(tmp_path):
     recs, net = [record("A|KS"), record("B|KS")], Net(cwms=lambda n, t: 100.0 if n == TSID else 100.9)
     rows = [row(recs[0], t=truth(), report=[truth("cwms", reasons=["DATUM_UNNAMED"])]), row(recs[1], t=truth(ivAvailable=False))]
     got, man = result(tmp_path, rows, recs, net)
-    todo = R.entries(frozen(*rows), {r["lakeId"]: r for r in recs})
+    todo = R.entries(frozen(*rows))
     direct = [R.load_v2(NIGHTS).evaluate_lake(e, lambda url, accept="": net(url, {})) for e in todo]
     for x, y in zip(got["lakes"] + got["reportOnly"], [direct[0], direct[2], direct[1]], strict=True):
         assert x["nights"] == y["nights"] and x["n"] == 21 and (x["result"], x["medAE"]) == (y["result"], y["medAE"])
@@ -293,7 +303,7 @@ def test_a_robots_refusal_is_recorded_and_the_rest_goes_on(tmp_path):
 def test_a_closed_window_or_an_empty_budget_stops_the_attempt(tmp_path):
     rec = record()
     fz = frozen(row(rec, t=truth()))
-    todo = R.entries(fz, {rec["lakeId"]: rec})
+    todo = R.entries(fz)
     reg = reg_of(todo, fz)
     late = lambda: reg["window"]["fetchUntil"] + dt.timedelta(seconds=1)  # noqa: E731
     with pytest.raises(R.Refusal, match="closed"):
@@ -319,6 +329,26 @@ def test_a_missing_or_altered_stored_answer_refuses(tmp_path):
     Path(store.path(key)).write_bytes(gzip.compress(b"{}"))
     with pytest.raises(R.Refusal, match="does not hash"):
         store.get(store.rows[key]["url"], store.rows[key]["accept"])
+
+
+def test_a_verdict_needs_the_agency_set_to_hold_alone(monkeypatch):
+    """Through evaluate_all: 45 passing lakes in three strata pass only when all 45 truths are another agency's."""
+    class Fake:
+        def __getattr__(self, name):
+            return getattr(real, name)
+
+        def evaluate_lake(self, e, get):
+            return {"lakeId": e["lakeId"], "stratum": e["primaryProvider"], "truthClass": "x", "truthCadence": "y", "truthSeries": "z", "fetchedAt": "t",
+                    "independent": e["independentTruth"], "result": "PASS" if e["set"] == "verdict" else "FAIL", "n": 21, "within": 21}
+    real = R.load_v2(NIGHTS)
+    monkeypatch.setattr(R, "load_v2", lambda nights: Fake())
+    providers = ("cwms", "usgs", "a2w")
+
+    def verdict(site):
+        rows = [row(record(f"L{i:02d}|KS", providers[i % 3]), t=truth(tier="INDEPENDENT_SITE" if i < site else "INDEPENDENT_AGENCY"),
+                    report=[truth(reasons=["DATUM_UNNAMED"])]) for i in range(45)]
+        return R.evaluate_all(R.entries(frozen(*rows)), NIGHTS, None, frozen(*rows))["verdict"]["verdict"]
+    assert verdict(0) == "PASS" and verdict(1) == "INCONCLUSIVE"
 
 
 def test_45_lakes_in_three_strata_can_pass_and_the_agency_set_alone_can_stop_it():
@@ -354,7 +384,7 @@ def setup(tmp_path, monkeypatch):
     root, issue, rec = tmp_path / "root", Issue(), record()
     root.mkdir()
     fz = frozen(row(rec, t=truth()))
-    reg = reg_of(R.entries(fz, {rec["lakeId"]: rec}), fz)
+    reg = reg_of(R.entries(fz), fz)
     ledger = R.PRL.Ledger(str(root), R.PROTOCOL, "a" * 64, result_steps=R.RESULT_STEPS, gh=issue.gh)
     issue.post(ledger.post_anchor_text())
     now = lambda: reg["window"]["fetchFrom"] + dt.timedelta(hours=1)  # noqa: E731
@@ -398,15 +428,92 @@ def test_an_aborted_fetch_may_be_tried_again_three_attempts_in_all(setup):
     s = setup
 
     def broken(url, headers):
+        if url.endswith("/robots.txt"):
+            return Net()(url, headers)
         raise KeyboardInterrupt
     for _ in range(2):
         with pytest.raises(KeyboardInterrupt):
             fetch(s, broken)
     f = fetcher(s["reg"], Net(), s["now"])
-    f.budget = 1
+    f.budget = 3
     assert R.fetch_step(s["ledger"], s["reg"], f, s["now"]) == 3
     with pytest.raises(R.Refusal, match="3 fetch attempts"):
         fetch(s)
+
+
+def test_an_unreachable_robots_file_or_a_host_that_is_down_is_not_an_answer(setup):
+    s = setup
+    down = lambda url, h: (503, b"") if url.endswith("/robots.txt") else Net()(url, h)  # noqa: E731
+    with pytest.raises(R.Refusal, match="robots.txt could not be read"):
+        fetch(s, down)
+    assert not any(e["step"] == R.FETCH for e in s["ledger"].entries())                     # no attempt was spent
+    for status in (503, 302, 408):
+        s2 = lambda url, h, st=status: (st, b"") if "/nwis/" in url else Net()(url, h)  # noqa: E731
+        assert fetch(s, s2) == 3
+    assert [e["status"] for e in s["ledger"].entries() if e["step"] == R.FETCH] == [R.PRL.STARTED, R.PRL.ABORTED] * 3
+
+
+def test_a_missing_series_is_an_answer(setup):
+    assert fetch(setup, lambda url, h: (404, b"") if "/nwis/" in url else Net()(url, h)) == 0
+
+
+def test_a_full_disk_aborts_the_attempt_instead_of_completing_it(setup, monkeypatch):
+    s, real = setup, R.gzip.compress
+
+    def full(body, **kw):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(R.gzip, "compress", full)
+    assert fetch(s) == 3
+    monkeypatch.setattr(R.gzip, "compress", real)
+    assert fetch(s) == 0
+
+
+def test_a_signal_while_the_run_is_begun_aborts_it_and_the_run_may_begin_again(setup, monkeypatch):
+    s = setup
+    fetch(s)
+    real, old = s["ledger"].begin, R.signal.signal(R.signal.SIGTERM, R._raise_interrupted)
+
+    def begin(*a, **k):
+        run = real(*a, **k)
+        os.kill(os.getpid(), R.signal.SIGTERM)
+        return run
+    monkeypatch.setattr(s["ledger"], "begin", begin)
+    try:
+        with pytest.raises(R.Interrupted):
+            R.evaluate_step(s["ledger"], s["reg"], s["operator"])
+    finally:
+        R.signal.signal(R.signal.SIGTERM, old)
+        monkeypatch.undo()
+    assert [e["status"] for e in s["ledger"].entries() if e["step"] == R.EVALUATE][-1] == R.PRL.ABORTED
+
+
+def test_a_failed_read_of_51_after_the_start_is_posted_does_not_burn_the_run(setup):
+    s, gh, n = setup, setup["ledger"]._gh, [0]
+
+    def flaky(path):
+        n[0] += 1
+        if n[0] in (3, 4):
+            raise R.PRL.LedgerRefusal("gh api failed (exit 1): HTTP 502")
+        return gh(path)
+    fetch(s)
+    s["ledger"]._gh = flaky
+    assert R.evaluate_step(s["ledger"], s["reg"], s["operator"]) == 0 and n[0] > 4
+    assert s["ledger"].first(R.EVALUATE, R.KEY)["run"] == 1
+
+
+def test_the_result_comment_can_still_be_written_after_a_stop(setup, monkeypatch):
+    s, real = setup, R.confirm_step
+    fetch(s)
+
+    def stop(*a):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(R, "confirm_step", stop)
+    with pytest.raises(KeyboardInterrupt):
+        R.evaluate_step(s["ledger"], s["reg"], s["operator"])
+    for _ in range(2):
+        assert real(s["ledger"], s["operator"]) == 0
+    assert sum(e["status"] == R.PRL.RESULT_CONFIRMED for e in s["ledger"].entries()) == 1
+    assert (s["root"] / "validation" / "operator-truth-v3b" / "to-post" / "evaluate-run1-result.md").exists()
 
 
 def test_evaluate_needs_the_completed_fetch_unaltered(setup):
@@ -414,9 +521,14 @@ def test_evaluate_needs_the_completed_fetch_unaltered(setup):
     with pytest.raises(R.Refusal, match="0 completed"):
         R.evaluate_step(s["ledger"], s["reg"], s["operator"])
     fetch(s)
-    next((s["root"] / "validation" / "operator-truth-v3b" / "raw" / "attempt-1" / "responses").glob("*.gz")).unlink()
-    with pytest.raises(R.Refusal, match="missing"):
-        R.evaluate_step(s["ledger"], s["reg"], s["operator"])
+    raw = s["root"] / "validation" / "operator-truth-v3b" / "raw" / "attempt-1"
+    one = next((raw / "responses").glob("*.gz"))
+    for path, bad in ((one, None), (one, R.gzip.compress(b"{}")), (raw / "MANIFEST.json", b"{}")):
+        keep = path.read_bytes()
+        path.unlink() if bad is None else path.write_bytes(bad)
+        with pytest.raises(R.Refusal, match="missing|does not hash"):
+            R.evaluate_step(s["ledger"], s["reg"], s["operator"])
+        path.write_bytes(keep)
     assert not any(e["step"] == R.EVALUATE for e in s["ledger"].entries())                  # refused before the run was begun
 
 

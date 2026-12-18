@@ -12,7 +12,10 @@ The registration carries two machine-read blocks; this file never needs editing 
   anchor-text     open the run ledger and print its `Run anchor:` comment for Sector_Ops #51
   fetch           once, inside section 6's fetch window: store every raw answer (write-once). Computes and prints nothing about a level.
   evaluate        the one counted run: offline, from the stored answers only. Start and result are posted on #51.
-  confirm-result  confirm the posted `Run result:` later, if `evaluate` could not
+  confirm-result  write the `Run result:` text if `evaluate` stopped before it did, and confirm it once posted
+
+Once `evaluate` has printed the start comment, leave it running until it prints the result: a process that ends in between leaves the one run
+open for good, and the protocol then needs a new id.
 
 Matching, the per-lake class and the fleet verdict are v2's own functions (run_operator_truth_v2.py, pinned), given v3b's nights: the stored
 answers are replayed through them. GET only, through the census's Fetcher (host allowlist, robots.txt, 1 s spacing, no redirects). It writes
@@ -38,6 +41,7 @@ import signal
 import subprocess
 import sys
 import time
+import urllib.parse
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -69,6 +73,7 @@ TIMEOUT_S = 180                                     # WaterServices is being slo
 FETCH_ATTEMPTS = 3                                  # attempts begun, over all runs; only one can complete
 FETCH, EVALUATE, KEY = "fetch", "evaluate", "all"
 RESULT_STEPS = frozenset({EVALUATE})
+MAX_UNSETTLED = 0.20                                # share of one host's requests that may end without a settled answer (section 6)
 LIST_WAIT_S, LIST_LIMIT_S = 20, 3600                # waiting for #51 to list a comment; it is posted once, never again
 
 
@@ -139,22 +144,20 @@ def truth_ref(c: dict) -> dict:
     return dict(ref, datum=c.get("datum"), independence=c["tier"], boundRole="UNBOUND")
 
 
-def value_ref(record: dict, frozen: dict) -> dict:
-    """live[0] with its lag, cadence and offset, as v2 rebuilds it; it must be the series the frozen list names."""
-    live = record["live"][0]
-    ref = BS.candidate(live, "value")
-    if (live["provider"], live["station"], live["series"], ref["offsetFt"]) != \
-            (frozen["provider"], frozen["station"], frozen["series"], float(frozen["offsetFt"])):
-        refuse(f"{record['lakeId']}: the bound value series is not the frozen one")
-    if not live.get("cadenceMin") or live.get("lagMin") is None:
-        refuse(f"{record['lakeId']}: the binding has no cadence or lag")
-    if ref["kind"] == "a2w":
-        office = BS.a2w_office(record, ref) or refuse(f"{record['lakeId']}: no CWMS office is evidenced for its a2w series")
-        ref["key"] = [office, ref["key"][1]]
+def value_ref(lake_id: str, v: dict) -> dict:
+    """The frozen value series as v2 reads live[0]. Its lag, cadence, time zone and office are frozen too, so a later binding change cannot
+    move this test."""
+    how = v.get("reading") or {}
+    if not how.get("cadenceMin") or how.get("lagMin") is None or not how.get("timeZone"):
+        refuse(f"{lake_id}: the frozen value series has no cadence, lag or time zone")
+    ref = BS.candidate({"provider": v["provider"], "station": v["station"], "series": v["series"], "datumOffsetFt": v["offsetFt"],
+                        "cadenceMin": how["cadenceMin"], "lagMin": how["lagMin"]}, "value")
+    if v["provider"] in ("cwms", "a2w"):
+        ref["key"] = [v.get("cwmsOffice") or refuse(f"{lake_id}: the frozen value series has no CWMS office"), v["series"]]
     return ref
 
 
-def entries(frozen: dict, generated: dict) -> list[dict]:
+def entries(frozen: dict) -> list[dict]:
     """One v2 entry per (lake, truth): the verdict set's one truth each, then every report-only candidate (section 4), never in the verdict."""
     out = []
     for row in frozen["lakes"]:
@@ -162,10 +165,9 @@ def entries(frozen: dict, generated: dict) -> list[dict]:
             continue
         if (row["status"] == "VERDICT") != bool(row["truth"]):
             refuse(f"{row['lakeId']}: status {row['status']} and its truth disagree")
-        rec = generated.get(row["lakeId"]) or refuse(f"{row['lakeId']} has no generated binding")
-        value = value_ref(rec, row["value"])
+        value = value_ref(row["lakeId"], row["value"])
         for c, label in [(c, "verdict") for c in [row["truth"]] if c] + [(c, "reportOnly") for c in row["reportOnly"]]:
-            out.append({"lakeId": row["lakeId"], "timeZone": rec["timeZone"], "primaryProvider": row["primaryProvider"], "primary": value,
+            out.append({"lakeId": row["lakeId"], "timeZone": row["value"]["reading"]["timeZone"], "primaryProvider": row["primaryProvider"], "primary": value,
                         "truth": truth_ref(c), "independentTruth": label == "verdict" and c["tier"] == "INDEPENDENT_AGENCY",
                         "valueDatum": row["value"].get("datum"), "set": label, "reasons": c.get("reasons") or [],
                         "tierAgainstOtherBoundSeries": c.get("tierAgainstOtherBoundSeries"), "discoveryGaps": row.get("discoveryGaps") or []})
@@ -197,10 +199,7 @@ def merged_at(run=subprocess.run) -> dt.datetime:
 def prepare(merge_time=merged_at) -> dict:
     """Everything `fetch` and `evaluate` need, checked in the same way by both."""
     reg = read_registration()
-    frame = FZ.load_frame()
-    if FZ.sha(json.dumps(frame["lakes"], sort_keys=True)) != reg["frozen"]["inputs"]["bindings"]:
-        refuse("the bindings changed since the freeze: run from a checkout of the registered commit")
-    todo = entries(reg["frozen"], BS.load_generated())
+    todo = entries(reg["frozen"])
     w = window(reg["nights"], todo)
     merged = merge_time()
     if merged > w["firstM"] - REGISTER_BEFORE:
@@ -243,7 +242,10 @@ class Store:
         if key not in self.rows:
             if self.fetcher is None:
                 refuse(f"no stored answer for {url}")
-            self._fetch(key, url, accept)
+            try:
+                self._fetch(key, url, accept)
+            except Exception as ex:                         # noqa: BLE001 - the Fetcher reports network faults itself, so this one is local
+                refuse(f"the answer could not be stored: {type(ex).__name__}: {ex}")
         return self.rows[key]["status"], self._body(key)
 
     def _body(self, key: str) -> bytes:
@@ -263,6 +265,7 @@ class Store:
             except LGC.Refused as ex:
                 if not str(ex).startswith(("ROBOTS_DISALLOWED", "redirect")):
                     refuse(str(ex))                         # budget, opening time, host: the attempt cannot go on
+                robots_settled(self.fetcher, url)
                 status, body, why = 0, b"", str(ex)
             if status != 408:
                 break
@@ -276,20 +279,43 @@ class Store:
                           "at": self.now().isoformat(timespec="seconds")}
 
 
+def robots_settled(fetcher, url: str):
+    """Only a robots.txt that was read, or refused with 401 or 403, is an answer. One that could not be reached says nothing: stop."""
+    host = urllib.parse.urlsplit(url).hostname
+    state = (fetcher.robots.get(host) or {}).get("state", "PARSED")
+    if state.endswith("DISALLOW_ALL") and state not in ("HTTP_401_DISALLOW_ALL", "HTTP_403_DISALLOW_ALL"):
+        refuse(f"{host}/robots.txt could not be read ({state}); try again later")
+
+
+def hosts_settled(rows: list[dict]):
+    """An outage is not evidence. If more than MAX_UNSETTLED of a host's requests ended in a timeout, 408, 429, 5xx or a redirect, the attempt is
+    aborted. It looks at status codes only, never at a level."""
+    for host in HOSTS:
+        mine = [r for r in rows if urllib.parse.urlsplit(r["url"]).hostname == host]
+        bad = [r for r in mine if r["status"] in (-1, 408, 429) or r["status"] >= 500 or (r["refused"] or "").startswith("redirect")]
+        if len(bad) > MAX_UNSETTLED * len(mine):
+            refuse(f"{host} did not answer {len(bad)} of {len(mine)} requests; try again later")
+
+
 def request_budget(todo: list[dict]) -> int:
     """Room for paging and retries; a budget that runs out aborts the attempt instead of leaving lakes out."""
     return 100 + 20 * len({json.dumps(e[k]["key"] + [e["timeZone"]]) for e in todo for k in ("primary", "truth")})
 
 
-def run_fetch(todo: list[dict], nights: list[dt.date], store: Store) -> dict:
-    """Drive v2's readers over every series so that each request and page they ask for is stored. The readings are dropped here."""
+def drive(todo: list[dict], nights: list[dt.date], get):
+    """Run v2's readers over every series and drop the readings: online it stores each request and page they ask for, offline it proves that
+    every one of them is stored."""
     v2 = load_v2(nights)
     for e in todo:
         tz = ZoneInfo(e["timeZone"])
         instants = [v2.night_instant(d, tz) for d in nights]
         for ref in (e["primary"], e["truth"]):
-            with contextlib.suppress(Exception):            # a failed or unreadable answer is stored; `evaluate` meets and records the same error
-                v2.readings(store.get, ref, instants[0] - v2.FETCH_BEFORE, instants[-1] + v2.FETCH_AFTER, tz)
+            with contextlib.suppress(Exception):            # v2 could not read the answer; `evaluate` meets and records the same error
+                v2.readings(get, ref, instants[0] - v2.FETCH_BEFORE, instants[-1] + v2.FETCH_AFTER, tz)
+
+
+def run_fetch(todo: list[dict], nights: list[dt.date], store: Store) -> dict:
+    drive(todo, nights, store.get)
     return {"protocol": PROTOCOL, "requests": [store.rows[k] for k in sorted(store.rows)], "robots": store.fetcher.robots_report(),
             "requestsSent": store.fetcher.count}
 
@@ -382,17 +408,19 @@ def signals_held():
         signal.pthread_sigmask(signal.SIG_SETMASK, old)
 
 
-def wait_listed(confirm, sleep=time.sleep):
-    """Ask again while #51 does not list the comment yet. The comment itself is never posted twice."""
+def wait_listed(confirm, sleep=time.sleep, limit: float | None = LIST_LIMIT_S):
+    """Ask again while #51 does not list the comment yet or cannot be read. The comment itself is never posted twice."""
     waited = 0
     while True:
         try:
             return confirm()
-        except PRL.RepeatDetected:
+        except (PRL.RepeatDetected, PRL.ChainBroken):
             raise
         except PRL.LedgerRefusal as e:
-            if "not listed yet" not in str(e) or waited >= LIST_LIMIT_S:
+            if limit is not None and waited >= limit:
                 raise
+            if waited % 600 == 0:
+                print(f"waiting for #51: {e}", flush=True)
         sleep(LIST_WAIT_S)
         waited += LIST_WAIT_S
 
@@ -402,7 +430,7 @@ def retry(call, sleep=time.sleep, tries: int = 60):
     for n in range(tries):
         try:
             return call()
-        except PRL.RepeatDetected:
+        except (PRL.RepeatDetected, PRL.ChainBroken):
             raise
         except PRL.LedgerRefusal:
             if n == tries - 1:
@@ -412,7 +440,8 @@ def retry(call, sleep=time.sleep, tries: int = 60):
 
 def announce(folder: str, kind: str, run: int, text: str):
     path = os.path.join(folder, "to-post", f"{EVALUATE}-run{run}-{kind}.md")
-    FZ.write_once(path, text)
+    if not os.path.exists(path):
+        FZ.write_once(path, text)
     print(f"POST ONCE on {PRL.ANCHOR_REPO}#{PRL.ANCHOR_ISSUE}, never edit or repost: {path}", flush=True)
 
 
@@ -425,6 +454,9 @@ def fetch_step(ledger, reg: dict, fetcher=None, now=None) -> int:
     if begun >= FETCH_ATTEMPTS:
         refuse(f"{begun} fetch attempts were already begun")
     fetcher = fetcher or LGC.Fetcher(fetch_rules(w, request_budget(reg["entries"])), now=clock)
+    for host in HOSTS:                                        # before an attempt is spent; this asks for robots.txt only
+        fetcher.robots_ok(f"https://{host}/")
+        robots_settled(fetcher, f"https://{host}/")
     run, done = None, False
     try:
         with signals_held():
@@ -432,7 +464,9 @@ def fetch_step(ledger, reg: dict, fetcher=None, now=None) -> int:
         folder = os.path.join(folder_of(ledger), "raw", f"attempt-{run}")
         manifest = run_fetch(reg["entries"], reg["nights"], Store(folder, fetcher, w["fetchUntil"], clock))
         path = os.path.join(folder, "MANIFEST.json")
+        hosts_settled(manifest["requests"])
         FZ.write_once(path, FZ.dumps(manifest))
+        drive(reg["entries"], reg["nights"], Store(folder).get)
         with signals_held():
             ledger.complete(FETCH, KEY, outputs={"manifest": Path(path)})
             done = True
@@ -467,20 +501,23 @@ def fetched(ledger) -> tuple[Store, str]:
 
 
 def evaluate_step(ledger, reg: dict, sleep=time.sleep) -> int:
-    """begin, post and confirm the start, compute, write once, complete, post and confirm the result. Aborted only before the computation
-    began: from then on a level may have been seen, so a failure stays open in the ledger and goes to human review."""
+    """begin, post and confirm the start, compute, write once, complete, post and confirm the result. Aborted only before the start text is
+    handed out: from then on it may be public, and a second start would make the run a repeat."""
     store, manifest = fetched(ledger)
+    drive(reg["entries"], reg["nights"], store.get)           # a missing answer refuses here, before the run is begun
     folder = folder_of(ledger)
     inputs = {"registration": Path(PREREG), "frozen": Path(FROZEN), "runner": Path(os.path.abspath(__file__)), "manifest": Path(manifest)}
-    with signals_held():
-        ledger.bind_inputs(EVALUATE, KEY, inputs)
-        run = ledger.begin(EVALUATE, KEY, inputs=inputs)
-    computing = False
+    run, handed_out = None, False
     try:
-        announce(folder, "start", run, ledger.start_text(EVALUATE, KEY))
-        wait_listed(lambda: ledger.confirm_started(EVALUATE, KEY), sleep)
         with signals_held():
-            computing = True
+            ledger.bind_inputs(EVALUATE, KEY, inputs)
+            run = ledger.begin(EVALUATE, KEY, inputs=inputs)
+        text = ledger.start_text(EVALUATE, KEY)
+        with signals_held():
+            handed_out = True
+            announce(folder, "start", run, text)
+        wait_listed(lambda: ledger.confirm_started(EVALUATE, KEY), sleep, limit=None)
+        with signals_held():
             result = evaluate_all(reg["entries"], reg["nights"], store.get, reg["frozen"])
             result.update(protocol=PROTOCOL, registrationSha256=reg["sha256"], pins=reg["pins"], run=run, python=platform.python_version(),
                           manifestSha256=LGC.sha256_file(manifest), nights=[d.isoformat() for d in reg["nights"]], registrationMergedAt=reg["mergedAt"].isoformat(),
@@ -489,12 +526,22 @@ def evaluate_step(ledger, reg: dict, sleep=time.sleep) -> int:
             retry(lambda: ledger.record_outputs(EVALUATE, KEY, outputs), sleep)
             retry(lambda: ledger.complete(EVALUATE, KEY, outputs=outputs, result=small(result)), sleep)
     except BaseException as e:                                # noqa: BLE001
-        if not computing:
+        if run is not None and not handed_out:
             with signals_held():
                 ledger.abort_before_result(EVALUATE, KEY, f"{type(e).__name__}: {e}"[:300])
         raise
     print(summary_text(result, reg["nights"]), end="")
-    announce(folder, "result", run, ledger.result_text(EVALUATE, KEY))
+    return confirm_step(ledger, sleep)
+
+
+def confirm_step(ledger, sleep=time.sleep) -> int:
+    """Write the result comment if it was not written yet, then confirm it. Safe to call again."""
+    text = ledger.result_text(EVALUATE, KEY)                  # refuses when there is no result
+    run = next(e["run"] for e in ledger.entries() if e["step"] == EVALUATE and e["status"] == PRL.COMPLETED)
+    announce(folder_of(ledger), "result", run, text)
+    if any(e["step"] == EVALUATE and e["status"] == PRL.RESULT_CONFIRMED for e in ledger.entries()):
+        print("already confirmed")
+        return 0
     try:
         wait_listed(lambda: ledger.confirm_result(EVALUATE, KEY), sleep)
     except PRL.LedgerRefusal as e:
@@ -523,7 +570,7 @@ def main(argv=None) -> int:
         elif cmd == "evaluate":
             return evaluate_step(ledger, reg)
         else:
-            print(json.dumps(ledger.confirm_result(EVALUATE, KEY), indent=1, default=str))
+            return confirm_step(ledger)
         return 0
     except (Refusal, PRL.LedgerRefusal) as e:
         print(e if isinstance(e, Refusal) else f"REFUSED: {e}")

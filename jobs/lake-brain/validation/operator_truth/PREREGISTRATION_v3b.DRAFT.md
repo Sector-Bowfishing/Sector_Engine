@@ -1,6 +1,6 @@
 # Lake Brain: operator-truth validation v3b (`lake-operator-truth-v3b`), discovery first: DRAFT, NOT REGISTERED
 
-**Nothing may run from this file.** It has no sha256 lock, frozen list, runner or window dates. It becomes a pre-registration only after the steps in
+**Nothing may run from this file.** It has no sha256 lock, frozen list or window dates, and the runner refuses without them. It becomes a pre-registration only after the steps in
 section 9. No level was fetched to write it: every number comes from committed files, or from the published results of v2 and census run 1.
 
 `/validation/lake-brain` stays `NOT_VALIDATED`. A v3b `PASS` does not set `PARTIAL` (section 10, answer 4).
@@ -142,8 +142,14 @@ last `M` and no later than 6 days after it.
 [closes in the first quarter of 2027](https://waterdata.usgs.gov/blog/api-waterservices-decom). The replacement API's robots.txt disallows the paths
 that serve levels, so it is not used. By the schedule recorded on 2026-11-22 (project migration plan, from USGS's degradation post; to be read again
 at registration) the service is slowed in steps, is off for about 24 h on 2027-01-27 and 48 h on 2027-02-15, and is gone on 2027-02-22. To fetch
-before the second blackout, the first night can be no later than **2027-01-23**, so v3b must be on main by **2027-01-20**. The fetch days must
-also miss 2027-01-27. After that date v3b needs another USGS reader, which would be a change to v2's method and Michael's decision.
+with a day to spare before the second blackout, the first night can be no later than **2027-01-23**, so v3b must be on main before
+**2027-01-20T05:00Z**: in practice by the end of 2027-01-19. The fetch days should also miss 2027-01-27. A first night in the last week of January would leave
+only the few days between that blackout and the closure. Any later one needs another USGS reader, which would change v2's method and is Michael's decision.
+
+**Attempts.** One fetch counts, the first that completes; up to three may be begun. An attempt is aborted for reasons that never look at a level: the
+process or its disk fails, the request budget or the window ends, robots.txt cannot be reached, or more than 20 % of one host's requests end in a
+timeout, 408, 429, 5xx or a redirect. The next attempt asks for everything again, and the ledger shows every attempt. A lake whose own series fails in
+the attempt that completes is `INSUFFICIENT`.
 
 ## 7. Matching, per-lake result and fleet verdict: v2's, unchanged
 

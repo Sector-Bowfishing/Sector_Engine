@@ -166,10 +166,29 @@ def load_frame() -> dict:
             offs = [e.get("datumOffsetFt") for e in rec.get("live") or []] + [e.get("offsetFt") for e in rec.get("history") or []]
             for b, o in zip(t["bound"], offs, strict=True):
                 b["offsetFt"] = float(o or 0.0)
+        t["reading"] = reading_of(t, rec)
         t["contractDatum"] = (contract.get(t["lakeId"]) or {}).get("datum")
         t["corroboratedBy"] = v.get("corroboratedBy")
         t["secondSource"] = second_source((v.get("batch2Check") or {}).get("secondSource"))
     return targets
+
+
+def reading_of(t: dict, rec: dict) -> dict | None:
+    """How the Brain reads live[0]: lag, cadence and time zone. A hand-written pilot overrides its generated row, as in the Brain."""
+    if not t["reviewed"] or not t["bound"] or not_evaluable(t):
+        return None
+    v = V3B.primary(t)
+    if t["lakeId"] in LGC.PILOTS:
+        m = re.search(r'lakeId: "' + re.escape(t["lakeId"]) + r'".*?live: \[\s*LevelSeriesRef\(provider: \.(\w+),.*?station: "([^"]+)",\s*series: "([^"]+)",'
+                      r'\s*cadenceMin: (\d+), lagMin: (\d+).*?timeZone: "([^"]+)"', _handwritten_block(), re.S)
+        if not m or m.group(1, 2, 3) != (v["provider"], v["station"], v["series"]):
+            refuse(f"{t['lakeId']}: its hand-written binding cannot be read")
+        return {"cadenceMin": int(m.group(4)), "lagMin": int(m.group(5)), "timeZone": m.group(6)}
+    live = rec["live"][0]
+    if (live["provider"], live["station"], live["series"]) != (v["provider"], v["station"], v["series"]) or not live.get("cadenceMin") \
+            or live.get("lagMin") is None or not rec.get("timeZone"):
+        refuse(f"{t['lakeId']}: its generated binding has no usable lag, cadence or time zone")
+    return {"cadenceMin": live["cadenceMin"], "lagMin": live["lagMin"], "timeZone": rec["timeZone"]}
 
 
 def _handwritten_block() -> str:
@@ -501,7 +520,8 @@ def build_freeze(rules: dict, frame: dict, census: dict, meta: dict, at: dt.date
             continue
         v = V3B.primary(t)
         row.update(primaryProvider=v["provider"], value={"provider": v["provider"], "station": v["station"], "series": v["series"],
-                                                         "datum": value_datum(t, v, meta), "offsetFt": v.get("offsetFt") or 0.0})
+                                                         "datum": value_datum(t, v, meta), "offsetFt": v.get("offsetFt") or 0.0,
+                                                         "cwmsOffice": office_of(t, v) if v["provider"] != "usgs" else None, "reading": t.get("reading")})
         doc = census["lakes"].get(t["lakeId"])
         if doc is None:
             row.update(status="NOT_DISCOVERED")

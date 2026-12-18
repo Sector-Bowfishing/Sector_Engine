@@ -493,3 +493,16 @@ def test_the_three_steps_run_end_to_end_and_refuse_changed_inputs(tmp_path, monk
     monkeypatch.setattr(F, "load_frame", lambda: {"lakes": [dict(copy.deepcopy(t), corroboratedBy="usgs")]})
     with pytest.raises(F.Refusal, match="other inputs"):
         F.main(args[:-1] + [p["out"] + "2"], now=later)
+
+
+def test_a_hand_written_pilot_is_read_from_its_own_row(monkeypatch):
+    pilot = "Lake Hartwell|SC"
+    t = lake(pilot, bound=[])
+    t["bound"] = copy.deepcopy(L.PILOTS[pilot])
+    other = {"live": [{"provider": "usgs", "station": "02187010", "series": "00062", "cadenceMin": 1, "lagMin": 1}], "timeZone": "UTC"}
+    assert F.reading_of(t, other) == {"cadenceMin": 60, "lagMin": 120, "timeZone": "America/New_York"}
+    t["bound"][0]["series"] = "Another.Elev.Inst.1Hour.0.OBS"
+    with pytest.raises(F.Refusal, match="hand-written"):
+        F.reading_of(t, other)
+    with pytest.raises(F.Refusal, match="generated"):
+        F.reading_of(lake(), other)
