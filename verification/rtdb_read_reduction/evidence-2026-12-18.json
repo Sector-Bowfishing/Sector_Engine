@@ -1,0 +1,149 @@
+{
+ "scenarios": {
+  "busy": {
+   "after": {
+    "cycleConnections": 10,
+    "cycleExit": 0,
+    "cycleFinalTreeSha256": "7a51f1c22aff115cccc3baf0f1d6db2d7b04a58bc8ac90d98e66365df0ab96b5",
+    "cycleGets": 622,
+    "cycleOutputSha256": "3883208443ab14d3fe8e3d9c4cb8ac2ee7804e834ac4aaaa77346fe7ceeb0184",
+    "cyclePatchesSha256": "9aeac3a4d145025eb03ffdc8659e0be328c97003a3b1c010c4f6fa1710629a23",
+    "cycleWrites": 7,
+    "publisherConnections": 1,
+    "publisherFinalTreeSha256": "aa8f68da5a1b0c3fe8ffd173675ecc1a71f77652caf7ac8139821b6d3448e527",
+    "publisherGets": 2352,
+    "publisherPatchesSha256": "389e94cd91def51076a56cf85722b752a0ea4723f3a6dc1c9edb53777ba2c466",
+    "publisherPlanKeys": 1176,
+    "publisherReadbackMismatchAfterApply": []
+   },
+   "before": {
+    "cycleConnections": 633,
+    "cycleExit": 0,
+    "cycleFinalTreeSha256": "7a51f1c22aff115cccc3baf0f1d6db2d7b04a58bc8ac90d98e66365df0ab96b5",
+    "cycleGets": 626,
+    "cycleOutputSha256": "3883208443ab14d3fe8e3d9c4cb8ac2ee7804e834ac4aaaa77346fe7ceeb0184",
+    "cyclePatchesSha256": "9aeac3a4d145025eb03ffdc8659e0be328c97003a3b1c010c4f6fa1710629a23",
+    "cycleWrites": 7,
+    "publisherConnections": 2353,
+    "publisherFinalTreeSha256": "aa8f68da5a1b0c3fe8ffd173675ecc1a71f77652caf7ac8139821b6d3448e527",
+    "publisherGets": 2352,
+    "publisherPatchesSha256": "389e94cd91def51076a56cf85722b752a0ea4723f3a6dc1c9edb53777ba2c466",
+    "publisherPlanKeys": 1176,
+    "publisherReadbackMismatchAfterApply": []
+   },
+   "compare": {
+    "allIdentical": true,
+    "cycle": {
+     "connectionsAfter": 10,
+     "connectionsBefore": 633,
+     "getsAfter": 622,
+     "getsBefore": 626,
+     "getsByPathChanged": {
+      "brains": [
+       4,
+       3
+      ],
+      "health/brains": [
+       5,
+       3
+      ],
+      "scores": [
+       4,
+       3
+      ]
+     },
+     "writes": 7
+    },
+    "identical": {
+     "cycle.exit": true,
+     "cycle.finalTreeSha256": true,
+     "cycle.output (printed cycle log)": true,
+     "cycle.patches (every write, in order, byte for byte)": true,
+     "publisher.finalTreeSha256": true,
+     "publisher.mismatchAfterApply": true,
+     "publisher.mismatchBeforeApply": true,
+     "publisher.patches": true
+    },
+    "publisher": {
+     "connectionsAfter": 1,
+     "connectionsBefore": 2353,
+     "getsAfter": 2352,
+     "getsBefore": 2352,
+     "planKeys": 1176
+    }
+   },
+   "treeSha256": "4ddb801309032788a5cdd764b22a16cd5704b72d31c6ceae10676283a615629f"
+  },
+  "quiet": {
+   "after": {
+    "cycleConnections": 10,
+    "cycleExit": 0,
+    "cycleFinalTreeSha256": "f9c0b484a3fc262d37a1fddd29851e0d8e3a195198d6ad037c8c2794a6fbfd9d",
+    "cycleGets": 617,
+    "cycleOutputSha256": "2cc6658efb103f1481232757b445a06c4b0f1627e603891c27a1c11b5d52cd97",
+    "cyclePatchesSha256": "0285c9f9b9a5630173cdc83066fec0827d7c162f4a1d728ebc119997e833ef9e",
+    "cycleWrites": 7,
+    "publisherConnections": 1,
+    "publisherFinalTreeSha256": "5893731e03062cdaf6d3481a5dba636911010646c4071454b80e2286a1c9fb26",
+    "publisherGets": 2352,
+    "publisherPatchesSha256": "389e94cd91def51076a56cf85722b752a0ea4723f3a6dc1c9edb53777ba2c466",
+    "publisherPlanKeys": 1176,
+    "publisherReadbackMismatchAfterApply": []
+   },
+   "before": {
+    "cycleConnections": 627,
+    "cycleExit": 0,
+    "cycleFinalTreeSha256": "f9c0b484a3fc262d37a1fddd29851e0d8e3a195198d6ad037c8c2794a6fbfd9d",
+    "cycleGets": 620,
+    "cycleOutputSha256": "2cc6658efb103f1481232757b445a06c4b0f1627e603891c27a1c11b5d52cd97",
+    "cyclePatchesSha256": "0285c9f9b9a5630173cdc83066fec0827d7c162f4a1d728ebc119997e833ef9e",
+    "cycleWrites": 7,
+    "publisherConnections": 2353,
+    "publisherFinalTreeSha256": "5893731e03062cdaf6d3481a5dba636911010646c4071454b80e2286a1c9fb26",
+    "publisherGets": 2352,
+    "publisherPatchesSha256": "389e94cd91def51076a56cf85722b752a0ea4723f3a6dc1c9edb53777ba2c466",
+    "publisherPlanKeys": 1176,
+    "publisherReadbackMismatchAfterApply": []
+   },
+   "compare": {
+    "allIdentical": true,
+    "cycle": {
+     "connectionsAfter": 10,
+     "connectionsBefore": 627,
+     "getsAfter": 617,
+     "getsBefore": 620,
+     "getsByPathChanged": {
+      "brains": [
+       3,
+       2
+      ],
+      "health/brains": [
+       4,
+       2
+      ]
+     },
+     "writes": 7
+    },
+    "identical": {
+     "cycle.exit": true,
+     "cycle.finalTreeSha256": true,
+     "cycle.output (printed cycle log)": true,
+     "cycle.patches (every write, in order, byte for byte)": true,
+     "publisher.finalTreeSha256": true,
+     "publisher.mismatchAfterApply": true,
+     "publisher.mismatchBeforeApply": true,
+     "publisher.patches": true
+    },
+    "publisher": {
+     "connectionsAfter": 1,
+     "connectionsBefore": 2353,
+     "getsAfter": 2352,
+     "getsBefore": 2352,
+     "planKeys": 1176
+    }
+   },
+   "treeSha256": "399af4b24c3d78271151ac0b51f30f8deb9c18a1cb92cfaa09b427fadcb4c214"
+  }
+ },
+ "what": "Offline before/after replay of one Orchestrator cycle and one Publisher apply+readback (verification/rtdb_read_reduction/replay_cycle.py). before = origin/main f913dfaf, after = this branch. Full result files are not committed (2 MB each); these are their digests and counts."
+}

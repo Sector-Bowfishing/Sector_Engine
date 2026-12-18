@@ -31,6 +31,7 @@ env: BRAIN_RTDB_URL, ORCHESTRATOR_SCOPE (pilots|fleet, Lake Brain; default pilot
 from __future__ import annotations
 
 import argparse
+import copy
 import datetime as dt
 import json
 import os
@@ -734,7 +735,7 @@ def main(argv=None) -> int:
         a.no_execute = True
     write = not a.dry_run
     tokens = TokenProvider()
-    live = BrainRtdb(RTDB_URL, tokens, brain_id=WRITER)
+    live = CycleReads(BrainRtdb(RTDB_URL, tokens, brain_id=WRITER))
     check_schema(live)
     db = live if write else _ReadThrough(live)
     # 0. the ONE authoritative execution switch (Cortex 2.7.0 PL-16): absent / unreadable / invalid => PAUSED (fail closed)
@@ -929,6 +930,7 @@ def main(argv=None) -> int:
             print(f"{'✓' if res.get('ok') else '✗'} {b} [{trigger}] {res.get('execution') or res.get('tail', res.get('error', ''))[-200:]}", flush=True)
 
     prof.mark("execute")
+    live.new_phase()                                             # Brains ran or were started: later reads must see their writes
     # 4b. publication coordination (Cortex PL-19): what each Brain produced and what happened to it. Reads sealed artifacts and Cloud Run results; the Publisher is asked only after an
     #     approved cutover with a live Publisher supplied (none is, today), so nothing here writes a canonical Brain path. A failure here never breaks the cycle or the scores.
     publication = None
@@ -960,6 +962,7 @@ def main(argv=None) -> int:
                                                                                          may_start=write and not a.control_only and not a.no_execute)
                 # operational health of a CENTRAL Brain is the Orchestrator's, derived only from what the Publisher published (never written by the Publisher or the Brain)
                 central_published = [b for b in publication["cutover"]["central"] if (publication["summary"]["brains"].get(b) or {}).get("published")]
+                live.new_phase()                                     # the mirror reads what the Publisher stage just published
                 publication["healthMirror"] = HM.stage(db, central_published, write and not a.control_only)
                 for r in exec_records:                                       # evidence replaces UNKNOWN; the scoring trigger below is unchanged
                     ch = (publication["outputChanged"].get(r["executionId"]) or {}).get("outputChanged")
@@ -978,6 +981,7 @@ def main(argv=None) -> int:
             print(f"publication: FAILED {e!r}", file=sys.stderr)
 
     prof.mark("publication")
+    live.new_phase()                                             # the Publisher / health mirror may have written
     # 4. scores / control — only after a state change
     seen = {b: PT.seen_token(brains.get(b)) for b in brains}      # S1: a COMPLETE Publisher publication (new artifactId) also counts as a Brain state change
     changed_brains = sorted(b for b in seen if seen[b] != (state.get("lastSeen") or {}).get(b))
@@ -993,6 +997,7 @@ def main(argv=None) -> int:
         print(f"scores: skipped ({scores['why']})")
 
     prof.mark("scores")
+    live.new_phase()                                             # the scorer (a subprocess) may have written /scores, /control, /brains
     # 5. control plane: the compact read-only state Sector Ops renders (content-aware: unchanged sections are not rewritten)
     state_cp = None
     try:
@@ -1054,6 +1059,7 @@ def main(argv=None) -> int:
             print(f"shadow lane: {r['brainId']} {r['shadow']} " + json.dumps({k: v for k, v in r.items() if k not in ('brainId', 'shadow')}, default=str))
 
     prof.mark("shadowLane")
+    live.new_phase()                                             # SHADOW-lane Brain processes may have written
     # 5d. engineering status for Sector Ops (engineering-status-ops-v1 at control/engineeringStatusV1). The document comes ONLY from the projection
     #     staged into this image at deploy time (the exact deployed commit); ESP.gate() publishes it or an explicit UNAVAILABLE with the reason.
     #     Computed only when asked for; written only with --publish-engineering-status (decision O-1). It never changes what runs.
@@ -1113,6 +1119,55 @@ def main(argv=None) -> int:
     prof.mark("record")
     prof.summary()
     return 0 if all(e.get("ok") for e in executed) else 1
+
+
+class CycleReads:
+    """Whole-node reads reused WITHIN ONE PHASE of the cycle (Sector_Ops #51, 2026-12-18: the cycle read /brains, /health/brains, /jobs, /scores and
+    /sources several times each). A repeated GET of one of REUSABLE is answered from this phase's copy unless this process has since written at,
+    under or above that node (the copy is dropped BEFORE the write is sent, so a failed or partial write never leaves a stale copy). main() starts
+    a new phase, dropping every copy, after the execute, publication and scorer stages and before the health mirror, i.e. wherever a Brain, the
+    Publisher or the scorer (other processes or clients) may have written. Every other path, and every shallow read, always goes to the database.
+    Copies are deep, so a caller that mutates a result cannot change what a later caller gets."""
+    REUSABLE = frozenset({"brains", "health/brains", "jobs", "scores", "sources"})
+
+    def __init__(self, inner):
+        self._inner, self._copies = inner, {}
+        self.reads_reused = 0
+
+    @staticmethod
+    def _touches(written: str, node: str) -> bool:
+        """True when a write at `written` can change the value read at `node` (the same path, inside it, or above it)."""
+        w = written.strip("/")
+        return w == "" or w == node or w.startswith(node + "/") or node.startswith(w + "/")
+
+    def _forget(self, written_paths) -> None:
+        for node in [n for n in self._copies if any(self._touches(w, n) for w in written_paths)]:
+            del self._copies[node]
+
+    def get(self, path, shallow=False):
+        key = path.strip("/")
+        if shallow or key not in self.REUSABLE:
+            return self._inner.get(path, shallow)
+        if key in self._copies:
+            self.reads_reused += 1
+            return copy.deepcopy(self._copies[key])
+        value = self._inner.get(path, shallow)
+        self._copies[key] = copy.deepcopy(value)
+        return value
+
+    def update(self, updates):
+        self._forget(list(updates))
+        return self._inner.update(updates)
+
+    def delete(self, path):
+        self._forget([path])
+        return self._inner.delete(path)
+
+    def new_phase(self):
+        self._copies.clear()
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
 
 
 class _ReadThrough:
