@@ -41,7 +41,7 @@ Task router rows: Lake Brain (lake.md LC-01…LC-14), Sector research (research.
 
 ## Verification
 - `score_effect.py` baseline reproduces the published 5.0 (value) with the Engine's own scorer.
-- `lake-audit --repo .` (standing Lake check): exit 0; 23 capabilities, release NOT_ELIGIBLE 22, ELIGIBLE_PENDING_OWNER_APPROVAL 1 (LB-14); coverage block still the dated 2026-10-27 observation (gap CG-3.1-30).
+- `lake-audit --repo .` (standing Lake check): exit 0; 23 capabilities, release NOT_ELIGIBLE 22, ELIGIBLE_PENDING_OWNER_APPROVAL 1 (LB-14); coverage block still the dated 2026-10-27 observation (gap CG-3.1-35).
 - `research-check --repo .`: 85 findings before and after, all pre-existing (MAC_LOCAL_RUNTIME_PATH and similar); none in files of this change. `research-check --closeout`: see below.
 - `worktree-check`: this worktree KEEP_ACTIVE (registered); 19 REMOVABLE_MERGED unregistered worktrees of other sessions left for the owner (DEV-04).
 - Security (SEC-01/02): the report contains public agency station ids, public URLs and lake names already in the repository; no secrets, no machine paths in code, no private records. `data-check` not run: no data path, reader, writer or schema changed.
@@ -59,7 +59,7 @@ Task router rows: Lake Brain (lake.md LC-01…LC-14), Sector research (research.
 No binding, accepted list, generated bindings, knowledge release, score, rubric, validation status, Firebase or production read or write, account, terms acceptance, merge or customer change. No post on Sector_Ops (the request was "draft only").
 
 ## Records
-Closeout: `SectorResearch/lake-brain/closeouts/2026-12-16-no-source-194.md`. Cortex gaps: CG-3.1-29 (satellite source policy), CG-3.1-30 (stale `lake-audit` coverage). No navigation refresh: nothing here relied on a navigation location.
+Closeout: `SectorResearch/lake-brain/closeouts/2026-12-16-no-source-194.md`. Cortex gaps: CG-3.1-34 (satellite source policy), CG-3.1-35 (stale `lake-audit` coverage). No navigation refresh: nothing here relied on a navigation location.
 
 ## Part 2: batch 3 binding check of the 23 gauge lakes (draft)
 
@@ -202,7 +202,10 @@ held on the Mac mini was read.
 
 The LOW notes on "97 %" and "never moves" were already answered by the part 4 tables.
 
-**Not done.** Gap renumbering (CG-3.1-29 is also used by #324, #327 and #328; CG-3.1-30 by #327 and #328): at merge. Scenario B without the 9 lakes was not scored.
+**Gap renumbering, done at merge (2026-12-18, approved-work runner).** CG-3.1-29 was also used by #324, #327 and #328, and CG-3.1-30 by #327 and
+#328. This PR's gaps are now CG-3.1-34 and CG-3.1-35.
+
+**Not done.** Scenario B without the 9 lakes was not scored.
 
 **Independent review of part 5** (separate agent, round 1, `db71b817`): CHANGES NEEDED, text only; it confirmed the scope and the facts above.
 All eight findings are fixed. The main ones: "6 of 7 DEOS ponds are clean" was an overclaim, and the hard flag also catches Mansfield Hollow.

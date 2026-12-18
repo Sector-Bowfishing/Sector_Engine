@@ -6,7 +6,7 @@
 > Conservation is a flood-pool bottom, as at Beltzville). Re-run files: `SectorResearch/lake-brain/research/no-source-194-rerun-2026-12-17/`
 > (pre-registered and hashed before the run; without the corrections the re-run script gives the first run's numbers). Per-lake
 > groups: `docs/brains/LAKE_BRAIN_NO_SOURCE_194_GROUPS_2026-12-17.csv`. Today's published 5.0 is unaffected.
-> **Findings 4–10 and the LOW items** were answered in the text on 2026-12-17 (session record, part 5). Only the gap renumbering is left, for merge.
+> **Findings 4–10 and the LOW items** were answered in the text on 2026-12-17 (session record, part 5).
 
 **Status: DRAFT research, evidence only.** Nothing here binds a lake, changes the accepted lists, `LakeSourceBindingsGenerated.swift`, a knowledge release, a score, a rubric or the validation status. Labels: `INTERNAL_EXPERIMENTAL`, `NOT_FOR_CUSTOMERS`.
 
