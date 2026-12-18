@@ -273,7 +273,7 @@ the 0 °C floor was added after the inputs were read.** This is the only excepti
 
 ## Owner decisions
 
-Made (by Michael; the comments record his words, the first is an Owner approval, the others are research records of his chat
+Made (by Michael; the comments record his words, the first and the last are Owner approvals, the others are research records of his chat
 answers):
 - 2026-12-14, #51 comment 7711238344 (Owner approval, item 3): pass rule 1 needs at least 10 lakes, not 15.
 - 2026-12-14, #51 comment 7712213680: eligibility uses rule ABCD.
@@ -290,6 +290,8 @@ answers):
   this WT-SAT-1 attempt; any retry is a new pre-registration with new dates.
 - 2026-12-15, #51 research record 7724213844: M is the WaterTempBrainJob dry-run `modelCurrentF` for the scored lakes ("Brain
   job, dry run"), recorded hourly by the recorder; the published RTDB state is not used.
+- 2026-12-18, #51 comment 7829886722 (Owner approval, item 1): the 0 °C floor on S, as the one named exception to the no-change
+  rule under Training; the final result must state that it was added after the inputs were read.
 
 Still needed:
 - Sign-off at freeze on the builder's choices marked "(choice, for Michael's sign-off at freeze)": the 10-day publication

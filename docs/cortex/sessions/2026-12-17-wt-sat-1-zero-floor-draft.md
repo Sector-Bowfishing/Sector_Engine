@@ -15,7 +15,7 @@ the floor only; the other choices marked for his sign-off at freeze are still op
 **What changes.**
 - `tools/research/wt_sat_1_fit.py`: `s_value` returns at least 0 °C (`S_FLOOR_C`), and the fit record lists the floor under `rules`. An OK
   satellite reading that is not a finite number is now refused before the fit is claimed, because the floor would hide it.
-- `docs/brains/WATER_TEMP_SAT_1_PREREGISTRATION_DRAFT.md`: the same rule for the fit and the scoring, as a choice for his sign-off.
+- `docs/brains/WATER_TEMP_SAT_1_PREREGISTRATION_DRAFT.md`: the same rule for the fit and the scoring, as the one approved exception.
 
 **What does not change.** The skin-to-water offset, which pairs count, the minimums, the lake list, the dates and the pass bars.
 The truth and forcing already fetched stay valid: the fit checks their list sha256 and schema, not the tool's hash.
