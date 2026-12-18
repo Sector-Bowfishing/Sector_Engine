@@ -130,6 +130,16 @@ def test_failed_controls_are_tried_again_then_end_the_rules_id(env):
     assert cli(env, "controls") == 2 and cli(env, "census") == 2 and statuses(env, "census") == []
 
 
+def test_an_unexpected_empty_answer_fails_the_controls_before_the_census(env):
+    class Changed(T.World):
+        def __call__(self, url, headers):
+            st, body = super().__call__(url, headers)
+            return (404, b"<html>Not Found</html>") if st == 404 and "bBox=-159" in url else (st, body)
+    assert cli(env, "anchor") == 0 and cli(env, "controls", Changed()) == 3
+    assert "empty-area control" in json.load(open(os.path.join(env["base"], "controls-failed-1.json")))["error"]
+    assert cli(env, "census") == 2 and statuses(env, "census") == []
+
+
 def test_a_changed_controls_file_is_refused(env):
     ready(env)
     with open(os.path.join(env["base"], "controls.json"), "a") as fh:

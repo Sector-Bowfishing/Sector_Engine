@@ -1,12 +1,12 @@
 # Lake gauge census (run 1: LGC-2026-12-01.1; run 2: LGC-2026-12-18.1)
 
-> **Run 2 is a DRAFT registration, blocked (see the request) and not run:** [`LGC-2026-12-18.1.rules.json`](LGC-2026-12-18.1.rules.json), sha256 `7cb2b43a17fe6d2228cb62019cfdb8a0ff2e29448daab266b211a9c78f1dc2d3`, run by
+> **Run 2 is registered, not run:** [`LGC-2026-12-18.1.rules.json`](LGC-2026-12-18.1.rules.json), sha256 `1418ed71614029fb9ccb9043dca68b2cff9449b75bb71b1adf70ceb609d78407`, run by
 > `tools/research/lake_gauge_census_by_state.py` on the Mac mini ([request](MINI_REQUEST_RUN2.md)). Every lake, one state at a time, each
 > with its own 3,000-request budget, in one process and one ledger attempt. Everything that decides a verdict is run 1's, word for word;
 > `changesFromRun1` in the rules lists what differs. The USGS OGC API is never contacted, so the OGC fallback below does not apply to run 2.
 > The rest of this page describes run 1 and the shared method.
 
-Status: tool and pre-registered rules only. Under `.6` only the positive controls ran (2026-12-01, controls-run-1). **Census run 1 spent its request budget after 152 of 648 lakes; run 2 is a draft and has not run.** No binding, accepted list, `LakeSourceBindingsGenerated.swift`,
+Status: tool and pre-registered rules only. Under `.6` only the positive controls ran (2026-12-01, controls-run-1). **Census run 1 spent its request budget after 152 of 648 lakes; run 2 is registered and has not run.** No binding, accepted list, `LakeSourceBindingsGenerated.swift`,
 knowledge release, score or rubric changes here.
 
 ## Why
@@ -113,7 +113,7 @@ queried; no request before 2026-12-01T12:00Z (in the fetcher, so every subcomman
 the lake incomplete**, never "no candidate": `PROVIDER_FAILED`, `PROVIDER_DISABLED` (failed positive control), `USGS_BOX_TOO_LARGE`,
 `USGS_TSMETA_UNAVAILABLE`, `CWMS_OFFICE_UNAVAILABLE`, `CWMS_LOCATIONS_TRUNCATED`, `CWMS_TS_UNAVAILABLE`, `CWMS_TS_TRUNCATED`,
 `RISE_CATALOG_UNAVAILABLE` / `_PARTIAL` / `_TRUNCATED`, `RISE_DETAIL_UNAVAILABLE`, `RISE_ITEM_UNAVAILABLE`, `GEOMETRY_UNAVAILABLE`,
-`USGS_OGC_TRUNCATED`, `USGS_SITE_ERROR` (a WaterServices 404 counts as empty only with its well-formed "No sites found" body),
+`USGS_OGC_TRUNCATED`, `USGS_SITE_ERROR` (a WaterServices 404 counts as empty only with no body, which is the real answer, or with the "No sites found" text),
 `USGS_SITE_NO_COORDINATES`, `CWMS_LOCATION_NO_COORDINATES`, `RISE_LOCATION_NO_COORDINATES`. A failed or partial RISE
 listing is never cached (retried, at most 3 failures). BINDING counts keep `noCandidate` (complete discovery, nothing found) apart
 from `incomplete` and `notDiscovered` (budget). Writes only to `--out`.

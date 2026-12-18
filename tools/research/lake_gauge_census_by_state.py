@@ -401,6 +401,7 @@ def controls(rules: dict, out: str, now: dt.datetime, registry: str | None, usgs
         census.errors.append({"stage": "geometry", "error": str(ex)[:300]})
     try:
         res = LGC.run_controls(census, targets)
+        empty_area_control(rules, census)
     except Exception as ex:  # noqa: BLE001 - a controls step that cannot finish is a failed controls step
         res = {"results": {}, "error": f"{type(ex).__name__}: {str(ex)[:300]}", "disabledByControls": {"*": "controls step raised"}}
     res.update({"errors": census.errors, "requests": f.count, "cacheHits": f.cache_hits, "at": now.isoformat(timespec="seconds")})
@@ -413,6 +414,18 @@ def controls(rules: dict, out: str, now: dt.datetime, registry: str | None, usgs
                              f"(controls-failed-{n}.json). Nothing is saved as disabled: the next invocation runs the controls again.")
     _write_json_once(path, res)
     return res
+
+
+def empty_area_control(rules: dict, census) -> None:
+    """WaterServices must still answer a search of an area with no lake gauge the way the rules say (a 404 without a body, or a 200).
+    Otherwise nearly every lake would be USGS_SITE_ERROR (run 1: 120 of 152). One request, only for rules that declare emptyAreaControl."""
+    ctl = rules.get("emptyAreaControl")
+    if not ctl:
+        return
+    st, body = census.f.get(LGC.USGS_SITE, {"format": "rdb", "bBox": ctl["bBox"], "parameterCd": ",".join(sorted(census.params)),
+                                            "siteStatus": "all", "seriesCatalogOutput": "true"})
+    if st != 200 and not LGC.waterservices_empty(st, body):
+        raise RuntimeError(f"empty-area control: WaterServices answered HTTP {st}, {len(body)} bytes, sha256 {LGC.sha256_bytes(body)}")
 
 
 def gaps(result: dict) -> list[str]:
