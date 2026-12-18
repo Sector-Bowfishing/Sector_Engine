@@ -189,7 +189,8 @@ def check_lake(lake_id: str, binding: dict, state: dict | None, args, today: dt.
             try:
                 fb, label = fallback_reading(live, args.usgs_api)
             except Exception as e:                                   # noqa: BLE001 - a fetch failure is n/a, not a binding failure
-                fb, label = None, f"n/a ({live.get('provider')}: {type(e).__name__})"
+                why = f" {e}" if type(e).__name__ == "V1Error" else ""         # usgs_flow's own short label, e.g. another-unit
+                fb, label = None, f"n/a ({live.get('provider')}: {type(e).__name__}{why})"
             if fb is None:
                 row["b"] = label
                 continue

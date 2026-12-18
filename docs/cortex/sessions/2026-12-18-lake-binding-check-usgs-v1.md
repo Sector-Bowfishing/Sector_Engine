@@ -15,8 +15,15 @@ Cortex tooling was not available in this cloud session, so the briefing, `ops-ch
 
 On the answers both services gave at the same moment on 2026-10-07, 12 single-sensor gauges (3 of them lake elevations) give the check the same level within 0.05 ft.
 
+**At gauges with several sensors the two can differ by feet.** Of the other 6 recorded gauges, 3 do: 08048922 (v1 6.02, legacy 7.53), 08050350 (3.63, 16.08) and
+08091250 (7.65, 15.93). Legacy takes the first sensor listed; v1 takes the one USGS marks Primary. At 08048922 both are marked Primary, so v1's pick falls to the
+sublocation and start date. A result that flips between the two modes at such a gauge needs a look at the station page, not a rebinding.
+
 ## Limits
 
+- When only one sensor reported in the last 24 h, it is used without checking whether it is the Primary one.
+- The recorded lake levels are parameter 62614 only. How v1 spells the unit for 00062 and 62615 is untested; anything but `ft` is refused and shown as
+  `n/a (usgs: V1Error another-unit)`. As with every provider, `n/a` does not fail a lake, so read column (b) before trusting an all-PASS table.
 - Nothing was sent to the live USGS API (not reachable from here).
 - With `legacy` after 2027-02-22, check (b) reads `n/a` for a USGS second provider instead of failing, as it already does for any provider that can't be reached.
 - `api.waterdata.usgs.gov/robots.txt` disallows `/ogcapi/*/collections/*/items*` (CG-3.1-30). Using `v1` needs the owner's answer first; the flag's help says so.
@@ -27,3 +34,8 @@ On the answers both services gave at the same moment on 2026-10-07, 12 single-se
   disallows the only path these calls could use. Code for it would be code the rule forbids running. The same limit applies to the gauge census, `usgs_lake_sites.py`
   and the operator-truth runners. Unless the rule or the source changes, USGS research reads end with WaterServices on 2027-02-22.
 - **`scripts/hydrology/finalize_graph.py` (P2).** A one-off build of the Guntersville graph, already built and committed. It is only needed again if that graph is rebuilt.
+
+## Review
+
+Round 1 (10b383e8): CLEAN, 0 HIGH, 0 MEDIUM, 6 LOW. Defaults were the same as main on 10 answers in every mode. Fixed: the refusal reason is now shown, the default
+reader is tested, and the multi-sensor and unit limits above were added.

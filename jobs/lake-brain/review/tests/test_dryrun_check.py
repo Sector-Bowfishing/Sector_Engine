@@ -3,6 +3,7 @@ import datetime as dt
 import importlib.util
 import json
 import os
+import sys
 import types
 import urllib.parse
 
@@ -106,7 +107,7 @@ def test_both_usgs_services_give_the_check_the_same_level(monkeypatch):
     assert len(sites) == 12 and sum(p == "62614" for _, p in sites) == 3
     for site, param in sites:
         monkeypatch.setattr(chk, "_get", lambda url, site=site: _legacy(site))
-        # 0.05 ft: one gauge's newest reading differs between the two recordings by one 15-minute step
+        # 0.05 ft: one gauge's newest reading differs between the two recordings because the old service's stops an hour earlier
         assert abs(chk.latest_usgs_v1(site, param, _v1_get) - chk.latest_usgs(site, param)) <= 0.05, site
 
 
@@ -128,6 +129,18 @@ def test_v1_skips_missing_values_and_refuses_another_unit():
     assert chk.latest_usgs_v1("1", "62614", lambda u: {"features": []}) is None
     with pytest.raises(Exception, match="another-unit"):
         chk.latest_usgs_v1("1", "62614", lambda u: {"features": [_one("181.4", "m")]})
+
+
+def test_a_refused_v1_answer_says_why_and_uses_the_real_reader_by_default(monkeypatch):
+    sys.path.insert(0, chk.HYDROLOGY)
+    import usgs_flow
+    asked = []
+    monkeypatch.setattr(usgs_flow, "v1_get", lambda url: asked.append(url) or {"features": [_one("181.4", "m")]})
+    args = _args(None)
+    args.usgs_api = "v1"
+    binding = {"provider": "cwms", "live": [{"provider": "cwms"}, {"provider": "usgs", "station": "1", "series": "62614"}]}
+    row = chk.check_lake(LAKE, binding, _state(1598.06), args, TODAY, True)
+    assert len(asked) == 1 and row["b"] == "n/a (usgs: V1Error another-unit)"
 
 
 @pytest.mark.parametrize("api,expected", [("legacy", "old"), ("v1", "new")])
