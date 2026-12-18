@@ -8,12 +8,12 @@ Cortex tooling was not available in this cloud session, so the briefing, `ops-ch
 
 ## What changed
 
-1. **Old point states are removed.** When a batch that was live is turned off, the next run deletes what Wind wrote for its lakes
-   (`states/wind`, the fleet slot and model version; the Publisher derives the snapshot copy). A lake of an enabled batch that gets no state in a run
-   loses its old one the same way. The profile, validation and shared `lakeId` are never touched.
-   - Which batches are live is read from what Wind itself published (`brains/wind` breakdowns.pointState), so a refused hand-off is retried and no
-     extra database read is added.
-   - If the batch's lakes cannot be read, nothing is deleted; the batch is kept as `pendingRemoval` and the reason is in `latestError`.
+1. **Old point states are removed.** Any lake that had a point state and gets none in a run loses the old one: its batch was turned off or refused, it
+   moved to another batch, it left the directory, or it keeps failing. Wind deletes `states/wind`, the fleet slot and the model version; the Publisher
+   derives the snapshot copy. The profile, validation, shared `lakeId` and the per-bank archive file stay.
+   - Which lakes have one is read from what Wind itself published (`brains/wind` breakdowns.pointState.lakeKeys), so a refused hand-off is retried and
+     no extra database read is added.
+   - A mistake in the setting also removes the point states until it is fixed. The live lakes are unaffected.
    - The deletes use paths and reasons the Publisher already allows for Wind (`LAKE_LEFT_FLEET`, `EVIDENCE_REMOVED`). No contract, rule or owner changed.
 2. **No waves from a history that is too short.** For point lakes only: when the steady-wind duration stops at a missing hour, the surface and exposure
    are withheld with the flag `surfaceWithheldShortWindHistory`; the wind is still published. It applies for up to ~12 h after a batch is turned on, and
@@ -26,5 +26,13 @@ Also: CG-3.1-17 closed (registered in Cortex 3.2.0), and the ownership matrix no
 ## Still open before batch 1
 
 - Cloud Run only: write the live lakes' fleet, registry and health records before the point states, or cap the time spent on point lakes.
+- Do not switch from sealed to direct mode and turn a batch off in the same step: direct mode has its own memory and would miss those states.
+- `assessment/build.py` describes a withheld state as "no analysis history" and assumes 6 h of steady wind. Only tests and scenarios use it today.
 - Owner steps: the batch OK, the `POINT_STATE` readiness value and the knowledge release. Approving a batch now also means accepting that turning it off
   deletes its point states.
+
+## Review
+
+Round 1 (bcac6e4d): CHANGES NEEDED, 0 HIGH, 2 MEDIUM, 7 LOW; no effect with every batch off. The first version remembered batch ids, so a lake that moved
+out of a batch that stayed on kept its old state for good. It now remembers the lakes. Tests were added for the runner's own path, a failed delete, a lake
+changing batches and the forecast case.

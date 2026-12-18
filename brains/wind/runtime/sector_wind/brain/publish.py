@@ -244,25 +244,21 @@ def publish(store, cfg, writer, now: datetime | None = None, run_summary: dict |
         except Exception as e:
             point_errors.append(f"point {lid}: {e!r}")
 
-    # A point state that nothing refreshes is removed, never left looking current: the lakes of a batch that was live and is now off, and a lake of an
-    # enabled batch that got no state this run. rep["pointRemovals"] carries the typed deletes for the sealed artifact (artifact.build_artifacts).
-    on_batches = {p["batch"] for p in points.values()}
-    off_batches = sorted(set(last.get("pointBatches") or []) - on_batches); pending: list[str] = []
-    gone = {k: (p["lakeId"], "EVIDENCE_REMOVED") for k, p in points.items() if k not in point_written}
-    if off_batches:
-        try:
-            gone.update({k: (l["lakeId"], "LAKE_LEFT_FLEET") for k, l in LB.batch_lakes(off_batches).items() if k not in points})
-        except Exception as e:
-            pending = off_batches; point_errors.append(f"point removal: {e!r}")
+    # A point state that nothing refreshes is removed, never left looking current: every lake whose point state was live (remembered by lake key, so it
+    # does not matter why it stopped: batch off, batch refused, lake moved to another batch) and every lake of an enabled batch, when it got no state
+    # this run. rep["pointRemovals"] carries the typed deletes for the sealed artifact (artifact.build_artifacts).
+    point_live = set(point_written)                                      # remembered for the next run
+    remembered = set(last.get("pointLakeKeys") or []) - {C.lake_key(lid) for lid in WIND_LAKE_IDS.values()}
+    gone = sorted((remembered | set(points)) - point_written)
     if gone:
         dir_keys = set(keys.values())
-        typed = [{"path": f"/{path}", "reason": why} for k, (_, why) in sorted(gone.items()) for path in LB.point_paths(k, k in dir_keys)]
+        typed = [{"path": f"/{path}", "reason": "EVIDENCE_REMOVED" if k in points else "LAKE_LEFT_FLEET"} for k in gone for path in LB.point_paths(k, k in dir_keys)]
         try:
             writer.patch({**{r["path"][1:]: None for r in typed},
                           **{f"snapshots/{k}/latest/{f}": None for k in gone for f in (C.SNAPSHOT_FIELD, f"brainVersions/{C.BRAIN_ID}")}})
-            rep["writes"] += 1; rep["pointRemovals"] = typed; rep["pointRemoved"] = sorted(lid for lid, _ in gone.values())
+            rep["writes"] += 1; rep["pointRemovals"] = typed; rep["pointRemoved"] = gone
         except Exception as e:
-            pending = off_batches; point_errors.append(f"point removal: {e!r}")
+            point_live |= remembered; point_errors.append(f"point removal: {e!r}")       # tried again next run
     if points or point_errors:
         rep["points"] = {lid: {kk: v.get(kk) for kk in ("batch", "kind", "stale")} for lid, v in point_meta.items()}
         rep["pointErrors"] = point_errors
@@ -328,7 +324,7 @@ def publish(store, cfg, writer, now: datetime | None = None, run_summary: dict |
                        **({"pointState": {"batches": {b: sum(1 for v in point_meta.values() if v["batch"] == b) for b in sorted({p["batch"] for p in points.values()})},
                                           "lakes": len(point_meta), "stale": sum(1 for v in point_meta.values() if v["stale"] or v["kind"] == "unavailable"),
                                           "errors": len(point_errors), "latestError": point_errors[0][:300] if point_errors else None,
-                                          **({"pendingRemoval": pending} if pending else {})}}
+                                          "lakeKeys": sorted(point_live)}}
                           if (points or point_errors) else {})},
         "versions": [{"version": C.PRODUCTION_MODEL["modelId"], "date": None, "note": "Active production wind in Engine /conditions (Open-Meteo Best Match = HRRR then GFS)", "status": "CURRENT"},
                      {"version": C.CANDIDATE_MODEL, "date": "2026-10-06", "note": "Research candidate: NBM v5.0 + RTMA-RU + frozen CEM. Shadow only; NOT promoted", "status": "SHADOW"}],
@@ -402,7 +398,7 @@ def publish(store, cfg, writer, now: datetime | None = None, run_summary: dict |
                                                         "readiness": {l: readiness[l] for l in WIND_LAKE_IDS.values()},
                                                         "profileShas": {**last.get("profileShas", {}), **{lid: m["tableSha256"] for lid, m in national.items()}},
                                                         "lastSuccessfulRun": registry["lastSuccessfulRun"], "errors": errors_now[:3],
-                                                        **({"pointBatches": sorted(on_batches | set(pending))} if on_batches or pending else {})})
+                                                        **({"pointLakeKeys": sorted(point_live)} if point_live else {})})
     except Exception as e:
         rep["errors"].append(f"last_publish: {e!r}")
     rep.update({"ok": not rep["errors"], "health": health, "readinessCounts": counts, "durationMs": dur, "national": len(national)})

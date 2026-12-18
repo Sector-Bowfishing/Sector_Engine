@@ -5,8 +5,8 @@ hand-off. Reading the previous state from what is live instead means "previous" 
 committed later, and the local file stays a cache only.
 
 It reads, through a GET-only view (the Pulse read token; never a writer):
-  * brains/wind                                  -> version, lastSuccessfulRun, lastError (as the one-item `errors` list), and the lake batches whose
-                                                    point states are live (`pointBatches`, left out when there are none)
+  * brains/wind                                  -> version, lastSuccessfulRun, lastError (as the one-item `errors` list), and the lakes whose
+                                                    point states are live (`pointLakeKeys`, left out when there are none)
   * lakeFleet/{k}/readiness/wind                 -> readiness, for each live Wind lake (the exact field publish() writes; the state object at
                                                     lakes/{k}/states/wind has no top-level readiness, so reading it found nothing and readiness
                                                     events were never emitted in read-live mode; fixed 2026-11-23)
@@ -16,7 +16,7 @@ A missing node is "never published" (the field is left out). Any read error rais
 from __future__ import annotations
 
 from . import contract as C
-from .lake_batches import published_batches
+from .lake_batches import published_lake_keys
 from .lakes import WIND_LAKE_IDS
 
 
@@ -53,9 +53,9 @@ def live_previous(reader):
         for f in ("version", "lastSuccessfulRun"):
             if reg.get(f) is not None:
                 out[f] = reg[f]
-        batches = published_batches(reg)
-        if batches:
-            out["pointBatches"] = batches
+        point_keys = published_lake_keys(reg)
+        if point_keys:
+            out["pointLakeKeys"] = point_keys
         return out
 
     return load

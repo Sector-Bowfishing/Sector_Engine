@@ -28,10 +28,12 @@ Turning a batch on, in order:
      then build_release_manifest.py --write (which only re-hashes files already listed). Never split these: a release whose digest no longer matches this file stops the WHOLE Wind run, live lakes included
      (BR-11). The tests that pin "every batch is off" are updated in that PR on purpose.
   2. After it is deployed, the runner's WIND_POINT_BATCHES names the batch.
-Turning a batch off removes it from the setting; keep the batch in this file (and in the release) until its states are gone. The next run deletes what
-Wind wrote for its lakes (point_paths), because an old value that nothing refreshes reads as current. Which batches are live is remembered in what Wind
-publishes (registry breakdowns.pointState), so a refused hand-off is retried; a batch whose lakes cannot be read stays listed there as `pendingRemoval`.
-A lake of an enabled batch that gets no state this run loses its old one the same way, and gets a new one when it works again.
+Turning a batch off removes it from the setting. The next run deletes the database values Wind wrote for its lakes (point_paths and the snapshot copy),
+because an old value that nothing refreshes reads as current. The same happens to any lake that had a point state and gets none this run: one that fails,
+moved to another batch, or whose batch is refused. So a mistake in the setting (one unknown or unapproved id refuses the whole list) also removes the
+point states until it is fixed; the live lakes are unaffected. Which lakes have one is remembered in what Wind publishes (registry
+breakdowns.pointState.lakeKeys), so a refused hand-off is retried. A run in direct mode reads its own last_publish.json instead: do not switch from
+sealed to direct mode and turn a batch off in the same step, or those states are not found.
 Point lakes are not back-filled, so for about 12 h after enabling, the steady-wind duration is only a lower bound. Until the missing hours no longer
 matter, their surface and exposure are withheld (contract.SHORT_HISTORY_FLAG) instead of reading low (lakes with a fetch table only).
 """
@@ -126,26 +128,10 @@ def active_lakes(enabled: list[str] | None = None, doc: dict | None = None, path
     return out
 
 
-def batch_lakes(ids, doc: dict | None = None) -> dict[str, dict]:
-    """lakeKey -> {lakeId, batch} for every lake of the named batches, whether or not they are enabled (for removing what they published)."""
-    if not ids:
-        return {}
-    if doc is None:
-        doc = load()
-    else:
-        validate(doc)
-    by_id = {b["id"]: b for b in doc["batches"]}
-    missing = sorted(set(ids) - set(by_id))
-    if missing:
-        raise BatchError(f"cannot remove the states of unknown batches {missing}")
-    return {l["key"]: {"lakeId": l["lakeId"], "batch": b} for b in sorted(ids) for l in by_id[b]["lakes"]}
-
-
-def published_batches(registry: dict) -> list[str]:
-    """Batch ids whose point states may be live, from Wind's published registry node (breakdowns.pointState)."""
-    ps = ((registry.get("breakdowns") or {}).get("pointState") or {}) if isinstance(registry, dict) else {}
-    pend = ps.get("pendingRemoval") or []
-    return sorted(set(ps.get("batches") or {}) | set(pend.values() if isinstance(pend, dict) else pend))
+def published_lake_keys(registry: dict) -> list[str]:
+    """Keys of the lakes whose point states are live, from Wind's published registry node (breakdowns.pointState.lakeKeys)."""
+    ks = ((registry.get("breakdowns") or {}).get("pointState") or {}).get("lakeKeys") or []
+    return sorted(ks.values() if isinstance(ks, dict) else ks)
 
 
 def point_paths(key: str, in_directory: bool = True) -> list[str]:
