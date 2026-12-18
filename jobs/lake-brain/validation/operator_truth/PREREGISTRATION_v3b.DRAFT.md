@@ -158,8 +158,8 @@ Lake research folder only. The runner proposes no status change by itself. No bi
    (`docs/brains/lake-gauge-census/`). Next: run it on the Mac mini.
 3. ~~Write the freeze script.~~ Done, before run 2 started: `freeze_v3b.py`. Its `metadata` step looks up the bound gauges' coordinates and datum
    (metadata only; the census records them only for bound gauges it rediscovers), `worklists` writes the two lists of section 5's procedure, and
-   `freeze` applies section 4. Where section 4 leaves a case open, the script takes the answer that can only remove a candidate and lists it in
-   `OPEN_CASES`, which every frozen list carries. Next, after run 2: `metadata` on the Mac mini, then `worklists`.
+   `freeze` applies section 4. Where section 4 leaves a case open, the choice made is listed in the script's `OPEN_CASES`, which every frozen
+   list carries. Next, after run 2: `metadata` on the Mac mini, then `worklists`.
 4. Write and review the origin-evidence file (section 5).
 5. Freeze the list. Write the v3b runner and tests, fill in the window, pin every sha256, get an independent review, and merge. Only then is v3b
    registered.
