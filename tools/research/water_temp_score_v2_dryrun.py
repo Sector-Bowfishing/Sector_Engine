@@ -99,26 +99,37 @@ def depth_m(desc: str) -> float | None:
     return min(float(x) * (0.3048 if u.lower().startswith("f") else 1.0) for x, u in m)
 
 
+GENERIC_NAME_WORDS = {"lake", "reservoir", "res", "pool", "the", "of"}
+
+
 def normalise_lake_id(lake_id: str) -> str:
     """Lower-case, letters and digits only, state suffix dropped: for the sealed-lake spelling check (never for selection)."""
     base = lake_id.split("|")[0].lower()
     return re.sub(r"[^a-z0-9]", "", base)
 
 
-def check_sealed_spellings(selection_ids, excluded_lakes: dict) -> None:
-    """Refuse to run if a selection id matches a sealed lake's base name without being an exact match, or if one normalised base name
-    contains the other ("Guntersville Lake" vs "Guntersville"). Conservative on purpose: a genuinely different lake that shares a base
-    name with a sealed one (a second "Storm Lake" in another state) is refused too, and the message says so; fix the exclusions by name."""
-    sealed_norm = {normalise_lake_id(k): k for k in excluded_lakes}
+def name_tokens(lake_id: str) -> frozenset:
+    """The distinguishing words of a lake id: lower-case word tokens of the base name without generic words (lake, reservoir, ...)."""
+    base = lake_id.split("|")[0].lower()
+    return frozenset(w for w in re.findall(r"[a-z0-9]+", base) if w not in GENERIC_NAME_WORDS)
+
+
+def check_sealed_spellings(selection_ids, excluded_lakes: dict, known_distinct=()) -> None:
+    """Refuse to run if a selection id names a sealed lake under another spelling: the same normalised name, or distinguishing words
+    that are a subset of a sealed lake's ("Guntersville Lake" vs "Guntersville"; "Lake Russell (R.B. Russell)" vs "Lake Russell").
+    Conservative on purpose: a genuinely different lake with the same distinguishing words (a second "Storm Lake" in another state) is
+    refused too, and the message says so; it is admitted only by listing its exact id in the exclusions' knownDistinct list."""
+    sealed = {k: (normalise_lake_id(k), name_tokens(k)) for k in excluded_lakes}
+    distinct = set(known_distinct)
     for lid in selection_ids:
-        if lid in excluded_lakes:
+        if lid in excluded_lakes or lid in distinct:
             continue
-        n = normalise_lake_id(lid)
-        for sn, sealed in sealed_norm.items():
-            if n == sn or (len(n) >= 4 and len(sn) >= 4 and (n in sn or sn in n)):
-                raise SystemExit(f"REFUSED: selection id {lid!r} matches sealed lake {sealed!r} by base name ({n!r} vs {sn!r}). "
+        n, toks = normalise_lake_id(lid), name_tokens(lid)
+        for sealed_id, (sn, stoks) in sealed.items():
+            if n == sn or (toks and stoks and (toks <= stoks or stoks <= toks)):
+                raise SystemExit(f"REFUSED: selection id {lid!r} matches sealed lake {sealed_id!r} by name ({sorted(toks)} vs {sorted(stoks)}). "
                                  f"If it is the same lake, add this spelling to the exclusions; if it is a different lake that shares the "
-                                 f"name, list it under a distinct id in the exclusions' knownDistinct list before running.")
+                                 f"name, list its exact id under knownDistinct in the exclusions before running.")
 
 
 def site_nights(body: str) -> tuple[dict, str, int]:
@@ -191,7 +202,7 @@ def evaluate(t1: str, rubric: dict, exclusions: dict, facts: dict, window: tuple
     rules = rubric["rules"]
     per_lake_min = int(rules["perLakeMinimumNights"])
 
-    check_sealed_spellings(sel, excluded_lakes)
+    check_sealed_spellings(sel, excluded_lakes, exclusions.get("knownDistinct", []))
 
     lakes_out, left_out, inputs = {}, [], {}
     for lake_id in sorted(sel):

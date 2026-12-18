@@ -212,3 +212,15 @@ def test_a_variant_spelling_of_a_sealed_lake_refuses_to_run(t1, facts):
     json.dump(sel, open(sel_path, "w"))
     with pytest.raises(SystemExit, match="Guntersville"):
         R.evaluate(t1, _rubric(), json.load(open(EXCL)), facts, ("2025-11-01", "2026-10-25"))
+    assert R.name_tokens("Lake Russell (R.B. Russell)|GA") >= R.name_tokens("Lake Russell|GA")
+    assert not (R.name_tokens("Fake Lake 10|ZZ") <= R.name_tokens("Fake Lake 1|ZZ"))                 # digits differ: distinct
+    excl = json.load(open(EXCL))
+    excl["knownDistinct"] = ["Guntersville Lake|AL"]                                                  # admitted only by exact id
+    sel["lakes"].pop("Guntersville Lake|AL")
+    sel["lakes"]["Storm Lake|ZZ"] = [{"site": "990000", "name": "X", "lat": 40.0, "lon": -90.0}]      # same words as a sealed lake
+    json.dump(sel, open(sel_path, "w"))
+    with pytest.raises(SystemExit, match="Storm Lake"):
+        R.evaluate(t1, _rubric(), excl, facts, ("2025-11-01", "2026-10-25"))
+    excl["knownDistinct"] = ["Storm Lake|ZZ"]
+    res = R.evaluate(t1, _rubric(), excl, facts, ("2025-11-01", "2026-10-25"))
+    assert "Storm Lake|ZZ" in res["lakes"] or any(x["lake"] == "Storm Lake|ZZ" for x in res["leftOut"])
