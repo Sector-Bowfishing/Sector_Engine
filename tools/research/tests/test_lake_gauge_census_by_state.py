@@ -299,7 +299,7 @@ def test_failed_controls_are_never_saved_and_no_state_runs(tmp_path, monkeypatch
 
 def test_cli_exits_3_when_the_controls_fail(tmp_path, monkeypatch, capsys):
     r = tmp_path / "r.json"
-    r.write_text(json.dumps(rules()))
+    r.write_text(json.dumps({k: v for k, v in rules().items() if k != "runBinding"}))
     (tmp_path / "r.json.sha256").write_text(G.sha256_file(str(r)) + "  r.json\n")
     monkeypatch.setattr(G, "load_targets", two_states)
     monkeypatch.setattr(G, "REGISTRY_BASE", reg(tmp_path))

@@ -73,6 +73,13 @@ QUERY_SAFE = ",:$"
 CWMS_LOCATION_PAGES, CWMS_TS_PAGES, RISE_LOCATION_PAGES, OGC_PAGES = 50, 10, 399, 20
 WATERSERVICES_EMPTY = b"No sites found matching all criteria"
 
+
+def waterservices_empty(status: int, body: bytes) -> bool:
+    """WaterServices' "nothing here": HTTP 404 with no body at all (Content-Length: 0; all 120 of census run 1's 404s, and the Mac mini's
+    check of 2026-12-18, Sector_Engine #334). The documented text is accepted too. A 404 with any other body is an error."""
+    return status == 404 and (body == b"" or WATERSERVICES_EMPTY in body)
+
+
 # The five hand-written REVIEWED pilots (brains/lake/runtime/LakeBrain/LakeSourceBindings.swift `handWritten`); a test keeps the ids
 # equal to that file. TVA pilots read the TVA host (never queried here) and its operating-guide history.
 PILOTS = {
@@ -901,8 +908,8 @@ class Census:
                                                   "seriesCatalogOutput": "true"})
             if status == 200:
                 rows = parse_usgs_site_catalog(body.decode("utf-8", "replace"), self.params)
-            elif status == 404 and WATERSERVICES_EMPTY in body:
-                rows = []  # the well-formed "no sites found" answer
+            elif waterservices_empty(status, body):
+                rows = []
             else:
                 self.errors.append({"lakeId": lake["lakeId"], "stage": "usgs-site", "error": f"HTTP {status}"})
                 if self.usgs_api == "waterservices":
@@ -995,6 +1002,8 @@ class Census:
                 st, body = self.f.get(USGS_IV, {"format": "json", "sites": ",".join(sorted({c["station"] for c in chunk})),
                                                 "parameterCd": ",".join(sorted({c["series"] for c in chunk})), "period": "PT12H",
                                                 "siteStatus": "all"}, cache=False)
+                if waterservices_empty(st, body):
+                    continue   # none of these sites has a reading in the last 12 h: the catalog end dates stand
                 if st != 200:
                     raise RuntimeError(f"HTTP {st}")
                 stamps = parse_iv_timestamps(body.decode())
@@ -1834,7 +1843,7 @@ def _emit(folder: str, name: str, text: str, poster=None):
     path = os.path.join(folder, name)
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(text)
-    print(f"--- post on Sector_Ops #51 as a research record (no Owner header, never edit): {path}\n{text}---")
+    print(f"--- post on Sector_Ops #51 as a research record (no Owner header, never edit): {path}\n{text}---", flush=True)  # a log file is block-buffered: unflushed, nobody could post it
     if poster:
         poster(text)
     return path
