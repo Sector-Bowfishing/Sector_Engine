@@ -1,7 +1,7 @@
 {
  "schema": "sector-data-ownership-mirror-v1",
  "note": "Engine-side mirror of the Cortex data-ownership columns (families: pattern, domain, status, writer, targetWriter) and of the nine target Brains. Cortex is the authority and is never edited from here; tests compare this mirror with Cortex when it is present (CORTEX_HOME). Refresh with `python3 -m sector_brain_platform.data_ownership --sync <cortex projects/sector/shared/data>`.",
- "cortexVersionAtSync": "3.1.6 (a785035)",
+ "cortexVersionAtSync": "3.2.0 (12f9635)",
  "registryAsOf": "2026-10-23",
  "families": [
   {
@@ -414,6 +414,15 @@
    "pattern": "/control/publicationV1/{brainId}",
    "domain": "health-control-jobs",
    "scope": "per-brain",
+   "status": "NOT_VERIFIED",
+   "writer": "platform.orchestrator",
+   "targetWriter": null
+  },
+  {
+   "id": "fam.control-conditions-sources",
+   "pattern": "/control/conditionsSourcesV1",
+   "domain": "health-control-jobs",
+   "scope": "global",
    "status": "NOT_VERIFIED",
    "writer": "platform.orchestrator",
    "targetWriter": null
