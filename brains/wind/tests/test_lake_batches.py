@@ -73,7 +73,7 @@ def test_hourly_ingest_unchanged_when_off(tmp_path, monkeypatch):
     monkeypatch.setattr(LB, "load", lambda *a, **k: (_ for _ in ()).throw(AssertionError("read")))
     s = live.run_hourly(LocalStore(str(tmp_path)), {"lakes": {"guntersville": {"bbox": [-86.5, 34.3, -85.6, 34.9]}}}, TB.NOW)
     assert "pointLakes" not in s and "pointErrors" not in s
-    assert {tuple(c) for c in seen} == {("guntersville",), ("bundle", "guntersville")}
+    assert [c for c in seen if c[0] != "bundle"] == [(["guntersville"], None)] * 17 and ("bundle", "guntersville") in seen   # main's calls: 5 NBM + 12 RTMA
 
 
 # ── (c) the committed batch file ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -241,10 +241,15 @@ def test_moved_directory_coordinate_is_refused(tmp_path, monkeypatch):
 
 
 # ── ingest: point cut-outs ride on the SAME GRIB reads ───────────────────────────────────────────────────────────────────────────────────────────
+def _pts(kw):
+    """What the hourly run passed for point lakes: None = no keyword at all (the call main makes)."""
+    return list(kw["points"].lakes) if kw else None
+
+
 def _stub_live(monkeypatch, seen):
     monkeypatch.setattr(live, "latest_nbm_cycle", lambda now=None, max_back_h=4: TB.NOW.replace(minute=0))
-    monkeypatch.setattr(live, "ingest_nbm_cycle", lambda store, cfg, c, leads, q: seen.append(list(cfg["lakes"])) or {})
-    monkeypatch.setattr(live, "ingest_rtma", lambda store, cfg, t: seen.append(list(cfg["lakes"])) or {})
+    monkeypatch.setattr(live, "ingest_nbm_cycle", lambda store, cfg, c, leads, q, **kw: seen.append((list(cfg["lakes"]), _pts(kw))) or {})
+    monkeypatch.setattr(live, "ingest_rtma", lambda store, cfg, t, **kw: seen.append((list(cfg["lakes"]), _pts(kw))) or {})
     monkeypatch.setattr(live, "ingest_metar_day", lambda store, cfg, d: 0)
     monkeypatch.setattr(live, "write_latest_bundle", lambda store, lake, now: seen.append(("bundle", lake)) or {})
 
@@ -256,7 +261,7 @@ def test_hourly_run_adds_enabled_point_lakes_to_the_ingest_only(tmp_path, monkey
     _stub_live(monkeypatch, seen)
     s = live.run_hourly(LocalStore(str(tmp_path)), {"lakes": {"guntersville": {"bbox": [-86.5, 34.3, -85.6, 34.9]}}}, TB.NOW, point_batches=["batch-a"])
     ingests = [c for c in seen if c[0] != "bundle"]
-    assert ingests and all(c == ["guntersville", "Canyon_Lake_TX", "Wilson_Lake_KS"] for c in ingests)   # live lake first (decoder self-check box)
+    assert ingests and all(c == (["guntersville"], ["Canyon_Lake_TX", "Wilson_Lake_KS"]) for c in ingests)   # the live config is never extended
     assert [c for c in seen if c[0] == "bundle"] == [("bundle", "guntersville")]                        # no inspector bundle for point lakes
     assert s["pointLakes"] == {"batches": ["batch-a"], "lakes": 2, "ingested": 2} and s["errors"] == []
     s2 = live.run_hourly(LocalStore(str(tmp_path / "x")), {"lakes": {"guntersville": {"bbox": [-86.5, 34.3, -85.6, 34.9]}}}, TB.NOW,
@@ -291,13 +296,15 @@ def test_ingest_cuts_point_lakes_from_the_same_fields_and_the_state_reads_them(t
     init = TB.NOW.replace(minute=0) - timedelta(hours=1)
     when = TB.NOW.replace(minute=0)
 
-    def run(cfg, root):
-        reads.clear(); st = LocalStore(str(root))
-        ingest.ingest_nbm_cycle(st, cfg, init, leads=[1, 2, 3], with_qmd=False)
-        ingest.ingest_rtma(st, cfg, when)
+    def run(points, root):
+        reads.clear(); st = LocalStore(str(root)); errs = []
+        kw = lambda product: {"points": ingest.PointCutouts(st, product, LB.ingest_lakes(points, base), errs)} if points else {}   # noqa: E731
+        ingest.ingest_nbm_cycle(st, base, init, leads=[1, 2, 3], with_qmd=False, **kw("nbm"))
+        ingest.ingest_rtma(st, base, when, **kw("rtma"))
+        assert errs == []
         return st, list(reads)
-    _, reads_live = run(base, tmp_path / "live")
-    st, reads_pts = run(LB.ingest_config(base, pt), tmp_path / "pts")
+    _, reads_live = run({}, tmp_path / "live")
+    st, reads_pts = run(pt, tmp_path / "pts")
     assert reads_pts == reads_live                                                  # zero extra GRIB byte-range reads for the point lake
     g = st.get_json("grids/nbm/Point_Lake_AL.json")
     assert 4 <= len(g["cells"]) <= 40                                               # a small cut-out around the point, not a lake box
@@ -311,9 +318,111 @@ def test_point_bbox_and_outside_conus_lakes_are_not_ingested():
     assert (n - s) == pytest.approx(0.1) and (e - w) == pytest.approx(0.1 / np.cos(np.radians(45.0)), abs=1e-4)
     pts = {"A_AK": {"lakeId": "A|AK", "lat": 61.0, "lon": -150.0, "batch": "b", "domain": LB.DOMAIN_OUTSIDE},
            "B_TX": {"lakeId": "B|TX", "lat": 30.0, "lon": -97.0, "batch": "b", "domain": LB.DOMAIN_CONUS}}
-    assert list(LB.ingest_lakes(pts)) == ["B_TX"]
+    assert list(LB.ingest_lakes(pts, {"lakes": {}})) == ["B_TX"]
     with pytest.raises(LB.BatchError):
-        LB.ingest_config({"lakes": {"B_TX": {}}}, pts)
+        LB.ingest_lakes(pts, {"lakes": {"B_TX": {}}})
     bad = copy.deepcopy(_test_doc()); bad["batches"][0]["lakes"].append(_entry(TB.DIRECTORY[0]))     # a live lake in a batch
     with pytest.raises(LB.BatchError):
         LB.validate(bad)
+
+
+# ── an enabled batch cannot cost the live lakes anything (review of PR #338) ─────────────────────────────────────────────────────────────────────
+LIVE_CFG = {"lakes": {"guntersville": {"bbox": [-86.459, 34.235, -85.559, 35.088]}}, "stations": {}}
+PT = {"key": "Point_Lake_AL", "lakeId": "Point Lake|AL", "state": "AL", "lat": 34.5, "lon": -86.5}
+
+
+def _grib_world(monkeypatch, fail=lambda url: False):
+    """The real ingest and hourly run over stubbed GRIB fields, one enabled batch with one point lake. Returns the list of fetched urls."""
+    grib._GRIDS[KEY] = (np.repeat(np.linspace(34.0, 35.0, 40), 40), np.tile(np.linspace(-87.0, -86.0, 40), 40))
+    reads = []
+
+    def field(url, ent, var, tail="", step=None):
+        if fail(url):
+            raise grib.FetchError("transient")
+        reads.append((url, var, tail))
+        return _Field(np.full(1600, {"WIND": 6.0, "WDIR": 200.0, "GUST": 9.0}[var]))
+    monkeypatch.setattr(ingest, "read_idx", lambda url: [])
+    monkeypatch.setattr(ingest, "_field", field)
+    monkeypatch.setattr(ingest, "row_scramble_ratio", lambda v, c, nx: 1.0)
+    monkeypatch.setattr(live, "latest_nbm_cycle", lambda now=None, max_back_h=4: TB.NOW.replace(minute=0))
+    monkeypatch.setattr(live, "ingest_metar_day", lambda store, cfg, d: 0)
+    monkeypatch.setattr(live, "write_latest_bundle", lambda store, lake, now: {})
+    doc = {"schema": LB.SCHEMA, "batches": [{"id": "batch-a", "enabled": True, "domain": LB.DOMAIN_CONUS, "why": "test", "lakes": [PT]}]}
+    monkeypatch.setattr(LB, "load", lambda path=None: doc)
+    return reads
+
+
+def _live_objects(st):
+    """Every live-lake archive object, without the wall-clock retrieval time."""
+    out = {}
+    for k in st.list("nbm/guntersville/") + st.list("rtma/guntersville/"):
+        out[k] = {a: b for a, b in st.get_json(k).items() if a != "retrievedAt"}
+    return out
+
+
+def _hourly(st, batches):
+    return live.run_hourly(st, LIVE_CFG, TB.NOW, leads=[1, 2], point_batches=batches)
+
+
+def test_a_failing_point_lake_never_costs_the_live_lakes_a_cycle(tmp_path, monkeypatch):
+    class Failing(LocalStore):
+        def put_json(self, key, obj):
+            if "Point_Lake_AL" in key:
+                raise OSError("disk")
+            return super().put_json(key, obj)
+    _grib_world(monkeypatch)
+    off, on = LocalStore(str(tmp_path / "off")), Failing(str(tmp_path / "on"))
+    s0, s1 = _hourly(off, []), _hourly(on, ["batch-a"])
+    assert _live_objects(on) == _live_objects(off) and len(_live_objects(off)) == 5 + 12
+    assert s1["errors"] == s0["errors"] == [] and s1["nbm"] == s0["nbm"] and s1["rtma"] == s0["rtma"]
+    assert s1["pointErrors"] and all("Point_Lake_AL" in e for e in s1["pointErrors"]) and "pointErrors" not in s0
+    rows = [r for r in on.read_ledger() if r["product"] in ("NBM", "RTMA-RU")]
+    assert {r["lake"] for r in rows} == {"guntersville"} and len(rows) == len(off.read_ledger())    # the live source health never counts point lakes
+
+
+def test_enabling_a_batch_never_rewrites_a_complete_live_cycle(tmp_path, monkeypatch):
+    st = LocalStore(str(tmp_path))
+    reads = _grib_world(monkeypatch)
+    _hourly(st, [])
+    before = {k: st.get_json(k) for k in st.list("nbm/guntersville/") + st.list("rtma/guntersville/")}
+    reads.clear()
+    reads = _grib_world(monkeypatch, fail=lambda url: "f002" in url)                    # one transient lead failure on the first run with the batch on
+    s = _hourly(st, ["batch-a"])
+    assert {k: st.get_json(k) for k in before} == before and len(s["nbmSkipped"]) == 5 and s["errors"] == []
+    assert {u.split("/")[3:5] == [f"blend.{TB.NOW:%Y%m%d}", f"{TB.NOW:%H}"] for u, _, _ in reads if "blend" in u} == {True}   # only the newest cycle is re-read
+    assert [k.rsplit("/", 1)[1] for k in st.list("nbm/Point_Lake_AL/")] == [f"{TB.NOW:%Y%m%d%H}.json.gz"]    # the newest cycle only, no back-fill
+    assert len(st.list("rtma/Point_Lake_AL/")) == 1
+    _grib_world(monkeypatch)
+    _hourly(st, ["batch-a"])                                                            # the next run finishes the partial point cycle
+    assert st.get_json(f"nbm/Point_Lake_AL/{TB.NOW:%Y%m%d%H}.json.gz")["status"] == "complete"
+    reads = _grib_world(monkeypatch)
+    _hourly(st, ["batch-a"])
+    assert reads == []                                                                  # everything held: nothing is fetched again
+    assert {k: st.get_json(k) for k in before} == before
+
+
+def test_a_point_lake_without_data_never_changes_live_health_or_freshness(tmp_path, monkeypatch):
+    doc = _test_doc()
+    doc["batches"][0]["lakes"].append(_entry({"id": "Cold Lake|AK", "state": "AK", "lat": 61.0, "lon": -150.0}))
+    directory = DIRECTORY_X + [{"id": "Cold Lake|AK", "name": "Cold Lake", "state": "AK", "lat": 61.0, "lon": -150.0}]
+    monkeypatch.setattr(LB, "load", lambda path=None: doc)
+    _, p0, b0 = F.seal(_store_x(tmp_path / "off"), directory, point_batches=[])
+    rep, p1, b1 = F.seal(_store_x(tmp_path / "on"), directory, point_batches=["batch-a"])
+    off, on = _flat(p0), _flat(p1)
+    s = on["lakes/Cold_Lake_AK/states/wind"]
+    assert rep["points"]["Cold Lake|AK"]["kind"] == "unavailable" and s["pointState"]["exposure"] is None and s["pointState"]["basis"].startswith("no NBM")
+    assert on["health/brains/wind"]["status"] == off["health/brains/wind"]["status"] and on["brains/wind"]["health"] == off["brains/wind"]["health"]
+    assert on["brains/wind"]["staleLakeCount"] == off["brains/wind"]["staleLakeCount"]
+    assert on["brains/wind"]["breakdowns"]["pointState"]["stale"] == 1                  # reported, in its own place
+    fresh = lambda b: [x["freshness"] for x in b.artifact["sections"] if "freshness" in x]   # noqa: E731
+    assert fresh(b0) and all(f == fresh(b0)[0] for f in fresh(b0) + fresh(b1))
+
+
+def test_the_generator_turns_on_only_approved_batches():
+    if not os.path.exists(WATCHDOG):
+        pytest.skip("repo tools/ops is not in this copy")
+    import wind_lake_batches as G
+    assert G.APPROVED_BATCHES == ()
+    assert [b["id"] for b in G.build(approved=["batch-02-national-flagged"])["batches"] if b["enabled"]] == ["batch-02-national-flagged"]
+    with pytest.raises(SystemExit, match="do not exist"):
+        G.build(approved=["batch-99"])

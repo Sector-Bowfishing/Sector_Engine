@@ -128,7 +128,8 @@ def publish(store, cfg, writer, now: datetime | None = None, run_summary: dict |
 
     point_batches: the enabled lake batches (lake_batches.py); None reads the single setting WIND_POINT_BATCHES (default empty). With none enabled
     (the default) the write set is byte-for-byte what it was. A refused batch or a failing point lake never blocks the live lakes: it is reported in
-    rep["pointErrors"] and the registry's breakdowns.pointState, not in rep["errors"]."""
+    rep["pointErrors"] and the registry's breakdowns.pointState, not in rep["errors"]. Wind's health, staleLakeCount and source health describe the
+    live lakes only; a stale point lake shows in breakdowns.pointState, its own fleet slot and its own state."""
     t0 = time.time(); now = (now or datetime.now(timezone.utc)).replace(microsecond=0); now_iso = C.iso(now)
     rep = {"ok": False, "errors": [], "lakes": {}, "writes": 0}
     dep = deployment_version(); proc = f"{DECODER_VERSION} + {C.BRAIN_VERSION} @ {dep}"
@@ -227,7 +228,7 @@ def publish(store, cfg, writer, now: datetime | None = None, run_summary: dict |
             m = national.get(lid)
             fetch_obj = store.get_json(f"fetch/national/{m['slug']}.windfetch.json.gz") if m else None
             state, rows, meta = build_state(store, cfg, k, lid, dir_by_id[lid], now, fetch_obj, proc)
-            LB.mark_point_state(state, p, m, fetch_obj is not None)
+            LB.mark_point_state(state, p, m)
             writer.patch({f"lakes/{k}/states/{C.SLOT}": state, f"snapshots/{k}/latest/{C.SNAPSHOT_FIELD}": state,
                           f"snapshots/{k}/latest/lakeId": lid, f"snapshots/{k}/latest/brainVersions/{C.BRAIN_ID}": C.BRAIN_VERSION})
             rep["writes"] += 1
@@ -238,7 +239,7 @@ def publish(store, cfg, writer, now: datetime | None = None, run_summary: dict |
                                                                        "note": "physical per-bank surface for the current wind; not a recommendation", "banks": rows})
                 except Exception as e:
                     point_errors.append(f"bank detail {lid}: {e!r}")
-            readiness[lid] = LB.READINESS; kinds[meta["kind"]] += 1; stale_lakes += meta["stale"] or meta["kind"] == "unavailable"
+            readiness[lid] = LB.READINESS; kinds[meta["kind"]] += 1        # staleness: breakdowns.pointState only, never Wind's health
             point_meta[lid] = {**meta, "batch": p["batch"]}
         except Exception as e:
             point_errors.append(f"point {lid}: {e!r}")
@@ -285,7 +286,7 @@ def publish(store, cfg, writer, now: datetime | None = None, run_summary: dict |
     recovered = lambda prod: _miss(prod, True)           # partial / failed first attempt, completed by catch-up
     newest = lambda prod: max((e.get("cycle") for e in ledger if e.get("product") == prod and e.get("status") == "complete"), default=None)
     errors_now = list(rep["errors"]) + list((run_last or {}).get("errors") or [])
-    health = _health_status(errors_now, stale_lakes, live)
+    health = _health_status(errors_now, stale_lakes, n_live)             # the live lakes alone decide Wind's health
     registry = {
         "brainId": C.BRAIN_ID, "displayName": C.DISPLAY_NAME, "domain": C.DOMAIN, "question": C.QUESTION,
         "platform": PLATFORM,
@@ -311,8 +312,9 @@ def publish(store, cfg, writer, now: datetime | None = None, run_summary: dict |
         "versions": [{"version": C.PRODUCTION_MODEL["modelId"], "date": None, "note": "Active production wind in Engine /conditions (Open-Meteo Best Match = HRRR then GFS)", "status": "CURRENT"},
                      {"version": C.CANDIDATE_MODEL, "date": "2026-10-06", "note": "Research candidate: NBM v5.0 + RTMA-RU + frozen CEM. Shadow only; NOT promoted", "status": "SHADOW"}],
         "activeProductionModel": C.PRODUCTION_MODEL, "researchCandidate": C.RESEARCH_CANDIDATE,
-        "scores": legacy_score_copy(ev), "stateKinds": C.STATE_KINDS,
+        "scores": legacy_score_copy(ev),
         "readinessDefinitions": {**C.READINESS_DEFINITIONS, LB.READINESS: LB.READINESS_DEFINITION} if point_meta else C.READINESS_DEFINITIONS,
+        "stateKinds": C.STATE_KINDS,
         "runsPerMinute": round(1 / 60, 4), "updatedAt": now_iso,
         "publishMode": mode if mode == "scheduled" else "manual operator run: no scheduled publisher is deployed yet, so this data does not refresh on its own",
     }

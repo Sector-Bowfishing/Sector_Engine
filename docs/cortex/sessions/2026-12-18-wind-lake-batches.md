@@ -18,7 +18,7 @@ watchdog fragment and `tools/ops/wind_watchdog_lakes.py`, the Engine directory (
 |---|---|
 | `brains/wind/runtime/sector_wind/brain/lake_batches.json` | 11 batches, 644 lakes (every directory lake except the 4 live ones, exactly once), each `"enabled": false` |
 | `brains/wind/runtime/sector_wind/brain/lake_batches.py` | loader, the single enable setting `WIND_POINT_BATCHES` (default empty), point cut-out config, point-state marking |
-| `brains/wind/runtime/sector_wind/live.py` | `run_hourly(..., point_batches=None)`: enabled point cut-outs ride on the same NBM/RTMA reads; no bundles for them |
+| `brains/wind/runtime/sector_wind/live.py` | `run_hourly(..., point_batches=None)`: the live lakes alone decide what is fetched; enabled point cut-outs ride on those reads; no bundles for them |
 | `brains/wind/runtime/sector_wind/brain/publish.py` | `publish(..., point_batches=None)`: point states for enabled batches; additive registry fields only when on |
 | `tools/ops/wind_lake_batches.py` | deterministic generator (`--write` / `--check`), no network |
 | `brains/wind/tests/test_lake_batches.py`, `wind_batch_fixture.py`, `fixtures/national_fetch_manifest_2026-10-15.json` | tests (a) (b) (c) + ingest |
@@ -46,7 +46,7 @@ invariant 7). `lake_batches.json` is not in Wind's knowledge release; the packag
 
 ## Decisions for Michael (batched)
 
-1. **Each batch** (1 to 11): enabling needs (a) a new Wind knowledge release that lists `sector_wind/brain/lake_batches.json`, (b) `"enabled": true` for that batch in a reviewed PR, (c) `WIND_POINT_BATCHES` on the runner. All gated.
+1. **Each batch** (1 to 11): enabling needs ONE reviewed PR that adds the batch to `APPROVED_BATCHES`, regenerates `lake_batches.json` and regenerates the Wind knowledge release that lists it (splitting these stops every Wind run), then `WIND_POINT_BATCHES` on the runner. All gated.
 2. **Readiness value `POINT_STATE`** (new value in `lakeFleet/{k}/readiness/wind`, defined in the registry only when a batch is on). Ops renders readiness verbatim; confirm before batch 1.
 3. **AK/HI** (21 lakes, incl. 3 national tables) are batch 11 (outside the NBM CONUS / RTMA-RU grids): recommended to stay off until a regional grid exists.
 
@@ -54,3 +54,25 @@ invariant 7). `lake_batches.json` is not in Wind's knowledge release; the packag
 
 - No live ingest, no cloud, no database, no bucket. The per-cycle cost in the PR is an estimate from the code path plus offline micro-benchmarks on synthetic grids.
 - The live archive's national manifest may differ from the frozen 2026-10-15 one used for grouping; at runtime exposure follows the archive's own manifest.
+
+## Addendum 2026-12-18 ~07:40Z: independent review and fixes (approved-work runner, cloud session)
+
+Cortex tooling was not available in this session, so `ops-check` and `data-check` were not re-run. main (d68a5f1e) was merged in.
+
+A separate review agent found nothing that changes output with every batch off: it reproduced the goldens from main's own source and compared the
+archive files of main and this branch. It found five MEDIUM and four LOW problems with an ENABLED batch. The claim above and in the PR that a batch
+could not affect the live lakes was wrong. Fixed here:
+
+- A failing point lake could cost the live lakes an NBM cycle, and the first run with a batch on could replace a complete live cycle with a partial
+  one. Point lakes are no longer merged into the ingest config. `PointCutouts` listens to the live lakes' decoded fields, writes after them and
+  contains every error per lake. A cycle the live lakes already hold is never rewritten.
+- Point lakes are not back-filled. If the live lakes already hold the newest cycle or quarter-hour and a point lake does not, that one is re-read last.
+- Stale point lakes no longer change Wind's health, `staleLakeCount`, source failure counts or the shared section freshness.
+- The generator takes `APPROVED_BATCHES`, so a flip no longer reads as drift, and the enable order is written down (`lake_batches.py`).
+- Unavailable point states no longer claim an exposure table or an interpolated value. Registry key order is main's again.
+
+**Still open, needed before batch 1 (no effect while off):**
+
+1. Turning a batch off, or a point lake that keeps failing, leaves the last written states in the database. A removal step has to be built.
+2. The cost estimate covers the local archive (Pulse). On Cloud Run every existence check and read is a bucket request: for NBM, up to about 5 checks
+   plus 2 reads per point lake per hourly run; for RTMA, 12 existence checks. Not measured; measure before enabling a batch on the cloud job.

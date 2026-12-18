@@ -1,7 +1,7 @@
 """Wind lake batches: a wind STATE for directory lakes beyond the 4 live TVA lakes, one reviewed batch at a time (Sector_Ops #51, owner direction
 2026-12-17: "Write Wind to the rest of the lakes in batches in code only. Do not turn on any batch. Each batch goes to Michael for his OK.").
 
-Every batch is OFF. Nothing here runs unless BOTH hold for a batch:
+Every batch is OFF. Nothing here runs unless ALL THREE hold for a batch (3 is the knowledge release, "Approved memory" below):
   1. its id is in the enable list, the single setting WIND_POINT_BATCHES (comma-separated batch ids; default empty), and
   2. its record in lake_batches.json says "enabled": true (a reviewed PR with Michael's OK for that batch).
 A batch listed in the setting but not approved in the file is refused (an error, no state). With the setting empty (the default) the batch file is
@@ -21,6 +21,14 @@ Approved memory (Cortex BR-11): lake_batches.json is NOT yet part of Wind's know
 validation_evidence.json only). Loading it from the packaged location therefore REFUSES until a new release includes it: turning a batch on needs
 (a) a release that includes this file, (b) "enabled": true for the batch, (c) the setting, each an owner step. An explicit `path` (tests, review
 tools) is read as given, like ingest.load_config(path).
+
+Turning a batch on, in order:
+  1. ONE PR adds the batch id to APPROVED_BATCHES in tools/ops/wind_lake_batches.py, regenerates this file (--write) AND regenerates the knowledge
+     release that lists it. Never split these: a release whose digest no longer matches this file stops the WHOLE Wind run, live lakes included
+     (BR-11). The tests that pin "every batch is off" are updated in that PR on purpose.
+  2. After it is deployed, the runner's WIND_POINT_BATCHES names the batch.
+Turning a batch off removes it from the setting. NOT BUILT YET, and needed before batch 1: the states already written for its lakes stay in the
+database with their last values (their generatedAt ages; nothing rewrites or deletes them). The same holds for a point lake that keeps failing.
 """
 from __future__ import annotations
 
@@ -38,7 +46,7 @@ FILE = os.path.join(HERE, "lake_batches.json")
 RELEASE_PATH = "sector_wind/brain/lake_batches.json"        # the path a knowledge release must list before the packaged file is used
 DOMAIN_CONUS = "NBM_CONUS"                                  # inside the NBM CONUS (.co) and RTMA-RU 2.5 km grids the hourly run reads
 DOMAIN_OUTSIDE = "OUTSIDE_NBM_CONUS"                        # AK / HI: no cells in those grids; an enabled lake gets an `unavailable` state
-POINT_HALF_DEG = 0.05                                       # cut-out half-width (deg latitude; longitude scaled by 1/cos(lat)): ~5.5 km, ~4 cells each way
+POINT_HALF_DEG = 0.05                                       # cut-out half-width (deg latitude; longitude scaled by 1/cos(lat)): ~5.5 km, about 2 cells of 2.5 km each way
 MAX_MOVE_DEG = 0.01                                         # the directory coordinate may not move more than this from the batch file's
 READINESS = "POINT_STATE"
 READINESS_DEFINITION = ("Point wind state (lake batch): the NBM v5.0 forecast and RTMA-RU analysis at ONE point, the canonical directory coordinate, "
@@ -119,21 +127,14 @@ def point_bbox(lat: float, lon: float, half: float = POINT_HALF_DEG) -> list[flo
     return [round(lon - hx, 5), round(lat - half, 5), round(lon + hx, 5), round(lat + half, 5)]
 
 
-def ingest_lakes(points: dict[str, dict]) -> dict[str, dict]:
-    """The point lakes as ingest cut-outs (cfg['lakes'] entries), keyed by lake key. Lakes outside the NBM CONUS grid are left out (no cells)."""
-    return {k: {"name": p["lakeId"], "bbox": point_bbox(p["lat"], p["lon"]), "role": f"point state ({p['batch']})"}
-            for k, p in sorted(points.items()) if p["domain"] == DOMAIN_CONUS}
-
-
-def ingest_config(cfg: dict, points: dict[str, dict]) -> dict:
-    """cfg with the point cut-outs appended AFTER the live lakes (the decoder self-check keeps using the first live lake's box)."""
-    extra = ingest_lakes(points)
-    if not extra:
-        return cfg
-    clash = set(extra) & set(cfg["lakes"])
+def ingest_lakes(points: dict[str, dict], cfg: dict) -> dict[str, dict]:
+    """The point lakes as ingest cut-outs (the shape of cfg['lakes'] entries), keyed by lake key. Lakes outside the NBM CONUS grid are left out (no
+    cells). They are never merged into cfg: the live lakes alone decide what the hourly run fetches."""
+    clash = set(points) & set(cfg["lakes"])
     if clash:
         raise BatchError(f"point lake keys collide with configured lakes: {sorted(clash)}")
-    return {**cfg, "lakes": {**cfg["lakes"], **extra}}
+    return {k: {"name": p["lakeId"], "bbox": point_bbox(p["lat"], p["lon"]), "role": f"point state ({p['batch']})"}
+            for k, p in sorted(points.items()) if p["domain"] == DOMAIN_CONUS}
 
 
 def check_directory(point: dict, dir_lake: dict | None) -> str | None:
@@ -145,7 +146,7 @@ def check_directory(point: dict, dir_lake: dict | None) -> str | None:
     return None
 
 
-def mark_point_state(state: dict, point: dict, national: dict | None, has_table: bool) -> dict:
+def mark_point_state(state: dict, point: dict, national: dict | None) -> dict:
     """Additive marking of a point state (the 4 live lakes never carry these keys, so their bytes are unchanged)."""
     prov = state["provenance"]
     prov["readiness"] = READINESS
@@ -159,11 +160,12 @@ def mark_point_state(state: dict, point: dict, national: dict | None, has_table:
     state["spatialBasis"] = SPATIAL_BASIS
     state["pointState"] = {
         "batchId": point["batch"],
-        "basis": "NBM v5.0 forecast and RTMA-RU analysis interpolated to the canonical directory coordinate from a small cut-out around it; "
+        "basis": "no NBM / RTMA-RU value is available at the canonical directory coordinate" if state["kind"] == "unavailable" else
+                 "NBM v5.0 forecast and RTMA-RU analysis interpolated to the canonical directory coordinate from a small cut-out around it; "
                  "not a lake-wide box analysis",
         "cutoutHalfWidthDeg": POINT_HALF_DEG,
         "domain": point["domain"],
-        "exposure": ("frozen national fetch table (QA " + national["status"] + ")") if (national and has_table) else None,
+        "exposure": ("frozen national fetch table (QA " + national["status"] + ")") if (national and state.get("exposure")) else None,
         "observation": "none: no METAR station is configured for this lake",
     }
     return state
