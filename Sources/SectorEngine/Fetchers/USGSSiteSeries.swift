@@ -68,13 +68,14 @@ enum USGSSiteSeries {
     static let v1Budget: TimeInterval = 2 * WaterLevelService.usgsHopTimeout
     static let v1Fetch: Fetch = { url, timeout in try await USGSWaterData.get(url, timeout: timeout) }
 
+    /// `legacy` is told whether it runs after a failed v1 read, so that it can keep to the time its caller has left.
     static func read(_ q: Query, mode: USGSSiteAPIMode = USGSSiteSeries.mode,
-                     legacy: () async throws -> [USGSSeries],
+                     legacy: (_ afterV1: Bool) async throws -> [USGSSeries],
                      v1: @escaping Fetch = USGSSiteSeries.v1Fetch, cache: Cache = .shared,
                      log: @escaping @Sendable (String) -> Void = { print($0) }) async throws -> Answer {
         switch mode {
         case .legacy:
-            return Answer(series: try await legacy(), complete: true, api: "legacy")
+            return Answer(series: try await legacy(false), complete: true, api: "legacy")
         case .v1:
             do {
                 let a = try await readV1(q, fetch: v1, cache: cache)
@@ -83,11 +84,11 @@ enum USGSSiteSeries {
                 // A read cancelled because its caller no longer needs it is not a USGS failure: no legacy hop for it.
                 if Task.isCancelled { throw CancellationError() }
                 log("[usgs-site] \(label(q)) v1=rejected reason=\(reason(error))")
-                return Answer(series: try await legacy(), complete: true, api: "legacy-after-v1")
+                return Answer(series: try await legacy(true), complete: true, api: "legacy-after-v1")
             }
         case .shadow:
             let served: Result<[USGSSeries], Error>
-            do { served = .success(try await legacy()) } catch { served = .failure(error) }
+            do { served = .success(try await legacy(false)) } catch { served = .failure(error) }
             if !Task.isCancelled {
                 let old = try? served.get()
                 Task.detached(priority: .background) {
@@ -144,6 +145,7 @@ enum USGSSiteSeries {
     /// than guess: on an answer cut short, about another gauge or in another unit; when a gauge's site type is needed and did
     /// not load; and when a sensor's details are needed and did not load. Water temperature ALWAYS needs them, even from a
     /// single sensor, because they are what says the sensor sits deep or on the bottom (legacy reads `methodDescription`).
+    /// Details that load but name no depth count as a surface sensor, as in legacy.
     static func readV1(_ q: Query, fetch: @escaping Fetch, cache: Cache) async throws -> (series: [USGSSeries], complete: Bool) {
         let started = Date()
         // Inside the caller's own deadline too (FetchDeadline), when it has one.
@@ -163,7 +165,9 @@ enum USGSSiteSeries {
             guard pages < USGSWaterData.maxPages, url.scheme == "https", url.host == first.host else {
                 throw WaterLevelError.requestFailed
             }
-            let page = try USGSWaterData.decodePage(try await fetch(url, try hop()))
+            let body = try await fetch(url, try hop())
+            let page = try USGSWaterData.decodePage(body)
+            guard isWhole(page.observations.count, page.next, of: body) else { throw WaterLevelError.decodingFailed }
             observations += page.observations
             next = page.next
             pages += 1
@@ -201,7 +205,9 @@ enum USGSSiteSeries {
                     group.addTask {
                         guard let url = USGSWaterData.idQueryURL("time-series-metadata", ids: ids,
                                                                  properties: "primary,sublocation_identifier,begin,web_description"),
-                              let d = try? await fetch(url, timeout) else { return ([:], [:]) }
+                              let d = try? await fetch(url, timeout),
+                              // An answer without the field at all can't say a sensor is deep: treated as not loaded.
+                              String(decoding: d, as: UTF8.self).contains("\"web_description\"") else { return ([:], [:]) }
                         return ([:], USGSWaterData.decodeMetadata(d))
                     }
                 }
@@ -233,6 +239,25 @@ enum USGSSiteSeries {
 
     private static func chunks(_ ids: [String]) -> [[String]] {
         stride(from: 0, to: ids.count, by: USGSWaterData.idChunk).map { Array(ids[$0..<Swift.min($0 + USGSWaterData.idChunk, ids.count)]) }
+    }
+
+    private struct PageShape: Decodable {
+        struct Feature: Decodable {
+            struct Properties: Decodable { let value: String? }
+            let properties: Properties
+        }
+        struct Link: Decodable { let rel: String? }
+        let features: [Feature]
+        let links: [Link]?
+    }
+
+    /// `decodePage` leaves out rows and links it can't read. Values arrived but none was readable, or there is a next page
+    /// whose link wasn't: the format changed, which must not pass for "no readings".
+    private static func isWhole(_ decoded: Int, _ next: URL?, of body: Data) -> Bool {
+        guard let shape = try? JSONDecoder().decode(PageShape.self, from: body) else { return false }
+        let arrived = shape.features.contains { f in f.properties.value.map { Double($0) != USGSWaterData.noDataValue } ?? false }
+        let more = shape.links?.contains { $0.rel == "next" } ?? false
+        return (decoded > 0 || !arrived) && (next != nil || !more)
     }
 
     private struct Locations: Decodable {

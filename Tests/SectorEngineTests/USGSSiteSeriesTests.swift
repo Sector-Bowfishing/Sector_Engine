@@ -103,13 +103,13 @@ final class USGSSiteSeriesTests: XCTestCase {
 
     func testLegacyModeAsksOnlyTheOldService() async throws {
         let s = Server([:]), old = series("1", [(5, t0)])
-        let a = try await USGSSiteSeries.read(sensor, mode: .legacy, legacy: { [old] }, v1: s.fetch, cache: .init())
+        let a = try await USGSSiteSeries.read(sensor, mode: .legacy, legacy: { _ in [old] }, v1: s.fetch, cache: .init())
         XCTAssertEqual(a.series, [old])
         XCTAssertTrue(a.complete)
         XCTAssertEqual(a.api, "legacy")
         XCTAssertEqual(s.urls, [])
         do {
-            _ = try await USGSSiteSeries.read(sensor, mode: .legacy, legacy: { throw Down() }, v1: s.fetch, cache: .init())
+            _ = try await USGSSiteSeries.read(sensor, mode: .legacy, legacy: { _ in throw Down() }, v1: s.fetch, cache: .init())
             XCTFail("a failed legacy read must still fail")
         } catch { XCTAssertTrue(error is Down) }
         XCTAssertEqual(s.urls, [])
@@ -204,6 +204,11 @@ final class USGSSiteSeriesTests: XCTestCase {
         await refused(sensor, server([try readings([("a", "1", t0, "40")], unit: "degF")]), "another unit")
         await refused(sensor, server([try readings([("a", "1", t0, "4")], param: "00060", unit: "ft^3/s")]), "another parameter")
         await refused(sensor, server([Data("<html>".utf8)]), "not JSON")
+        await refused(sensor, server([try readings([("a", "1", "yesterday", "4")])]), "no readable time is not 'no readings'")
+        await refused(sensor, server([try readings([("a", "1", t0, "4")], next: "")]), "a next page without a link")
+        let undescribed = try json([["type": "Feature", "id": "a", "properties": ["primary": "Primary"]]])
+        await refused(sensor, Server(["continuous": [try readings([("a", "1", t0, "4")])], "monitoring-locations": [names],
+                                      "time-series-metadata": [undescribed]]), "details without the depth field")
         let elsewhere = server([try readings([("a", "1", t0, "4")], next: "https://example.test/next")])
         await refused(sensor, elsewhere, "a page on another host")
         XCTAssertEqual(elsewhere.urls.count, 1, "the key must not be sent there")
@@ -233,16 +238,43 @@ final class USGSSiteSeriesTests: XCTestCase {
 
     func testV1ModeFallsBackToLegacyOnlyWhenV1Fails() async throws {
         let old = series("1", [(5, t0)]), lines = Lines()
-        let quiet = try await USGSSiteSeries.read(sensor, mode: .v1, legacy: { XCTFail("asked legacy"); return [old] },
+        let quiet = try await USGSSiteSeries.read(sensor, mode: .v1, legacy: { _ in XCTFail("asked legacy"); return [old] },
                                                   v1: Server(["continuous": [try readings([])]]).fetch, cache: .init(), log: { lines.add($0) })
         XCTAssertEqual(quiet.series, [])
         XCTAssertEqual(quiet.api, "v1")
         XCTAssertEqual(lines.lines, [])
-        let down = try await USGSSiteSeries.read(sensor, mode: .v1, legacy: { [old] }, v1: Server([:]).fetch, cache: .init(), log: { lines.add($0) })
+        let down = try await USGSSiteSeries.read(sensor, mode: .v1, legacy: { afterV1 in XCTAssertTrue(afterV1); return [old] }, v1: Server([:]).fetch, cache: .init(), log: { lines.add($0) })
         XCTAssertEqual(down.series, [old])
         XCTAssertEqual(down.api, "legacy-after-v1")
         XCTAssertEqual(lines.lines.count, 1)
         XCTAssertTrue(lines.lines[0].hasPrefix("[usgs-site] param=00010 sites=1 type=- v1=rejected reason="), lines.lines[0])
+    }
+
+    /// Clarity's gauge has 3 s. After a stalled v1 read the legacy hop must not start, so the read fails in time for the last
+    /// good reading. Without a v1 read before it, the legacy hop keeps its flat limit.
+    func testTheLegacyHopAfterV1KeepsTheCallersDeadline() {
+        FetchDeadline.$current.withValue(Date().addingTimeInterval(0.6)) {
+            XCTAssertNil(WaterLevelService.legacyTimeout(parameterCodes: "00060", keepDeadline: true))
+            XCTAssertEqual(WaterLevelService.legacyTimeout(parameterCodes: "00060", keepDeadline: false), 2.5)
+            XCTAssertNil(WaterLevelService.legacyTimeout(parameterCodes: "00010", keepDeadline: false))
+        }
+        XCTAssertEqual(WaterLevelService.legacyTimeout(parameterCodes: "00060", keepDeadline: true), 2.5)
+        XCTAssertEqual(WaterLevelService.legacyTimeout(parameterCodes: "00010", keepDeadline: false), 7)
+    }
+
+    func testACancelledReadDoesNotAskLegacy() async throws {
+        let q = sensor
+        let task = Task { () -> Bool in
+            while !Task.isCancelled { await Task.yield() }
+            do {
+                _ = try await USGSSiteSeries.read(q, mode: .v1, legacy: { _ in XCTFail("asked legacy"); return [] },
+                                                  v1: { _, _ in throw Down() }, cache: .init(), log: { _ in })
+                return false
+            } catch { return error is CancellationError }
+        }
+        task.cancel()
+        let cancelled = await task.value
+        XCTAssertTrue(cancelled)
     }
 
     // MARK: Shadow
@@ -251,7 +283,7 @@ final class USGSSiteSeriesTests: XCTestCase {
         let lines = Lines(), done = expectation(description: "logged")
         let r: Result<[USGSSeries], Error>
         do {
-            r = .success(try await USGSSiteSeries.read(sensor, mode: .shadow, legacy: legacy, v1: s.fetch, cache: .init(),
+            r = .success(try await USGSSiteSeries.read(sensor, mode: .shadow, legacy: { _ in try await legacy() }, v1: s.fetch, cache: .init(),
                                                        log: { lines.add($0); done.fulfill() }).series)
         } catch { r = .failure(error) }
         await fulfillment(of: [done], timeout: 10)

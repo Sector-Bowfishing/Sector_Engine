@@ -28,9 +28,18 @@ Cortex tooling was not available in this cloud session, so the briefing, `ops-ch
   `web_description` or `sublocation_identifier` carries the depth that legacy puts in `methodDescription`, and that `site_type_code` is `LK` for lakes. A
   rejected lookup falls back to legacy; a depth that is simply absent does not, and a deep sensor would pass. Before `v1`, check every USGS lake sensor in
   `docs/data/temp_sensors.csv` in the shadow log.
-- `ClarityGauge` runs under a 3 s limit. If v1 fails slowly, little time is left for legacy.
+- `ClarityGauge` runs under a 3 s limit. If v1 fails slowly, legacy is not asked and the last good reading (if any) is served.
+- `shadow` adds requests on the same USGS key as the served level, discharge and turbidity reads, with no back-off. If USGS starts answering 429, turn it off.
+- The log lines are not worded like the Lake Brain's `[usgs-shadow]` lines. An empty legacy answer counts as `disagree` here, not `legacy-unavailable`.
+- `HTTP.get` follows redirects with the key header attached. This is already so for the existing USGS reads.
 - In `shadow` the comparison runs after the response, when Cloud Run may give the instance little CPU, so some lines can be late or missing.
 - The Water Temperature Brain job runs this code in its own environment. It has neither the switch nor `USGS_API_KEY`.
+
+## Review
+
+Round 1 (75d5a581): default path identical to main. One MEDIUM (in `v1`, a slow failure could cost Clarity its last good reading) and 8 LOW. Fixed: the
+MEDIUM, the `api=` label after a fallback, unreadable pages passing for "no readings", details that lack the depth field, tests, comments. Recorded as
+limits above: shadow back-off, log wording, redirects. Not tested: how `nearbyReadings` builds the query.
 
 ## Still open in the plan (not done here)
 
