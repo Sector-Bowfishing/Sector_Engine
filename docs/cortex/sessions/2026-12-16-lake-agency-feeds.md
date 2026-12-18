@@ -45,7 +45,8 @@ survey: robots.txt, terms, endpoint, origin). USGS and CWMS stay with LGC-2026-1
   active NWS lake-level gauge in or on the lake; of their active lake-level rows 247 are NOT_INDEPENDENT (operator or bound series),
   32 COPY_OF_USGS, 37 UNCERTAIN, 5 NO_OPERATOR_FEED and 13 INDEPENDENT_AGENCY (11 lakes). A hand reading (not a rule) finds 4 of the 13
   are the neighbouring reservoir's pool caught by the 1.5 km shore buffer (Gaston/Kerr, Taneycomo/Table Rock, Ozarks/Truman, Lucky
-  Peak/Arrowrock), 1 needs hand review (Arbuckles, no outline): about 7 lakes have a credible independent agency gauge.
+  Peak/Arrowrock), 1 needs hand review (Arbuckles, no outline): about 7 lakes have a credible independent agency gauge
+  (superseded: at most 5, see the independent review at the end).
 - Against .1 the .2 table differs only in NWS `origin`, `originEvidence`, `independence` and catalog time stamps; desk, TVA, RISE,
   CO-OPS and NONE rows are byte-identical.
 - Desk survey (170 sources): USABLE only TWDB (aggregator), Colorado CDSS, USBR LC accumweb, CA DWR SWP, ECCC Datamart; 53 HOLD,
@@ -83,7 +84,8 @@ survey: robots.txt, terms, endpoint, origin). USGS and CWMS stay with LGC-2026-1
 1. **Decided (Michael, session chat 2026-12-16): "Follow robots.txt".** The census already does: RISE (`Disallow: /rise/api`) is not
    read. Re-checked 2026-12-17 ~00:10Z from the Mac mini: `data.usbr.gov/robots.txt` 200 with `Disallow: /rise/api`;
    `www.tva.com/robots.txt` and `tva.com/robots.txt` HTTP 403 (any user agent); `api.tidesandcurrents.noaa.gov/robots.txt` HTTP 403.
-   **Still open:** whether the decision also applies to the live readers, which read all three hosts today (Lake Brain RISE fleet
+   **Scope: research only; the live readers stay unchanged (decided 2026-12-18, Sector_Ops #51 comment 7829886722).** Permission
+   requests go to Reclamation, TVA and NOAA CO-OPS, and the question is revisited in about 30 days. The live readers read all three hosts today (Lake Brain RISE fleet
    reader, TVA lake feed and CO-OPS reader; Generation Brain `rise.py` and `tva.py`; `jobs/hydrology-hourly`, `jobs/water-temp-tva-archive`;
    the Engine's `TVAGenerationService` and the tide `WaterLevelService`). Changing them removes customer-visible lake levels
    (73 USBR, 27 TVA, 15 Great Lakes lakes), so it is not done here without Michael's explicit go-ahead.
