@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """WT-SAT-1 offset and tau fit (research only). Implements the "Training (before freezing)" section of
 docs/brains/WATER_TEMP_SAT_1_PREREGISTRATION_DRAFT.md as merged in Sector_Engine #292, with every rule marked
-"(choice, for Michael's sign-off at freeze)" in that draft, and the Arms (S) and Truth sections it refers to.
+"(choice, for Michael's sign-off at freeze)" in that draft, and the Arms (S) and Truth sections it refers to. S's 0 C floor was added 2026-12-17.
 
 Training lakes only. Every step takes the frozen lake list (lakes.canonical.tsv, verified against the sha256 given on the
 command line) and uses only the lakes whose split is "training"; any input that names another lake is refused, so no
@@ -24,7 +24,7 @@ Steps (separate subcommands, so each can be reviewed and run on its own; every o
   3. fetch-forcing  Open-Meteo archive daily forcing at each training lake's LakeDirectory point, 2017-11-16 .. 2025-12-31
                     (46 days of model spin-up before the first night, as the protected-truth protocols use).
   4. fit            offset (median of satellite - truth on pass nights), then tau on the grid 0.5 .. 60 d by pair-weighted
-                    MAE with the 10-night publication delay; minimums; status; hashes of every input; how complete the
+                    MAE of S (never below 0 C) with the 10-night publication delay; minimums; status; hashes of every input; how complete the
                     satellite backfill was (backfillComplete, per-product and per-lake coverage). Exit code 3 unless OK.
 
 One fit, final (Michael, chat 2026-12-15, Sector_Ops #51 comment 7722633909; a failed fit is final too, 7723525726): `fit`
@@ -99,6 +99,7 @@ FORCING_DAILY = "temperature_2m_mean,shortwave_radiation_sum,wind_speed_10m_mean
 NIGHT_START_H, NIGHT_END_H = 0, 4
 MIN_VALUES_PER_SERIES_NIGHT = 3
 PUBLICATION_DELAY_NIGHTS = 10
+S_FLOOR_C = 0.0                                                 # S never below 0 C (the draft, Arms, S)
 TAU_GRID = [round(0.5 * k, 1) for k in range(1, 121)]          # 0.5, 1.0, ..., 60.0 days
 MIN_PASS_PAIRS, MIN_PASS_LAKES, MIN_PASS_PER_LAKE, MIN_TAU_PAIRS = 200, 3, 20, 1000
 REQUIRED_MIN_PIXELS = 1
@@ -391,6 +392,8 @@ def load_archive(archive: str, training: set, lon: dict, tz: dict) -> tuple[dict
                 if not in_fit_window(night):
                     cov["readingsNightOutsideWindow"] += 1
                     continue
+                if not math.isfinite(float(r["skinTempK"])):     # s_value's max() would turn a NaN into the floor
+                    refuse(f"{day.isoformat()}: {lake} has an OK reading whose skinTempK is not finite")
                 civil = reading_civil_time(day, vh, lon[lake], tz[lake]) if (vh is not None and lake in tz) else None
                 raw.setdefault(lake, {}).setdefault(night, []).append((civil, float(r["skinTempK"]) - 273.15))
                 cov["readingsOk"] += 1
@@ -441,7 +444,8 @@ def mae(errors: list[float]) -> float:
 
 
 def s_value(m: float, sat: float, offset: float, age: int, tau: float) -> float:
-    return m + 2.0 ** (-age / tau) * (sat - offset - m)
+    """The nudge, never below S_FLOOR_C: over ice the satellite sees the ice surface, which can be far below freezing."""
+    return max(S_FLOOR_C, m + 2.0 ** (-age / tau) * (sat - offset - m))
 
 
 def newest_published(sat_nights: list[dt.date], d: dt.date) -> dt.date | None:
@@ -877,6 +881,7 @@ def cmd_fit(rows: list[dict], list_sha: str, list_path: str, freeze_dir: str, tr
                "backfillComplete": coverage["backfillComplete"],
                "trainingLakes": sorted(training), "nights": [FIT_FIRST.isoformat(), FIT_LAST.isoformat()],
                "rules": {"publicationDelayNights": PUBLICATION_DELAY_NIGHTS, "tauGrid": [TAU_GRID[0], TAU_GRID[-1], 0.5],
+                         "sFloorC": S_FLOOR_C,
                          "minValuesPerSeriesNight": MIN_VALUES_PER_SERIES_NIGHT, "mae": "pair-weighted",
                          "minimums": {"passPairs": MIN_PASS_PAIRS, "lakes": MIN_PASS_LAKES, "perLake": MIN_PASS_PER_LAKE,
                                       "tauPairs": MIN_TAU_PAIRS}, "requiredMinPixels": REQUIRED_MIN_PIXELS,

@@ -67,7 +67,7 @@ class World:
                 rows = [r for r in WORLD["usgs"] if w <= r["lon"] <= e and s <= r["lat"] <= n and r["param"] in q["parameterCd"].split(",")]
                 if self.faults.get("ws_status"):
                     return self.faults["ws_status"], b"<html>gateway</html>"
-                return (200, _rdb(rows)) if rows else (404, b"No sites found matching all criteria")
+                return (200, _rdb(rows)) if rows else (404, b"")   # the real empty answer (#334)
             sites = q["sites"].split(",")
             return 200, _rdb([r for r in WORLD["usgs"] if r["site"] in sites], catalog=False)
         if u.hostname == "waterservices.usgs.gov" and u.path == "/nwis/iv/":
@@ -465,6 +465,79 @@ def test_robots_status_follows_rfc9309(tmp_path, status, allowed):
         assert {"code": "ROBOTS_DISALLOWED", "host": "data.usbr.gov", "path": "/rise/api/location"} in f.robots_disallowed()
 
 
+#: the rule api.waterdata.usgs.gov publishes (read 2026-12-16, Sector_Engine #327): the OGC items paths are off limits
+USGS_OGC_ROBOTS = "User-agent: *\nDisallow: /ogcapi/*/collections/*/items*\n"
+
+
+@pytest.mark.parametrize("robots,path,allowed", [
+    (USGS_OGC_ROBOTS, "/ogcapi/v0/collections/monitoring-locations/items?bbox=1,2,3,4&f=json", False),
+    (USGS_OGC_ROBOTS, "/ogcapi/v0/collections/time-series-metadata/items", False),
+    (USGS_OGC_ROBOTS, "/ogcapi/v0/collections/monitoring-locations", True),
+    ("User-agent: *\nDisallow: /", "/robots.txt", True),
+    ("User-agent: *\nDisallow:", "/a", True),                                               # an empty Disallow allows everything
+    ("User-agent: *\nDisallow: /a\nAllow: /a/b", "/a/b/c", True),                           # the longest match wins, in any order
+    ("User-agent: *\nAllow: /a\nDisallow: /a/b", "/a/b/c", False),
+    ("User-agent: *\nDisallow: /a\nAllow: /a", "/a", True),                                 # Allow wins a tie
+    ("User-agent: *\nDisallow: /*.json$", "/x/y.json", False),                              # $ anchors the end
+    ("User-agent: *\nDisallow: /*.json$", "/x/y.json?z=1", True),
+    ("User-agent: *\nDisallow: /*ab$", "/ab/ab", False),                                    # the last part matches at the end
+    ("User-agent: *\nDisallow: /a*a$", "/a", True),                                         # and never overlaps the part before it
+    ("User-agent: *\nDisallow: /a$", "/ab", True),
+    ("User-agent: *\nDisallow: /*?f=json", "/q?f=json", False),                             # the query is part of what is matched
+    ("User-agent: *\nDisallow: /a%7eb/%c3%a9", "/a~b/\u00e9", False),                       # percent-encoding is normalised
+    ("User-agent: *\n\nDisallow: /a", "/a", False),                                         # a blank line does not end a group
+    ("User-agent: x\nUser-agent: *\nCrawl-delay: 5\nDisallow: /a", "/a", False),           # agents share the rules that follow
+    ("User-agent: *\nDisallow: /a\nUser-agent: x\nDisallow: /b\nUser-agent: *\nDisallow: /c", "/c", False),   # same-agent groups add up
+    ("User-agent: *\nDisallow: /a\nUser-agent: x\nDisallow: /b", "/b", True),              # another agent's rules are not ours
+    ("User-agent: *\nDisallow: /\nUser-agent: sector-lakegaugecensus/1.0\nDisallow: /b", "/a", True),           # our own group replaces *
+    ("User-agent: *\nAllow: /\nUser-agent: Sector-LakeGaugeCensus\nDisallow: /b", "/b", False),
+    ("User-agent: *\nDisallow: /f-%2A.html", "/f-*.html", False),                            # RFC 9309 2.2.3: %2A and %24 are literal
+    ("User-agent: *\nDisallow: /f-%2A.html", "/f-x.html", True),
+    ("User-agent: *\nDisallow: /foo-%24", "/foo-$", False),
+    ("User-agent: *\nDisallow: /b?z=https://foo.bar", "/b?z=https%3A%2F%2Ffoo.bar", False),  # RFC 9309 2.2.2, either spelling
+    ("User-agent: *\nDisallow: /*parameterCd=00062%2C", "/nwis/site/?parameterCd=00062,62614", False),
+    ("User-agent: *\nDisallow: /a%2541", "/aA", True),                                       # decoded once, not twice
+    ("User-agent: *\nDisallow: /q?", "/q?", False),                                         # a bare ? counts
+    ("User-agent: *\nDisallow: /a\nAllow: /a\u2028b", "/ax", False),                         # only CR and LF end a line
+    ("User-agent: *\nDisallow: /", "/\ud800", False),                                       # odd input never raises
+    ("User-agent: *\nDisallow: /*a*a", "/a", True),                                         # two parts need two matches
+    ("User-agent: Sector-LakeGaugeCensus\nDisallow: /a\nUser-agent: Sector-LakeGaugeCensus\nDisallow: /b", "/b", False),
+    ("User-agent: x\nDisallow:\nUser-agent: *\nDisallow: /a", "/a", False),
+    ("User-agent: Sector-LakeGaugeCensus\nDisallow:\nUser-agent: x\nDisallow: /a", "/a", True),   # an empty rule ends the agent list
+    ("User-agent: *\nCrawl-delay: 5\nUser-agent: x\nDisallow: /a", "/a", False),           # Crawl-delay does not end the agent list
+    ("User-agent: *\nDisallow: /*.json$", "/x.json ", False),                               # whitespace is refused, never reinterpreted
+    ("\ufeffUser-agent: *  # all\r\nDisallow: /a # no\r\n", "/a", False),                  # BOM, CRLF and comments
+])
+def test_robots_rules_match_per_rfc9309(robots, path, allowed):
+    assert G.RobotsRules(robots, RULES["fetch"]["userAgent"]).allows("https://h.example" + path) is allowed
+
+
+@pytest.mark.parametrize("lead", [" ", "\n", "\t"])
+def test_a_url_with_whitespace_never_slips_past_robots(tmp_path, lead):
+    w = World(robots={"api.waterdata.usgs.gov": USGS_OGC_ROBOTS})
+    with pytest.raises(G.Refused):
+        fetcher(tmp_path, w).get(lead + "https://api.waterdata.usgs.gov/ogcapi/v0/collections/x/items")
+    assert not [u for u in w.calls if "/items" in u]
+
+
+def test_the_fetcher_applies_the_robots_group_for_its_own_user_agent(tmp_path):
+    f = fetcher(tmp_path, World(robots={"waterservices.usgs.gov": "User-agent: *\nAllow: /\nUser-agent: Sector-LakeGaugeCensus\nDisallow: /nwis"}))
+    with pytest.raises(G.Refused, match="ROBOTS_DISALLOWED"):
+        f.get("https://waterservices.usgs.gov/nwis/site/")
+
+
+def test_the_ogc_fallback_is_never_requested_where_robots_disallows_it(tmp_path):
+    """Run 1's defect: urllib.robotparser ignores '*', so the fallback's requests went to disallowed paths."""
+    w = World(robots={"api.waterdata.usgs.gov": USGS_OGC_ROBOTS}, ws_status=500)
+    f = fetcher(tmp_path, w)
+    c = G.Census(RULES, f, NOW)
+    lake = {"lakeId": "Testa Reservoir|ZZ", "lat": 35.0, "lon": -97.0}
+    c.discover(lake)
+    assert [u for u in w.calls if "api.waterdata.usgs.gov" in u] == ["https://api.waterdata.usgs.gov/robots.txt"]
+    assert f.robots_report()["api.waterdata.usgs.gov"]["disallowedPaths"] == ["/ogcapi/v0/collections/monitoring-locations/items"]
+    assert {"USGS_SITE_ERROR", "PROVIDER_FAILED:usgs"} <= set(c.incomplete[lake["lakeId"]])   # visibly incomplete, never "no gauge"
+
+
 def test_redirects_are_refused(tmp_path):
     f = fetcher(tmp_path, lambda url, h: (404, b"") if url.endswith("robots.txt") else (302, b""))
     with pytest.raises(G.Refused, match="redirect 302"):
@@ -811,6 +884,26 @@ def test_waterservices_404_must_be_a_well_formed_empty_result(tmp_path):
     res, _, _ = run(tmp_path / "b", world=World(ws_status=404))  # auto: OGC fallback still finds the pool
     assert cand(lake(res, "Testa Reservoir|ZZ"), "usgs", "62615")["host"] == "api.waterdata.usgs.gov"
     assert res["summary"]["errorsByStage"].get("usgs-site")
+
+
+@pytest.mark.parametrize("status,body,empty", [(404, b"", True), (404, b"# No sites found matching all criteria", True),
+                                               (404, b"<html>Not Found</html>", False), (200, b"", False), (503, b"", False), (-1, b"", False)])
+def test_the_empty_waterservices_answer_is_a_404_without_a_body(status, body, empty):
+    assert G.waterservices_empty(status, body) is empty
+
+
+def test_a_lake_with_no_usgs_site_is_empty_not_failed(tmp_path):
+    f = fetcher(tmp_path, World())
+    c = G.Census(RULES, f, NOW, "waterservices")
+    far = dict(lakeId="Nowhere|ZZ", lat=10.0, lon=-150.0)
+    assert c.usgs(far) == [] and c.incomplete == {} and c.errors == []
+
+
+def test_an_empty_iv_answer_keeps_the_catalog_date_and_is_no_error(tmp_path):
+    f = fetcher(tmp_path, lambda url, headers: (404, b""))
+    c, cand_ = G.Census(RULES, f, NOW, "waterservices"), {"station": "1", "series": "62615", "latest": "x"}
+    c.usgs_iv_timestamps([cand_])
+    assert c.errors == [] and cand_["latest"] == "x"
 
 
 @pytest.mark.parametrize("version", ["Rev2", "Revised", "Computed", "Calc1", "Best-NWO", "Raw-CCP", "PREVIOUS"])

@@ -43,7 +43,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import urllib.robotparser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -73,6 +72,13 @@ RISE_ACCEPT = "application/vnd.api+json"
 QUERY_SAFE = ",:$"
 CWMS_LOCATION_PAGES, CWMS_TS_PAGES, RISE_LOCATION_PAGES, OGC_PAGES = 50, 10, 399, 20
 WATERSERVICES_EMPTY = b"No sites found matching all criteria"
+
+
+def waterservices_empty(status: int, body: bytes) -> bool:
+    """WaterServices' "nothing here": HTTP 404 with no body at all (Content-Length: 0; all 120 of census run 1's 404s, and the Mac mini's
+    check of 2026-12-18, Sector_Engine #334). The documented text is accepted too. A 404 with any other body is an error."""
+    return status == 404 and (body == b"" or WATERSERVICES_EMPTY in body)
+
 
 # The five hand-written REVIEWED pilots (brains/lake/runtime/LakeBrain/LakeSourceBindings.swift `handWritten`); a test keeps the ids
 # equal to that file. TVA pilots read the TVA host (never queried here) and its operating-guide history.
@@ -287,6 +293,70 @@ class CatalogUnavailable(Exception):
 NEVER_HOSTS = {"tva.com", "www.tva.com", "api.water.noaa.gov", "mesonet.agron.iastate.edu"}
 
 
+def _octets(text: str) -> bytes:
+    """One form for both sides of a robots comparison (RFC 9309 2.2.2): the octets the text stands for, so `,` and `%2C` (or `/` and
+    `%2F`) are the same however either side spelled them."""
+    return urllib.parse.unquote_to_bytes(text.encode("utf-8", "surrogatepass"))
+
+
+def _robots_pattern(value: str) -> tuple[int, list[bytes], bool]:
+    """(length, the parts between `*`, whether a final `$` anchors the end). `%2A` and `%24` are the literal characters.
+    The length counts the octets a rule stands for, not its encoded spelling."""
+    anchored = value.endswith("$")
+    parts = [_octets(p) for p in (value[:-1] if anchored else value).split("*")]
+    return sum(map(len, parts)) + len(parts) - 1 + anchored, parts, anchored
+
+
+def _robots_match(parts: list[bytes], anchored: bool, path: bytes) -> bool:
+    """`*` matches any run of characters, a final `$` anchors the end, otherwise a prefix match. No regex: linear, no backtracking."""
+    first, *rest = parts
+    if not path.startswith(first):
+        return False
+    if not rest:
+        return not anchored or path == first
+    pos = len(first)
+    for part in rest[:-1] if anchored else rest:
+        i = path.find(part, pos)
+        if i < 0:
+            return False
+        pos = i + len(part)
+    return not anchored or (len(path) - pos >= len(rest[-1]) and path.endswith(rest[-1]))
+
+
+class RobotsRules:
+    """robots.txt with RFC 9309 matching: `*` and `$`, the longest matching rule wins, Allow wins a tie, every group for our product
+    token (else every `*` group) applies, and blank lines do not end a group. Python's urllib.robotparser ignores wildcards: it read
+    api.waterdata.usgs.gov's `Disallow: /ogcapi/*/collections/*/items*` as disallowing nothing, so census run 1 requested those paths."""
+
+    def __init__(self, text: str, user_agent: str):
+        token = re.match(r"[A-Za-z_-]*", user_agent).group(0).lower()
+        groups, agents, rules = [], [], []
+        for raw in re.split(r"[\r\n]+", text.lstrip("\ufeff")):
+            key, sep, value = raw.split("#", 1)[0].partition(":")
+            key, value = key.strip().lower(), value.strip()
+            if not sep:
+                continue
+            if key == "user-agent":
+                if rules or not groups:      # the first agent line after rules starts a new group
+                    agents, rules = [], []
+                    groups.append((agents, rules))
+                agents.append("*" if value.startswith("*") else re.match(r"[A-Za-z_-]*", value).group(0).lower())
+            elif key in ("allow", "disallow") and groups:
+                rules.append((key == "allow", value))   # an empty value is kept: it ends the agent list, matches nothing
+        mine = [r for a, r in groups if token and token in a] or [r for a, r in groups if "*" in a]
+        self.rules = [(allow, *_robots_pattern(value)) for r in mine for allow, value in r if value]
+
+    def allows(self, url: str) -> bool:
+        if re.search(r"[\s\x00-\x1f]", url):   # urllib strips these before sending, so the path judged would not be the path requested
+            return False
+        path = re.sub(r"^[a-z]+://[^/?#]*", "", url, flags=re.I).split("#", 1)[0]   # path and query, a bare `?` included
+        path = _octets(path if path.startswith("/") else "/" + path)
+        if path == b"/robots.txt":
+            return True
+        hits = [(length, allow) for allow, length, parts, anchored in self.rules if _robots_match(parts, anchored, path)]
+        return max(hits)[1] if hits else True   # longest first; True > False, so Allow wins a tie
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # never follow; the 3xx is returned as an error
         return None
@@ -375,24 +445,23 @@ class Fetcher:
         return status, body
 
     def robots_ok(self, url: str) -> bool:
-        """RFC 9309, conservative: 2xx parsed; 401/403/429 disallow all; other 4xx allow all; 5xx, a redirect or no answer disallow all."""
+        """RFC 9309, conservative: 2xx parsed (RobotsRules); 401/403/429 disallow all; other 4xx allow all; 5xx, a redirect or no answer disallow all."""
         parts = urllib.parse.urlsplit(url)
         host = parts.hostname
         if host not in self.robots:
             status, body = self._raw(f"{parts.scheme}://{host}/robots.txt", {})
-            rp = urllib.robotparser.RobotFileParser()
             if 200 <= status < 300:
-                rp.parse(body.decode("utf-8", "replace").splitlines())
+                rp = RobotsRules(body.decode("utf-8", "replace"), self.ua)
                 state = "PARSED"
             elif 400 <= status < 500 and status not in (401, 403, 429):
-                rp.allow_all = True
+                rp = RobotsRules("", self.ua)
                 state = f"HTTP_{status}_ALLOW_ALL"
             else:
-                rp.disallow_all = True
+                rp = RobotsRules("User-agent: *\nDisallow: /", self.ua)
                 state = f"HTTP_{status}_DISALLOW_ALL" if status > 0 else "UNREACHABLE_DISALLOW_ALL"
             self.robots[host] = {"parser": rp, "state": state, "sha256": sha256_bytes(body) if 200 <= status < 300 else None, "disallowed": []}
         r = self.robots[host]
-        ok = r["parser"].can_fetch(self.ua, url)
+        ok = r["parser"].allows(url)
         if not ok and parts.path not in r["disallowed"]:
             r["disallowed"].append(parts.path)
         return ok
@@ -839,8 +908,8 @@ class Census:
                                                   "seriesCatalogOutput": "true"})
             if status == 200:
                 rows = parse_usgs_site_catalog(body.decode("utf-8", "replace"), self.params)
-            elif status == 404 and WATERSERVICES_EMPTY in body:
-                rows = []  # the well-formed "no sites found" answer
+            elif waterservices_empty(status, body):
+                rows = []
             else:
                 self.errors.append({"lakeId": lake["lakeId"], "stage": "usgs-site", "error": f"HTTP {status}"})
                 if self.usgs_api == "waterservices":
@@ -933,6 +1002,8 @@ class Census:
                 st, body = self.f.get(USGS_IV, {"format": "json", "sites": ",".join(sorted({c["station"] for c in chunk})),
                                                 "parameterCd": ",".join(sorted({c["series"] for c in chunk})), "period": "PT12H",
                                                 "siteStatus": "all"}, cache=False)
+                if waterservices_empty(st, body):
+                    continue   # none of these sites has a reading in the last 12 h: the catalog end dates stand
                 if st != 200:
                     raise RuntimeError(f"HTTP {st}")
                 stamps = parse_iv_timestamps(body.decode())
@@ -1772,7 +1843,7 @@ def _emit(folder: str, name: str, text: str, poster=None):
     path = os.path.join(folder, name)
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(text)
-    print(f"--- post on Sector_Ops #51 as a research record (no Owner header, never edit): {path}\n{text}---")
+    print(f"--- post on Sector_Ops #51 as a research record (no Owner header, never edit): {path}\n{text}---", flush=True)  # a log file is block-buffered: unflushed, nobody could post it
     if poster:
         poster(text)
     return path

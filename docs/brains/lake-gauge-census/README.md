@@ -1,6 +1,12 @@
-# Lake gauge census (LGC-2026-12-01.1)
+# Lake gauge census (run 1: LGC-2026-12-01.1; run 2: LGC-2026-12-18.1)
 
-Status: tool and pre-registered rules only. Under `.6` only the positive controls ran (2026-12-01, controls-run-1); **the census has not run.** No binding, accepted list, `LakeSourceBindingsGenerated.swift`,
+> **Run 2 is registered, not run:** [`LGC-2026-12-18.1.rules.json`](LGC-2026-12-18.1.rules.json), sha256 `62afe76ae11cf2ed93c18b97c4c547330055592b48405d4c5005f20962148ffc`, run by
+> `tools/research/lake_gauge_census_by_state.py` on the Mac mini ([request](MINI_REQUEST_RUN2.md)). Every lake, one state at a time, each
+> with its own 3,000-request budget, in one process and one ledger attempt. Everything that decides a verdict is run 1's, word for word;
+> `changesFromRun1` in the rules lists what differs. The USGS OGC API is never contacted, so the OGC fallback below does not apply to run 2.
+> The rest of this page describes run 1 and the shared method.
+
+Status: tool and pre-registered rules only. Under `.6` only the positive controls ran (2026-12-01, controls-run-1). **Census run 1 spent its request budget after 152 of 648 lakes; run 2 is registered and has not run.** No binding, accepted list, `LakeSourceBindingsGenerated.swift`,
 knowledge release, score or rubric changes here.
 
 ## Why
@@ -25,7 +31,16 @@ for every bound lake it lists series that are **not** the lake's bound primary, 
 | [`LGC-2026-11-23.rules.json`](LGC-2026-11-23.rules.json) + `.sha256` | First registration, kept byte for byte, **superseded and never used** ([why](LGC-2026-11-23.SUPERSEDED.md)); the tool refuses it |
 | [`MINI_REQUEST_DRAFT.md`](MINI_REQUEST_DRAFT.md) | Draft Sector_Ops #51 request for the Mac mini (not posted) |
 | `tools/research/lake_gauge_census.py` | The census (GET only, metadata only) |
-| `tools/research/tests/test_lake_gauge_census.py` + `fixtures/lake_gauge_census/world.json` | 115 offline tests on a synthetic world (with a synthetic #51 for the ledger trail) (plus `tva_robots.txt`, TVA's `Disallow: /` file) |
+| `tools/research/tests/test_lake_gauge_census.py` + `fixtures/lake_gauge_census/world.json` | Offline tests on a synthetic world (with a synthetic #51 for the ledger trail) (plus `tva_robots.txt`, TVA's `Disallow: /` file) |
+
+## robots.txt correction (2026-12-17)
+
+Run 1 (LGC-2026-12-01.1) read robots.txt with Python's `urllib.robotparser`, which ignores `*`. It therefore recorded
+`api.waterdata.usgs.gov` as having no disallowed paths and sent about 9,700 requests to its OGC `items` paths, which that host's
+robots.txt disallows (`/ogcapi/*/collections/*/items*`; found in Sector_Engine #327, finding F3). The tool now matches per RFC 9309
+(`RobotsRules`; reserved characters compare equal encoded or not), so those paths are refused. While that rule stands, **the OGC fallback described below is unavailable**: a lake whose
+WaterServices lookup fails is marked `USGS_SITE_ERROR` and `PROVIDER_FAILED:usgs` (incomplete), never "no candidate". The run 2 rules
+must not rely on the fallback.
 
 ## How the census works
 
@@ -98,7 +113,7 @@ queried; no request before 2026-12-01T12:00Z (in the fetcher, so every subcomman
 the lake incomplete**, never "no candidate": `PROVIDER_FAILED`, `PROVIDER_DISABLED` (failed positive control), `USGS_BOX_TOO_LARGE`,
 `USGS_TSMETA_UNAVAILABLE`, `CWMS_OFFICE_UNAVAILABLE`, `CWMS_LOCATIONS_TRUNCATED`, `CWMS_TS_UNAVAILABLE`, `CWMS_TS_TRUNCATED`,
 `RISE_CATALOG_UNAVAILABLE` / `_PARTIAL` / `_TRUNCATED`, `RISE_DETAIL_UNAVAILABLE`, `RISE_ITEM_UNAVAILABLE`, `GEOMETRY_UNAVAILABLE`,
-`USGS_OGC_TRUNCATED`, `USGS_SITE_ERROR` (a WaterServices 404 counts as empty only with its well-formed "No sites found" body),
+`USGS_OGC_TRUNCATED`, `USGS_SITE_ERROR` (a WaterServices 404 counts as empty only with no body, which is the real answer, or with the "No sites found" text),
 `USGS_SITE_NO_COORDINATES`, `CWMS_LOCATION_NO_COORDINATES`, `RISE_LOCATION_NO_COORDINATES`. A failed or partial RISE
 listing is never cached (retried, at most 3 failures). BINDING counts keep `noCandidate` (complete discovery, nothing found) apart
 from `incomplete` and `notDiscovered` (budget). Writes only to `--out`.
