@@ -28,10 +28,12 @@ Turning a batch on, in order:
      then build_release_manifest.py --write (which only re-hashes files already listed). Never split these: a release whose digest no longer matches this file stops the WHOLE Wind run, live lakes included
      (BR-11). The tests that pin "every batch is off" are updated in that PR on purpose.
   2. After it is deployed, the runner's WIND_POINT_BATCHES names the batch.
-Turning a batch off removes it from the setting. NOT BUILT YET, and needed before batch 1: the states already written for its lakes stay in the
-database with their last values (their generatedAt ages; nothing rewrites or deletes them). The same holds for a point lake that keeps failing.
-Also before batch 1: point lakes are not back-filled, so for about 12 h after enabling, their steady-wind duration is too short and modelled waves
-can read low without a flag (lakes with a fetch table only).
+Turning a batch off removes it from the setting; keep the batch in this file (and in the release) until its states are gone. The next run deletes what
+Wind wrote for its lakes (point_paths), because an old value that nothing refreshes reads as current. Which batches are live is remembered in what Wind
+publishes (registry breakdowns.pointState), so a refused hand-off is retried; a batch whose lakes cannot be read stays listed there as `pendingRemoval`.
+A lake of an enabled batch that gets no state this run loses its old one the same way, and gets a new one when it works again.
+Point lakes are not back-filled, so for about 12 h after enabling, the steady-wind duration is only a lower bound. Until the missing hours no longer
+matter, their surface and exposure are withheld (contract.SHORT_HISTORY_FLAG) instead of reading low (lakes with a fetch table only).
 """
 from __future__ import annotations
 
@@ -39,7 +41,7 @@ import json
 import math
 import os
 
-from .contract import lake_key
+from .contract import SLOT, lake_key
 from .lakes import WIND_LAKE_IDS
 
 SCHEMA = "sector-wind-lake-batches-v1"
@@ -122,6 +124,35 @@ def active_lakes(enabled: list[str] | None = None, doc: dict | None = None, path
         for l in b["lakes"]:
             out[l["key"]] = {"lakeId": l["lakeId"], "lat": l["lat"], "lon": l["lon"], "state": l.get("state"), "batch": bid, "domain": b["domain"]}
     return out
+
+
+def batch_lakes(ids, doc: dict | None = None) -> dict[str, dict]:
+    """lakeKey -> {lakeId, batch} for every lake of the named batches, whether or not they are enabled (for removing what they published)."""
+    if not ids:
+        return {}
+    if doc is None:
+        doc = load()
+    else:
+        validate(doc)
+    by_id = {b["id"]: b for b in doc["batches"]}
+    missing = sorted(set(ids) - set(by_id))
+    if missing:
+        raise BatchError(f"cannot remove the states of unknown batches {missing}")
+    return {l["key"]: {"lakeId": l["lakeId"], "batch": b} for b in sorted(ids) for l in by_id[b]["lakes"]}
+
+
+def published_batches(registry: dict) -> list[str]:
+    """Batch ids whose point states may be live, from Wind's published registry node (breakdowns.pointState)."""
+    ps = ((registry.get("breakdowns") or {}).get("pointState") or {}) if isinstance(registry, dict) else {}
+    pend = ps.get("pendingRemoval") or []
+    return sorted(set(ps.get("batches") or {}) | set(pend.values() if isinstance(pend, dict) else pend))
+
+
+def point_paths(key: str, in_directory: bool = True) -> list[str]:
+    """What Wind itself writes for a point lake and nothing else refreshes. Never the profile or validation (not the batch's), nor the shared lakeId.
+    Fleet readiness is rewritten every run for directory lakes, so it is removed only for a lake that left the directory."""
+    return [f"lakes/{key}/states/{SLOT}", f"lakeFleet/{key}/slots/{SLOT}", f"lakeFleet/{key}/modelVersions/{SLOT}"] + (
+        [] if in_directory else [f"lakeFleet/{key}/readiness/{SLOT}"])
 
 
 def point_bbox(lat: float, lon: float, half: float = POINT_HALF_DEG) -> list[float]:
