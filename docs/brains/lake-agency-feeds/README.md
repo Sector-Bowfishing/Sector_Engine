@@ -77,7 +77,8 @@ Independence is a label for the later binding review and operator-truth protocol
 
 Owner decision (Michael, session chat 2026-12-16): **follow robots.txt.** This census already does: Reclamation RISE
 (`Disallow: /rise/api`), TVA (`robots.txt` HTTP 403, read as disallow-all) and NOAA CO-OPS (`robots.txt` HTTP 403) are not read.
-Nothing in this PR changes a live reader.
+Scope: research only; the live readers stay unchanged (decided 2026-12-18, Sector_Ops #51 comment 7829886722).
+Permission requests go to the three agencies. Nothing in this PR changes a live reader.
 
 ### Two registrations
 
