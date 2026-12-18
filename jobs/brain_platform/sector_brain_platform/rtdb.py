@@ -1,9 +1,13 @@
 """Brain RTDB REST client (contract section 8): retries, schema gate, app-db refusal, dry-run store."""
 from __future__ import annotations
 
+import http.client
 import json
 import os
+import ssl
 import subprocess
+import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -36,6 +40,103 @@ def accepted_url(url: str) -> bool:
 
 class BrainRtdbError(RuntimeError):
     pass
+
+
+class KeepAliveTransport:
+    """The default transport: the same requests and the same (status, text) results as the one-shot urllib transport, over ONE kept-open connection per
+    thread instead of a new TLS connection per request (Sector_Ops #51, 2026-12-18: per-request TLS set-up was most of sector-brain's billed downloads).
+
+    * Only the connection changes. Method, path, query (token included), body and headers are what urllib sent; a 2xx body is decoded strictly and any
+      other status leniently, exactly as `BrainRtdb._urllib` does.
+    * Another host or a configured proxy goes through the urllib transport. A redirect urllib would follow (a GET answered 301/302/303/307/308) is
+      re-sent through urllib so it follows it as before; any other 3xx (a PATCH's included) is returned as urllib returned it, after ONE send.
+    * Errors read as before: a failure while connecting or sending is raised as urllib.error.URLError (urllib's wrapping), one while reading the
+      answer is raised bare (urllib does not wrap those either), so the text BrainRtdb records is unchanged.
+    * A connection idle for longer than IDLE_REOPEN_S is closed before reuse. If a GET on a REUSED connection finds it closed by the server
+      (RemoteDisconnected / reset / broken pipe), the GET is sent once more on a fresh connection. Everything else, every PATCH included, is raised
+      after dropping the connection, and BrainRtdb's existing retry policy (transport errors retried with backoff) handles it exactly as before.
+    """
+    IDLE_REOPEN_S = 30.0
+    FOLLOWED = (301, 302, 303, 307, 308)                       # what urllib's HTTPRedirectHandler follows, for GET/HEAD only
+    STALE = (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError, ConnectionAbortedError)
+
+    def __init__(self, base_url: str, timeout_s: float, fallback, clock=time.monotonic):
+        u = urllib.parse.urlsplit(base_url)
+        self.origin = (u.scheme, u.hostname, u.port)
+        self.timeout_s, self.fallback, self._clock = timeout_s, fallback, clock
+        self.user_agent = f"Python-urllib/{sys.version_info[0]}.{sys.version_info[1]}"    # urllib's default, kept
+        self._ctx = ssl.create_default_context() if u.scheme == "https" else None
+        self._local = threading.local()
+        self._lock = threading.Lock()
+        self.connections_opened = 0
+
+    def _proxied(self) -> bool:
+        return bool(urllib.request.getproxies().get(self.origin[0]))
+
+    def _open(self):
+        scheme, host, port = self.origin
+        c = (http.client.HTTPSConnection(host, port, timeout=self.timeout_s, context=self._ctx) if scheme == "https"
+             else http.client.HTTPConnection(host, port, timeout=self.timeout_s))
+        self._local.conn, self._local.used, self._local.last = c, 0, self._clock()
+        with self._lock:
+            self.connections_opened += 1
+        return c
+
+    def _drop(self):
+        c = getattr(self._local, "conn", None)
+        self._local.conn = None
+        if c is not None:
+            try:
+                c.close()
+            except OSError:
+                pass
+
+    def close(self):
+        """Close this thread's connection (others close when their thread ends)."""
+        self._drop()
+
+    def __call__(self, method: str, url: str, body: bytes | None):
+        u = urllib.parse.urlsplit(url)
+        if (u.scheme, u.hostname, u.port) != self.origin or self._proxied():
+            return self.fallback(method, url, body)
+        target = u.path + (f"?{u.query}" if u.query else "")
+        headers = {"Content-Type": "application/json", "User-Agent": self.user_agent}
+        for attempt in (0, 1):
+            c = getattr(self._local, "conn", None)
+            if c is not None and self._clock() - self._local.last > self.IDLE_REOPEN_S:
+                self._drop()
+                c = None
+            reused = c is not None
+            c = c or self._open()
+            sending = True
+            try:
+                c.request(method, target, body=body, headers=headers)
+                sending = False
+                r = c.getresponse()
+                data = r.read()
+            except self.STALE as e:
+                self._drop()
+                if reused and attempt == 0 and method == "GET":
+                    continue                                    # a read on a kept-open connection the server had closed: send it once more, fresh
+                if sending:
+                    raise urllib.error.URLError(e) from e
+                raise
+            except OSError as e:
+                self._drop()
+                if sending:
+                    raise urllib.error.URLError(e) from e       # as urllib's do_open wraps connect/send failures
+                raise
+            except BaseException:
+                self._drop()
+                raise
+            self._local.used += 1
+            self._local.last = self._clock()
+            if r.will_close:
+                self._drop()
+            if method in ("GET", "HEAD") and r.status in self.FOLLOWED:
+                return self.fallback(method, url, body)         # urllib follows this redirect; let it, exactly as before
+            return r.status, (data.decode() if 200 <= r.status < 300 else data.decode(errors="replace"))
+        raise AssertionError("unreachable")
 
 
 class TokenProvider:
@@ -86,7 +187,7 @@ class BrainRtdb:
             raise ValueError(f"refusing to write Brain data to {url}: not the dedicated sector-brain database")
         self.url = url.rstrip("/")
         self.tokens = tokens or TokenProvider()
-        self.transport = transport or self._urllib
+        self.transport = transport or KeepAliveTransport(self.url, self.timeout_s, self._urllib)
         self.brain_id = brain_id            # when set, every update is ownership-checked
         self.recorder = recorder            # consumption.ConsumptionRecorder: when set, every successful GET is recorded as ACTUAL consumption
         self._sleep = sleep

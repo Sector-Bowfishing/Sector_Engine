@@ -1,0 +1,177 @@
+{
+ "scenarios": {
+  "busy": {
+   "after": {
+    "cycleConnections": 14,
+    "cycleExit": 0,
+    "cycleFinalTreeSha256": "1fe601cea3a4d4d7823424562653844576b309b61d2037291def92ad9ae8eb8b",
+    "cycleGets": 623,
+    "cycleOutputSha256": "e05e343b6e5eb645c24ed2f38c4e70117cc53a8be54169e343fa75eb8ce059ca",
+    "cyclePatchesSha256": "fd12c0ee23b25b402ccbdf2153969eed337a47e8ee0315b21763dbf7b1c45948",
+    "cycleWrites": 11,
+    "publisherConnections": 1,
+    "publisherFinalTreeSha256": "aa8f68da5a1b0c3fe8ffd173675ecc1a71f77652caf7ac8139821b6d3448e527",
+    "publisherGets": 2352,
+    "publisherKeysRefusedByGuard": 0,
+    "publisherPatchesSha256": "389e94cd91def51076a56cf85722b752a0ea4723f3a6dc1c9edb53777ba2c466",
+    "publisherPlanKeys": 1176,
+    "publisherReadbackMismatchAfterApply": []
+   },
+   "before": {
+    "cycleConnections": 637,
+    "cycleExit": 0,
+    "cycleFinalTreeSha256": "1fe601cea3a4d4d7823424562653844576b309b61d2037291def92ad9ae8eb8b",
+    "cycleGets": 626,
+    "cycleOutputSha256": "e05e343b6e5eb645c24ed2f38c4e70117cc53a8be54169e343fa75eb8ce059ca",
+    "cyclePatchesSha256": "fd12c0ee23b25b402ccbdf2153969eed337a47e8ee0315b21763dbf7b1c45948",
+    "cycleWrites": 11,
+    "publisherConnections": 2353,
+    "publisherFinalTreeSha256": "aa8f68da5a1b0c3fe8ffd173675ecc1a71f77652caf7ac8139821b6d3448e527",
+    "publisherGets": 2352,
+    "publisherKeysRefusedByGuard": 0,
+    "publisherPatchesSha256": "389e94cd91def51076a56cf85722b752a0ea4723f3a6dc1c9edb53777ba2c466",
+    "publisherPlanKeys": 1176,
+    "publisherReadbackMismatchAfterApply": []
+   },
+   "compare": {
+    "allIdentical": true,
+    "cycle": {
+     "connectionsAfter": 14,
+     "connectionsBefore": 637,
+     "getsAfter": 623,
+     "getsBefore": 626,
+     "getsByPathChanged": {
+      "brains": [
+       4,
+       3
+      ],
+      "health/brains": [
+       5,
+       4
+      ],
+      "scores": [
+       4,
+       3
+      ]
+     },
+     "writes": 11
+    },
+    "identical": {
+     "cycle.exit": true,
+     "cycle.finalTreeSha256": true,
+     "cycle.output (printed cycle log)": true,
+     "cycle.patches (every write, in order, byte for byte)": true,
+     "publisher.finalTreeSha256": true,
+     "publisher.mismatchAfterApply": true,
+     "publisher.mismatchBeforeApply": true,
+     "publisher.patches": true
+    },
+    "publisher": {
+     "connectionsAfter": 1,
+     "connectionsBefore": 2353,
+     "getsAfter": 2352,
+     "getsBefore": 2352,
+     "planKeys": 1176
+    }
+   },
+   "treeSha256": "4ddb801309032788a5cdd764b22a16cd5704b72d31c6ceae10676283a615629f",
+   "warmUp": false
+  },
+  "quiet": {
+   "after": {
+    "cycleConnections": 1,
+    "cycleExit": 0,
+    "cycleFinalTreeSha256": "ea967693a48dc93c57a73e4b154cdf175756e5cc92080eb0370729ee75e7e453",
+    "cycleGets": 16,
+    "cycleOutputSha256": "1ec6080a2e2a7235a102969a0378edc35f5a1c4c9f7be2f595c4be6cab1ef9f8",
+    "cyclePatchesSha256": "64a19de66d596dd041ae243638dcb049d6a4ab0a31bf5b7a4f8fc8f0751e560e",
+    "cycleWrites": 3,
+    "publisherConnections": 1,
+    "publisherFinalTreeSha256": "5893731e03062cdaf6d3481a5dba636911010646c4071454b80e2286a1c9fb26",
+    "publisherGets": 2352,
+    "publisherKeysRefusedByGuard": 0,
+    "publisherPatchesSha256": "389e94cd91def51076a56cf85722b752a0ea4723f3a6dc1c9edb53777ba2c466",
+    "publisherPlanKeys": 1176,
+    "publisherReadbackMismatchAfterApply": []
+   },
+   "before": {
+    "cycleConnections": 21,
+    "cycleExit": 0,
+    "cycleFinalTreeSha256": "ea967693a48dc93c57a73e4b154cdf175756e5cc92080eb0370729ee75e7e453",
+    "cycleGets": 18,
+    "cycleOutputSha256": "1ec6080a2e2a7235a102969a0378edc35f5a1c4c9f7be2f595c4be6cab1ef9f8",
+    "cyclePatchesSha256": "64a19de66d596dd041ae243638dcb049d6a4ab0a31bf5b7a4f8fc8f0751e560e",
+    "cycleWrites": 3,
+    "publisherConnections": 2353,
+    "publisherFinalTreeSha256": "5893731e03062cdaf6d3481a5dba636911010646c4071454b80e2286a1c9fb26",
+    "publisherGets": 2352,
+    "publisherKeysRefusedByGuard": 0,
+    "publisherPatchesSha256": "389e94cd91def51076a56cf85722b752a0ea4723f3a6dc1c9edb53777ba2c466",
+    "publisherPlanKeys": 1176,
+    "publisherReadbackMismatchAfterApply": []
+   },
+   "compare": {
+    "allIdentical": true,
+    "cycle": {
+     "connectionsAfter": 1,
+     "connectionsBefore": 21,
+     "getsAfter": 16,
+     "getsBefore": 18,
+     "getsByPathChanged": {
+      "brains": [
+       2,
+       1
+      ],
+      "health/brains": [
+       3,
+       2
+      ]
+     },
+     "writes": 3
+    },
+    "identical": {
+     "cycle.exit": true,
+     "cycle.finalTreeSha256": true,
+     "cycle.output (printed cycle log)": true,
+     "cycle.patches (every write, in order, byte for byte)": true,
+     "publisher.finalTreeSha256": true,
+     "publisher.mismatchAfterApply": true,
+     "publisher.mismatchBeforeApply": true,
+     "publisher.patches": true
+    },
+    "publisher": {
+     "connectionsAfter": 1,
+     "connectionsBefore": 2353,
+     "getsAfter": 2352,
+     "getsBefore": 2352,
+     "planKeys": 1176
+    }
+   },
+   "treeSha256": "399af4b24c3d78271151ac0b51f30f8deb9c18a1cb92cfaa09b427fadcb4c214",
+   "warmUp": true
+  }
+ },
+ "sensitivity": {
+  "reading": "A single missing post-stage reset is NOT detected: the later resets also clear every copy and nothing cached is read in between, so each one alone is redundant in this replay. With all three removed, the stale /brains, /health/brains, /jobs and /scores copies change the writes, the final tree and the log, so the replay is not vacuous. A first sensitivity run recorded in 80be17db used a partial copy of the repository and is withdrawn (independent review round 2).",
+  "runs": [
+   {
+    "cycleGets": 623,
+    "cyclePatchesSha256": "fd12c0ee23b25b402ccbdf2153969eed337a47e8ee0315b21763dbf7b1c45948",
+    "finalTreeIdentical": true,
+    "mutant": "the reset after the execute stage removed",
+    "outputIdentical": true,
+    "patchesIdentical": true
+   },
+   {
+    "cycleGets": 619,
+    "cyclePatchesSha256": "9142a146009b9c497bb80aafba781bde09664aaeb827b41f5f9993a8eb9811cc",
+    "finalTreeIdentical": false,
+    "mutant": "the resets after the execute, publication and scorer stages all removed",
+    "outputIdentical": false,
+    "patchesIdentical": false
+   }
+  ],
+  "what": "Busy scenario against main, with the branch (git archive HEAD, full copy) changed only as stated: each live.new_phase() named is replaced by the statement pass."
+ },
+ "what": "Offline before/after replay (verification/rtdb_read_reduction/replay_cycle.py). before = origin/main f913dfaf, after = this branch. busy: 4 Brains started, each writing its registry row and health through its own client during the cycle. quiet: one unmeasured warm-up cycle, then the measured cycle (nothing started, scorer skipped). Full result files are not committed (about 2 MB each); these are their digests and counts."
+}
