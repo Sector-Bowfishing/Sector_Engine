@@ -224,15 +224,19 @@ def fetch_rules(w: dict, requests: int) -> dict:
 
 class Store:
     """Raw answers by request. `get` is the reader v2's functions are given: the network through the Fetcher while fetching (each request is
-    sent once, whatever number of lakes need it), the stored answer while evaluating."""
+    sent once, whatever number of lakes need it), the stored answer while evaluating. Offline, every answer is read and checked against its
+    manifest hash when the store is opened, and kept in memory: nothing that happens to the disk later can change the counted run."""
 
     def __init__(self, folder: str, fetcher=None, until: dt.datetime | None = None, now=None):
         self.folder, self.fetcher, self.until = folder, fetcher, until
         self.now = now or (lambda: dt.datetime.now(dt.timezone.utc))
         self.rows: dict[str, dict] = {}
+        self.bodies: dict[str, bytes] = {}
         if fetcher is None:
             doc = FZ.read_json(os.path.join(folder, "MANIFEST.json"))
             self.rows = {r["key"]: r for r in doc["requests"]}
+            for key in self.rows:
+                self.bodies[key] = self._load(key)
 
     def path(self, key: str) -> str:
         return os.path.join(self.folder, "responses", key + ".gz")
@@ -246,11 +250,14 @@ class Store:
                 self._fetch(key, url, accept)
             except Exception as ex:                         # noqa: BLE001 - the Fetcher reports network faults itself, so this one is local
                 refuse(f"the answer could not be stored: {type(ex).__name__}: {ex}")
-        return self.rows[key]["status"], self._body(key)
+        return self.rows[key]["status"], self.bodies[key]
 
-    def _body(self, key: str) -> bytes:
-        with gzip.open(self.path(key), "rb") as f:
-            body = f.read()
+    def _load(self, key: str) -> bytes:
+        try:
+            with gzip.open(self.path(key), "rb") as f:
+                body = f.read()
+        except Exception as ex:                             # noqa: BLE001 - missing, unreadable or damaged: never an answer
+            refuse(f"the stored answer {key} is missing or cannot be read: {type(ex).__name__}: {ex}")
         if LGC.sha256_bytes(body) != self.rows[key]["sha256"]:
             refuse(f"the stored answer {key} does not hash as its manifest recorded")
         return body
@@ -275,8 +282,18 @@ class Store:
         os.makedirs(os.path.dirname(self.path(key)), exist_ok=True)
         with open(self.path(key), "xb") as f:
             f.write(gzip.compress(body, mtime=0))
+        self.bodies[key] = body
         self.rows[key] = {"key": key, "url": url, "accept": accept, "status": status, "sha256": LGC.sha256_bytes(body), "refused": why,
+                          "json": status == 200 and is_json(body),
                           "at": self.now().isoformat(timespec="seconds")}
+
+
+def is_json(body: bytes) -> bool:
+    try:
+        json.loads(body)
+    except ValueError:
+        return False
+    return True
 
 
 def robots_settled(fetcher, url: str):
@@ -288,11 +305,12 @@ def robots_settled(fetcher, url: str):
 
 
 def hosts_settled(rows: list[dict]):
-    """An outage is not evidence. If more than MAX_UNSETTLED of a host's requests ended in a timeout, 408, 429, 5xx or a redirect, the attempt is
-    aborted. It looks at status codes only, never at a level."""
+    """An outage is not evidence. If more than MAX_UNSETTLED of a host's requests ended in a timeout, 408, 429, 5xx, a redirect or a
+    200 that is not JSON (a notice page), the attempt is aborted. It never looks at a level."""
     for host in HOSTS:
         mine = [r for r in rows if urllib.parse.urlsplit(r["url"]).hostname == host]
-        bad = [r for r in mine if r["status"] in (-1, 408, 429) or r["status"] >= 500 or (r["refused"] or "").startswith("redirect")]
+        bad = [r for r in mine if r["status"] in (-1, 408, 429) or r["status"] >= 500 or (r["refused"] or "").startswith("redirect")
+               or r["status"] == 200 and not r["json"]]
         if len(bad) > MAX_UNSETTLED * len(mine):
             refuse(f"{host} did not answer {len(bad)} of {len(mine)} requests; try again later")
 
@@ -492,12 +510,7 @@ def fetched(ledger) -> tuple[Store, str]:
     path = os.path.join(folder, "MANIFEST.json")
     if not os.path.exists(path) or LGC.sha256_file(path) != done[0]["outputs"]["manifest"]:
         refuse(f"{path} is missing or does not hash as the ledger recorded")
-    store = Store(folder)
-    for key in store.rows:
-        if not os.path.exists(store.path(key)):
-            refuse(f"the stored answer {key} is missing")
-        store._body(key)
-    return store, path
+    return Store(folder), path
 
 
 def evaluate_step(ledger, reg: dict, sleep=time.sleep) -> int:
@@ -514,8 +527,8 @@ def evaluate_step(ledger, reg: dict, sleep=time.sleep) -> int:
             run = ledger.begin(EVALUATE, KEY, inputs=inputs)
         text = ledger.start_text(EVALUATE, KEY)
         with signals_held():
-            handed_out = True
             announce(folder, "start", run, text)
+            handed_out = True
         wait_listed(lambda: ledger.confirm_started(EVALUATE, KEY), sleep, limit=None)
         with signals_held():
             result = evaluate_all(reg["entries"], reg["nights"], store.get, reg["frozen"])

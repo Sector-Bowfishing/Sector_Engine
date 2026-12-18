@@ -148,8 +148,9 @@ only the few days between that blackout and the closure. Any later one needs ano
 
 **Attempts.** One fetch counts, the first that completes; up to three may be begun. An attempt is aborted for reasons that never look at a level: the
 process or its disk fails, the request budget or the window ends, robots.txt cannot be reached, or more than 20 % of one host's requests end in a
-timeout, 408, 429, 5xx or a redirect. The next attempt asks for everything again, and the ledger shows every attempt. A lake whose own series fails in
-the attempt that completes is `INSUFFICIENT`.
+timeout, 408, 429, 5xx, a redirect or a page that is not JSON. The next attempt asks for everything again, and the ledger shows every attempt. A lake whose
+own series fails in the attempt that completes is `INSUFFICIENT`. If no attempt completes, v3b ends without a verdict: nothing is scored, and the ledger and
+#51 say so.
 
 ## 7. Matching, per-lake result and fleet verdict: v2's, unchanged
 

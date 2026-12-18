@@ -279,7 +279,7 @@ def test_the_replay_gives_what_v2_gives_on_the_same_answers(tmp_path):
     assert [x["result"] for x in got["lakes"]] == ["PASS", "PASS"] and got["reportOnly"][0]["result"] == "FAIL"
     assert got["summary"]["lakes"] == 2 and got["verdict"]["verdict"] == "INCONCLUSIVE"     # the report-only FAIL is not counted
     assert len(man["requests"]) == len({r["url"] for r in man["requests"]}) == 2 + 2 + 1 + 1    # both lakes share one value series; CWMS has two pages
-    assert all(set(r) == {"key", "url", "accept", "status", "sha256", "refused", "at"} for r in man["requests"])
+    assert all(set(r) == {"key", "url", "accept", "status", "sha256", "refused", "json", "at"} for r in man["requests"])
 
 
 def test_a_failed_series_leaves_its_lake_insufficient_and_never_passing(tmp_path):
@@ -325,10 +325,11 @@ def test_a_missing_or_altered_stored_answer_refuses(tmp_path):
     with pytest.raises(R.Refusal, match="no stored answer"):
         store.get("https://waterservices.usgs.gov/nwis/iv/?sites=1")
     key = next(iter(store.rows))
-    import gzip
-    Path(store.path(key)).write_bytes(gzip.compress(b"{}"))
-    with pytest.raises(R.Refusal, match="does not hash"):
-        store.get(store.rows[key]["url"], store.rows[key]["accept"])
+    for bad, why in ((R.gzip.compress(b"{}"), "does not hash"), (b"damaged", "cannot be read")):
+        Path(store.path(key)).write_bytes(bad)
+        assert store.get(store.rows[key]["url"], store.rows[key]["accept"])[0] == 200        # an open store no longer depends on the disk
+        with pytest.raises(R.Refusal, match=why):
+            R.Store(str(tmp_path / "s"))
 
 
 def test_a_verdict_needs_the_agency_set_to_hold_alone(monkeypatch):
@@ -451,6 +452,71 @@ def test_an_unreachable_robots_file_or_a_host_that_is_down_is_not_an_answer(setu
         s2 = lambda url, h, st=status: (st, b"") if "/nwis/" in url else Net()(url, h)  # noqa: E731
         assert fetch(s, s2) == 3
     assert [e["status"] for e in s["ledger"].entries() if e["step"] == R.FETCH] == [R.PRL.STARTED, R.PRL.ABORTED] * 3
+
+
+def test_more_than_a_fifth_of_unsettled_requests_aborts(monkeypatch):
+    def rows(bad, n=10, **kw):
+        r = {"url": "https://waterservices.usgs.gov/nwis/iv/", "status": 200, "refused": None, "json": True}
+        return [dict(r, **(kw if i < bad else {})) for i in range(n)]
+    for kw in ({"status": -1}, {"status": 429}, {"status": 200, "json": False}, {"status": 0, "refused": "redirect 302 from x"}):
+        assert R.hosts_settled(rows(2, **kw)) is None
+        with pytest.raises(R.Refusal, match="3 of 10"):
+            R.hosts_settled(rows(3, **kw))
+    R.hosts_settled(rows(10, status=404) + rows(10, status=0, refused="ROBOTS_DISALLOWED x"))
+
+
+def test_a_robots_file_lost_during_the_fetch_stops_it(setup):
+    s = setup
+    f = fetcher(s["reg"], Net(), s["now"])
+    get = f.get
+
+    def lose(url, **kw):
+        f.robots["waterservices.usgs.gov"] = {"parser": R.LGC.RobotsRules("User-agent: *\nDisallow: /", f.ua), "state": "HTTP_503_DISALLOW_ALL", "sha256": None,
+                                              "disallowed": []}
+        return get(url, **kw)
+    f.get = lose
+    assert R.fetch_step(s["ledger"], s["reg"], f, s["now"]) == 3
+
+
+def test_an_incomplete_store_neither_completes_a_fetch_nor_begins_the_run(setup, monkeypatch):
+    s, real = setup, R.run_fetch
+
+    def short(todo, nights, store):
+        doc = real(todo, nights, store)
+        return dict(doc, requests=doc["requests"][1:])
+    monkeypatch.setattr(R, "run_fetch", short)
+    assert fetch(s) == 3
+    monkeypatch.setattr(R, "run_fetch", real)
+    fetch(s)
+    store, path = R.fetched(s["ledger"])
+    store.rows.pop(next(iter(store.rows)))
+    monkeypatch.setattr(R, "fetched", lambda ledger: (store, path))
+    with pytest.raises(R.Refusal, match="no stored answer"):
+        R.evaluate_step(s["ledger"], s["reg"], s["operator"])
+    assert not any(e["step"] == R.EVALUATE for e in s["ledger"].entries())
+
+
+def test_answers_lost_while_waiting_for_the_start_comment_change_nothing(setup):
+    s = setup
+    fetch(s)
+
+    def operator(seconds):
+        for f in (s["root"] / "validation" / "operator-truth-v3b" / "raw").rglob("*.gz"):
+            f.unlink()
+        s["operator"](seconds)
+    assert R.evaluate_step(s["ledger"], s["reg"], operator) == 0
+    assert s["ledger"].first(R.EVALUATE, R.KEY)["result"]["verdictSet"]["pass"] == 1
+    assert {e["status"] for e in s["ledger"].entries()} >= {R.PRL.INPUTS_BOUND, R.PRL.OUTPUTS_RECORDED}
+
+
+def test_a_start_text_that_could_not_be_written_aborts_the_run(setup, monkeypatch):
+    s, real = setup, R.announce
+    fetch(s)
+    monkeypatch.setattr(R, "announce", lambda *a: (_ for _ in ()).throw(OSError(28, "full")))
+    with pytest.raises(OSError):
+        R.evaluate_step(s["ledger"], s["reg"], s["operator"])
+    monkeypatch.setattr(R, "announce", real)
+    assert R.evaluate_step(s["ledger"], s["reg"], s["operator"]) == 0
 
 
 def test_a_missing_series_is_an_answer(setup):

@@ -17,7 +17,7 @@ Approval: Owner approval 2026-12-17 (Sector_Ops #51 comment 7823195955), which n
 ## Choices made
 - A CWMS truth whose interval states no length is matched with v2's 90 minutes (v2's own cadence rule). This can only leave nights unmatched.
 - Every report-only candidate is read and listed with its reasons, outside every total.
-- A fetch attempt that fails may be tried again, three attempts in all; one can complete. An attempt is also aborted when a host is mostly down (more than 20 % of its requests), judged on status codes only. The draft's section 6 says so.
+- A fetch attempt that fails may be tried again, three attempts in all; one can complete. An attempt is also aborted when more than 20 % of a host's requests fail, judged without looking at a level. The draft's section 6 says so.
 - The evaluation is never aborted once its start comment has been handed out.
 - The request timeout is 180 s, because the old USGS service is being slowed.
 
@@ -25,4 +25,4 @@ Approval: Owner approval 2026-12-17 (Sector_Ops #51 comment 7823195955), which n
 No request was sent, and no gauge, level or census output was read. Still open from section 9: census run 2, the `metadata` step, the evidence pass, the freeze, the registration. No census rule, binding, list, score, rubric, status or published value changed.
 
 ## Review
-Independent review, round 1 (d9d1825a): NOT CLEAN, 1 HIGH (Lake Hartwell's hand-written binding was ignored, which would have refused the whole fleet), 6 MEDIUM (lag and cadence not frozen; local storage errors hidden; a signal during `begin`, or one failed read of #51, could burn the one run; an unreachable robots.txt counted as an answer; the deadline was a day late), 6 LOW. All addressed in the next commit. Later rounds are on the PR.
+Independent review, round 1 (d9d1825a): NOT CLEAN, 1 HIGH (Lake Hartwell's hand-written binding was ignored, which would have refused the whole fleet), 6 MEDIUM (lag and cadence not frozen; local storage errors hidden; a signal during `begin`, or one failed read of #51, could burn the one run; an unreachable robots.txt counted as an answer; the deadline was a day late), 6 LOW. Addressed in the next commit. Round 2 (7f9325e7): NOT CLEAN, 1 MEDIUM (a stored answer that became unreadable while the run waited for its start comment dropped its lake), 4 LOW. Addressed in the commit after. Later rounds are on the PR.
