@@ -46,6 +46,11 @@
 #                                     IMAGE mode only: run the new revision as RUNTIME_SA (`--service-account`), and
 #                                     refuse to promote a candidate that does not run as it. The email is never printed.
 #                                     Unset: the revision keeps the service's current identity (as before).
+#   IMAGE=… ENGINE_SWITCHES="NAME=value,…" ./deploy.sh
+#                                     IMAGE mode only: set the named Engine switches on the new revision. Names and values
+#                                     are limited to tools/deploy/engine_switches.py. Each needs its own owner approval.
+#                                     With or without it, IMAGE mode refuses to promote a candidate whose switches differ
+#                                     from the serving revision's in any way that was not asked for.
 #
 # History: the candidate/smoke/promote flow is from fix/forecast-rain-gate (2c53d64c);
 # the traceability gate, probes, prod verification and auto-rollback are from
@@ -97,6 +102,12 @@ if [[ -n "$RUNTIME_SA" && -z "$IMAGE" ]]; then
 fi
 if [[ -n "$RUNTIME_SA" && ! "$RUNTIME_SA" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z0-9-]+\.iam\.gserviceaccount\.com$ ]]; then
   echo "✗ RUNTIME_SA is not a service account email."; exit 2
+fi
+SWITCHES_TOOL="$(dirname "$0")/tools/deploy/engine_switches.py"
+ENGINE_SWITCHES="${ENGINE_SWITCHES:-}"
+if [[ -n "$ENGINE_SWITCHES" && -z "${1:-}" ]]; then         # never in the way of --rollback
+  [[ -n "$IMAGE" ]] || { echo "✗ ENGINE_SWITCHES is for IMAGE mode only (the deploy workflow)."; exit 2; }
+  ENGINE_SWITCHES="$(python3 "$SWITCHES_TOOL" check --switches "$ENGINE_SWITCHES")" || exit 2
 fi
 if [[ "${SKIP_LINUX_SMOKE:-0}" != "1" ]]; then
   if [[ -n "$IMAGE" ]]; then
@@ -246,6 +257,10 @@ if [[ -n "$IMAGE" ]]; then
     BUILD_FLAGS+=(--service-account "$RUNTIME_SA")
     echo "  runtime identity: the dedicated runtime service account (RUNTIME_SA)"
   fi
+  if [[ -n "$ENGINE_SWITCHES" ]]; then
+    BUILD_FLAGS+=(--update-env-vars "$ENGINE_SWITCHES")      # only these names; every other env var is kept
+    echo "  switches asked for: $ENGINE_SWITCHES"
+  fi
   echo "  image: ${IMAGE##*@}"
 else
   BUILD_FLAGS=(--source . --allow-unauthenticated)
@@ -286,6 +301,15 @@ if [[ -n "$RUNTIME_SA" ]]; then
   RUNS_AS="$(gcloud run revisions describe "$CANDIDATE" "${GC[@]}" --format 'value(spec.serviceAccountName)')"
   [[ "$RUNS_AS" == "$RUNTIME_SA" ]] || { echo "✗ Candidate $CANDIDATE does not run as RUNTIME_SA. Not promoting; prod is still on ${PREVIOUS:-its previous revision}."; exit 1; }
   echo "  candidate runs as RUNTIME_SA ✓"
+fi
+if [[ -n "$IMAGE" && -n "$PREVIOUS" ]]; then
+  # A rollback moves traffic, not the service's template: a switch from a rolled-back deploy would come back here unasked.
+  if ! python3 "$SWITCHES_TOOL" verify --switches "$ENGINE_SWITCHES" \
+         --serving <(gcloud run revisions describe "$PREVIOUS" "${GC[@]}" --format=json) \
+         --candidate <(gcloud run revisions describe "$CANDIDATE" "${GC[@]}" --format=json); then
+    echo "✗ Candidate $CANDIDATE does not have the expected switches. Not promoting; prod is still on $PREVIOUS."
+    exit 1
+  fi
 fi
 
 # ── 2. Smoke test the candidate ────────────────────────────────────────────────

@@ -19,7 +19,7 @@ key file and run nothing on a personal machine. Shared rules:
 
 ## 1. `deploy-engine.yml`: the `sector-engine` Cloud Run service
 
-Inputs: `sha`, `confirm=DEPLOY`, and `keep_current_identity` (boolean, default false; emergency only).
+Inputs: `sha`, `confirm=DEPLOY`, `keep_current_identity` (boolean, default false; emergency only), and `switches` with `switches_approval` (§1a).
 
 **Runtime identity (owner decision 2026-11-08).** The Engine runs as its own runtime service account, `sector-engine-runtime`, read from
 `GCP_SA_ENGINE_RUNTIME` (secret or variable; never printed). Its grants are in Sector_Ops `docs/deploy/WIF_DEPLOY_IAM_V1.md` step 4E-R:
@@ -40,7 +40,7 @@ setting is missing, both jobs **stop before anything is built or deployed**, so 
       - promotion to 100 %;
       - the prod re-check, which rolls back automatically if it fails;
       - `--update-secrets USGS_API_KEY=usgs-api-key:latest`;
-      - the existing env is kept, and the sizing and probes are identical.
+      - the existing env is kept (only the switches of §1a can be changed), and the sizing and probes are identical.
    4. Checks that the serving revision is labeled with this commit and, after promotion, that its `spec.serviceAccountName` is the runtime
       account (a mismatch fails the job, which rolls back). Then it runs
       `python3 tools/conditions_golden/capture.py --base <service url> check --live`, the phone contract at all 17 probe points.
@@ -75,6 +75,25 @@ grants.
 | The Linux smoke runs on `IMAGE` without rebuilding it | The workflow runs it in the build job and passes `SKIP_LINUX_SMOKE=1`. |
 | `--allow-unauthenticated` is not passed | That flag sets the service IAM policy, which `run.developer` cannot do. The service is already public, and the candidate and prod smoke tests are unauthenticated, so they prove it is still public. |
 | A detached HEAD is accepted when it is on `origin/main` | `actions/checkout` of an exact sha is detached. A commit not on main is still refused unless `ALLOW_BRANCH_DEPLOY=1`. |
+
+### 1a. Engine switches (since 2026-12-19)
+
+Some Engine features are turned on by an environment variable on the service. The inputs `switches` and `switches_approval` set them in an
+Engine deploy, so this no longer needs a Cloud Shell login. Both are empty by default, and then nothing changes.
+
+| Switch | Off (the code default) | On | Customers see it? |
+|---|---|---|---|
+| `ENGINE_USGS_FLOW_API`, `ENGINE_USGS_SITE_API` | `legacy` | `shadow`: also asks the new USGS service, and compares in the log | No. `v1`, which customers would see, is refused here |
+| `SECTOR_WIND_FORECAST_MODEL` | `best_match` | `ncep_nbm_conus`: nights 2 to 7 of the outlook use NBM wind (WS-3) | **Yes** |
+
+- **The inputs approve nothing.** Each use needs an Owner approval comment (Sector_Ops #51 or #53) that names the switch and the value. The
+  workflow checks only that a link of the right form was given; whoever starts the run reads the comment.
+- **Example:** `switches` = `ENGINE_USGS_FLOW_API=shadow,ENGINE_USGS_SITE_API=shadow`.
+- **Refused:** any other name or value, and a commit whose `deploy.sh` is older than this.
+- **Left-over switches.** A rollback moves traffic, not the service's settings, so a switch from a rolled-back deploy stays behind. Every
+  `IMAGE=` deploy therefore compares the candidate with the serving revision and does not promote a switch nobody asked for. The message
+  says how to clear it. Only these names are read; no other variable is printed.
+- **To undo a switch:** deploy again with its off value, or roll back to the previous revision.
 
 ## 2. `deploy-orchestrator.yml`: the `brain-orchestrator` Cloud Run job
 
@@ -206,6 +225,7 @@ need nothing more; the items marked *unverified* are listed on Sector_Ops #53.
 | `tools/deploy/tests/test_job_env.py` | snapshot, carry-forward (only the projection changes), env-file round trip, secret refusal, restore and compare |
 | `tools/deploy/tests/test_orchestrator_rollback_memory.py` | the workflow's own rollback and verify shell against a fake `gcloud`: the memory limit is restored with the image and env, also for a commit that does not record it; a limit that did not come back fails |
 | `tools/deploy/tests/test_deploy_sh_image_mode.py` | `deploy.sh` `IMAGE=` flags against a fake `gcloud` in a throwaway repository: same flow, digest only, commit must be on main, default and rollback paths unchanged; `RUNTIME_SA` passed as `--service-account`, a candidate with another identity not promoted, the email never printed, refused on the `--source` path |
+| `tools/deploy/tests/test_engine_switches.py` (and the switch cases in `test_deploy_sh_image_mode.py`) | the allowed names and values match the Swift code; refusals; the approval link; a requested, missing or left-over switch against a fake `gcloud`; the workflow passes the inputs only as environment variables |
 | `ConditionsTilesFoundationTests.testRemoteConfigRefreshLogLine` (Swift) | the `[remote-config]` line: outcome, status and counts only |
 | `tools/deploy/tests/test_ops_status.py` | execution classification (real, dry-run, unknown), the gate (latch, failed, stale, dry-run only, unknown args, newer failure), `[remote-config]` filtering, read-only calls, no identity in the output, the RTDB read only when asked, and the pinned latch key and control node |
 | `jobs/brain-orchestrator/tests/test_deploy_switches_wif.py` | the whole `deploy-job.sh` against a fake `gcloud`/`docker`: no IAM or scheduler writes, the env carried exactly, prebuilt, build and carried image, refusals, a non-PAUSED scheduler fails, the default path unchanged |

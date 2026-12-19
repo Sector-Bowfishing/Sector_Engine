@@ -1,6 +1,7 @@
 """deploy.sh IMAGE= mode (docs/architecture/conditions/DEPLOY_WORKFLOWS_V1.md §1): `--image` instead of `--source`, everything else the same
 flow. deploy.sh runs from a throwaway git repository against a FAKE gcloud that records every call (SKIP_SMOKE=1: no HTTP). Nothing reaches
 Google Cloud."""
+import json
 import os
 import shutil
 import stat
@@ -22,11 +23,18 @@ case "$*" in
       echo '{"status":{"latestCreatedRevisionName":"sector-engine-00001-old","url":"https://svc","traffic":[{"revisionName":"sector-engine-00001-old","percent":100}]}}'
     fi;;
   "run revisions describe"*"serviceAccountName"*) echo "${FAKE_RUNS_AS:-}";;
+  "run revisions describe sector-engine-00001-old"*"--format=json"*) echo "${FAKE_SERVING:-$FAKE_EMPTY}";;
+  "run revisions describe sector-engine-00002-new"*"--format=json"*) echo "${FAKE_CANDIDATE:-$FAKE_EMPTY}";;
   "run revisions describe"*) echo "$FAKE_SHA";;
   "run services describe"*"value(status.url)"*) echo "https://svc";;
 esac
 exit 0
 '''
+
+
+def revision(**env):
+    return json.dumps({"spec": {"containers": [{"env": [{"name": "USGS_API_KEY", "valueFrom": {"secretKeyRef": {"name": "k"}}},
+                                                        *({"name": k, "value": v} for k, v in env.items())]}]}})
 
 
 @pytest.fixture()
@@ -35,6 +43,8 @@ def repo(tmp_path):
     (r / "ops").mkdir(parents=True)
     (r / "scripts").mkdir()
     shutil.copy(os.path.join(ROOT, "deploy.sh"), r / "deploy.sh")
+    (r / "tools" / "deploy").mkdir(parents=True)
+    shutil.copy(os.path.join(ROOT, "tools", "deploy", "engine_switches.py"), r / "tools" / "deploy" / "engine_switches.py")
     for stub in ("ops/check_warm_tags.sh", "scripts/linux-smoke.sh"):
         (r / stub).write_text('#!/usr/bin/env bash\necho "stub $0 IMAGE=${IMAGE:-} SKIP_BUILD=${SMOKE_SKIP_BUILD:-}" >> "$FAKE_LOG"\nexit 0\n')
         (r / stub).chmod(0o755)
@@ -56,9 +66,9 @@ def repo(tmp_path):
 
 def run(repo, **env):
     r, sha, tmp = repo
-    base = {k: v for k, v in os.environ.items() if k not in ("ALLOW_BRANCH_DEPLOY", "IMAGE", "SKIP_LINUX_SMOKE", "RUNTIME_SA")}
+    base = {k: v for k, v in os.environ.items() if k not in ("ALLOW_BRANCH_DEPLOY", "IMAGE", "SKIP_LINUX_SMOKE", "RUNTIME_SA", "ENGINE_SWITCHES")}
     full = {**base, "PATH": f"{tmp / 'bin'}:{os.environ['PATH']}", "FAKE_LOG": str(tmp / "calls.log"), "FAKE_STATE": str(tmp / "state"),
-            "FAKE_SHA": sha[:12], "SKIP_SMOKE": "1", **env}
+            "FAKE_SHA": sha[:12], "SKIP_SMOKE": "1", "FAKE_EMPTY": revision(), **env}
     p = subprocess.run(["bash", str(r / "deploy.sh")], cwd=r, env=full, capture_output=True, text=True, timeout=120)
     calls = (tmp / "calls.log").read_text().splitlines() if (tmp / "calls.log").exists() else []
     return p, calls
@@ -139,3 +149,53 @@ def test_runtime_sa_refusals(repo, env):
 def test_without_runtime_sa_the_identity_flag_is_not_passed(repo):
     p, calls = run(repo, IMAGE=DIGEST)
     assert p.returncode == 0 and "--service-account" not in next(c for c in calls if c.startswith("gcloud run deploy"))
+
+
+# ── Engine switches (tools/deploy/engine_switches.py) ──────────────────────────
+USGS = {"ENGINE_USGS_FLOW_API": "shadow", "ENGINE_USGS_SITE_API": "shadow"}
+ASK = ",".join(f"{k}={v}" for k, v in USGS.items())
+
+
+def promoted(calls):
+    return any("update-traffic" in c and "--to-revisions sector-engine-00002-new=100" in c for c in calls)
+
+
+def test_no_switches_passes_no_env_flag(repo):
+    p, calls = run(repo, IMAGE=DIGEST)
+    assert p.returncode == 0 and promoted(calls), p.stdout + p.stderr
+    assert "env-vars" not in next(c for c in calls if c.startswith("gcloud run deploy"))
+    assert "switches: none set" in p.stdout
+
+
+def test_requested_switches_are_set_checked_and_promoted(repo):
+    p, calls = run(repo, IMAGE=DIGEST, ENGINE_SWITCHES=ASK, FAKE_CANDIDATE=revision(**USGS))
+    assert p.returncode == 0 and promoted(calls), p.stdout + p.stderr
+    dep = next(c for c in calls if c.startswith("gcloud run deploy"))
+    assert f"--update-env-vars {ASK}" in dep and "--set-env-vars" not in dep
+
+
+def test_a_requested_switch_that_did_not_arrive_is_not_promoted(repo):
+    p, calls = run(repo, IMAGE=DIGEST, ENGINE_SWITCHES=ASK)
+    assert p.returncode != 0 and not promoted(calls) and "prod is still on sector-engine-00001-old" in p.stdout
+
+
+def test_a_switch_left_by_a_rolled_back_deploy_is_not_promoted(repo):
+    left = revision(SECTOR_WIND_FORECAST_MODEL="ncep_nbm_conus")
+    p, calls = run(repo, IMAGE=DIGEST, FAKE_CANDIDATE=left)
+    assert p.returncode != 0 and not promoted(calls)
+    assert "deploy with switches SECTOR_WIND_FORECAST_MODEL=best_match" in p.stderr
+    p, calls = run(repo, IMAGE=DIGEST, FAKE_SERVING=left, FAKE_CANDIDATE=left)          # already live: kept, as before
+    assert p.returncode == 0 and promoted(calls), p.stdout + p.stderr
+
+
+def test_an_unreadable_revision_is_not_promoted(repo):
+    p, calls = run(repo, IMAGE=DIGEST, FAKE_SERVING="denied")
+    assert p.returncode != 0 and not promoted(calls) and "could not read" in p.stderr
+
+
+@pytest.mark.parametrize("env", [{"ENGINE_SWITCHES": ASK},                                                     # --source path: refused
+                                 {"IMAGE": DIGEST, "ENGINE_SWITCHES": "ENGINE_USGS_FLOW_API=v1"},
+                                 {"IMAGE": DIGEST, "ENGINE_SWITCHES": "SECTOR_LAKE_LEVEL_OUTPUT=1"}])
+def test_switch_refusals_happen_before_any_deploy(repo, env):
+    p, calls = run(repo, ALLOW_BRANCH_DEPLOY="1", **env)
+    assert p.returncode == 2 and not [c for c in calls if c.startswith("gcloud run deploy")]
