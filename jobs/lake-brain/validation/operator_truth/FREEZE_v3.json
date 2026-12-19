@@ -1,0 +1,119 @@
+{
+ "censusRun": {
+  "censusJsonSha256": "abe1fbd7aa8b9d47bd71d0002f2fcfdc4f8f4c7c535ecea14050761d5e49d5d1",
+  "rulesId": "LGC-2026-12-01.1"
+ },
+ "files": {
+  "adapter": {
+   "path": "jobs/lake-brain/validation/operator_truth/adapt_tables_v3.py",
+   "sha256": "9d218e4a3302e40f89f178422be06daa960308dd00cfbec6ef5f1956728d7336"
+  },
+  "admissions": {
+   "path": "jobs/lake-brain/validation/operator_truth/ADMISSIONS_v3.json",
+   "sha256": "7c766efde95c95686682629f7d1d5e696ca906701493201177a423a9e1060e0d"
+  },
+  "builder": {
+   "path": "jobs/lake-brain/validation/operator_truth/build_sample_v3.py",
+   "sha256": "22382b3d8a897c3e20e40bf0be9b898c9e266c3be59a3b60aba81e40695b856d"
+  },
+  "builderV2": {
+   "path": "jobs/lake-brain/validation/operator_truth/build_sample_v2.py",
+   "sha256": "eea57172e2dfa8b55bf6aa34de20fbc317c5165e48088d1e95a95c21d805f832"
+  },
+  "census": {
+   "path": "tools/research/lake_gauge_census.py",
+   "sha256": "2067324ae96532edd95c79f26f0512f1f9b0e07c5afb83f4a3ae495a1ef644b9"
+  },
+  "censusRules": {
+   "path": "docs/brains/lake-gauge-census/LGC-2026-12-01.1.rules.json",
+   "sha256": "eaa01f890501972be762623d66f506ce63902966d944f16a952d259b47f329a5"
+  },
+  "discovered_t1": {
+   "path": "jobs/lake-brain/validation/operator_truth/discovered_t1.json",
+   "sha256": "8f82c039a4a0736de39d272a909d254e8ee2a75d88c3a9c6192ef26200de70ac"
+  },
+  "discovered_t2": {
+   "path": "jobs/lake-brain/validation/operator_truth/discovered_t2.json",
+   "sha256": "2a421c281ea4f961ec1d72fb3d269b5f57d223b6755858c0190e1fae836b8dc8"
+  },
+  "protocol": {
+   "path": "jobs/lake-brain/validation/operator_truth/PREREGISTRATION_v3.md",
+   "sha256": "03b551d61358d96feeb2578bb95ea2e170486a2782dbe75da13f46c555bf1286"
+  },
+  "protocolLock": {
+   "path": "jobs/lake-brain/validation/operator_truth/PREREGISTRATION_v3.sha256",
+   "sha256": "df486f5d7ee09bd69b96cff651b0747284fa42231e1d1419fca516e6025eae3f"
+  },
+  "runner": {
+   "path": "jobs/lake-brain/validation/operator_truth/run_operator_truth_v3.py",
+   "sha256": "af18bb9699c75a0e06b61b130007619c344ced11b97e64921ada2592516e11e2"
+  },
+  "runnerV2": {
+   "path": "jobs/lake-brain/validation/operator_truth/run_operator_truth_v2.py",
+   "sha256": "74339b18994e75da05230e33d096b9a4e8b6b9bf56075f33993d9671ec7f973e"
+  },
+  "sample": {
+   "path": "jobs/lake-brain/validation/operator_truth/sample_v3.json",
+   "sha256": "83345d05dd6efa9e38c37f9b0e53d7ea518b1f73765b229f138e85cffd0db8e2"
+  },
+  "slots": {
+   "path": "tools/research/mini_slots.py",
+   "sha256": "b4b6cef27a8334df63f355c593eeaae6898c4b3104db8fbad7023ba743f1c829"
+  }
+ },
+ "frozenUtc": "2026-12-17T05:59:18Z",
+ "protocol": "lake-operator-truth-v3",
+ "rule": "PREREGISTRATION_v3.md section 5.3",
+ "statement": {
+  "frameLakes": 289,
+  "independentSubset": {
+   "byStratum": {},
+   "lakes": 0,
+   "v1Reachable": false
+  },
+  "note": "V1 needs >= 45 scored lakes on the whole verdict set AND on the independent subset; a set smaller than that cannot reach it, so the verdict can only be INCONCLUSIVE",
+  "statusCounts": {
+   "EXCLUDED_A1_UNVERIFIED": 32,
+   "EXCLUDED_BRAIN_VALUE_NOT_RECONSTRUCTIBLE": 3,
+   "EXCLUDED_NO_CANDIDATE": 34,
+   "EXCLUDED_VALUE_ROBOTS": 28,
+   "REPORT_ONLY": 187,
+   "VERDICT": 5
+  },
+  "verdictReachable": false,
+  "verdictSet": {
+   "byStratum": {
+    "a2w": 2,
+    "cwms": 3
+   },
+   "lakes": 5,
+   "v1Reachable": false
+  }
+ },
+ "tables": [
+  {
+   "commit": "9cd5245fa5119b0615bb84f5156b87e8e9b0c7b0",
+   "key": "t1",
+   "path": "docs/brains/lake-usgs-sites/LAKE_USGS_SITES_2026-12-16.csv",
+   "pr": "Sector-Bowfishing/Sector_Engine#327",
+   "sha256": "8779689e1355085c381e7f10be6c978437bc6c9f24928d2deaedaa995de65e12",
+   "status": "ADMITTED"
+  },
+  {
+   "commit": "3a48ce7e3aabc3d11cd07fc8df0400b638a650cf",
+   "key": "t2",
+   "path": "docs/brains/lake-agency-feeds/LAF-2026-12-16.2.table.csv",
+   "pr": "Sector-Bowfishing/Sector_Engine#328",
+   "sha256": "a29f7dd510a7d8cc0c74b592453cfcb0c88ce4837156144431d8a9259fabc109",
+   "status": "ADMITTED"
+  },
+  {
+   "commit": "7ad75eec919cb9dd5686ceaf32c2cb1cecb71033",
+   "key": "t3",
+   "path": "docs/brains/LAKE_BRAIN_NO_SOURCE_194_2026-12-16.md",
+   "pr": "Sector-Bowfishing/Sector_Engine#325",
+   "sha256": "41a89fe4a32345f55f8f4ce9d88fe8b30f8178e050e5cfdb7d6a786e204c0b40",
+   "status": "NOT_IN_FRAME"
+  }
+ ]
+}

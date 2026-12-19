@@ -4,6 +4,8 @@
 
 An exception entry records: `path`, `reason`, and, for generated or source-controlled runtime data, `source`, `generator`, `version`, `provenance`, and `rebuild` instructions (how to regenerate it byte-for-byte or why it cannot be).
 
+An `APPROVED` exception must also record the `sha256` of the approved bytes: the report flags the file if it has no pin or if its bytes change. Only Michael approves one.
+
 Preferred alternatives, in order: (1) build the artifact at build time from a small source; (2) store it as a canonical versioned release and track only a manifest (URI/version/hash) in Git; (3) record an exception.
 
 Raw research data never belongs in Git (invariant 16): `brains/<dir>/research/` holds `GAPS.json`, `MANIFEST.json`, a README and small reproducible tools only.
