@@ -24,7 +24,7 @@
 #   CARRY_ENV=1                  carry the job's CURRENT env forward (gcloud run jobs describe) and change only CONDITIONS_SOURCES_PROJECTION
 #                                (plus DEPLOYMENT_VERSION when a new image is deployed). Without it the script's env list resets every other switch
 #                                (RUNNER_LEASES, PUBLICATION_HANDOFF, ...) to the defaults above. The other switch variables are refused with it.
-#                                The job's CURRENT memory limit is carried too (2026-12-19: a deploy reset the owner's 2Gi to 1Gi).
+#                                The job's CURRENT memory limit is carried too, so a deploy does not undo an owner's change to it.
 #   IMAGE=<registry>/<name>@sha256:<digest>  deploy that PREBUILT image (built from this commit's staged context elsewhere, e.g. the
 #                                workflow's build job); no --source, no Cloud Build, no Docker here
 #   IMAGE=<registry>/<name>:<tag>  build the staged context with local Docker, push it there, deploy it by digest (no --source, no Cloud Build)

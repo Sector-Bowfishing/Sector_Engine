@@ -85,7 +85,7 @@ Inputs: `sha` (a commit, or `current` to keep the job's current image), `project
 2. **deploy** (WIF, `GCP_SA_ORCHESTRATOR_DEPLOY`):
    1. **Preflight.** It reads the scheduler state. If the scheduler is **not PAUSED** (for example ENABLED), the run **stops before any
       change** and reports this. `deploy-job.sh` always leaves the scheduler PAUSED and resuming it is owner-only, so a running scheduler is
-      never paused silently. The preflight then records the job's current image, env, `commit` label and arguments (`tools/deploy/job_env.py snapshot`).
+      never paused silently. The preflight then records the job's current image, env, `commit` label, arguments and memory limit (`tools/deploy/job_env.py snapshot`).
       A job whose env holds a secret reference is refused, because an env-vars file cannot carry it.
    2. For a commit, it pushes `<GCP_AR_REPO>/brain-orchestrator/brain-orchestrator:<sha>`.
    3. It runs `SKIP_IAM=1 SKIP_SCHEDULER_DEFINITION=1 CARRY_ENV=1 CONDITIONS_SOURCES_PROJECTION=<0|1> deploy-job.sh` with
@@ -113,7 +113,7 @@ New `deploy-job.sh` switches. Each is off unless set, and the default path is un
 |---|---|
 | `SKIP_IAM=1` | No service-account creation and no `add-iam-policy-binding` (project, bucket, Brain jobs, own job). The bindings must already exist. |
 | `SKIP_SCHEDULER_DEFINITION=1` | The scheduler is not created, updated or paused; its state is only read. The existing end check still fails unless it is PAUSED. |
-| `CARRY_ENV=1` | Reads the job's current env with `describe` and writes it back through `--env-vars-file`, changing only `CONDITIONS_SOURCES_PROJECTION` (and `DEPLOYMENT_VERSION` for a new image, because it names the deployed commit). Without it, `--set-env-vars` resets `RUNNER_LEASES`, `PUBLICATION_HANDOFF` and the rest to the script defaults, which would break the live hybrid Water Clarity setup. It refuses the other switch variables when set (they would be ignored), and it refuses an unset projection. |
+| `CARRY_ENV=1` | Reads the job's current env with `describe` and writes it back through `--env-vars-file`, keeping the current memory limit and changing only `CONDITIONS_SOURCES_PROJECTION` (and `DEPLOYMENT_VERSION` for a new image, because it names the deployed commit). Without it, `--set-env-vars` resets `RUNNER_LEASES`, `PUBLICATION_HANDOFF` and the rest to the script defaults, which would break the live hybrid Water Clarity setup. It refuses the other switch variables when set (they would be ignored), and it refuses an unset projection. |
 | `IMAGE=<ref>@sha256:<digest>` | Deploys a prebuilt image. `IMAGE=<ref>:<tag>` builds the staged context with local Docker, pushes it and deploys it by digest (for a Cloud Shell use without Cloud Build). |
 | `CARRY_IMAGE=1` | Together with `CARRY_ENV=1`, redeploys the job's current image and keeps its `commit` label: an env-only change. |
 

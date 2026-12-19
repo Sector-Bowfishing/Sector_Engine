@@ -1,5 +1,5 @@
-"""deploy-orchestrator.yml: the rollback step also restores the memory limit (2026-12-19: a failed deploy left the old version on 1Gi, where it
-was killed). The step's own shell runs against a FAKE gcloud that keeps the job as a JSON file; nothing reaches Google Cloud."""
+"""deploy-orchestrator.yml: the rollback step also restores the memory limit (without it, a failed deploy would leave the old version on the
+script's default). The step's own shell runs against a FAKE gcloud that keeps the job as a JSON file; nothing reaches Google Cloud."""
 import copy
 import json
 import os
