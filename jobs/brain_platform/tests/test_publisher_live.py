@@ -206,15 +206,52 @@ def test_consecutive_publications_may_change_different_sections(kind):
         assert r.rtdb.get(PUB)["artifactId"] == out.record["artifactId"]
 
 
-def test_an_artifact_that_leaves_out_the_last_published_section_is_still_refused():
-    """Known limit, kept on purpose: its record would name an older publication as the previous one, and a rollback would restore that."""
+@pytest.mark.parametrize("kind", STORES)
+def test_an_artifact_may_leave_out_the_last_published_section(kind):
+    """Builders leave a section out when it has nothing to write. The record still names the publication just before it, and a rollback restores that one."""
+    r = Rig(store_kind=kind)
+    r.publish_first(bundle(n=1))
+    later(r)
+    second = r.live.publish(r.ref(changed(2, 30, 9.0)))                                       # the lake section
+    assert second.result is LiveResult.PUBLISHED
+    later(r)
+    out = r.live.publish(r.ref(bundle(n=3, minutes=31, sections=[registry_section(status="SHADOW")])))      # no lake section at all
+    assert out.result is LiveResult.PUBLISHED, out.detail
+    assert out.record["previousPublishId"] == second.publish_id and r.rtdb.get(PUB)["artifactId"] == out.record["artifactId"]
+    assert r.rtdb.get(f"lakes/{LAKE_A}/states/wind")["windMS"] == 9.0 and r.rtdb.get("brains/wind/status") == "SHADOW"
+    later(r)
+    assert r.live.rollback("wind", out.publish_id, approval_ref="approval/rb", reason="x").result is LiveResult.ROLLED_BACK
+    assert r.rtdb.get(PUB)["artifactId"] == second.record["artifactId"] and r.rtdb.get("brains/wind/status") == "CALIBRATION"
+    assert r.rtdb.get(f"lakes/{LAKE_A}/states/wind")["windMS"] == 9.0
+    later(r)
+    assert r.live.publish(r.ref(bundle(n=4, minutes=32, sections=[lake_section(speed=4.0)]))).result is LiveResult.PUBLISHED
+
+
+def test_a_foreign_live_publication_is_refused_when_the_artifact_leaves_out_the_last_published_section():
+    r = Rig()
+    r.publish_first(bundle(n=1))
+    first = r.rtdb.get(PUB)
+    later(r)
+    assert r.live.publish(r.ref(changed(2, 30, 9.0))).result is LiveResult.PUBLISHED
+    r.rtdb.update({PUB: first})                                                               # the older publication record, put back behind the Publisher's back
+    calls = r.rtdb.calls
+    later(r)
+    out = r.live.publish(r.ref(bundle(n=3, minutes=31, sections=[registry_section(status="SHADOW")])))
+    assert out.result is LiveResult.PRECONDITION_FAILED and r.rtdb.calls == calls
+
+
+def test_a_rollback_that_would_delete_a_section_instead_of_restoring_it_is_refused():
     r = Rig()
     r.publish_first(bundle(n=1))
     later(r)
-    assert r.live.publish(r.ref(changed(2, 30, 9.0))).result is LiveResult.PUBLISHED          # the lake section
+    assert r.live.publish(r.ref(bundle(n=2, minutes=30, sections=[registry_section(status="SHADOW")]))).result is LiveResult.PUBLISHED
     later(r)
-    out = r.live.publish(r.ref(bundle(n=3, minutes=31, sections=[registry_section(status="SHADOW")])))      # no lake section at all
-    assert out.result is LiveResult.PRECONDITION_FAILED and r.rtdb.get(f"lakes/{LAKE_A}/states/wind")["windMS"] == 9.0
+    third = r.live.publish(r.ref(bundle(n=3, minutes=31, sections=[lake_section(speed=3.0), registry_section(status="SHADOW"), source_section()])))
+    calls = r.rtdb.calls
+    later(r)
+    with pytest.raises(NoRollbackTarget, match="wind-lake-state-v1/lake-live"):               # the second artifact has no lake data to restore
+        r.live.rollback("wind", third.publish_id, approval_ref="approval/rb", reason="x")
+    assert r.rtdb.calls == calls and r.rtdb.get(f"lakes/{LAKE_A}/states/wind")["windMS"] == 3.0
 
 
 def test_a_rollback_after_split_section_publications_restores_the_one_just_before():
@@ -254,29 +291,47 @@ LAKE_AND_REGISTRY = [lake_section(speed=3.0), registry_section(status="SHADOW"),
 
 
 @pytest.mark.parametrize("sections", [REGISTRY_ONLY, LAKE_AND_REGISTRY], ids=["only-a-section-unchanged-here", "both"])
-@pytest.mark.parametrize("read", range(3))
-def test_a_run_judged_on_an_old_baseline_waits_instead_of_publishing(monkeypatch, sections, read):
-    """A newer run lands after this one's evaluation, before each of its three head reads in turn."""
+def test_a_run_judged_on_an_old_baseline_waits_instead_of_publishing(monkeypatch, sections):
+    """A newer run lands after this one's evaluation, before it reads the heads again."""
     r = Rig()
     r.publish_first(bundle(n=1))
     later(r)
     stale, newer = r.ref(changed(2, 30, 2.0)), r.ref(bundle(n=3, minutes=60, sections=sections))
-    real, seen = r.history.head, {"n": 0}
+    real, seen = r.history.heads, {"n": 0}
 
-    def head(*a, **kw):
+    def heads(*a, **kw):
         seen["n"] += 1
-        if seen["n"] == read + 1:
+        if seen["n"] == 1:
             assert r.live.publish(newer).result is LiveResult.PUBLISHED
         return real(*a, **kw)
-    monkeypatch.setattr(r.history, "head", head)
+    monkeypatch.setattr(r.history, "heads", heads)
     records = len(r.history.records("wind"))
     out = r.live.publish(stale)
     speed = r.rtdb.get(f"lakes/{LAKE_A}/states/wind")["windMS"]
-    assert seen["n"] > read and speed == sections[0]["mutations"][0]["value"]["windMS"]        # the newer run's data stands
+    assert seen["n"] and speed == sections[0]["mutations"][0]["value"]["windMS"]        # the newer run's data stands
     assert out.result is LiveResult.LOCK_BUSY and r.rtdb.get(PUB)["artifactId"] == newer.artifact_id
     assert len(r.history.records("wind")) == records + 1 and not r.store.get(LK.lock_key("wind")).count(b"HELD")     # only the newer run's record; the lock is free
     later(r, 3600)
     assert r.live.publish(r.ref(bundle(n=4, minutes=90, sections=[lake_section(speed=5.0), registry_section(status="SHADOW"), source_section()]))).result is LiveResult.PUBLISHED
+
+
+@pytest.mark.parametrize("when", ["before-it-reads-the-heads-again", "just-before-its-lock"])
+def test_a_run_waits_when_a_section_it_leaves_out_is_published_meanwhile(monkeypatch, when):
+    r = Rig()
+    r.publish_first(bundle(n=1))
+    later(r)
+    mine, other = r.ref(bundle(n=2, minutes=30, sections=[registry_section(status="SHADOW")])), r.ref(changed(3, 60, 3.0))
+    target, name = (r.history, "heads") if when == "before-it-reads-the-heads-again" else (LP, "assert_publisher_keys")
+    real, state = getattr(target, name), {"done": False}
+
+    def meanwhile(*a, **kw):
+        if not state["done"]:
+            state["done"] = True
+            assert r.live.publish(other).result is LiveResult.PUBLISHED
+        return real(*a, **kw)
+    monkeypatch.setattr(target, name, meanwhile)
+    assert r.live.publish(mine).result is LiveResult.LOCK_BUSY and r.rtdb.get(PUB)["artifactId"] == other.artifact_id
+    assert r.live.publish(mine).result is LiveResult.PUBLISHED                                # judged again: nothing it changes was touched
 
 
 def test_a_run_overtaken_by_another_publishing_the_same_artifact_waits(monkeypatch):

@@ -164,6 +164,14 @@ class PublishHistory:
         b = self.store.get(head_key(brain_id, schema, scope))
         return json.loads(b) if b else None
 
+    def heads(self, brain_id: str) -> dict:
+        """{(schema, scope): head} for every section this Brain ever published, also those a new artifact leaves out."""
+        pre, out = f"publishes/{_seg(brain_id, 'brainId')}/_heads/", {}
+        for k in self.store.list(pre):
+            schema, _, scope = k[len(pre):-len(".json")].partition("/")
+            out[(schema, scope)] = self.head(brain_id, schema, scope)
+        return {k: h for k, h in out.items() if h}
+
     def advance_head(self, brain_id: str, schema: str, scope: str, pointer: dict, expect_generation: int) -> int:
         """Point the (schema, scope) baseline at `pointer`. Fails (PreconditionFailed) if another writer advanced it since `expect_generation` was read."""
         return self.store.put(head_key(brain_id, schema, scope), canonical_bytes(pointer), if_generation_match=expect_generation)

@@ -38,6 +38,10 @@ def _live_sections(sections):
     return [{**x, "result": "PUBLISHED" if x["result"] == "SHADOW" else x["result"]} for x in sections]
 
 
+def _live_only(heads):
+    return {k: h for k, h in heads.items() if h.get("live")}
+
+
 def _iso(t):
     return t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -67,12 +71,18 @@ class _LiveHistory(PublishHistory):
         h = super().head(brain_id, schema, scope)
         return h if h and h.get("live") else None
 
+    def heads(self, brain_id):
+        return _live_only(super().heads(brain_id))
+
 
 class _NoBaselineHistory(PublishHistory):
     """Rollback re-applies the previous artifact IN FULL, so it is evaluated against NO baseline (never a SKIP, every section changed)."""
 
     def head(self, brain_id, schema, scope="default"):
         return None
+
+    def heads(self, brain_id):
+        return {}
 
 
 class _RollbackShadow(ShadowPublisher):
@@ -133,11 +143,11 @@ class LivePublisher:
         brain, plan = rec["brainId"], res.plan
         pub_key = plan.publication_key
         changed = [s for s in rec["sections"] if s["result"] == "SHADOW"]
-        all_heads = {(s["artifactSchema"], s["scope"]): self.history.head(brain, s["artifactSchema"], s["scope"]) for s in rec["sections"]}
-        moved = self._moved(rec["sections"], all_heads)
+        all_heads = self.history.heads(brain)
+        moved = self._moved(rec, all_heads)
         if moved:
             return LivePublishResult(LiveResult.LOCK_BUSY, rec, detail=moved)
-        heads = {(s["artifactSchema"], s["scope"]): all_heads[(s["artifactSchema"], s["scope"])] for s in changed}
+        heads = {(s["artifactSchema"], s["scope"]): all_heads.get((s["artifactSchema"], s["scope"])) for s in changed}
         store = self.history.store
         for (schema, scope), h in heads.items():
             if not BL.is_reconciled(store, brain, schema, scope, h):
@@ -161,22 +171,25 @@ class LivePublisher:
                         "fingerprintAlgorithm": rec["fingerprintAlgorithm"], "generatedAt": rec["generatedAt"], "evaluatedAt": rec["evaluatedAt"], "live": True}
                     for k, s in ((( x["artifactSchema"], x["scope"]), x) for x in changed)}
         return self._commit(brain=brain, updates=updates, pub_key=pub_key, rec_full={**live_rec, "pathSha256": rec.get("pathSha256"), "headGenerations": {f"{k[0]}/{k[1]}": g for k, g in gens.items()}},
-                            pointers=pointers, gens=gens, expected_prev=expected_prev, new_artifact_id=rec["artifactId"], now=now, result_ok=LiveResult.PUBLISHED, mode=out.mode, judged=rec["sections"])
+                            pointers=pointers, gens=gens, expected_prev=expected_prev, new_artifact_id=rec["artifactId"], now=now, result_ok=LiveResult.PUBLISHED, mode=out.mode, judged=rec)
 
     @staticmethod
-    def _moved(sections, heads):
+    def _moved(rec, heads):
         """Why this artifact must be judged again, or None: another run published since the evaluation, so what is changed, unchanged or older was judged on an old baseline.
         Answered LOCK_BUSY, with no record: the request waits for the next pass."""
-        for s in sections:
-            h = heads[(s["artifactSchema"], s["scope"])]
-            if (h["publishId"] if h and h.get("live") else None) != s.get("previousPublishId"):
+        live = _live_only(heads)
+        for s in rec["sections"]:
+            h = live.get((s["artifactSchema"], s["scope"]))
+            if (h["publishId"] if h else None) != s.get("previousPublishId"):
                 return f"{s['artifactSchema']}/{s['scope']}: another run published while this one was prepared; it is judged again next time"
+        if live and max(live.values(), key=head_order)["publishId"] != rec.get("previousPublishId"):
+            return "another run published a section this artifact leaves out while this one was prepared; it is judged again next time"
         return None
 
     def _expected_previous(self, brain, changed, all_heads):
         """The artifactId live `publication` must currently show: the newest live head's artifact, or (first live publish of the changed sections) what the baseline
-        acknowledgement saw. `publication` names the LAST publication, whichever sections it changed, so the artifact's unchanged sections count too."""
-        live = {k: h for k, h in all_heads.items() if h and h.get("live")}
+        acknowledgement saw. `publication` names the LAST publication, whichever sections it changed, so every section of the Brain counts: unchanged ones, and ones this artifact leaves out."""
+        live = _live_only(all_heads)
         if any((s["artifactSchema"], s["scope"]) in live for s in changed):
             return max(live.values(), key=head_order)["artifactId"]
         for s in changed:
@@ -210,7 +223,7 @@ class LivePublisher:
                 BL.acknowledge(self.history.store, ref.brain_id, s["artifactSchema"], s["scope"], diff=diff, approval_ref=approval_ref, now=now, live_artifact_id=live_id)
         return diff
 
-    def _commit(self, *, brain, updates, pub_key, rec_full, pointers, gens, expected_prev, new_artifact_id, now, result_ok, mode, judged=()) -> LivePublishResult:
+    def _commit(self, *, brain, updates, pub_key, rec_full, pointers, gens, expected_prev, new_artifact_id, now, result_ok, mode, judged=None) -> LivePublishResult:
         store = self.history.store
         publish_id = rec_full["publishId"]
         try:
@@ -218,7 +231,7 @@ class LivePublisher:
         except LK.LockBusy as e:
             return LivePublishResult(LiveResult.LOCK_BUSY, rec_full, detail=str(e))
         try:
-            moved = self._moved(judged, {(s["artifactSchema"], s["scope"]): self.history.head(brain, s["artifactSchema"], s["scope"]) for s in judged})     # again, now that no run can move them
+            moved = self._moved(judged, self.history.heads(brain)) if judged else None         # again, now that no run can move them
             if moved:
                 return LivePublishResult(LiveResult.LOCK_BUSY, rec_full, detail=moved)
             live_pub = self.rtdb.get(pub_key)
@@ -337,6 +350,11 @@ class LivePublisher:
             raise NoRollbackTarget(f"previous artifact is not restorable: {res.result.value} {res.codes}")
         plan, rec = res.plan, res.record
         pub_key = plan.publication_key
+        held = {(s["artifactSchema"], s["scope"]) for s in rec["sections"]}
+        lost = [f"{s['artifactSchema']}/{s['scope']} (last published before that by {s['previousPublishId']})" for s in cur.get("sections", ())
+                if s["result"] == "PUBLISHED" and s.get("previousPublishId") and (s["artifactSchema"], s["scope"]) not in held]
+        if lost:                                                                  # its paths would count as new and be deleted, not restored
+            raise NoRollbackTarget(f"the publication before {publish_id} does not hold {', '.join(lost)}; rolling back would delete that data instead of restoring it")
         orphans = sorted(k for k in (cur.get("pathSha256") or {}) if k not in plan.updates and k != pub_key)
         rollback_rec = {**rec, "result": LiveResult.ROLLED_BACK.value, "status": COMPLETE, "mode": LIVE_MODE, "live": True, "publishedAt": now, "sections": _live_sections(rec["sections"]),
                         "rollback": {"fromPublishId": publish_id, "restoredPublishId": prior["publishId"], "approvalRef": approval_ref, "reason": reason[:200]}}
