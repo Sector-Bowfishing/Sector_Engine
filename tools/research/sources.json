@@ -106,6 +106,32 @@
    "status": "ACTIVE",
    "registeredAt": "2026-10-26",
    "registeredBy": "reviewed in repository"
+  },
+  {
+   "id": "noaa-ndbc",
+   "hosts": [
+    "www.ndbc.noaa.gov"
+   ],
+   "license": "US Government public domain (NOAA National Data Buoy Center)",
+   "purpose": "yearly standard meteorological files (wind and wave height) at buoys and shore stations, with station positions",
+   "rationale": "real-water check of Wind's bank answers (WIND-VAL-001); already the source of Wind's buoy surface-physics evidence",
+   "adapter": "file",
+   "status": "ACTIVE",
+   "registeredAt": "2026-12-19",
+   "registeredBy": "reviewed in repository"
+  },
+  {
+   "id": "noaa-gshhg",
+   "hosts": [
+    "www.ngdc.noaa.gov"
+   ],
+   "license": "LGPL (GSHHG shoreline database, Wessel and Smith)",
+   "purpose": "full-resolution shoreline for open-water distance at buoys and shore stations",
+   "rationale": "real-water check of Wind's bank answers (WIND-VAL-001); the Sector lake outlines do not cover bays and sounds",
+   "adapter": "file",
+   "status": "ACTIVE",
+   "registeredAt": "2026-12-19",
+   "registeredBy": "reviewed in repository"
   }
  ]
 }
