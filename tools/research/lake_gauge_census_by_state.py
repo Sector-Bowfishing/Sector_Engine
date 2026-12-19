@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Lake gauge census, run 2 mechanics: one state at a time, each with its own request budget, resumable (Sector_Ops #51, Engine
-overnight 2026-12-15, Job 4), and the registered run 2 (LGC-2026-12-18.1) bound to the shared run ledger.
+overnight 2026-12-15, Job 4), and the registered run 3 (LGC-2026-12-19.1, USGS only) bound to the shared run ledger.
+Run 2 (LGC-2026-12-18.1) stopped at its controls step and is finished; "run 2" below means these mechanics.
 
 Why: census run 1 (LGC-2026-12-01.1) spent its single 12,000-request budget on the first 152 of 648 lakes and stopped. Here every
 state gets its own budget, so one expensive state can no longer starve every state after it, and a state that runs out is simply
@@ -34,8 +35,9 @@ notBefore, write-once outputs; the discovery, classification and summary code is
     With no cached provider data either (an outage), it stops the invocation. With cached data (a stall: part of this state is
     already cached, so either the providers are down or only this state's last requests keep failing), the next state runs, and two
     states in a row that stall for the first time stop the invocation (a state that stalled before says nothing new about the
-    providers, so it never stops the others). The remaining states are left for the next one. States with fewer stalls run first, so a
-    stuck state never holds up an untried one. A state that stalls fetch.maxStalledAttemptsPerState times (default 10) is GAVE_UP,
+    providers, so it never stops the others). The remaining states are left for the next one. States with fewer stalls and
+    outages run first, so a stuck state never holds up an untried one (an outage ends the pass, so without this a small state whose few
+    requests always fail would end every pass before the states after it). A state that stalls fetch.maxStalledAttemptsPerState times (default 10) is GAVE_UP,
     so a state whose last requests never succeed still ends, visibly.
     A state that reaches either cap is written once as state.final.json, status GAVE_UP, and is not run again.
   * Resume from where it stopped: all attempts share one response cache (<out>/cache, lake_gauge_census.Fetcher's cache). A cached
@@ -54,7 +56,7 @@ notBefore, write-once outputs; the discovery, classification and summary code is
   * Every invocation writes a combined manifest once, <out>/manifest-<n>.json: per state its status, latest attempt, output sha256s,
     requests and lakes discovered/targeted, plus totals. The newest manifest covers every state.
 
-The registered run (LGC-2026-12-18.1; every argument and folder is fixed by the rules, bound to tools/research/protocol_run_ledger.py):
+The registered run (LGC-2026-12-19.1; every argument and folder is fixed by the rules, bound to tools/research/protocol_run_ledger.py):
   * One ledger attempt for `controls` and one for `census`, with the Run anchor / Run start / Run result trail on Sector_Ops #51, as in
     run 1. Only census run #1 counts, and a census that stops after its first pass began is terminal.
   * So the census is ONE process that goes through the states in passes (census_passes): what a pass leaves INCOMPLETE, out of budget or
@@ -87,7 +89,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lake_gauge_census as LGC  # noqa: E402
 
-RULES_ID = "LGC-2026-12-18.1"
+RULES_ID = "LGC-2026-12-19.1"
 RULES = os.path.join(LGC.REPO, "docs", "brains", "lake-gauge-census", f"{RULES_ID}.rules.json")
 DONE = "state.done.json"
 FINAL = "state.final.json"
@@ -311,6 +313,11 @@ def failed_attempts(out: str, st: str) -> int:
 def stalled_attempts(out: str, st: str) -> int:
     """Attempts that count toward maxStalledAttemptsPerState. An INTERRUPTED one never counts, as in failed_attempts."""
     return sum(1 for n in attempts(out, st) if stalled(r := attempt_record(out, st, n)) and r.get("status") not in ("INTERRUPTED", "DONE"))
+
+
+def outage_attempts(out: str, st: str) -> int:
+    """Attempts of this state that saw no provider data at all (outage()). Never counted toward a cap, only used to order the states."""
+    return sum(1 for n in attempts(out, st) if outage(attempt_record(out, st, n)))
 
 
 def gave_up_why(rules: dict, out: str, st: str) -> str | None:
@@ -609,7 +616,7 @@ def run_by_state(rules: dict, digest: str, out: str, now: dt.datetime, registry:
         this_run: dict[str, dict] = {}
         stopped, stalls = None, []
         try:
-            for st, ids in sorted(groups.items(), key=lambda kv: (stalled_attempts(out, kv[0]), kv[0])):
+            for st, ids in sorted(groups.items(), key=lambda kv: (stalled_attempts(out, kv[0]) + outage_attempts(out, kv[0]), kv[0])):
                 if states and st not in states:
                     continue
                 if done_record(out, st) or final_record(out, st):

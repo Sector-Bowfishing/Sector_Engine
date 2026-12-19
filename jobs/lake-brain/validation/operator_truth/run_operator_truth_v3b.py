@@ -61,7 +61,7 @@ FROZEN = os.path.join(HERE, "frozen_v3b.json")
 # The frozen list's `inputs` name -> the committed file it must be (section 5: the registration pins the evidence, the relays and the log).
 EVIDENCE = {"evidence": os.path.join(HERE, "origin_evidence_v3b.json"), "relays": os.path.join(HERE, "relays_v3b.json"),
             "log": os.path.join(HERE, "evidence_log_v3b.jsonl"), "procedure": FZ.PROCEDURE, "script": os.path.abspath(FZ.__file__),
-            "censusRules": CBS.RULES}
+            "censusRules": FZ.CENSUS_RULES}
 CODE = [os.path.abspath(__file__), os.path.join(HERE, "run_operator_truth_v2.py"), BS.__file__, V3B.__file__, LGC.__file__, CBS.__file__, PRL.__file__]
 PINNED = {os.path.basename(p): os.path.abspath(p) for p in [FROZEN, *EVIDENCE.values(), *CODE]}
 
@@ -214,7 +214,7 @@ def request_key(url: str, accept: str) -> str:
 
 def fetch_rules(w: dict, requests: int) -> dict:
     """The census's registered fetch rules with this protocol's hosts, opening time, timeout and budget."""
-    rules, _ = CBS.load_rules_file(CBS.RULES)
+    rules, _ = CBS.load_rules_file(FZ.CENSUS_RULES)
     rules = copy.deepcopy(rules)
     rules["hosts"] = {h: rules["hosts"][h] for h in HOSTS}
     rules["notBefore"], rules["notBeforeReason"] = w["fetchFrom"].isoformat(), "section 6: 24 h after the last night"

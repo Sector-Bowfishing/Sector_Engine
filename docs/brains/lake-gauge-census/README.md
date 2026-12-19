@@ -1,8 +1,14 @@
-# Lake gauge census (run 1: LGC-2026-12-01.1; run 2: LGC-2026-12-18.1)
+# Lake gauge census (run 1: LGC-2026-12-01.1; run 2: LGC-2026-12-18.1; run 3: LGC-2026-12-19.1)
+
+> **Run 3 is the current registration: USGS only** (Owner approval, Sector_Ops #51 comment 7858644796, item 3). Not run yet.
+> Rules: [`LGC-2026-12-19.1.rules.json`](LGC-2026-12-19.1.rules.json), sha256 `c0ecfafb40c5c393fc7419a70caac7564f6450ce9469d32f36d6dca38e01ffc2`,
+> run by `tools/research/lake_gauge_census_by_state.py` on the Mac mini ([request](MINI_REQUEST_RUN3.md)). They are run 2's rules with CWMS disabled by rule
+> (`ROBOTS_DISALLOWED`, its host never contacted); `changesFromRun2` lists every difference. It looks for gauges for lakes without one. It cannot
+> supply the Lake operator-truth v3b test, which stays pinned to run 2's rules and refuses to run.
 
 > **Run 2 is finished without searching any lake** (2026-12-18, Sector_Ops #51 comment 7841412935). Its controls step failed three times: `cwms-data.usace.army.mil`'s
-> robots.txt disallows `/cwms-data/catalog/`, so neither CWMS control could be found. Both USGS controls were. This rules id cannot be used again; a next census needs new
-> registered rules, after Michael decides how to treat the CWMS catalog. USGS only would rule out a v3b PASS or FAIL (its draft, section 1, case E).
+> robots.txt disallows `/cwms-data/catalog/`, so neither CWMS control could be found. Both USGS controls were. This rules id cannot be used again; run 3 (above)
+> replaces it. USGS only rules out a v3b PASS or FAIL (its draft, section 1, case E).
 >
 > Run 2's rules: [`LGC-2026-12-18.1.rules.json`](LGC-2026-12-18.1.rules.json), sha256 `62afe76ae11cf2ed93c18b97c4c547330055592b48405d4c5005f20962148ffc`, run by
 > `tools/research/lake_gauge_census_by_state.py` on the Mac mini ([request](MINI_REQUEST_RUN2.md)). Every lake, one state at a time, each
