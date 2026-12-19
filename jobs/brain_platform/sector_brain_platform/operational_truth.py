@@ -60,15 +60,19 @@ def publication_view(reg: dict) -> dict | None:
     return v or None
 
 
-def newest_success(reg: dict) -> tuple[str | None, str | None]:
+def newest_success(reg: dict, health: dict | None = None) -> tuple[str | None, str | None]:
     """(lastSuccessfulRun, basis): the newest of the registry's own lastSuccessfulRun and a live, COMPLETE, PUBLISHED Publisher publication.
-    The Pulse -> Publisher path publishes a Brain's data without rewriting the registry's lastSuccessfulRun, so the registry alone goes stale."""
+    The Pulse -> Publisher path publishes a Brain's data without rewriting the registry's lastSuccessfulRun, so the registry alone goes stale.
+    A run that missed most of its lakes publishes too (it records the miss) without counting as a success, so a publication is ignored while either recorded
+    health (the registry's, or /health/brains/{id}) says anything but HEALTHY or WARNING."""
     reg = reg or {}
+    recorded = (reg.get("health"), (health or {}).get("status"))
+    failing = any(h is not None and h not in ("HEALTHY", "WARNING") for h in recorded)
     cands = []
     if parse_time(reg.get("lastSuccessfulRun")):
         cands.append((parse_time(reg["lastSuccessfulRun"]), reg["lastSuccessfulRun"], reg.get("lastSuccessfulRunBasis")))
     p = publication_view(reg) or {}
-    if p.get("live") is True and p.get("result") == "PUBLISHED" and p.get("status") == "COMPLETE" and parse_time(p.get("publishedAt")):
+    if not failing and p.get("live") is True and p.get("result") == "PUBLISHED" and p.get("status") == "COMPLETE" and parse_time(p.get("publishedAt")):
         cands.append((parse_time(p["publishedAt"]), p["publishedAt"], "PUBLICATION"))
     if not cands:
         return None, reg.get("lastSuccessfulRunBasis")

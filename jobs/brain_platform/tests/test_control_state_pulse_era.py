@@ -32,6 +32,13 @@ def test_only_a_live_complete_published_record_counts():
         assert CS.newest_success(reg) == ("2026-10-22T00:00:00Z", "JOB"), bad
 
 
+def test_a_failing_brains_publication_does_not_count():
+    reg = {"lastSuccessfulRun": "2026-10-22T00:00:00Z", "publication": pub("2026-11-18T17:52:00Z")}
+    assert CS.newest_success({**reg, "health": "DEGRADED"}) == ("2026-10-22T00:00:00Z", None)
+    assert CS.newest_success({**reg, "health": "HEALTHY"}, {"status": "FAILED"}) == ("2026-10-22T00:00:00Z", None)
+    assert CS.newest_success({**reg, "health": "WARNING"}, {"status": "HEALTHY"}) == ("2026-11-18T17:52:00Z", "PUBLICATION")
+
+
 def test_no_timestamps_stays_unknown():
     assert CS.newest_success({}) == (None, None)
     assert CS.publication_view({}) is None

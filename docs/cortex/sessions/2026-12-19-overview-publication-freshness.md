@@ -15,9 +15,9 @@ This shows the mechanism, not the live state: nobody has read `/brains/water-cla
 ## What it affected
 | Reader | Before | Now |
 |---|---|---|
-| `/control/orchestratorV1` (what Sector Ops mainly shows) | right since `newest_success` | same function, moved to `operational_truth.py` |
-| `/control/overview` `stale` | **wrong: STALE** | aged from the newest of the registry clock and a live, complete publication |
-| `/control/beta` `BRAIN_STALE` blocker (internal, pilot lakes) | **wrong for Clarity** | follows the overview. Wind is still stale, so no lake's beta verdict changes today |
+| `/control/orchestratorV1` (what Sector Ops mainly shows) | right for Clarity, but a failing Brain that still publishes could read FRESH | same function, moved to `operational_truth.py`; a publication counts only while the recorded health is HEALTHY or WARNING |
+| `/control/overview` `stale` | **wrong: STALE** | aged from the newest of the registry clock and a live, complete publication, by the same rule |
+| `/control/beta` `BRAIN_STALE` blocker (internal, pilot lakes) | **wrong for Clarity** | follows the overview. No lake's beta verdict changes: `SYNTHESIS_NOT_VALIDATED` blocks every lake while Sector Intelligence is NOT_VALIDATED |
 | Orchestrator log | "published state N h old" | "registry lastSuccessfulRun N h old" |
 
 ## Left alone on purpose
@@ -26,4 +26,7 @@ This shows the mechanism, not the live state: nobody has read `/brains/water-cla
 
 ## Follow-up for the Mac mini
 Pulse's `publication.engineRevision` is a hand-set label stamped on every Clarity artifact. The last update recorded on #51 is `sector-engine-00095-rax` (2026-11-13); the Engine now serves
-`sector-engine-00109-dar`. A new label would have changed the registry section and moved the clock, so the old clock suggests the label was not updated after the December deploys.
+`sector-engine-00109-dar`. A new label would have changed the registry section and moved the clock, so the clock standing since about 2026-11-30 01:53Z suggests the label was not updated after the December deploys. What changed the section on 11-30 is not known.
+
+## Review
+Round 1 (934811d8): 1 MEDIUM-HIGH (a failing run's publication would have read FRESH), fixed for both planes with tests; 3 LOW wording points, fixed.

@@ -123,7 +123,7 @@ def brain_summary(brain_id: str, reg: dict | None, health: dict | None, validati
     policy = OT.effective_policy(manifest_brain, reg) if manifest_brain is not None else OT.effective_policy(None, reg)
     # The newest of the registry's own lastSuccessfulRun and the Publisher's live record: an unchanged registry section is not republished, so its
     # lastSuccessfulRun stands still while the Brain's lake states keep publishing (Sector_Ops #51, 2026-12-19: Water Clarity read 456 h old).
-    last, basis = OT.newest_success(reg)
+    last, basis = OT.newest_success(reg, health)
     fresh = OT.verdict(policy, last_successful_run=last or (health or {}).get("lastSuccess"), now=now)
     if basis == "PUBLICATION" and policy.get("model") == "TIME":
         fresh["lastSuccessBasis"] = basis

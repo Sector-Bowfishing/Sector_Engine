@@ -172,7 +172,7 @@ def build_control_state(manifest: dict, mode: str, now: dt.datetime, *, registri
         bl = [d for d in bl if d["decision"] != "BLOCKED_POLICY" or d["trigger"] != "SCHEDULE"]
         for d in bl:
             blockers.append({"brainId": bid, "decision": d["decision"], "trigger": d["trigger"], "reason": d["reason"], "since": d.get("since")})
-        last_run, last_basis = newest_success(reg)
+        last_run, last_basis = newest_success(reg, h)
         ageh = age_hours(last_run, now) if last_run else None
         sh = (b.get("freshness") or {}).get("staleAfterHours")
         nd = (jobs.get((b.get("schedule") or {}).get("scheduler") or "", {}) or {}).get("nextScheduledAt") if enabled else None
