@@ -1,0 +1,267 @@
+{
+  "scoreVersion": "water-temp-score-v2",
+  "brainId": "water-temp",
+  "scale": 10,
+  "status": "ADOPTED",
+  "adopted": true,
+  "adoption": {
+    "approvedBy": "Michael Cather (owner)",
+    "approvedAt": "2026-12-18",
+    "replaces": "water-temp-level-ladder-v1 (FROZEN 3.0, Stage 3C.3 decision 2026-10-11, docs/brains/scoring/frozen-scores.json)",
+    "comparable": false,
+    "note": "A new rubric version. Its values are not comparable with the level ladder's 3.0 (CG-2.8-1). Adopting it, re-baselining Water Temp and publishing any value under it are each an owner approval (Cortex PROJECT.md section 7, scoring.md Gates).",
+    "approval": "Owner approval (Michael, 2026-12-18, chat: \"Yes, adopt v2 with the revision, publish no value yet\"), recorded on Sector_Ops #51 comment 7860639501",
+    "approvalRecord": "docs/cortex/approvals/water-temp-score-v2-2026-12-18.1.md",
+    "revision": 2,
+    "revisionHistory": [
+      {
+        "revision": 1,
+        "date": "2026-12-18",
+        "status": "DRAFT",
+        "sha256": "d5788f4851ae4e290a0d... (registered dry run used 9b17fb8a...; wording fix after review)",
+        "note": "seasonalBias pooled over held-back lake-nights (seasonMinimumLakeNights 300)"
+      },
+      {
+        "revision": 2,
+        "date": "2026-12-18",
+        "status": "ADOPTED",
+        "note": "seasonalBias = largest |median over lakes of the per-lake season bias|, so one odd water cannot zero the dimension (found after inspecting the dry run, recorded per RS-30, applied at adoption with Michael's approval). No other dimension, weight, step or gate changed."
+      }
+    ]
+  },
+  "statusNote": "ADOPTED 2026-12-18 as the Water Temperature Brain's scoring rubric (the measuring stick), replacing water-temp-level-ladder-v1; NOT PUBLISHED: see publication. Drafted 2026-12-18 at Michael's request (chat 2026-12-17); dry run WT-SCORE-V2-DRYRUN-1 (docs/brains/scoring/drafts/) gave a candidate 2.5/10 under revision 1, non-authoritative and not comparable with 3.0.",
+  "measurement": "DOMAIN_CAPABILITY",
+  "separationStatement": "This rubric measures prediction quality, validation and coverage of the Water Temperature Brain (SC-09 classes PRED, VAL, COV). It is shown beside, never mixed with, the Engine score, certification, readiness percentages, customer eligibility or the frozen level-ladder score (SC-15). A structural, runtime or operational change never moves it (SC-05).",
+  "whyForBowfishing": "Carp, buffalo and gar move shallow and spawn inside temperature bands a few degrees wide, so a bowfisher needs the Brain's number to be within about 2 C of the real water at the lakes they fish, for as many lakes as possible, tonight. The score asks three things: how close is the Brain's value to a real sensor on nights it was not tuned on, across every lake that has one; how many lakes get a real, fresh value at all; and, once the satellite test reports, how many sensorless lakes get a validated satellite-adjusted value. It does not ask whether four particular lakes have enough grab samples.",
+  "rules": {
+    "truth": "A real sensor in the lake itself: the lake's verified own sensor (publisher_live/customer_water_temp_own_sensors.json, verified=true), or any USGS 00010 instantaneous series at a site of type LK inside the lake's outline, or a USACE CWMS Temp-Water pool/forebay series of the lake's own project, or a TVA in-lake temperature series if TVA publishes one. River, tailwater, outflow and other-lake sites are never truth.",
+    "night": "The lake's night value on lake-local date D is the median of the readings whose local clock time (the offset the provider reports) is in [00:00, 04:00) on D, at least 3 readings; several series: median across the series that have a value; a night median outside -1..40 C is dropped and counted. It is paired with the Brain's value for D (in a dry run: production M0 from archived forcing; in production: the Brain's own modelCurrentF from a dry-run artifact, as WT-SAT-1 defines arm M).",
+    "heldBackNights": "A lake counts only if the model was not tuned on it: none of the lake's sensors is in the M0 calibration set (validation/campaign-2026-10-22/wt_w5_sensor_snapshot.json inM0CalibrationSet, plus any lake a record names as a calibration or regression-test lake). The rule is lake-level: a calibration-set lake is reported in a separate IN_SAMPLE table and never counted in a dimension, whatever the night's date (nights after the model's last calibration date, 2026-09-23 for surface-energy-balance-v2, are not treated as held back).",
+    "window": "Rolling: the 12 lake-local months ending 30 days before the scoring run (the archive lag). A dry run states its window.",
+    "perLakeMinimumNights": 60,
+    "perLakeMinimumRule": "A lake with fewer than perLakeMinimumNights paired held-back nights in the window is LEFT OUT: it is listed by name with its count and reason, and it does not enter any dimension or gate. It never caps or lowers the score.",
+    "sealedLakes": "A lake that an open pre-registered protocol holds out or trains on (today: the 10 WT-SAT-1 scored lakes and its 5 training lakes until WT-SAT-1 reports on 2027-05-07) is LEFT OUT and listed, and its files are not opened. So are the four protected lakes (Guntersville, Wheeler, Wilson, Pickwick) while their truth stays closed. When a protocol reports, its lakes join the next scoring run under the same rules.",
+    "lakeWeighting": "Equal-lake. sensorAccuracy uses the MEDIAN of per-lake RMSE so one odd water (a cold tailwater, a saline terminal lake) cannot sink the score; the equal-lake pooled RMSE and the all-nights RMSE are reported next to it.",
+    "reporting": "Every run states: lakesChecked (held-back, at or above the minimum), lakesLeftOut with a reason each, lakesInSample, the window, every input hash, and a cannotGradeDirectly list naming each UNKNOWN dimension and what would make it measurable.",
+    "seasonMinimumNightsPerLake": 20,
+    "seasonMinimumLakes": 5,
+    "seasonRule": "Revision 2. For each season (DJF, MAM, JJA, SON) and each checked lake, the lake's season bias is mean(model - obs) over its held-back nights in that season, counted only if the lake has at least seasonMinimumNightsPerLake such nights. A season is graded only if at least seasonMinimumLakes lakes qualify; its value is the MEDIAN of the qualifying lakes' season biases. seasonalBias is the largest |season value| over graded seasons; UNKNOWN when no season is graded. The pooled lake-night bias is reported beside it, never scored."
+  },
+  "dimensions": [
+    {
+      "id": "sensorAccuracy",
+      "label": "Median per-lake RMSE against in-lake sensors, held-back nights",
+      "class": "PRED",
+      "weight": 30,
+      "fact": "median over checked lakes of RMSE(model - sensor night median), C",
+      "scale": {
+        "kind": "steps",
+        "steps": [
+          [
+            1.5,
+            10
+          ],
+          [
+            2.0,
+            8
+          ],
+          [
+            2.5,
+            6
+          ],
+          [
+            3.0,
+            4
+          ],
+          [
+            4.0,
+            2
+          ]
+        ],
+        "above": 0
+      },
+      "why": "The charter's fit-for-purpose target is RMSE <= 2.0 C (half a species band): 2.0 earns 8 of 10. Measured on nights the model never saw, at every lake with a sensor, not on four lakes.",
+      "canMoveBy": "new held-back nights or lakes; a model change that is independently validated. Never by a download alone."
+    },
+    {
+      "id": "fitForPurposeShare",
+      "label": "Share of checked lakes with RMSE <= 2.0 C",
+      "class": "PRED",
+      "weight": 15,
+      "fact": "lakes with RMSE <= 2.0 C / lakes checked",
+      "scale": "share x 10",
+      "why": "A good median can hide a third of lakes the Brain gets wrong. This counts how many lakes are actually fit for the species rules."
+    },
+    {
+      "id": "seasonalBias",
+      "label": "Largest seasonal bias (median over lakes of the per-lake model - sensor bias) over graded seasons",
+      "class": "PRED",
+      "weight": 10,
+      "fact": "max over graded seasons of |median over qualifying lakes of mean(model - obs) in that season| (rules.seasonRule)",
+      "scale": {
+        "kind": "steps",
+        "steps": [
+          [
+            0.5,
+            10
+          ],
+          [
+            1.0,
+            7
+          ],
+          [
+            1.5,
+            4
+          ]
+        ],
+        "above": 0
+      },
+      "why": "Gap WATER-CAL-001: a spring-cold or autumn-warm model moves the spawn window the wrong way. Median over lakes (revision 2) so one odd water (a cold tailwater) cannot zero the dimension. UNKNOWN when no season is graded."
+    },
+    {
+      "id": "bandCalibration",
+      "label": "80% band coverage of the Brain's published uncertainty band, held-back nights",
+      "class": "VAL",
+      "weight": 10,
+      "fact": "share of held-back lake-nights inside the published 80% band",
+      "scale": {
+        "kind": "ranges",
+        "ranges": [
+          [
+            0.75,
+            0.85,
+            10
+          ],
+          [
+            0.7,
+            0.9,
+            6
+          ],
+          [
+            0.65,
+            0.95,
+            3
+          ]
+        ],
+        "outside": 0
+      },
+      "why": "Charter target: a stated 80% range must hold the truth about 80% of the time (gap WATER-UNC-001). UNKNOWN while the Brain publishes no band (the app shows Estimate with no range); it is never scored against a private or unpublished band."
+    },
+    {
+      "id": "validationBreadth",
+      "label": "Lakes actually checked",
+      "class": "VAL",
+      "weight": 10,
+      "fact": "count of held-back lakes at or above the per-lake minimum",
+      "scale": {
+        "kind": "breadth",
+        "steps": [
+          [
+            80,
+            10
+          ],
+          [
+            40,
+            8
+          ],
+          [
+            20,
+            6
+          ],
+          [
+            10,
+            4
+          ],
+          [
+            5,
+            2
+          ]
+        ],
+        "below": 0
+      },
+      "why": "Michael's rule: a score must not hinge on two or four lakes when there are hundreds. Breadth earns points on its own and is reported as a plain count."
+    },
+    {
+      "id": "observedCoverage",
+      "label": "Directory lakes with a fresh value measured by the lake's own verified sensor",
+      "class": "COV",
+      "weight": 10,
+      "fact": "lakes whose published state is kind=measured from a verified own sensor and fresh / directory lake count",
+      "scale": "coverage ladder (scoring.py: >0 -> 1; >= 5% -> 2; 10% -> 3; 25% -> 5; 50% -> 7; 75% -> 9; 90% -> 10)",
+      "why": "A measured value is what a bowfisher trusts most. Counting it fleet-wide rewards each new in-lake sensor binding (#319 added 24)."
+    },
+    {
+      "id": "freshValueCoverage",
+      "label": "Directory lakes with any fresh real value (measured or modelled; not stale, not UNKNOWN)",
+      "class": "COV",
+      "weight": 10,
+      "fact": "lakes whose published state is fresh by the Brain's stale rule / directory lake count",
+      "scale": "coverage ladder",
+      "why": "Michael's second ask: the share of lakes that get a real value at all. A lake whose state is stale or UNKNOWN does not count, so a Brain that runs for five lakes scores five lakes."
+    },
+    {
+      "id": "satelliteCoverage",
+      "label": "Sensorless lakes with a validated satellite-adjusted value",
+      "class": "COV",
+      "weight": 5,
+      "fact": "lakes with no in-lake sensor that get a satellite-nudged value under an INDEPENDENTLY_VALIDATED method / sensorless lakes",
+      "scale": "coverage ladder; UNKNOWN until WT-SAT-1 reports; 0 (measured) if WT-SAT-1 FAILs and no other validated method exists",
+      "why": "Most Sector lakes have no sensor. The satellite test (WT-SAT-1, result 2027-05-07) decides whether a satellite value is real enough to count. Until then this is UNKNOWN, excluded from completeness, never typed."
+    }
+  ],
+  "gates": [
+    {
+      "id": "breadth",
+      "when": "fewer than minLakesChecked held-back lakes reach the per-lake minimum",
+      "minLakesChecked": 10,
+      "cap": 5.0,
+      "why": "Below ten lakes an accuracy figure is an anecdote. This is the only accuracy-related gate, and it is about count, not about which lakes."
+    },
+    {
+      "id": "publication",
+      "when": "no directory lake has a fresh real value",
+      "cap": 3.0,
+      "why": "A Brain that publishes nothing fresh serves no bowfisher, whatever its accuracy on paper."
+    },
+    {
+      "id": "integrity",
+      "when": "any dimension value is typed rather than computed or recorded from a named fact",
+      "cap": null,
+      "action": "REFUSE_TO_PUBLISH",
+      "why": "SC-11: a typed constant is never a result."
+    }
+  ],
+  "unknownPolicy": "A dimension whose fact is not measurable at scoring time is UNKNOWN: it contributes 0 and is excluded from completenessPct, which is shown with the score. Missing evidence is never scored as 0 (SC-14). RECORDED values name the record and its date, and the live node is marked NOT_VERIFIED until read.",
+  "freshnessAtScoringTime": "Coverage dimensions judge each lake's published state when the scorer runs, by the Brain's own stale rule (WATER_TEMP_BRAIN.md vocabularies). Accuracy dimensions use the rolling window in rules.window.",
+  "evidence": {
+    "file": "docs/brains/scoring/evidence/water-temp-score-v2-evidence.json: not yet created. No evidence run under the adopted rubric has been registered; the only run is the revision-1 dry run docs/brains/scoring/drafts/WT-SCORE-V2-DRYRUN-1.result.json. The first authoritative run needs RS-18 registration on #51 and the shared run ledger (RS-45).",
+    "producer": "a pre-registered, read-only runner, tools/research/water_temp_score_v2_dryrun.py for dry runs and evidence runs alike, computes the metrics and writes the evidence file with every input hash and authoritative: false; it never writes a score block. Only the shared scorer (SC-04) turns an evidence file into a score block, and only once publication under this rubric is approved.",
+    "cadence": "accuracy: once per season, under a registered protocol; coverage: every scorer run from published state"
+  },
+  "movesUp": [
+    "more in-lake sensors bound and verified (observedCoverage, validationBreadth)",
+    "the Brain running fresh for every directory lake (freshValueCoverage)",
+    "WT-SAT-1 PASS and a validated satellite method (satelliteCoverage)",
+    "a published, calibrated uncertainty band (bandCalibration)",
+    "a model change that is INDEPENDENTLY_VALIDATED on held-back nights (sensorAccuracy, fitForPurposeShare, seasonalBias)",
+    "protocols reporting (WT-SAT-1, protected truth): their lakes join the checked set"
+  ],
+  "cannotCount": [
+    "grab-sample casts at the four protected lakes as a gate on the whole score (they may join as sensor lakes only if a sensor exists)",
+    "the directory itself, Ops pages, documentation, certification, readiness percentages",
+    "a download, a packaging step or a structural change with no new accuracy evidence",
+    "any value for a WT-SAT-1 lake before WT-SAT-1 reports",
+    "a private or unpublished band",
+    "owner-collected field readings as a requirement (optional evidence only, RS-39)"
+  ],
+  "cannotGradeDirectlyToday": [
+    "bandCalibration: the Brain publishes no band",
+    "satelliteCoverage: WT-SAT-1 reports 2027-05-07",
+    "observedCoverage and freshValueCoverage live values: need a read of /lakes/*/states/waterTemp (credentialed RTDB read, owner approval); the dry run uses recorded facts",
+    "TVA and CWMS gauges: no TVA in-lake temperature series is bound in the Engine, and CWMS night data for Dworshak and Lake Union is not in the local research home; they are left out of the dry run and named"
+  ],
+  "publication": {
+    "status": "NOT_PUBLISHED",
+    "note": "No value is published under this rubric. /scores/water-temp keeps publishing water-temp-level-ladder-v1 = 3.0 (FROZEN) from frozen-scores.json, verbatim, until Michael separately approves publishing a value under water-temp-score-v2 (Cortex PROJECT.md section 7). No scorer loads this file: jobs/brain-scores/score_brains.py takes water-temp from frozen-scores.json and sector_brain_platform/scoring.py has no Water Temp v2 scorer. The score baseline (verification/integration/score_baseline.py) records this file's hash so it cannot change unnoticed."
+  }
+}
