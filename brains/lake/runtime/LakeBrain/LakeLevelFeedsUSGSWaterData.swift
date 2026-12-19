@@ -720,7 +720,8 @@ struct LakeUSGSWaterDataClient: Sendable {
     }
 
     /// Why an answer has no readings: the series the site lists for this parameter (with their start and end), or the parameters it
-    /// lists instead. One request, 5 s, no retry and not counted as rate limiting, so explaining cannot turn shadow off.
+    /// lists instead. One request, 5 s, no retry and not counted as rate limiting. Waiting for it counts
+    /// towards the read's deadline and the run's waiting budget, like the read itself.
     func explainEmpty(site: String, parameter: String) async -> LakeUSGSSeriesEvidence {
         var quiet = self
         quiet.retries429 = 0
@@ -946,7 +947,8 @@ enum LakeUSGSShadow {
 
     /// What a live disagreement was made of, or nil when there is nothing to explain. `legacyExplained=n/m`: how many of legacy's `m`
     /// readings (at times v1 also has) equal a reading of SOME v1 series. Legacy merges a site's series and v1 reads one of them, so
-    /// `m/m` while no single series matches means legacy mixed them; less than `m/m` means the two services hold different values.
+    /// `m/m` while no single series matches means legacy mixed them; less than `m/m` means either that the two
+    /// services hold different values or that legacy joined a series v1 did not return; the line cannot tell those two apart.
     static func describe(_ e: LakeUSGSSeriesEvidence?, verdict: Verdict, legacy: FeedResult, tolerance: Double = 0.01) -> String? {
         guard verdict.verdict == "disagree", let e else { return nil }
         let l = legacy.observations
