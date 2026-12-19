@@ -20,4 +20,6 @@ Cortex tooling was not available in this cloud session (`CORTEX_HOME` unset), so
 - Tests use a fake `gcloud` only. The first real run is the proof.
 
 ## Review
+Round 2 (ed6834ce): no runtime defect; the step summary row overstated the memory carry for older commits, fixed.
+
 Round 1 (865127ee): no runtime defect; 2 MEDIUM, 4 LOW. Fixed: the wrong statements about what has happened and what the next deploy does, the test path filter and two doc gaps. Left: the CPU limit above.
