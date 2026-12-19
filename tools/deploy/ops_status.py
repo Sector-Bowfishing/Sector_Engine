@@ -49,7 +49,7 @@ FAIL_SHAPES = (
 BRAIN_FAILED = re.compile(r"^✗ ([a-z0-9-]{1,40}) \[([A-Z_]{1,30})\]")
 EXC_FRAME = re.compile(r'File "[^"\n]*?([A-Za-z0-9_]{1,60}\.py)", line (\d{1,6}), in ([A-Za-z0-9_<>]{1,60})')
 EXC_CLASS = re.compile(r"(?:[A-Za-z_][A-Za-z0-9_]*\.)*([A-Z][A-Za-z]{0,58}(?:Error|Exception|Timeout|Disconnected|Exit|Interrupt|Iteration))(?=:|$)")
-TRACEBACK = "Traceback (most recent call last)"
+TRACEBACK = "Traceback (most recent call last):"
 PROFILE_PHASE = re.compile(r"^\[cycle-profile\] phase (\{.*\})\s*$")
 PROFILE_NUMBERS = ("seconds", "selfPeakMiB", "childPeakMiB", "rssMiB", "cgroupPeakMiB")
 SCHEDULE_MINUTE = int(os.environ.get("OPS_STATUS_SCHEDULE_MINUTE", "50"))   # brain-orchestrator runs `50 * * * *` UTC
