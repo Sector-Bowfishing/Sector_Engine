@@ -144,14 +144,16 @@ public final class PublicLakeLevelFeeds: LakeLevelFeeds, @unchecked Sendable {
             guard LakeFleetClients.usgsElevationParams.contains(p) else { return .failed("USGS \(p) is not a lake elevation parameter (gage height is not an elevation)") }
             let site = ref.station
             let client = fleet.waterData
+            let explain = fleet.usgsMode == .shadow
             return await LakeUSGSRouting.run(fleet.usgsMode, governor: fleet.shadowGovernor,
                 legacy: { await usgs(site: site, parameter: p, hours: hours) },
-                v1: { await client.recentLevel(site: site, parameter: p, hours: hours) },
+                v1: { await client.recentLevel(site: site, parameter: p, hours: hours, explain: explain) },
                 adopt: { $0.result },
                 compare: { l, o in
                     guard let o else { return LakeUSGSShadow.line(site: site, param: p, kind: "live", .timeout(legacyN: l.observations.count)) }
-                    return LakeUSGSShadow.line(site: site, param: p, kind: "live",
-                                               LakeUSGSShadow.compareLive(legacy: l, ogc: o.result, ogcFailure: o.failure), qualifiers: o.qualifiers)
+                    let verdict = LakeUSGSShadow.compareLive(legacy: l, ogc: o.result, ogcFailure: o.failure)
+                    return LakeUSGSShadow.line(site: site, param: p, kind: "live", verdict, qualifiers: o.qualifiers,
+                                               series: LakeUSGSShadow.describe(o.evidence, verdict: verdict, legacy: l))
                 },
                 log: fleet.shadowLog)
         case .a2w: return await fleet.a2wRecent(ref)

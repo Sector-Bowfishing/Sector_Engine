@@ -327,10 +327,25 @@ struct LakeUSGSV1Read: Sendable {
     var result: FeedResult
     var qualifiers: [String: Int] = [:]
     var failure: LakeUSGSReadFailure?
+    /// Shadow only (`recentLevel(explain: true)`): what the answer was made of, so a disagreement can be explained from its log line.
+    var evidence: LakeUSGSSeriesEvidence?
 
     static func failed(_ f: LakeUSGSReadFailure, _ message: String) -> LakeUSGSV1Read {
         LakeUSGSV1Read(result: .failed(message), failure: f)
     }
+}
+
+/// The series behind one live v1 answer. It explains a disagreement; it never changes which series is read or what is compared.
+struct LakeUSGSSeriesEvidence: Equatable, Sendable {
+    struct Series: Equatable, Sendable {
+        var id: String
+        /// nil when the metadata was not read (one series needs none).
+        var meta: LakeUSGSWaterDataClient.SeriesMeta?
+        var observations: [LevelObservation]
+    }
+    var series: [Series] = []
+    /// Why there is nothing to show, or what else the site serves (an answer with no readings).
+    var note: String?
 }
 
 /// One history read from the v1 API. `levels` nil = refused or failed (`failure` says why). `droppedStatistics`: statistics of a
@@ -383,7 +398,7 @@ struct LakeUSGSWaterDataClient: Sendable {
     static let pageLimit = 10_000
     static let observationProperties =
         "time_series_id,monitoring_location_id,parameter_code,statistic_id,time,value,unit_of_measure,approval_status,qualifier"
-    static let metadataProperties = "monitoring_location_id,parameter_code,statistic_id,computation_period_identifier,primary,sublocation_identifier"
+    static let metadataProperties = "monitoring_location_id,parameter_code,statistic_id,computation_period_identifier,primary,sublocation_identifier,begin"
 
     typealias Transport = @Sendable (_ url: String, _ headers: [String: String], _ timeout: TimeInterval) async -> LakeFeedHTTP.Response?
     typealias ReadFailure = LakeUSGSReadFailure
@@ -455,6 +470,11 @@ struct LakeUSGSWaterDataClient: Sendable {
     static func metadataURL(site: String, parameter: String, statistic: String) -> String {
         url("time-series-metadata", [("monitoring_location_id", locationId(site)), ("parameter_code", parameter),
                                      ("statistic_id", statistic), ("limit", "100"), ("properties", metadataProperties)])
+    }
+
+    /// Every series of the site, with every property (`explainEmpty`): no `properties` list, so no name can be refused.
+    static func siteSeriesURL(site: String) -> String {
+        url("time-series-metadata", [("monitoring_location_id", locationId(site)), ("limit", "500")])
     }
 
     static func locationURL(site: String) -> String {
@@ -587,6 +607,9 @@ struct LakeUSGSWaterDataClient: Sendable {
         var computationPeriod: String?
         var primary: String?
         var sublocation: String?
+        var parameter: String? = nil
+        var begin: String? = nil
+        var end: String? = nil
     }
 
     static func parseMetadata(_ data: Data) -> [SeriesMeta]? {
@@ -596,7 +619,8 @@ struct LakeUSGSWaterDataClient: Sendable {
             guard let id = f["id"] as? String else { return nil }
             let p = (f["properties"] as? [String: Any]) ?? [:]
             return SeriesMeta(id: id, statistic: p["statistic_id"] as? String, computationPeriod: p["computation_period_identifier"] as? String,
-                              primary: p["primary"] as? String, sublocation: p["sublocation_identifier"] as? String)
+                              primary: p["primary"] as? String, sublocation: p["sublocation_identifier"] as? String,
+                              parameter: p["parameter_code"] as? String, begin: p["begin"] as? String, end: p["end"] as? String)
         }
     }
 
@@ -615,27 +639,33 @@ struct LakeUSGSWaterDataClient: Sendable {
     /// The rows of the one series of `parameter` at `site` the binding means. `.single`: more than one series is refused.
     /// `.primary`: one series, else the single series `time-series-metadata` marks Primary, else refused. Never merged.
     func select(_ rows: [Row], site: String, parameter: String, pick: Pick, label: String, timeout: TimeInterval) async -> Result<[Row], ReadFailure> {
+        await selectWithMetadata(rows, site: site, parameter: parameter, pick: pick, label: label, timeout: timeout).picked
+    }
+
+    /// `select`, with the series metadata it read on the way (empty when one series needed none, or when the metadata read failed).
+    func selectWithMetadata(_ rows: [Row], site: String, parameter: String, pick: Pick, label: String,
+                            timeout: TimeInterval) async -> (picked: Result<[Row], ReadFailure>, metadata: [SeriesMeta]) {
         let mine = rows.filter { $0.parameter == parameter && ($0.location.isEmpty || $0.location == Self.locationId(site)) }
         let ids = Array(Set(mine.map(\.seriesId))).sorted()
-        if ids.count <= 1 { return .success(mine) }
+        if ids.count <= 1 { return (.success(mine), []) }
         if pick == .single {
-            return .failure(ReadFailure(.severalSeries, "\(ids.count) \(label) series at this site (sub-locations); the binding cannot tell which is the lake"))
+            return (.failure(ReadFailure(.severalSeries, "\(ids.count) \(label) series at this site (sub-locations); the binding cannot tell which is the lake")), [])
         }
         let data: Data
         switch await fetch(Self.metadataURL(ids: ids), timeout: timeout) {
         case .failed(let f):
-            return .failure(ReadFailure(.metadataUnreadable, "\(ids.count) \(label) series at this site and time-series-metadata failed (\(f.code.rawValue): \(f.why)); refused rather than merged"))
+            return (.failure(ReadFailure(.metadataUnreadable, "\(ids.count) \(label) series at this site and time-series-metadata failed (\(f.code.rawValue): \(f.why)); refused rather than merged")), [])
         case .ok(let d): data = d
         }
         guard let meta = Self.parseMetadata(data) else {
             let inner = Self.unreadable(data)
-            return .failure(ReadFailure(.metadataUnreadable, "\(ids.count) \(label) series at this site and time-series-metadata unreadable (\(inner.code.rawValue): \(inner.why)); refused rather than merged"))
+            return (.failure(ReadFailure(.metadataUnreadable, "\(ids.count) \(label) series at this site and time-series-metadata unreadable (\(inner.code.rawValue): \(inner.why)); refused rather than merged")), [])
         }
         let primaries = meta.filter { ids.contains($0.id) && $0.primary == "Primary" }.map(\.id)
         guard primaries.count == 1, let chosen = primaries.first else {
-            return .failure(ReadFailure(.ambiguousPrimary, "\(ids.count) \(label) series at this site, \(primaries.count) marked Primary; ambiguous, refused rather than merged"))
+            return (.failure(ReadFailure(.ambiguousPrimary, "\(ids.count) \(label) series at this site, \(primaries.count) marked Primary; ambiguous, refused rather than merged")), meta)
         }
-        return .success(mine.filter { $0.seriesId == chosen })
+        return (.success(mine.filter { $0.seriesId == chosen }), meta)
     }
 
     static func observations(_ rows: [Row]) -> [LevelObservation] {
@@ -653,18 +683,57 @@ struct LakeUSGSWaterDataClient: Sendable {
 
     // MARK: Live lake elevation (legacy `/nwis/iv/?period=PT{h}H`)
 
-    func recentLevel(site: String, parameter: String, hours: Int) async -> LakeUSGSV1Read {
+    /// `explain` (shadow only) also returns the series the answer was made of. It costs one more request, and only when the answer has
+    /// no readings at all.
+    func recentLevel(site: String, parameter: String, hours: Int, explain: Bool = false) async -> LakeUSGSV1Read {
         let url = Self.continuousURL(site: site, parameter: parameter, time: "PT\(max(1, hours))H")
         switch await paged(url, timeout: 60) {
         case .failure(let e): return .failed(e, "USGS \(site) \(parameter) unreachable (Water Data API: \(e.why))")
         case .success(let rows):
-            switch await select(rows, site: site, parameter: parameter, pick: .primary, label: parameter, timeout: 60) {
-            case .failure(let e): return .failed(e, "USGS \(site) \(parameter): \(e.why)")
+            let (selection, metadata) = await selectWithMetadata(rows, site: site, parameter: parameter, pick: .primary, label: parameter, timeout: 60)
+            var read: LakeUSGSV1Read
+            switch selection {
+            case .failure(let e): read = .failed(e, "USGS \(site) \(parameter): \(e.why)")
             case .success(let picked):
                 let obs = Self.observations(picked)
-                guard !obs.isEmpty else { return .failed(ReadFailure(.noReadings, "no readings"), "USGS \(site) \(parameter): no readings") }
-                return LakeUSGSV1Read(result: FeedResult(observations: LakeLevelSeries.merge(obs), error: nil), qualifiers: Self.qualifierCounts(picked))
+                read = obs.isEmpty ? .failed(ReadFailure(.noReadings, "no readings"), "USGS \(site) \(parameter): no readings")
+                    : LakeUSGSV1Read(result: FeedResult(observations: LakeLevelSeries.merge(obs), error: nil), qualifiers: Self.qualifierCounts(picked))
             }
+            if explain {
+                if rows.isEmpty {
+                    read.evidence = await explainEmpty(site: site, parameter: parameter)
+                } else {
+                    read.evidence = Self.evidence(rows, site: site, parameter: parameter, metadata: metadata)
+                }
+            }
+            return read
+        }
+    }
+
+    /// The rows of `parameter` at `site`, split by series (the same rows `select` chooses from).
+    static func evidence(_ rows: [Row], site: String, parameter: String, metadata: [SeriesMeta]) -> LakeUSGSSeriesEvidence {
+        let mine = rows.filter { $0.parameter == parameter && ($0.location.isEmpty || $0.location == locationId(site)) }
+        let bySeries = Dictionary(grouping: mine, by: \.seriesId)
+        return LakeUSGSSeriesEvidence(series: bySeries.keys.sorted().map { id in
+            LakeUSGSSeriesEvidence.Series(id: id, meta: metadata.first { $0.id == id }, observations: LakeLevelSeries.merge(observations(bySeries[id] ?? [])))
+        })
+    }
+
+    /// Why an answer has no readings: the series the site lists for this parameter (with their start and end), or the parameters it
+    /// lists instead. One request, 5 s, no retry and not counted as rate limiting. Waiting for it counts
+    /// towards the read's deadline and the run's waiting budget, like the read itself.
+    func explainEmpty(site: String, parameter: String) async -> LakeUSGSSeriesEvidence {
+        var quiet = self
+        quiet.retries429 = 0
+        quiet.onRateLimited = {}
+        switch await quiet.fetch(Self.siteSeriesURL(site: site), timeout: 5) {
+        case .failed(let f): return LakeUSGSSeriesEvidence(note: "metadata \(f.code.rawValue)")
+        case .ok(let data):
+            guard let meta = Self.parseMetadata(data) else { return LakeUSGSSeriesEvidence(note: "metadata \(Self.unreadable(data).code.rawValue)") }
+            let mine = meta.filter { $0.parameter == parameter }.sorted { $0.id < $1.id }
+            if !mine.isEmpty { return LakeUSGSSeriesEvidence(series: mine.map { .init(id: $0.id, meta: $0, observations: []) }) }
+            let others = Set(meta.compactMap(\.parameter)).sorted()
+            return LakeUSGSSeriesEvidence(note: others.isEmpty ? "site lists no series" : "\(parameter) not listed; site lists \(others.joined(separator: " "))")
         }
     }
 
@@ -847,10 +916,10 @@ enum LakeUSGSShadow {
         return t.isEmpty ? "-" : t
     }
 
-    /// A quoted value with `\`, `"` and line breaks escaped, at most 240 characters.
-    static func quoted(_ s: String) -> String {
+    /// A quoted value with `\`, `"` and line breaks escaped, at most `limit` characters.
+    static func quoted(_ s: String, limit: Int = 240) -> String {
         var out = ""
-        for c in s.prefix(240) {
+        for c in s.prefix(limit) {
             switch c {
             case "\\": out += "\\\\"
             case "\"": out += "\\\""
@@ -864,7 +933,7 @@ enum LakeUSGSShadow {
     }
 
     static func line(site: String, param: String, kind: String, _ v: Verdict, qualifiers: [String: Int] = [:],
-                     dropped: [String: String] = [:]) -> String {
+                     dropped: [String: String] = [:], series: String? = nil) -> String {
         var s = "[usgs-shadow] site=\(token(site)) param=\(token(param)) kind=\(token(kind)) verdict=\(token(v.verdict)) reason=\(token(v.reason))"
         s += " legacyN=\(v.legacyN) ogcN=\(v.ogcN)"
         s += " maxAbsDelta=" + (v.maxAbsDelta.map { String(format: "%.3f", $0) } ?? "-")
@@ -872,9 +941,46 @@ enum LakeUSGSShadow {
         if !qualifiers.isEmpty { s += " ogcQualifiers=" + qualifiers.sorted { $0.key < $1.key }.map { "\(token($0.key)):\($0.value)" }.joined(separator: ",") }
         if !dropped.isEmpty { s += " ogcDroppedStats=" + dropped.sorted { $0.key < $1.key }.map { "\(token($0.key)):\(token($0.value))" }.joined(separator: ",") }
         if let d = v.detail { s += " ogcWhy=" + quoted(d) }
+        if let series { s += " ogcSeries=" + quoted(series, limit: 1200) }
         return s
     }
 
+    /// What a live disagreement was made of, or nil when there is nothing to explain. `legacyExplained=n/m`: how many of legacy's `m`
+    /// readings (at times v1 also has) equal a reading of SOME v1 series. Legacy merges a site's series and v1 reads one of them, so
+    /// `m/m` while no single series matches means legacy mixed them; less than `m/m` means either that the two
+    /// services hold different values or that legacy joined a series v1 did not return; the line cannot tell those two apart.
+    static func describe(_ e: LakeUSGSSeriesEvidence?, verdict: Verdict, legacy: FeedResult, tolerance: Double = 0.01) -> String? {
+        guard verdict.verdict == "disagree", let e else { return nil }
+        let l = legacy.observations
+        func matches(_ a: Double, _ b: Double) -> Bool { abs(a - b) <= tolerance + 1e-9 }
+        var seen: Set<Date> = [], explained: Set<Date> = []
+        var parts: [String] = []
+        let iso = ISO8601DateFormatter()
+        for s in e.series {
+            let values = Dictionary(s.observations.map { ($0.at, $0.ft) }, uniquingKeysWith: { _, b in b })
+            var common = 0, same = 0
+            var worst = 0.0
+            for x in l {
+                guard let v = values[x.at] else { continue }
+                common += 1
+                seen.insert(x.at)
+                worst = max(worst, abs(v - x.ft))
+                if matches(v, x.ft) { same += 1; explained.insert(x.at) }
+            }
+            var p = "\(token(String(s.id.prefix(8)))) n=\(s.observations.count)"
+            if let last = s.observations.last { p += " last=\(iso.string(from: last.at)) ft=" + String(format: "%.2f", last.ft) }
+            if common > 0 { p += " same=\(same)/\(common) maxDelta=" + String(format: "%.3f", worst) }
+            if let m = s.meta {
+                p += " primary=\(token(m.primary ?? "none")) sub=\(token(m.sublocation ?? "none")) begin=\(token(m.begin ?? ""))"
+                if let end = m.end { p += " end=\(token(end))" }
+                if let stat = m.statistic { p += " stat=\(token(stat))" }
+            }
+            parts.append(p)
+        }
+        if !seen.isEmpty { parts.insert("legacyExplained=\(explained.count)/\(seen.count)", at: 0) }
+        if let n = e.note { parts.append(n) }
+        return parts.isEmpty ? nil : parts.joined(separator: "; ")
+    }
 
     /// Live series: same latest timestamp or OGC newer by ≤ 2 h; the value at legacy's latest timestamp within `tolerance`; ≥ 99 % of
     /// common timestamps within `tolerance`. A failed legacy read never counts against OGC.
