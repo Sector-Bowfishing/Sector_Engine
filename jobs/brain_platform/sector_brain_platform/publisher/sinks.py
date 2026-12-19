@@ -12,15 +12,19 @@ WRITE_SHAPED = ("update", "patch", "put", "set", "delete", "write", "commit")
 
 
 class ShadowSink:
-    """Collects (plan, record) pairs. Never performs I/O. `live_mutations` is a constant, not a counter that could be bumped."""
+    """Collects (plan, record) pairs. Never performs I/O. `live_mutations` is a constant, not a counter that could be bumped.
+    keep_plans=False accepts exactly the same but keeps nothing: the Orchestrator never reads `submitted`, and a plan holds its artifact's full
+    values, so a dry cycle (which shadows all published history) held all of them until it was killed for memory (Sector_Ops #51, 2026-12-19)."""
     live = False
     live_mutations = 0
 
-    def __init__(self):
+    def __init__(self, keep_plans: bool = True):
+        self._keep = keep_plans
         self.submitted: list[tuple[UpdatePlan, dict]] = []
 
     def submit(self, plan: UpdatePlan, record: dict) -> dict:
-        self.submitted.append((plan, record))
+        if self._keep:
+            self.submitted.append((plan, record))
         return {"live": False, "accepted": True, "publishId": record["publishId"], "paths": plan.path_count}
 
 

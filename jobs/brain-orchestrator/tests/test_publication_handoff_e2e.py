@@ -141,3 +141,8 @@ def test_a_crash_between_request_and_ledger_does_not_make_a_second_request(stack
     with pytest.raises(ValueError):
         PR.RequestHandoff(orchestrator_view(stack.rig.store), {}, "o", lambda: dt.datetime(2026, 11, 2, tzinfo=dt.timezone.utc)).submit(ref)   # not CENTRAL
     assert uuid4(2001) == ref.artifact_id
+
+
+def test_the_orchestrators_shadow_publisher_keeps_no_plans():
+    from sector_brain_platform.publisher import MemoryObjectStore
+    assert OR.build_shadow_publisher(MemoryObjectStore()).sink._keep is False                  # Sector_Ops #51, 2026-12-19: kept plans filled the job's memory

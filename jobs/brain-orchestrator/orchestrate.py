@@ -405,7 +405,7 @@ def build_shadow_publisher(store):
     from sector_brain_platform.publisher import ShadowPublisher, ShadowSink, PublishHistory, PublisherMode, default_registry, publisher_view
     from sector_brain_platform.publisher.storage import OverlayObjectStore
     # reads the real artifacts and history; its own records stay in memory (the Orchestrator may not write publishes/, and a shadow verdict is never a publication)
-    return ShadowPublisher(default_registry(), PublishHistory(publisher_view(OverlayObjectStore(store))), ShadowSink(), mode=PublisherMode.SHADOW)
+    return ShadowPublisher(default_registry(), PublishHistory(publisher_view(OverlayObjectStore(store))), ShadowSink(keep_plans=False), mode=PublisherMode.SHADOW)
 
 
 def build_live_publisher(store):

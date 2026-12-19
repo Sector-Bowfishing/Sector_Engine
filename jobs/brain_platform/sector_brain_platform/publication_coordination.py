@@ -359,7 +359,9 @@ class PublicationCoordinator:
                             continue
                         # digest and matching fields only: keeping every artifact's bytes held a Brain's whole history in memory and the
                         # job was killed at its limit (Sector_Ops #51, 2026-12-19)
-                        found.append((k, sha256_ref(data), {f: lin[f] for f in ("executionId", "generatedAt", "artifactId", "artifactSchema") if f in lin}))
+                        if isinstance(lin, dict):                                             # any other shape is kept as it is: matching handles it as before
+                            lin = {f: lin[f] for f in ("executionId", "generatedAt", "artifactId", "artifactSchema") if f in lin}
+                        found.append((k, sha256_ref(data), lin))
                 index[brain] = found
             return index[brain]
         for ex in executions or []:
