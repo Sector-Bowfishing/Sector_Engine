@@ -97,7 +97,7 @@ class LivePublisher:
         kw = dict(mode=PublisherMode.DRY_RUN, clock=clock, id_factory=id_factory, release_resolver=release_resolver)
         live_view = _LiveHistory(history.store)
         self._shadow = ShadowPublisher(registry, live_view, ShadowSink(), **kw)
-        self._raised = {}                             # brain -> the artifact whose publish last raised in this instance (one pass)
+        self._raised = {}                             # brain -> the artifacts whose publish raised in this instance (one pass)
         self._rb_shadow = _RollbackShadow(registry, _NoBaselineHistory(history.store), ShadowSink(), **kw)
 
     # ------------------------------------------------------------------------------------------------------------------------------------
@@ -105,7 +105,7 @@ class LivePublisher:
         try:
             return self._run(ref, apply=True)
         except Exception:
-            self._raised[ref.brain_id] = ref.artifact_id
+            self._raised.setdefault(ref.brain_id, set()).add(ref.artifact_id)
             raise
 
     def dry_run(self, ref: ArtifactRef) -> LivePublishResult:
@@ -143,7 +143,8 @@ class LivePublisher:
 
     def _settle(self, ref, now):
         """Before an artifact is judged: if a storage error kept the publication that is live NOW from moving every baseline head, move the missing ones. Returns why the
-        artifact must wait, or None. Writes only heads, never the database; a publication that was undone is not the live one, so it is left alone."""
+        artifact must wait, or None. Writes only heads, never the database. "Live" is what the `publication` node names: a rolled-back publication is not, but one whose
+        data was put back by hand under an unchanged node still is, exactly as if its heads had moved at once."""
         brain = ref.brain_id
         pub_key = f"brains/{brain}/publication"
         live = self.rtdb.get(pub_key)
@@ -153,7 +154,7 @@ class LivePublisher:
             return None
         rec = self.history.get_record(brain, publish_id)
         if rec is None:                                                                 # applied, but its record could not be stored: its own request is retried
-            return f"{live.get('artifactId')} failed part-way in this pass; it is retried on the next one" if self._raised.get(brain) == live.get("artifactId") else None
+            return f"{live.get('artifactId')} failed part-way in this pass; it is retried on the next one" if live.get("artifactId") in self._raised.get(brain, ()) else None
         if not self._missing_heads(brain, rec):
             return None
         try:

@@ -14,6 +14,7 @@ from sector_brain_platform import execution_control as EC
 from sector_brain_platform import publication_requests as PR
 from sector_brain_platform.publisher import PublishHistory, default_registry
 from sector_brain_platform.publisher.storage import AccessDenied, StorageError, orchestrator_view
+from sector_brain_platform.publisher_live import locks as LK
 from sector_brain_platform.publisher_live.authorization import BrainAuthorization, LiveAuthorization
 from sector_brain_platform.publisher_live.publisher import LivePublisher
 
@@ -224,7 +225,7 @@ def test_while_storage_still_fails_the_next_artifact_waits_without_a_record(tmp_
 
 @pytest.mark.parametrize("nth,third_result", [(1, "PUBLISHED"), (2, "PRECONDITION_FAILED")])
 def test_an_interrupted_publication_that_was_undone_never_goes_live_again(tmp_path, monkeypatch, nth, third_result):
-    """Undone by putting the old values back, the way tools/ops/wind_first_publish.py restore does."""
+    """Everything put back, the publication node too."""
     w, path = World(), cutover(tmp_path)
     w.produce(n=1, speed=3.0)
     w.run(path, live=True)
@@ -242,6 +243,62 @@ def test_an_interrupted_publication_that_was_undone_never_goes_live_again(tmp_pa
     assert live_values(w) == ((3.0, "BLOCKED") if nth == 1 else (3.0, before["brains"]["wind"]["status"]))
     if nth == 2:
         assert PublishHistory(w.store).heads("wind") == heads
+
+
+@pytest.mark.parametrize("nth", [1, 2, None], ids=["first-head", "second-head", "not-interrupted"])
+def test_data_put_back_under_an_unchanged_publication_node_behaves_as_after_a_complete_publication(tmp_path, monkeypatch, nth):
+    """What tools/ops/wind_first_publish.py restore leaves: the old data, with the node still naming the undone publication."""
+    w, path = World(), cutover(tmp_path)
+    w.produce(n=1, speed=3.0)
+    w.run(path, live=True)
+    before, first = w.rtdb.snapshot(), live_values(w)
+    w.rig.clock += dt.timedelta(minutes=1)
+    two_changes(w, 2, 9.0, "SHADOW", 2)
+    with monkeypatch.context() as m:
+        if nth:
+            Outage(m, w.store, "/_heads/", nth)
+        w.run(path, live=True)
+    before["brains"]["wind"]["publication"] = w.rtdb.get("brains/wind/publication")
+    w.rtdb.tree = before
+    w.run(path, live=True)
+    assert live_values(w) == first
+    same, new = two_changes(w, 3, 9.0, "SHADOW", 3), two_changes(w, 4, 5.0, "BLOCKED", 4)
+    assert results(w.run(path, live=True)) == [(same.artifact_id, "SKIP"), (new.artifact_id, "PUBLISHED")] and live_values(w) == (5.0, "BLOCKED")
+
+
+def test_an_unrecorded_publication_still_holds_back_the_rest_after_another_error(tmp_path, monkeypatch):
+    """Two storage errors in one pass: the second artifact's record, then a read for the third. The fourth puts the first one's values back."""
+    w, path = World(), cutover(tmp_path)
+    w.produce(n=1, speed=3.0)
+    w.run(path, live=True)
+    first = live_values(w)
+    w.rig.clock += dt.timedelta(minutes=1)
+    second, third, fourth = two_changes(w, 2, 9.0, "SHADOW", 2), two_changes(w, 3, 7.0, "SHADOW", 3), two_changes(w, 4, 3.0, first[1], 4)
+    real, n = w.store.get, {"quarantine": 0}
+
+    def get(key, *a):
+        if key.endswith("quarantine.json"):
+            n["quarantine"] += 1
+            if n["quarantine"] == 2:
+                raise StorageError("injected: 503")
+        return real(key, *a)
+    with monkeypatch.context() as m:
+        Outage(m, w.store, "/record.json")
+        m.setattr(w.store, "get", get)
+        assert results(w.run(path, live=True)) == [(second.artifact_id, "ERROR"), (third.artifact_id, "ERROR"), (fourth.artifact_id, "LOCK_BUSY")]
+    for _ in range(3):                                                                         # an hour apart
+        w.rig.clock += dt.timedelta(hours=1)
+        w.run(path, live=True)
+    assert live_values(w) == first and heads_at(w) == {fourth.artifact_id}
+
+
+def test_finishing_waits_for_another_runs_lock_and_leaves_it_held(tmp_path, monkeypatch):
+    w, path = World(), cutover(tmp_path)
+    interrupted(w, path, monkeypatch, "/_heads/", 2)
+    third = two_changes(w, 3, 5.0, "BLOCKED", 3)
+    LK.acquire(w.store, "wind", "another-run", "t")
+    assert results(w.run(path, live=True)) == [(third.artifact_id, "LOCK_BUSY")]
+    assert json.loads(w.store.get(LK.lock_key("wind"))) == {"state": "HELD", "publishId": "another-run", "since": "t"}
 
 
 @pytest.mark.parametrize("a2", [1, 2])

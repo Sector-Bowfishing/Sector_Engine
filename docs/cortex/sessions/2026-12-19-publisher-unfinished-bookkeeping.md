@@ -17,10 +17,10 @@ nobody tries that artifact again and some heads stay old.
 ## What changed (`publisher_live/publisher.py`)
 - **`_settle`, before an artifact is judged:** the Publisher reads which publication is live now and, under the apply lock, moves the heads that publication did not get to move. A head is due
   only if it still has the generation that publication's record saw before its publish. It writes heads only, never the database, and never publishes anything again.
-- **A publication that was undone is not the live one,** so it is left alone.
+- **"Live" is what the `publication` node names.** A rolled-back publication is not, so it is left alone. One whose data was put back under an unchanged node still is (see the limits).
 - **If storage still fails,** the artifact ends in `ERROR` with no record, and is tried again on the next pass.
 - **If the record itself could not be stored,** later artifacts in the same pass wait (`LOCK_BUSY`, no record). The interrupted artifact is retried on the next pass, as before.
-- **Rollback records now also carry `headGenerations`,** so a rollback interrupted the same way is finished too.
+- **Rollback records now also carry `headGenerations`,** so a rollback that could not move its heads is finished too.
 
 No new permission: the job already reads and writes these.
 
@@ -33,6 +33,11 @@ Per submitted artifact: one read of the Brain's `publication` node in the databa
 - If one head can never be written, the Brain stalls: every artifact ends in `ERROR`, with no record. The job exits 1. Before, the Brain went on with wrong baselines.
 - The customer copy of an interrupted publication is still not written until the next publication.
 - If the record could not be stored: an artifact requested earlier still goes first and is refused, and if the publication was undone by hand, its waiting request publishes it again. Both as before.
+- `wind_first_publish.py restore` puts data back but leaves the node. The heads then move to the undone publication, as they would have without the error, so a next artifact that
+  repeats the undone values is skipped with no alert. Before, it was refused and every Brain halted.
+- A rollback whose own record could not be stored is not finished: as before, the next artifact is refused or wrongly skipped.
+- If the lock cannot be released after the heads were moved, it stays held until `tools/ops/publisher_unlock.py`, and the watchdog halts every Brain after 30 minutes. Every publish already
+  had this risk; this adds one more lock and release, only when something is unfinished.
 - A killed run still leaves its lock held; `tools/ops/publisher_unlock.py` finishes that.
 - Records written without `headGenerations` (older rollbacks) are treated as finished.
 
@@ -42,3 +47,6 @@ Whether this ever happened in production: no store or database was read. Tested 
 ## Review
 Round 1 (9dc9ed6f): NOT CLEAN, one high, two medium, four low. That version kept the interrupted artifact waiting and published it again, which could put undone data back live, could halt the
 watchdog when the retry was refused, and still skipped wrongly if the retry failed early. It was replaced by the design above.
+
+Round 2 (06beaa34): NOT CLEAN, two medium, three low. After two errors in one pass, a later artifact could still be skipped wrongly; fixed and tested. The claim about undone publications was wrong
+for `wind_first_publish.py restore`; corrected, tested and listed as a limit, with two more limits.
