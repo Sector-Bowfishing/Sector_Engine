@@ -38,3 +38,11 @@ Round 1 (0da08ccc): NOT CLEAN, one high, four medium, four low. All fixed:
 - The undo was blocked from a rolled-back checkout.
 - A failed publish also trips the watchdog, which the resume steps left out.
 - The scheduler state was assumed, an earlier record could be taken for this run's, "run this again" was wrong while paused, and the docs described sections wrongly.
+
+Round 2 (ff3baf47): NOT CLEAN, one medium, three low. All fixed:
+- After a read-back mismatch or a killed Publisher, the printed resume steps would have halted every Brain again: clearing the watchdog does not lift the Publisher's quarantine or lock. The tool now
+  reads both and says not to resume.
+- A full disk hid the recovery text; a publish landing after Ctrl-C had no undo line; a long read came before the urgent lines.
+
+## Gap found
+No owner command lifts a Publisher quarantine or a stuck lock (`clear_quarantine` and `break_lock` are called only from the Publisher and tests). This affects every Brain, not only Wind.

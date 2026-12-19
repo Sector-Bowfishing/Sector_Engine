@@ -68,8 +68,11 @@ LOG = []                                        # [open run.log], once there is 
 def say(msg=""):
     """To run.log first, then to the terminal. A terminal that is gone (Ctrl-C through a pipe, a closed tab) never stops the recovery text."""
     for fh in LOG:
-        fh.write(f"{msg}\n")
-        fh.flush()
+        try:
+            fh.write(f"{msg}\n")
+            fh.flush()
+        except (OSError, ValueError):                               # a full disk
+            pass
     try:
         print(msg, flush=True)
     except (OSError, ValueError):
@@ -95,13 +98,16 @@ class FirstPublish:
         with open(os.path.join(self.evidence, name), encoding="utf-8") as fh:
             return json.load(fh)
 
-    def locks(self):
-        """Fail closed: only a missing object means "no lock"; a storage error propagates."""
-        if LK.quarantined(self.view, BRAIN):
-            raise Stop("Wind is QUARANTINED in the Publisher; post this on #51 before anything else")
+    def markers(self) -> list:
+        """What the Publisher left standing on Wind. Only a missing object means "none"; a storage error propagates."""
+        out = ["a quarantine (QUARANTINED)"] if LK.quarantined(self.view, BRAIN) else []
         body = self.view.get(LK.lock_key(BRAIN))
-        if body is not None and json.loads(body).get("state") == "HELD":
-            raise Stop("Wind's apply lock is HELD by an earlier publish that did not finish; post this on #51 before anything else")
+        return out + (["an unfinished publish's lock (HELD)"] if body is not None and json.loads(body).get("state") == "HELD" else [])
+
+    def locks(self):
+        left = self.markers()
+        if left:
+            raise Stop(f"the Publisher left {' and '.join(left)} on Wind; post this on #51 before anything else")
 
     def target(self):
         """The artifact the Publisher will take: the oldest waiting Wind artifact, with nothing else waiting (one slot per pass, and Wind sorts last)."""
@@ -421,36 +427,46 @@ def stop_help(state, evidence, cloud, fp):
         except Exception:                                           # noqa: BLE001 - the recovery text must always come out
             return None
     off = '  python3 tools/ops/execution_control.py brain --brain wind --disable --changed-by michael --reason "Wind first publish stopped"'
-    if state.get("sent"):
-        busy = attempt(cloud.busy)
-        if busy is not False:
-            say("\nThe Publisher run may STILL BE GOING in Google Cloud: stopping this tool does not stop it. Wait until this shows no running execution:")
-            say(f"  gcloud run jobs executions list --job {PUBLISHER} --region {REGION} --project {PROJECT} --limit 3")
-        live = attempt(fp.whats_live)
-        if live is None:
-            say("\nWhat is live now could not be read. Do not assume nothing was published.")
-        else:
-            say(f"\nLive right now: {live[0]} of the {live[1]} path(s) this publish changes hold the new value.")
-            state["publish_id"] = live[2] or state.get("publish_id")
+    undo = f"  python3 tools/ops/wind_first_publish.py restore --evidence {evidence} --publish-id "
     if state.get("acked"):
-        say("\nThe difference may already be acknowledged, so a normal cycle could publish Wind unwatched. BEFORE resuming, switch Wind off:")
+        say("\nThe difference may already be acknowledged, so a normal cycle could publish Wind unwatched. Switch Wind off now, before anything is resumed:")
         say(off)
         say("Switch it on again only to run this tool again.")
+    blocked = None
     if state.get("sent"):
-        say("\nA failed publish also trips the watchdog, with Wind off too: the next cycle would halt every Brain again. So post on #51 first. Once the cause is "
-            "understood, clear it before resuming:")
-        say('  python3 tools/ops/watchdog.py clear --changed-by michael --approval-ref <the #51 comment> --reason "Wind first publish reviewed"')
+        if attempt(cloud.busy) is not False:
+            say("\nThe Publisher run may STILL BE GOING in Google Cloud: stopping this tool does not stop it. Wait until this shows no running execution:")
+            say(f"  gcloud run jobs executions list --job {PUBLISHER} --region {REGION} --project {PROJECT} --limit 3")
+            say("It may still publish. If it does, its publishId is brains/wind/publication/publishId in the Brain database, and the undo preview is:")
+            say(undo + "<that publishId>")
+        say("\nReading what is live now (this can take a few minutes) ...")
+        live = attempt(fp.whats_live)
+        if live is None:
+            say("What is live now could not be read. Do not assume nothing was published.")
+        else:
+            say(f"Live right now: {live[0]} of the {live[1]} path(s) this publish changes hold the new value.")
+            state["publish_id"] = live[2] or state.get("publish_id")
+        blocked = attempt(fp.markers)
+        if blocked is None:
+            blocked = ["a lock or quarantine state that could not be read"]
     if state.get("publish_id"):
         say("\nIf the published values are wrong: keep the scheduler paused, switch Wind off, post on #51, then preview the undo from this same checkout:")
         say(off)
-        say(f"  python3 tools/ops/wind_first_publish.py restore --evidence {evidence} --publish-id {state['publish_id']}")
+        say(undo + state["publish_id"])
     now = attempt(cloud.scheduler)
     say(f"\nThe hourly scheduler is {now or 'in an UNKNOWN state (it could not be read)'}.")
     if now != "ENABLED":
         say("While it is paused, EVERY Brain is paused." + ("" if state.get("pausing") else " This run did not pause it."))
-        if state.get("pausing"):
-            say("To resume once the cause is understood:")
-            say(f"  OWNER_APPROVAL_REF='{state.get('resume_ref') or '<approvalRef from execution_control.py show>'}' bash tools/ops/resume-orchestrator.sh")
+    if blocked:
+        say(f"\nDO NOT RESUME YET. The Publisher left {' and '.join(blocked)} on Wind. The watchdog halts every Brain while that stands, with Wind off too, and "
+            "watchdog.py clear does not lift it. Post on #51: it has to be lifted first, after a review of what is live.")
+    elif now != "ENABLED" and state.get("pausing"):
+        if state.get("sent"):
+            say("\nA failed publish also trips the watchdog, with Wind off too: the next cycle would halt every Brain again. So post on #51 first. Once the cause is "
+                "understood, clear it before resuming:")
+            say('  python3 tools/ops/watchdog.py clear --changed-by michael --approval-ref <the #51 comment> --reason "Wind first publish reviewed"')
+        say("To resume once the cause is understood:")
+        say(f"  OWNER_APPROVAL_REF='{state.get('resume_ref') or '<approvalRef from execution_control.py show>'}' bash tools/ops/resume-orchestrator.sh")
 
 
 def connect(cutover, approval_ref, evidence):
@@ -534,7 +550,10 @@ def main(argv=None, *, cloud=None, connect=connect, ask=input, policies=check_po
         return 1
     finally:
         while LOG:
-            LOG.pop().close()
+            try:
+                LOG.pop().close()
+            except OSError:                                         # a full disk: the terminal has the text
+                pass
         signal.signal(signal.SIGINT, signal.default_int_handler)
 
 

@@ -218,7 +218,7 @@ def test_a_publisher_killed_after_writing_is_reported_and_can_be_undone(world, m
     assert world.go("publish") == 1
     out = capsys.readouterr().out
     pid = world.db.get("brains/wind/publication")["publishId"]
-    assert "6 of the 6 path(s)" in out and f"--publish-id {pid}" in out and "watchdog.py clear" in out
+    assert "6 of the 6 path(s)" in out and f"--publish-id {pid}" in out
     world.enabled = False
     assert world.go("restore", "--evidence", world.evidence_used(), "--publish-id", pid, "--write", answer="RESTORE") == 0
     after = world.db.snapshot()
@@ -233,7 +233,7 @@ def test_ctrl_c_during_the_pass_warns_that_the_publish_may_still_land(world, cap
     world.before_pass = ctrl_c
     assert world.go("publish") == 1
     out = capsys.readouterr().out
-    assert "STILL BE GOING" in out and "0 of the 6 path(s)" in out and "resume-orchestrator.sh" in out
+    assert "STILL BE GOING" in out and "<that publishId>" in out and "0 of the 6 path(s)" in out and "resume-orchestrator.sh" in out
 
 
 def test_the_recovery_text_survives_a_dead_terminal(world, monkeypatch):
@@ -246,6 +246,28 @@ def test_the_recovery_text_survives_a_dead_terminal(world, monkeypatch):
     monkeypatch.undo()
     log = open(os.path.join(world.evidence_used(), "run.log")).read()
     assert "==== 1. checks" in log and "STOP:" in log and "--disable" in log and CONTROL_REF in log
+
+
+def test_a_held_lock_after_the_stop_says_do_not_resume(world, capsys):
+    def dies_holding_the_lock():
+        LK.acquire(world.store, "wind", "p", "2026-10-15T09:00:00Z")
+        raise KeyboardInterrupt
+    world.before_pass = dies_holding_the_lock
+    assert world.go("publish") == 1
+    out = capsys.readouterr().out
+    assert "DO NOT RESUME YET" in out and "HELD" in out and "resume-orchestrator.sh" not in out
+
+
+def test_a_full_disk_does_not_hide_the_recovery_text(world, capsys):
+    def full():
+        W.LOG[0].close()
+        W.LOG[0] = open("/dev/full", "w")
+        raise KeyboardInterrupt
+    if not os.path.exists("/dev/full"):
+        pytest.skip("no /dev/full")
+    world.before_pass = full
+    assert world.go("publish") == 1
+    assert "resume-orchestrator.sh" in capsys.readouterr().out
 
 
 def test_an_earlier_failed_record_is_not_taken_for_this_run(world, capsys):
@@ -273,7 +295,7 @@ def test_a_failed_publish_says_switch_wind_off_before_resuming(world, capsys):
     world.db.inject("definite", 1)
     assert world.go("publish") == 1
     out = capsys.readouterr().out
-    assert "APPLY_FAILED" in out and out.index("--disable") < out.index("resume-orchestrator.sh")
+    assert "APPLY_FAILED" in out and out.index("--disable") < out.index("watchdog.py clear --") < out.index("resume-orchestrator.sh")
     assert world.db.snapshot() == world.before and world.scheduler == "PAUSED"
 
 
@@ -291,6 +313,7 @@ def test_a_mismatching_read_back_stops_paused_with_the_undo(world, capsys):
     assert world.go("publish") == 1
     out = capsys.readouterr().out
     assert "READBACK_MISMATCH" in out and "restore --evidence" in out and world.scheduler == "PAUSED"
+    assert "DO NOT RESUME YET" in out and "QUARANTINED" in out and "resume-orchestrator.sh" not in out      # a clear would not lift a quarantine
 
 
 def test_a_refused_resume_after_a_good_publish_does_not_ask_to_switch_wind_off_first(world, capsys):
