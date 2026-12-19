@@ -34,7 +34,7 @@ Per submitted artifact: one read of the Brain's `publication` node in the databa
 - The customer copy of an interrupted publication is still not written until the next publication.
 - If the record could not be stored: an artifact requested earlier still goes first and is refused, and if the publication was undone by hand, its waiting request publishes it again. Both as before.
 - `wind_first_publish.py restore` puts data back but leaves the node. The heads then move to the undone publication, as they would have without the error, so a next artifact that
-  repeats the undone values is skipped with no alert. Before, it was refused and every Brain halted.
+  repeats the undone values is skipped with no alert. Before, it was refused (every Brain halted) or partly published.
 - A rollback whose own record could not be stored is not finished: as before, the next artifact is refused or wrongly skipped.
 - If the lock cannot be released after the heads were moved, it stays held until `tools/ops/publisher_unlock.py`, and the watchdog halts every Brain after 30 minutes. Every publish already
   had this risk; this adds one more lock and release, only when something is unfinished.
@@ -50,3 +50,6 @@ watchdog when the retry was refused, and still skipped wrongly if the retry fail
 
 Round 2 (06beaa34): NOT CLEAN, two medium, three low. After two errors in one pass, a later artifact could still be skipped wrongly; fixed and tested. The claim about undone publications was wrong
 for `wind_first_publish.py restore`; corrected, tested and listed as a limit, with two more limits.
+
+Round 3 (54272df0): CLEAN, four low notes. One test now also checks that no head moved, and one sentence above was corrected. Still without a test in the repository: the second look at the live
+publication under the lock, and a run killed inside `_settle`. The reviewer ran both by hand and they behaved correctly.

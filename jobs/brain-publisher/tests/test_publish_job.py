@@ -297,8 +297,10 @@ def test_finishing_waits_for_another_runs_lock_and_leaves_it_held(tmp_path, monk
     interrupted(w, path, monkeypatch, "/_heads/", 2)
     third = two_changes(w, 3, 5.0, "BLOCKED", 3)
     LK.acquire(w.store, "wind", "another-run", "t")
+    heads = PublishHistory(w.store).heads("wind")
     assert results(w.run(path, live=True)) == [(third.artifact_id, "LOCK_BUSY")]
     assert json.loads(w.store.get(LK.lock_key("wind"))) == {"state": "HELD", "publishId": "another-run", "since": "t"}
+    assert PublishHistory(w.store).heads("wind") == heads
 
 
 @pytest.mark.parametrize("a2", [1, 2])
