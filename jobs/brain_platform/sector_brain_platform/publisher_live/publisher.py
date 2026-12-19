@@ -11,7 +11,6 @@ The Publisher never writes /scores, /control, /engine, /jobs or platform health,
 from __future__ import annotations
 
 import datetime as dt
-import json
 import uuid
 from dataclasses import dataclass, field
 
@@ -136,6 +135,7 @@ class LivePublisher:
         pub_key = plan.publication_key
         changed = [s for s in rec["sections"] if s["result"] == "SHADOW"]
         heads = {(s["artifactSchema"], s["scope"]): self.history.head(brain, s["artifactSchema"], s["scope"]) for s in changed}
+        unchanged_heads = [self.history.head(brain, s["artifactSchema"], s["scope"]) for s in rec["sections"] if s["result"] != "SHADOW"]
         store = self.history.store
         for (schema, scope), h in heads.items():
             if not BL.is_reconciled(store, brain, schema, scope, h):
@@ -150,7 +150,7 @@ class LivePublisher:
             assert_publisher_keys(brain, updates)
         except PermissionError as e:
             return LivePublishResult(LiveResult.REJECTED, rec, codes=["PATH_NOT_AUTHORIZED"], detail=str(e))
-        expected_prev = self._expected_previous(brain, changed)
+        expected_prev = self._expected_previous(brain, changed, heads, unchanged_heads)
         out = LivePublishResult(LiveResult.PUBLISHED, live_rec, updates, mode="SINGLE" if len(AP.canonical_bytes(updates)) <= self.max_update_bytes else "CHUNKED")
         if not apply:
             return out
@@ -161,17 +161,12 @@ class LivePublisher:
         return self._commit(brain=brain, updates=updates, pub_key=pub_key, rec_full={**live_rec, "pathSha256": rec.get("pathSha256"), "headGenerations": {f"{k[0]}/{k[1]}": g for k, g in gens.items()}},
                             pointers=pointers, gens=gens, expected_prev=expected_prev, new_artifact_id=rec["artifactId"], now=now, result_ok=LiveResult.PUBLISHED, mode=out.mode)
 
-    def _live_heads(self, brain):
-        """Every live head of the Brain, one per section ever published. Not only the sections of one artifact: a Brain may leave a section out."""
-        heads = [json.loads(self.history.store.get(k)) for k in self.history.store.list(f"publishes/{brain}/_heads/")]
-        return [h for h in heads if h.get("live")]
-
-    def _expected_previous(self, brain, changed):
-        """The artifactId live `publication` must currently show: the newest live head's artifact, or (first live publish) what the baseline acknowledgement saw.
-        `publication` names the LAST publication, whichever sections it changed, so ALL the Brain's heads count, not only those of the sections changed now.
+    def _expected_previous(self, brain, changed, heads, unchanged_heads):
+        """The artifactId live `publication` must currently show: the newest live head's artifact, or (first live publish of the changed sections) what the baseline
+        acknowledgement saw. `publication` names the LAST publication, whichever sections it changed, so the artifact's unchanged sections count too.
         evaluatedAt has whole seconds: publications within one second are ordered by when their artifacts were generated."""
-        live_heads = self._live_heads(brain)
-        if live_heads:
+        if any(h and h.get("live") for h in heads.values()):
+            live_heads = [h for h in (*heads.values(), *unchanged_heads) if h and h.get("live")]
             return max(live_heads, key=lambda h: (h.get("evaluatedAt", ""), parse_time(h.get("generatedAt")) or _EPOCH, h["publishId"]))["artifactId"]
         for s in changed:
             ack = BL.acknowledgement(self.history.store, brain, s["artifactSchema"], s["scope"])

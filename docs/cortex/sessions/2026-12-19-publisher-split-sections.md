@@ -12,22 +12,33 @@ in the new artifact. The live record names the last publication, whichever secti
 | Case (reproduced on made-up artifacts) | Before | Now |
 |---|---|---|
 | One artifact changes only section X, the next only section Y | `PRECONDITION_FAILED`; the watchdog then halts every Brain | Published |
-| The next artifact leaves section X out altogether | The same | Published |
 | Something put an OLDER publication record back, and the next artifact changes only a section that record covers | Published over it | `PRECONDITION_FAILED` |
 
 ## What changed
-The expected record is the newest live head over all the Brain's sections (`publishes/{brain}/_heads/`).
+When a changed section already has a live head, the expected record is the newest live head over all the sections in the artifact, changed or not.
 
 | Choice | Why |
 |---|---|
-| List the heads from the store, not only the new artifact's sections | A Brain may leave a section out. The Publisher already lists `publishes/{brain}/` on every pass, so it needs no new access |
-| Two publications in the same second are ordered by when their artifacts were generated, then by id | Head times have whole seconds and ids are random. With all heads counted, a tie could otherwise pick the wrong one |
-| A section's first publication is compared with the newest head when the Brain already has one, not with what its acknowledgement saw | That was already the rule when another changed section had a head. The acknowledgement itself is still required (`BASELINE_UNRECONCILED` without it) |
+| Only the new artifact's sections count, so one that leaves out the last published section is still refused, as before | Accepting it would let a later rollback restore an older publication than the one just before it (review round 1) |
+| The heads are read at the same point as before | Reading them later let an older artifact replace a newer one when two Publisher runs overlap (review round 1) |
+| Two publications in the same second are ordered by when their artifacts were generated, then by id | Head times have whole seconds and ids are random. With more heads counted, a tie could otherwise pick the wrong one |
+| The acknowledgement rule for a section's first publication is unchanged | It is the owner's review of what was live |
 
-`publisher_unlock.py` is unchanged: it runs the deployed Publisher's own code. One of its tests used this bug as its example of a failing publish; it now uses a bad read-back.
+`publisher_unlock.py` is unchanged: its rehearsal runs the deployed Publisher's own code. Its last check keeps its own ordering, without the same-second rule, so for such a pair it may refuse an unlock. One of its tests used this bug as its example of a failing publish; it now uses a bad read-back.
 
 ## Not known
 Whether this ever happened in production: no store or database was read. Tested with in-memory and fake-GCS stores and a fake database only.
 
 ## Cost
-One more list and one small read per section for each publication, not for a skip.
+One small read for each unchanged section, per publication; none for a skip.
+
+## Limits left (found in review)
+- An artifact that leaves out the last published section is still refused, and the watchdog then halts every Brain. The Wind, Clarity and flat builders leave a section out when it has nothing to write.
+- If the Publisher's clock goes back by more than the gap between two publications, a rarely changing section can stay "newest" and later publications are refused. Before, only a Brain whose
+  changed sections included that one was affected.
+- Already on main: if a head write fails with a storage error after a verified publish, nothing is quarantined and a later publish can skip a section wrongly. In one case (the next artifact
+  changes only other sections) the old check happened to refuse; now it publishes.
+- Already on main: a run that finishes between this one's evaluation and its head read can be overwritten by older data. The window is unchanged.
+
+## Review
+Round 1 (878b8c6e): NOT CLEAN, two medium, five low. That version listed every head of the Brain, later in the run. It was narrowed as described above.
