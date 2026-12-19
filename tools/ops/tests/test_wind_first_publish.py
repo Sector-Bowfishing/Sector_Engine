@@ -44,8 +44,7 @@ class World:
         self.scheduler, self.enabled, self.latch, self.trip, self.resume_rc, self.running = "ENABLED", True, "CLEARED", 0, 0, []
         self.commit = {W.ORCHESTRATOR: SHA[:12], W.PUBLISHER: SHA[:12]}
         self.publisher_args, self.dirty, self.before_pass = ["--max-artifacts", "4", "--live"], "", None
-        self.evidence = str(tmp_path / "evidence")
-        os.makedirs(self.evidence)
+        self.home, self.evidence = tmp_path, str(tmp_path)
         self.cutover_path = str(tmp_path / "cutover.json")
         with open(self.cutover_path, "w") as fh:
             json.dump(CUTOVER, fh)
@@ -63,7 +62,7 @@ class World:
 
     def connect(self, cutover, ref, evidence):
         view = PR.publisher_job_view(self.store)
-        return W.FirstPublish(view=view, db=self.db, live=self.live(view), cutover=cutover, evidence=self.evidence)
+        return W.FirstPublish(view=view, db=self.db, live=self.live(view), cutover=cutover, evidence=evidence)
 
     def control(self):
         return EC.document("ENABLED", brains={"wind": {"enabled": self.enabled, "limits": EC.DEFAULT_LIMITS}}, changed_by="t", changed_at="2026-12-28T00:00:00Z",
@@ -116,6 +115,10 @@ class World:
             return answer
         return W.main(list(argv), cloud=W.Cloud(self.run, sleep=lambda s: None), connect=self.connect, ask=ask, policies=lambda: (self.cutover, REF))
 
+    def evidence_used(self):
+        base = self.home / "wind-evidence"
+        return str(sorted(base.iterdir())[-1])
+
     def did(self, text):
         return any(text in c for c in self.commands)
 
@@ -154,7 +157,7 @@ def test_publish_sends_only_the_oldest_artifact_verifies_and_resumes(world, caps
 def test_anything_but_ack_writes_nothing(world, answer, capsys):
     assert world.go("publish", answer=answer) == 1
     out = capsys.readouterr().out
-    assert world.untouched() and "EVERY Brain is paused" in out and CONTROL_REF in out and "--disable" not in out
+    assert world.untouched() and "scheduler is PAUSED" in out and "EVERY Brain is paused" in out and CONTROL_REF in out and "--disable" not in out
 
 
 @pytest.mark.parametrize("change,why", [
@@ -173,7 +176,8 @@ def test_a_failed_check_stops_before_anything_is_paused(world, change, why, caps
     change(world)
     assert world.go("publish") == 1
     out = capsys.readouterr().out
-    assert why in out and "left as it was" in out
+    assert why in out and "resume-orchestrator.sh" not in out and "--disable" not in out
+    assert ("scheduler is ENABLED" in out) == (world.scheduler == "ENABLED")
     assert not world.did("jobs pause") and not world.did("execute") and world.db.updates == [] and world.asked == []
 
 
@@ -197,13 +201,72 @@ def test_it_waits_for_running_cycles_and_gives_up(world, capsys):
     assert "still running after 20 minutes" in capsys.readouterr().out and not world.did("execute")
 
 
-def test_live_data_that_moves_before_the_ack_is_refused(world, capsys):
+@pytest.mark.parametrize("lake", [LAKE_A, LAKE_B])                    # A: an existing value changes; B: a missing path appears
+def test_live_data_that_moves_before_the_ack_is_refused(world, lake, capsys):
     def ask(prompt):
-        world.db.tree["lakes"][LAKE_B] = {"states": {"wind": wind_state(9.0)}}
+        world.db.tree["lakes"].setdefault(lake, {"states": {}})["states"]["wind"] = wind_state(9.0)
         return "ACK"
     rc = W.main(["publish"], cloud=W.Cloud(world.run, sleep=lambda s: None), connect=world.connect, ask=ask, policies=lambda: (world.cutover, REF))
     assert rc == 1 and "live data changed" in capsys.readouterr().out
     assert world.db.updates == [] and not list(world.store.list("publishes/wind/_baseline/")) and not world.did("execute")
+
+
+def test_a_publisher_killed_after_writing_is_reported_and_can_be_undone(world, monkeypatch, capsys):
+    def killed(self, rec):
+        raise KeyboardInterrupt("killed")
+    monkeypatch.setattr(PublishHistory, "append_record", killed)
+    assert world.go("publish") == 1
+    out = capsys.readouterr().out
+    pid = world.db.get("brains/wind/publication")["publishId"]
+    assert "6 of the 6 path(s)" in out and f"--publish-id {pid}" in out and "watchdog.py clear" in out
+    world.enabled = False
+    assert world.go("restore", "--evidence", world.evidence_used(), "--publish-id", pid, "--write", answer="RESTORE") == 0
+    after = world.db.snapshot()
+    after["brains"]["wind"].pop("publication")
+    assert after == world.before
+
+
+def test_ctrl_c_during_the_pass_warns_that_the_publish_may_still_land(world, capsys):
+    def ctrl_c():
+        world.running = ["1\n"] * 5
+        raise KeyboardInterrupt
+    world.before_pass = ctrl_c
+    assert world.go("publish") == 1
+    out = capsys.readouterr().out
+    assert "STILL BE GOING" in out and "0 of the 6 path(s)" in out and "resume-orchestrator.sh" in out
+
+
+def test_the_recovery_text_survives_a_dead_terminal(world, monkeypatch):
+    import builtins
+
+    def dead(*a, **k):
+        raise BrokenPipeError
+    world.before_pass = lambda: (monkeypatch.setattr(builtins, "print", dead), (_ for _ in ()).throw(KeyboardInterrupt()))[0]
+    assert world.go("publish") == 1
+    monkeypatch.undo()
+    log = open(os.path.join(world.evidence_used(), "run.log")).read()
+    assert "==== 1. checks" in log and "STOP:" in log and "--disable" in log and CONTROL_REF in log
+
+
+def test_an_earlier_failed_record_is_not_taken_for_this_run(world, capsys):
+    world.db.inject("definite", 1)
+    assert world.go("publish") == 1
+    old = next(iter(world.connect(world.cutover, REF, world.evidence).records()))
+    world.scheduler = "ENABLED"
+    real = world.run
+    world.run = lambda argv, **k: (1, "") if "execute" in argv else real(argv, **k)
+    capsys.readouterr()
+    assert world.go("publish") == 1
+    out = capsys.readouterr().out
+    assert "recorded no live result" in out and old not in out
+
+
+def test_the_scheduler_state_is_read_not_assumed(world, capsys):
+    real = world.run
+    world.run = lambda argv, **k: (1, "") if "pause" in argv else real(argv, **k)
+    assert world.go("publish") == 1
+    out = capsys.readouterr().out
+    assert "did not pause" in out and "scheduler is ENABLED" in out and "EVERY Brain is paused" not in out
 
 
 def test_a_failed_publish_says_switch_wind_off_before_resuming(world, capsys):
@@ -234,7 +297,7 @@ def test_a_refused_resume_after_a_good_publish_does_not_ask_to_switch_wind_off_f
     world.resume_rc = 1
     assert world.go("publish") == 1
     out = capsys.readouterr().out
-    assert "verified:" in out and "BEFORE resuming, switch Wind off" not in out and "EVERY Brain is paused" in out
+    assert "verified:" in out and "BEFORE resuming, switch Wind off" not in out and "watchdog.py clear" not in out and "EVERY Brain is paused" in out
 
 
 def test_a_later_section_needs_the_tool_again_and_gets_it(world):
@@ -260,10 +323,14 @@ def published(world):
 def test_restore_previews_then_puts_every_value_back(world, capsys):
     pid = published(world)
     n = len(world.db.updates)
-    assert world.go("restore", "--evidence", world.evidence, "--publish-id", pid) == 0
+    assert world.go("restore", "--evidence", world.evidence_used(), "--publish-id", pid) == 0
     assert "Preview only" in capsys.readouterr().out and len(world.db.updates) == n and world.asked == []
-    world.commit = {W.ORCHESTRATOR: "0" * 12, W.PUBLISHER: "0" * 12}                        # the jobs were rolled back: the undo still works
-    assert world.go("restore", "--evidence", world.evidence, "--publish-id", pid, "--write", answer="RESTORE") == 0
+    world.commit = {W.ORCHESTRATOR: "0" * 12, W.PUBLISHER: "0" * 12}                        # rolled back, jobs and checkout: the undo still works
+
+    def no_cutover():
+        raise W.Stop("no cutover here")
+    assert W.main(["restore", "--evidence", world.evidence_used(), "--publish-id", pid, "--write"], cloud=W.Cloud(world.run), connect=world.connect,
+                  ask=lambda p: "RESTORE", policies=no_cutover) == 0
     after = world.db.snapshot()
     after["brains"]["wind"].pop("publication")
     assert after == world.before
@@ -272,7 +339,7 @@ def test_restore_previews_then_puts_every_value_back(world, capsys):
 def test_restore_leaves_newer_values_alone(world):
     pid = published(world)
     world.db.tree["lakes"][LAKE_A]["states"]["wind"] = wind_state(7.7)
-    assert world.go("restore", "--evidence", world.evidence, "--publish-id", pid, "--write", answer="RESTORE") == 0
+    assert world.go("restore", "--evidence", world.evidence_used(), "--publish-id", pid, "--write", answer="RESTORE") == 0
     assert world.db.get(f"lakes/{LAKE_A}/states/wind") == wind_state(7.7) and world.db.get(f"lakes/{LAKE_B}/states/wind") is None
 
 
@@ -284,13 +351,13 @@ def test_restore_needs_a_paused_scheduler_and_wind_off(world, change, why, capsy
     pid = published(world)
     n = len(world.db.updates)
     change(world)
-    assert world.go("restore", "--evidence", world.evidence, "--publish-id", pid, "--write", answer="RESTORE") == 1
+    assert world.go("restore", "--evidence", world.evidence_used(), "--publish-id", pid, "--write", answer="RESTORE") == 1
     assert why in capsys.readouterr().out and len(world.db.updates) == n
 
 
 def test_restore_refuses_files_from_another_publish(world, capsys):
     published(world)
-    assert world.go("restore", "--evidence", world.evidence, "--publish-id", "00000000-0000-4000-8000-000000000000", "--write", answer="RESTORE") == 1
+    assert world.go("restore", "--evidence", world.evidence_used(), "--publish-id", "00000000-0000-4000-8000-000000000000", "--write", answer="RESTORE") == 1
     assert "not what publication" in capsys.readouterr().out
 
 
@@ -328,16 +395,16 @@ def test_sections_and_a_real_wind_artifact(tmp_path, monkeypatch):
     from sector_wind.brain import artifact as A
     from sector_wind.ingest import verified_release
     from sector_brain_platform.publisher_live.release_resolver import PackagedReleaseResolver
-    monkeypatch.setenv("HOME", str(tmp_path))
     assert {s for s in W.SECTIONS if s[0] == A.SCHEMA_LAKE} == {(A.SCHEMA_LAKE, x) for _, x in A._SCOPES}
     assert {s[0] for s in W.SECTIONS} == set(A._ORDER)
     rep, built = E.build(TB.make_store(tmp_path / "archive"), TB.CFG, now=TB.NOW, run_summary={"runAt": "x", "errors": [], "seconds": 1},
                          execution_id="00000000-0000-4000-8000-000000000001", code_version="wind@test", release=verified_release(), directory=TB.DIRECTORY)
     assert rep["ok"], rep.get("errors")
+    monkeypatch.setenv("HOME", str(tmp_path))
     w = World(tmp_path, artifacts=0)
     w.submit(built.artifact)
     w.live = lambda view: LivePublisher(default_registry(), PublishHistory(view), w.db, LiveAuthorization(BrainAuthorization("wind", REF)),
                                         clock=lambda: TB.NOW + dt.timedelta(hours=1), release_resolver=PackagedReleaseResolver(W.RUNTIME, "wind"))
     assert w.go("publish") == 0
-    covered = {tuple(s) for s in json.load(open(os.path.join(w.evidence, "baseline-diff.json")))["sections"]}
+    covered = {tuple(s) for s in json.load(open(os.path.join(w.evidence_used(), "baseline-diff.json")))["sections"]}
     assert covered and covered <= set(W.SECTIONS), covered

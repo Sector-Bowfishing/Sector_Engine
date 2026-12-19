@@ -6,17 +6,19 @@ shows that difference, asks for the word ACK, saves the undo data, runs ONE Publ
 It is the Wind version of the reviewed Water Temp script (Sector_Ops #51, comment 6890543318). Run by the owner, in Cloud Shell, with their own gcloud
 login. It changes no IAM and no switch. Nothing deploys or schedules it.
 
-  python3 -u tools/ops/wind_first_publish.py check      2>&1 | tee ~/wind-check.log             read-only: every check and the difference; pauses nothing
-  python3 -u tools/ops/wind_first_publish.py publish    2>&1 | tee ~/wind-first-publish.log     the same checks, then pause, ACK, publish once, verify, resume
-  python3 -u tools/ops/wind_first_publish.py restore --evidence DIR --publish-id ID              undo (see below); add --write to really write
+  tmux new -s wind                                              first: a dropped browser tab then does not end the run
+  python3 tools/ops/wind_first_publish.py check                 read-only: every check and the difference; pauses nothing
+  python3 tools/ops/wind_first_publish.py publish               the same checks, then pause, ACK, publish once, verify, resume
+  python3 tools/ops/wind_first_publish.py restore --evidence DIR --publish-id ID              undo (see below); add --write to really write
 
+No `| tee` is needed: everything it says is also in run.log in the evidence folder, and that still holds when Ctrl-C or a lost terminal ends the run.
 Run it from a clean checkout of the commit both jobs are deployed from, after Wind is switched on and a cycle has reported BASELINE_UNRECONCILED for Wind.
 
 How Wind differs from Water Temp
   * Wind runs every hour, so several artifacts may be waiting. This publishes the OLDEST (the one the Publisher takes first). The rest follow in the normal
     cycles, oldest first.
-  * An artifact carries only the sections that changed, and each section needs its own acknowledgement. If a later artifact brings a section this run did not
-    cover, Wind stops publishing with BASELINE_UNRECONCILED again: run `publish` again. The run prints which sections are still uncovered.
+  * Each section of an artifact needs its own acknowledgement. Wind normally seals all of them every run. If one was missing this time, the run says so; when a
+    later artifact brings it, Wind stops publishing with BASELINE_UNRECONCILED again: run `publish` again.
 
 Every failed check stops the run, says whether the scheduler is paused, and prints how to go on. Evidence (0700, never commit) goes to
 ~/wind-evidence/<time>/: the difference, the planned writes, the value of every planned path BEFORE the publish, and the result.
@@ -30,6 +32,7 @@ import datetime as dt
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -59,8 +62,22 @@ class Stop(Exception):
     """A check failed. Nothing after it ran."""
 
 
+LOG = []                                        # [open run.log], once there is an evidence folder
+
+
 def say(msg=""):
-    print(msg, flush=True)
+    """To run.log first, then to the terminal. A terminal that is gone (Ctrl-C through a pipe, a closed tab) never stops the recovery text."""
+    for fh in LOG:
+        fh.write(f"{msg}\n")
+        fh.flush()
+    try:
+        print(msg, flush=True)
+    except (OSError, ValueError):
+        pass
+
+
+def _hangup(_sig, _frame):
+    raise KeyboardInterrupt("the terminal went away")
 
 
 # ---- the Publisher side (every client injected; the tests use fakes) ---------------------------------------------------------------------------------
@@ -123,9 +140,12 @@ class FirstPublish:
         return planned
 
     def acknowledge(self, ref, approval_ref, shown: dict, planned: dict):
-        """Acknowledge exactly what was shown. Live data that moved since is refused before anything is written."""
-        if self.live.baseline_diff(ref)["diffSha256"] != shown["diffSha256"]:
-            raise Stop("live data changed after the difference was shown; nothing was acknowledged. Run this again")
+        """Acknowledge exactly what was shown. Any planned path whose live value moved since is refused before anything is written: the owner accepted something
+        else, and the undo data would be wrong. (The difference's own hash covers only which paths differ, not their values.)"""
+        saved = self._load("before-values.json")["values"]
+        moved = [p for p in sorted(planned) if canonical_bytes(self.db.get(p)) != canonical_bytes(saved[p])]
+        if moved or self.live.baseline_diff(ref)["diffSha256"] != shown["diffSha256"]:
+            raise Stop(f"live data changed after the difference was shown {moved[:5]}; nothing was acknowledged. Resume (below), then run this again after the next cycle")
         d = self.live.acknowledge_baseline(ref, approval_ref=approval_ref)
         self._save("baseline-ack.json", d)
         out = self.live.dry_run(ref)
@@ -135,11 +155,14 @@ class FirstPublish:
         if canonical_bytes({k: v for k, v in out.updates.items() if k != pub_key}) != canonical_bytes(planned):
             raise Stop("the Publisher's plan is not the plan that was saved")
 
-    def result(self, artifact_id):
-        """The newest LIVE record for this artifact. -> record or None."""
+    def records(self) -> set:
+        return {k.split("/")[2] for k in self.view.list(f"publishes/{BRAIN}/") if k.endswith("/record.json")}
+
+    def result(self, artifact_id, known=frozenset()):
+        """The newest LIVE record for this artifact that is not one of the `known` earlier ones. -> record or None."""
         recs = []
         for k in self.view.list(f"publishes/{BRAIN}/"):
-            if k.endswith("/record.json"):
+            if k.endswith("/record.json") and k.split("/")[2] not in known:
                 r = json.loads(self.view.get(k))
                 if r.get("artifactId") == artifact_id and r.get("mode") == PR.LIVE_MODE:
                     recs.append(r)
@@ -162,11 +185,30 @@ class FirstPublish:
                        f"publication node matches: {out['publicationNodeMatches']}")
         return out
 
+    def whats_live(self):
+        """What the database holds now, when the Publisher's record cannot say. -> (paths holding the new value, paths planned, publishId live names for this
+        artifact or None)."""
+        plan = self._load("planned-updates.json")
+        same_before = {p for p, v in self._load("before-values.json")["values"].items() if AP.canonical_equal(v, plan["updates"][p])}
+        new = [p for p in plan["updates"] if p not in same_before and p not in set(AP.readback(self.db, {p: plan["updates"][p]}))]
+        return len(new), len(plan["updates"]) - len(same_before), self._node_publish_id(plan)
+
+    def _node_publish_id(self, plan):
+        """The publishId in the live publication node if it names this artifact: complete, or in flight (a chunked publish writes its data first)."""
+        node = self.db.get(plan["publicationKey"])
+        for n in (node, (node or {}).get("pending") if isinstance(node, dict) else None):
+            if isinstance(n, dict) and n.get("artifactId") == plan["artifactId"]:
+                return n.get("publishId")
+        return None
+
     def restore(self, publish_id, *, write: bool):
         """Put the saved values back on paths that still hold what `publish_id` wrote. -> (restored, left alone)."""
         plan, before = self._load("planned-updates.json"), self._load("before-values.json")
         raw = self.view.get(f"publishes/{BRAIN}/{publish_id}/record.json")
-        rec = json.loads(raw) if raw is not None else {}
+        if raw is not None:
+            rec = json.loads(raw)
+        else:                                          # a Publisher that died before recording: the live publication node is the proof instead
+            rec = plan if self._node_publish_id(plan) == publish_id else {}
         for doc in (rec, before):
             if doc.get("artifactId") != plan["artifactId"] or doc.get("updateSha256") != plan["updateSha256"]:
                 raise Stop(f"the saved files are not what publication {publish_id} wrote; nothing restored")
@@ -327,7 +369,7 @@ def publish(cloud, fp, cutover_ref, *, ask, state):
     state["resume_ref"], ref, *_ = preflight(cloud, fp, cloud.control())
 
     say("\n==== 2. pause the scheduler and wait until nothing runs")
-    state["paused"] = True                      # set first: a pause that worked but could not be confirmed still needs the resume line
+    state["pausing"] = True                     # set first: a pause that worked but could not be confirmed still needs the resume line
     cloud.pause()
     if cloud.scheduler() != "PAUSED":
         raise Stop("the scheduler did not pause")
@@ -336,7 +378,7 @@ def publish(cloud, fp, cutover_ref, *, ask, state):
     say("\n==== 3. the same checks while paused")
     state["resume_ref"], now_ref, _, d, covers, res = preflight(cloud, fp, cloud.control())
     if now_ref.artifact_id != ref.artifact_id:
-        raise Stop("the oldest waiting Wind artifact changed while pausing; run this again")
+        raise Stop("the oldest waiting Wind artifact changed while pausing. Resume (below), then run this again after the next cycle")
     planned = fp.capture(ref, res.plan)
     say(f"saved the current value of all {len(planned)} path(s) as undo data in {fp.evidence}")
     if ask("Type ACK to accept this difference and publish once (anything else stops): ") != "ACK":
@@ -345,16 +387,18 @@ def publish(cloud, fp, cutover_ref, *, ask, state):
     say("\n==== 4. acknowledge, then ONE live Publisher pass")
     state["acked"] = True
     fp.acknowledge(ref, cutover_ref, d, planned)
+    known = fp.records()
+    state["sent"] = True
     if cloud.publisher_pass(cutover_ref) != 0:
         say("  the Publisher run did not end cleanly; reading what it recorded")
-    rec = fp.result(ref.artifact_id)
+    rec = fp.result(ref.artifact_id, known)
     if rec is None:
         raise Stop("the Publisher recorded no live result for this artifact; read the brain-publisher log")
     state["publish_id"] = rec["publishId"]
 
     say("\n==== 5. read every path back")
     out = fp.verify(rec)
-    state["acked"] = False                      # published and verified: Wind may stay on
+    state["acked"] = state["sent"] = False      # published and verified: Wind may stay on
     say(f"verified: {out['pathsChecked']} path(s), publication {out['publishId']}")
     cloud.watchdog()
 
@@ -362,27 +406,51 @@ def publish(cloud, fp, cutover_ref, *, ask, state):
     cloud.resume(state["resume_ref"])
     if cloud.scheduler() != "ENABLED":
         raise Stop("the scheduler is not ENABLED after the resume")
-    state["paused"] = False
+    state["pausing"] = False
     left = uncovered(fp, covers)
     say(f"\nDONE. Wind's first publish is {out['publishId']}. Evidence (private, never commit): {fp.evidence}")
     if left:
         say("Not covered yet: " + ", ".join("/".join(s) for s in left) + ". If a later cycle reports BASELINE_UNRECONCILED for Wind, run this again.")
 
 
-def stop_help(state, evidence):
+def stop_help(state, evidence, cloud, fp):
+    """What state things are in and how to go on. Reads the real state; says so when it cannot."""
+    def attempt(fn):
+        try:
+            return fn()
+        except Exception:                                           # noqa: BLE001 - the recovery text must always come out
+            return None
     off = '  python3 tools/ops/execution_control.py brain --brain wind --disable --changed-by michael --reason "Wind first publish stopped"'
+    if state.get("sent"):
+        busy = attempt(cloud.busy)
+        if busy is not False:
+            say("\nThe Publisher run may STILL BE GOING in Google Cloud: stopping this tool does not stop it. Wait until this shows no running execution:")
+            say(f"  gcloud run jobs executions list --job {PUBLISHER} --region {REGION} --project {PROJECT} --limit 3")
+        live = attempt(fp.whats_live)
+        if live is None:
+            say("\nWhat is live now could not be read. Do not assume nothing was published.")
+        else:
+            say(f"\nLive right now: {live[0]} of the {live[1]} path(s) this publish changes hold the new value.")
+            state["publish_id"] = live[2] or state.get("publish_id")
     if state.get("acked"):
-        say("\nThe difference may already be acknowledged. BEFORE resuming, switch Wind off so the next cycle cannot publish it unwatched:")
+        say("\nThe difference may already be acknowledged, so a normal cycle could publish Wind unwatched. BEFORE resuming, switch Wind off:")
         say(off)
+        say("Switch it on again only to run this tool again.")
+    if state.get("sent"):
+        say("\nA failed publish also trips the watchdog, with Wind off too: the next cycle would halt every Brain again. So post on #51 first. Once the cause is "
+            "understood, clear it before resuming:")
+        say('  python3 tools/ops/watchdog.py clear --changed-by michael --approval-ref <the #51 comment> --reason "Wind first publish reviewed"')
     if state.get("publish_id"):
-        say("\nIf the published values are wrong: keep the scheduler paused, switch Wind off, post on #51, then preview the undo:")
+        say("\nIf the published values are wrong: keep the scheduler paused, switch Wind off, post on #51, then preview the undo from this same checkout:")
         say(off)
-        say(f"  python3 -u tools/ops/wind_first_publish.py restore --evidence {evidence} --publish-id {state['publish_id']}")
-    if state.get("paused"):
-        say("\nThe hourly scheduler is PAUSED, so EVERY Brain is paused. To resume once the cause is understood:")
-        say(f"  OWNER_APPROVAL_REF='{state.get('resume_ref') or '<approvalRef from execution_control.py show>'}' bash tools/ops/resume-orchestrator.sh")
-    else:
-        say("\nThe scheduler was left as it was.")
+        say(f"  python3 tools/ops/wind_first_publish.py restore --evidence {evidence} --publish-id {state['publish_id']}")
+    now = attempt(cloud.scheduler)
+    say(f"\nThe hourly scheduler is {now or 'in an UNKNOWN state (it could not be read)'}.")
+    if now != "ENABLED":
+        say("While it is paused, EVERY Brain is paused." + ("" if state.get("pausing") else " This run did not pause it."))
+        if state.get("pausing"):
+            say("To resume once the cause is understood:")
+            say(f"  OWNER_APPROVAL_REF='{state.get('resume_ref') or '<approvalRef from execution_control.py show>'}' bash tools/ops/resume-orchestrator.sh")
 
 
 def connect(cutover, approval_ref, evidence):
@@ -434,14 +502,18 @@ def main(argv=None, *, cloud=None, connect=connect, ask=input, policies=check_po
     r.add_argument("--write", action="store_true")
     a = ap.parse_args(argv)
     cloud = cloud or Cloud()
-    state, evidence = {}, getattr(a, "evidence", None)
+    state, evidence, fp = {}, getattr(a, "evidence", None), None
+    if hasattr(signal, "SIGHUP"):
+        signal.signal(signal.SIGHUP, _hangup)
     try:
-        cutover, ref = policies()
-        if a.cmd != "restore":                                      # an undo must still work after the jobs were rolled back
+        if a.cmd == "restore":                                      # an undo must still work from a checkout, or with jobs, that were rolled back
+            cutover, ref = {}, "restore-only"                       # nothing is published: restore uses the saved files, the store and the database
+        else:
+            cutover, ref = policies()
             say(f"commit {check_checkout(cloud)[:12]}, Wind cutover approval {ref}")
-        if evidence is None:
             evidence = os.path.join(os.path.expanduser("~"), "wind-evidence", dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ"))
             os.makedirs(evidence, mode=0o700)
+        LOG[:] = [open(os.path.join(evidence, "run.log"), "a", encoding="utf-8")]
         fp = connect(cutover, ref, evidence)
         if a.cmd == "check":
             _, _, _, _, covers, _ = preflight(cloud, fp, cloud.control())
@@ -453,11 +525,17 @@ def main(argv=None, *, cloud=None, connect=connect, ask=input, policies=check_po
             do_restore(cloud, fp, a.publish_id, write=a.write, ask=ask)
         return 0
     except (Exception, KeyboardInterrupt) as e:                     # noqa: BLE001 - whatever went wrong, say what state things are in
+        for sig in (signal.SIGINT, getattr(signal, "SIGHUP", signal.SIGINT)):
+            signal.signal(sig, signal.SIG_IGN)                      # a second Ctrl-C must not cut the recovery text short
         say(f"\nSTOP: {e if isinstance(e, Stop) else f'{type(e).__name__}: {e}'}")
         if a.cmd == "publish":
-            stop_help(state, evidence)
-        say("Post this log on Sector_Ops #51.")
+            stop_help(state, evidence, cloud, fp)
+        say(f"Post this on Sector_Ops #51{f' (it is also in {evidence}/run.log)' if LOG else ''}.")
         return 1
+    finally:
+        while LOG:
+            LOG.pop().close()
+        signal.signal(signal.SIGINT, signal.default_int_handler)
 
 
 if __name__ == "__main__":
