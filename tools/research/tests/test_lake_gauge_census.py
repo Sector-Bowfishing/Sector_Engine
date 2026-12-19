@@ -67,7 +67,7 @@ class World:
                 rows = [r for r in WORLD["usgs"] if w <= r["lon"] <= e and s <= r["lat"] <= n and r["param"] in q["parameterCd"].split(",")]
                 if self.faults.get("ws_status"):
                     return self.faults["ws_status"], b"<html>gateway</html>"
-                return (200, _rdb(rows)) if rows else (404, b"No sites found matching all criteria")
+                return (200, _rdb(rows)) if rows else (404, b"")   # the real empty answer (#334)
             sites = q["sites"].split(",")
             return 200, _rdb([r for r in WORLD["usgs"] if r["site"] in sites], catalog=False)
         if u.hostname == "waterservices.usgs.gov" and u.path == "/nwis/iv/":
@@ -512,6 +512,15 @@ def test_robots_rules_match_per_rfc9309(robots, path, allowed):
     assert G.RobotsRules(robots, RULES["fetch"]["userAgent"]).allows("https://h.example" + path) is allowed
 
 
+@pytest.mark.parametrize("path,allowed", [("catalog/LOCATIONS?office=SAS", False), ("catalog/TIMESERIES?office=SAS&like=x", False),
+                                          ("timeseries?name=x&office=SAS", True), ("timeseries/recent?office=SAS", False)])
+def test_the_cwms_robots_lines_disallow_the_catalog_but_not_the_level_readings(path, allowed):
+    """The lines docs/brains/LAKE_BRAIN_PROVIDERS.md section 7 records (read 2026-11-22). The catalog ones ended census run 2 at its controls."""
+    text = "\n".join(["User-agent: *", "Allow: /cwms-data/", "Disallow: /cwms-data/auth/", "Disallow: /cwms-data/catalog/",
+                      "Disallow: /cwms-data/timeseries/", "Disallow: /cwms-data/swagger-docs", "Disallow: /auth/"])
+    assert G.RobotsRules(text, "Sector-LakeGaugeCensus/1.0").allows("https://cwms-data.usace.army.mil/cwms-data/" + path) is allowed
+
+
 @pytest.mark.parametrize("lead", [" ", "\n", "\t"])
 def test_a_url_with_whitespace_never_slips_past_robots(tmp_path, lead):
     w = World(robots={"api.waterdata.usgs.gov": USGS_OGC_ROBOTS})
@@ -884,6 +893,26 @@ def test_waterservices_404_must_be_a_well_formed_empty_result(tmp_path):
     res, _, _ = run(tmp_path / "b", world=World(ws_status=404))  # auto: OGC fallback still finds the pool
     assert cand(lake(res, "Testa Reservoir|ZZ"), "usgs", "62615")["host"] == "api.waterdata.usgs.gov"
     assert res["summary"]["errorsByStage"].get("usgs-site")
+
+
+@pytest.mark.parametrize("status,body,empty", [(404, b"", True), (404, b"# No sites found matching all criteria", True),
+                                               (404, b"<html>Not Found</html>", False), (200, b"", False), (503, b"", False), (-1, b"", False)])
+def test_the_empty_waterservices_answer_is_a_404_without_a_body(status, body, empty):
+    assert G.waterservices_empty(status, body) is empty
+
+
+def test_a_lake_with_no_usgs_site_is_empty_not_failed(tmp_path):
+    f = fetcher(tmp_path, World())
+    c = G.Census(RULES, f, NOW, "waterservices")
+    far = dict(lakeId="Nowhere|ZZ", lat=10.0, lon=-150.0)
+    assert c.usgs(far) == [] and c.incomplete == {} and c.errors == []
+
+
+def test_an_empty_iv_answer_keeps_the_catalog_date_and_is_no_error(tmp_path):
+    f = fetcher(tmp_path, lambda url, headers: (404, b""))
+    c, cand_ = G.Census(RULES, f, NOW, "waterservices"), {"station": "1", "series": "62615", "latest": "x"}
+    c.usgs_iv_timestamps([cand_])
+    assert c.errors == [] and cand_["latest"] == "x"
 
 
 @pytest.mark.parametrize("version", ["Rev2", "Revised", "Computed", "Calc1", "Best-NWO", "Raw-CCP", "PREVIOUS"])

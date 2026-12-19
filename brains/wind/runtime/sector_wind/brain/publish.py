@@ -19,6 +19,7 @@ from ..sample import parse_iso
 from . import contract as C
 from .lakes import ENGINE_URL, WIND_LAKE_IDS, check_keys, fetch_directory, national_profiled, verify_wind_lakes
 from .writer import PLATFORM
+from . import lake_batches as LB
 from sector_brain_platform import event_id as _event_id, is_promotion as _is_promotion, prune_activity as _prune_own
 from .profile import build_profile, geometry_facts
 from .state import build_state
@@ -117,12 +118,18 @@ def prune_activity(writer, now):
 
 
 def publish(store, cfg, writer, now: datetime | None = None, run_summary: dict | None = None,
-            directory: list[dict] | None = None, engine_url: str = ENGINE_URL, mode: str = "scheduled", previous=None) -> dict:
+            directory: list[dict] | None = None, engine_url: str = ENGINE_URL, mode: str = "scheduled", previous=None,
+            point_batches: list[str] | None = None) -> dict:
     """mode: 'scheduled' (inside the wind-hourly Cloud Run Job) or 'manual' (an operator run; data will not refresh on its own).
 
     previous: None (default, unchanged) reads Wind's own bookkeeping brain/wind/last_publish.json from the store. A callable
     previous(keys, national) -> dict replaces it with the previous state derived from what is LIVE (W-H2, Sector_Ops #51 D2): in artifact
-    mode only a hand-off the Publisher accepted ever reaches the database, so "previous" means "accepted". A raise from it fails the run."""
+    mode only a hand-off the Publisher accepted ever reaches the database, so "previous" means "accepted". A raise from it fails the run.
+
+    point_batches: the enabled lake batches (lake_batches.py); None reads the single setting WIND_POINT_BATCHES (default empty). With none enabled
+    (the default) the write set is byte-for-byte what it was. A refused batch or a failing point lake never blocks the live lakes: it is reported in
+    rep["pointErrors"] and the registry's breakdowns.pointState, not in rep["errors"]. Wind's health, staleLakeCount and source health describe the
+    live lakes only; a stale point lake shows in breakdowns.pointState, its own fleet slot and its own state."""
     t0 = time.time(); now = (now or datetime.now(timezone.utc)).replace(microsecond=0); now_iso = C.iso(now)
     rep = {"ok": False, "errors": [], "lakes": {}, "writes": 0}
     dep = deployment_version(); proc = f"{DECODER_VERSION} + {C.BRAIN_VERSION} @ {dep}"
@@ -204,6 +211,62 @@ def publish(store, cfg, writer, now: datetime | None = None, run_summary: dict |
     if prof_updates:
         writer.patch(prof_updates); rep["writes"] += 1
 
+    # Lake batches (lake_batches.py): a POINT state for each lake of an ENABLED batch, from the same archive the live lakes use. OFF by default:
+    # with no batch enabled `points` is {} and nothing below changes.
+    point_meta: dict[str, dict] = {}; point_errors: list[str] = []; point_written: set[str] = set()
+    try:
+        points = LB.active_lakes(point_batches)
+    except Exception as e:
+        points = {}; point_errors.append(f"point batches: {e!r}")
+    dir_by_id = {l["id"]: l for l in directory} if points else {}
+    budget = LB.point_budget()                                           # capped on Cloud Run only: sections 2 to 5 (fleet, registry, health) must always get their turn
+    with budget:
+        for n, (k, p) in enumerate(sorted(points.items())):
+            if budget.exhausted():
+                point_errors.append(f"point lakes: time budget used up, {len(points) - n} lakes left out"); break
+            lid = p["lakeId"]
+            why = LB.check_directory(p, dir_by_id.get(lid)) or (None if keys.get(lid) == k else "lake key mismatch")
+            if why:
+                point_errors.append(f"point {lid}: {why}"); continue
+            try:
+                m = national.get(lid)
+                fetch_obj = store.get_json(f"fetch/national/{m['slug']}.windfetch.json.gz") if m else None
+                state, rows, meta = build_state(store, cfg, k, lid, dir_by_id[lid], now, fetch_obj, proc, withhold_short_history=True)
+                LB.mark_point_state(state, p, m)
+                writer.patch({f"lakes/{k}/states/{C.SLOT}": state, f"snapshots/{k}/latest/{C.SNAPSHOT_FIELD}": state,
+                              f"snapshots/{k}/latest/lakeId": lid, f"snapshots/{k}/latest/brainVersions/{C.BRAIN_ID}": C.BRAIN_VERSION})
+                point_written.add(k); rep["writes"] += 1
+                if rows:
+                    try:
+                        store.put_json(f"brain/wind/latest/{k}.json.gz", {"lakeId": lid, "generatedAt": now_iso, "model": C.CANDIDATE_MODEL,
+                                                                           "wind": {kk: state[kk] for kk in ("kind", "sustainedMph", "directionDeg")},
+                                                                           "note": "physical per-bank surface for the current wind; not a recommendation", "banks": rows})
+                    except Exception as e:
+                        point_errors.append(f"bank detail {lid}: {e!r}")
+                readiness[lid] = LB.READINESS; kinds[meta["kind"]] += 1        # staleness: breakdowns.pointState only, never Wind's health
+                point_meta[lid] = {**meta, "batch": p["batch"]}
+            except Exception as e:
+                point_errors.append(f"point {lid}: {e!r}")
+
+    # A point state that nothing refreshes is removed, never left looking current: every lake whose point state was live (remembered by lake key, so it
+    # does not matter why it stopped: batch off, batch refused, lake moved to another batch) and every lake of an enabled batch, when it got no state
+    # this run. rep["pointRemovals"] carries the typed deletes for the sealed artifact (artifact.build_artifacts).
+    point_live = set(point_written)                                      # remembered for the next run
+    remembered = LB.clean_keys(last.get("pointLakeKeys")) - {C.lake_key(lid) for lid in WIND_LAKE_IDS.values()}
+    gone = sorted((remembered | set(points)) - point_written)
+    if gone:
+        dir_keys = set(keys.values())
+        typed = [{"path": f"/{path}", "reason": "EVIDENCE_REMOVED" if k in points else "LAKE_LEFT_FLEET"} for k in gone for path in LB.point_paths(k, k in dir_keys)]
+        try:
+            writer.patch({**{r["path"][1:]: None for r in typed},
+                          **{f"snapshots/{k}/latest/{f}": None for k in gone for f in (C.SNAPSHOT_FIELD, f"brainVersions/{C.BRAIN_ID}")}})
+            rep["writes"] += 1; rep["pointRemovals"] = typed; rep["pointRemoved"] = gone
+        except Exception as e:
+            point_live |= set(gone); point_errors.append(f"point removal: {e!r}")       # tried again next run
+    if points or point_errors:
+        rep["points"] = {lid: {kk: v.get(kk) for kk in ("batch", "kind", "stale")} for lid, v in point_meta.items()}
+        rep["pointErrors"] = point_errors
+
     # ── 2. fleet: wind readiness for every canonical lake (field-level, never the whole row) ──
     for l in directory:
         readiness.setdefault(l["id"], "DISCOVERED")
@@ -212,6 +275,12 @@ def publish(store, cfg, writer, now: datetime | None = None, run_summary: dict |
         k = keys[lid]
         fleet[f"lakeFleet/{k}/lakeId"] = lid
         fleet[f"lakeFleet/{k}/readiness/{C.SLOT}"] = r
+        if lid in point_meta:
+            m = point_meta[lid]
+            fleet[f"lakeFleet/{k}/modelVersions/{C.SLOT}"] = C.CANDIDATE_MODEL
+            fleet[f"lakeFleet/{k}/slots/{C.SLOT}"] = {"readiness": r, "stale": bool(m["stale"]), "stateType": m["kind"], "kind": m["kind"],
+                                                       "spatialBasis": LB.SPATIAL_BASIS, "issueCount": int(bool(m["stale"]) or m["kind"] == "unavailable"),
+                                                       "lastUpdatedAt": now_iso}
         if lid in WIND_LAKE_IDS.values():
             fleet[f"lakeFleet/{k}/modelVersions/{C.SLOT}"] = C.CANDIDATE_MODEL
             m = rep["lakes"].get(lid) or {}
@@ -224,7 +293,7 @@ def publish(store, cfg, writer, now: datetime | None = None, run_summary: dict |
     counts: dict[str, int] = {}
     for r in readiness.values():
         counts[r] = counts.get(r, 0) + 1
-    live = len(WIND_LAKE_IDS)
+    n_live = len(WIND_LAKE_IDS); live = n_live + len(point_meta)          # lakes with a state this run (point lakes only when a batch is on)
     run_last, run_ok = (run_summary, run_summary if run_summary and not run_summary.get("errors") else None) if run_summary else _newest_run(store, now)
     ledger = _read_ledger_lines(store, now)
     done = {(e.get("product"), e.get("cycle"), e.get("lake")) for e in ledger if e.get("status") == "complete"}
@@ -237,7 +306,7 @@ def publish(store, cfg, writer, now: datetime | None = None, run_summary: dict |
     recovered = lambda prod: _miss(prod, True)           # partial / failed first attempt, completed by catch-up
     newest = lambda prod: max((e.get("cycle") for e in ledger if e.get("product") == prod and e.get("status") == "complete"), default=None)
     errors_now = list(rep["errors"]) + list((run_last or {}).get("errors") or [])
-    health = _health_status(errors_now, stale_lakes, live)
+    health = _health_status(errors_now, stale_lakes, n_live)             # the live lakes alone decide Wind's health
     registry = {
         "brainId": C.BRAIN_ID, "displayName": C.DISPLAY_NAME, "domain": C.DOMAIN, "question": C.QUESTION,
         "platform": PLATFORM,
@@ -248,18 +317,25 @@ def publish(store, cfg, writer, now: datetime | None = None, run_summary: dict |
                                                    "staleness": f"time-based: newest NBM cycle > {C.STALE_FORECAST_CYCLE_H} h or state > {C.STALE_AFTER_HOURS} h",
                                                    "recomputeWhen": ["every hour (wind-hourly)", "a newer NBM cycle is available"]}}},
         "version": C.BRAIN_VERSION, "schemaVersion": C.SCHEMA_VERSION, "enabled": True, "health": health,
-        "status": "CALIBRATION", "supportedLakeCount": live, "profiledLakeCount": live + len(national),
+        "status": "CALIBRATION", "supportedLakeCount": live, "profiledLakeCount": n_live + len(national),
         "readinessCounts": counts, "staleLakeCount": stale_lakes, "staleAfterHours": C.STALE_AFTER_HOURS,
         "staleRule": f"stale when the newest NBM cycle is > {C.STALE_FORECAST_CYCLE_H:g} h old, no current value exists, or generatedAt is > {C.STALE_GENERATED_MIN} min old",
         "lastSuccessfulRun": now_iso if not rep["errors"] else last.get("lastSuccessfulRun"),
         "lastError": {"at": now_iso, "message": errors_now[0][:300]} if errors_now else None,
         "deploymentVersion": dep,
         "breakdowns": {"readiness": counts, "stateKind": kinds,
-                       "fetchQa": {"PASS (dev lakes)": live, **{s: sum(1 for m in national.values() if m["status"] == s) for s in ("PASS", "FLAGGED")}}},
+                       "fetchQa": {"PASS (dev lakes)": n_live, **{s: sum(1 for m in national.values() if m["status"] == s) for s in ("PASS", "FLAGGED")}},
+                       **({"pointState": {"batches": {b: sum(1 for v in point_meta.values() if v["batch"] == b) for b in sorted({p["batch"] for p in points.values()})},
+                                          "lakes": len(point_meta), "stale": sum(1 for v in point_meta.values() if v["stale"] or v["kind"] == "unavailable"),
+                                          "errors": len(point_errors), "latestError": point_errors[0][:300] if point_errors else None,
+                                          "lakeKeys": sorted(point_live)}}
+                          if (points or point_errors) else {})},
         "versions": [{"version": C.PRODUCTION_MODEL["modelId"], "date": None, "note": "Active production wind in Engine /conditions (Open-Meteo Best Match = HRRR then GFS)", "status": "CURRENT"},
                      {"version": C.CANDIDATE_MODEL, "date": "2026-10-06", "note": "Research candidate: NBM v5.0 + RTMA-RU + frozen CEM. Shadow only; NOT promoted", "status": "SHADOW"}],
         "activeProductionModel": C.PRODUCTION_MODEL, "researchCandidate": C.RESEARCH_CANDIDATE,
-        "scores": legacy_score_copy(ev), "readinessDefinitions": C.READINESS_DEFINITIONS, "stateKinds": C.STATE_KINDS,
+        "scores": legacy_score_copy(ev),
+        "readinessDefinitions": {**C.READINESS_DEFINITIONS, LB.READINESS: LB.READINESS_DEFINITION} if point_meta else C.READINESS_DEFINITIONS,
+        "stateKinds": C.STATE_KINDS,
         "runsPerMinute": round(1 / 60, 4), "updatedAt": now_iso,
         "publishMode": mode if mode == "scheduled" else "manual operator run: no scheduled publisher is deployed yet, so this data does not refresh on its own",
     }
@@ -325,7 +401,8 @@ def publish(store, cfg, writer, now: datetime | None = None, run_summary: dict |
         store.put_json("brain/wind/last_publish.json", {"at": now_iso, "version": C.BRAIN_VERSION,
                                                         "readiness": {l: readiness[l] for l in WIND_LAKE_IDS.values()},
                                                         "profileShas": {**last.get("profileShas", {}), **{lid: m["tableSha256"] for lid, m in national.items()}},
-                                                        "lastSuccessfulRun": registry["lastSuccessfulRun"], "errors": errors_now[:3]})
+                                                        "lastSuccessfulRun": registry["lastSuccessfulRun"], "errors": errors_now[:3],
+                                                        **({"pointLakeKeys": sorted(point_live)} if point_live else {})})
     except Exception as e:
         rep["errors"].append(f"last_publish: {e!r}")
     rep.update({"ok": not rep["errors"], "health": health, "readinessCounts": counts, "durationMs": dur, "national": len(national)})

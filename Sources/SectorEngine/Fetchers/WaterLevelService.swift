@@ -97,6 +97,12 @@ package final class WaterLevelService {
         parameterCodes == "00010" ? usgsWaterTempHopTimeout : usgsHopTimeout
     }
 
+    /// The time one legacy hop gets now; nil = too little left, don't start it.
+    static func legacyTimeout(parameterCodes: String, keepDeadline: Bool) -> TimeInterval? {
+        let cap = legacyHopTimeout(parameterCodes: parameterCodes)
+        return parameterCodes == "00010" || keepDeadline ? FetchDeadline.hopTimeout(cap: cap) : cap
+    }
+
     private static let isoFormatter: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -133,10 +139,10 @@ package final class WaterLevelService {
         // The USGS Water Data API first; the legacy service only while it still
         // exists (decommissioned Q1 2027), so a 429 or an outage on the new API
         // costs a slower answer instead of the reading.
-        // Only the plain bounding-box query is on the new API. A site-pinned
-        // read (a lake's own sensor, `sites=`) or a siteType filter is a legacy
-        // feature the OGC client doesn't model yet; those stay on the legacy
-        // service so the lake-gauge path keeps exactly its production semantics.
+        // Only the plain bounding-box query is on the new API by default. A
+        // site-pinned read (a lake's own sensor, `sites=`) or a siteType filter
+        // goes through USGSSiteSeries, whose switch (`ENGINE_USGS_SITE_API`)
+        // keeps it on the legacy service until it is set.
         let series: [USGSSeries]
         let started = Date()
         var api = "legacy"
@@ -158,9 +164,16 @@ package final class WaterLevelService {
                                                     sites: sites, sitesPeriod: sitesPeriod)
                 }
             } else {
-                series = try await legacySeries(west: west, south: south, east: east, north: north,
-                                                parameterCodes: codes, siteType: siteType,
-                                                sites: sites, sitesPeriod: sitesPeriod)
+                let query = USGSSiteSeries.Query(west: west, south: south, east: east, north: north,
+                                                 sites: sites?.split(separator: ",").map(String.init), siteType: siteType,
+                                                 parameterCodes: codes, lookback: sites == nil ? lookbackPeriod : sitesPeriod)
+                let answer = try await USGSSiteSeries.read(query, legacy: { afterV1 in
+                    if afterV1 { api = "legacy-after-v1" }
+                    return try await self.legacySeries(west: west, south: south, east: east, north: north,
+                                                       parameterCodes: codes, siteType: siteType,
+                                                       sites: sites, sitesPeriod: sitesPeriod, keepDeadline: afterV1)
+                })
+                (series, complete, api) = (answer.series, answer.complete, answer.api)
             }
         } catch {
             if Task.isCancelled {
@@ -239,7 +252,8 @@ package final class WaterLevelService {
 
     private func legacySeries(west: Double, south: Double, east: Double, north: Double,
                               parameterCodes: String, siteType: String? = nil,
-                              sites: String? = nil, sitesPeriod: String = "P2D") async throws -> [USGSSeries] {
+                              sites: String? = nil, sitesPeriod: String = "P2D",
+                              keepDeadline: Bool = false) async throws -> [USGSSeries] {
         var components = URLComponents(string: legacyEndpoint)
         components?.queryItems = [
             URLQueryItem(name: "format", value: "json"),
@@ -263,8 +277,8 @@ package final class WaterLevelService {
         // a long hang would block the response.
         // A water-temperature hop shares its caller's withDeadline budget (FetchDeadline): the lake sensor read and the
         // LK box read together never pass the 9 s waterTemp deadline. Too little left: fail now, without a request.
-        let cap = Self.legacyHopTimeout(parameterCodes: parameterCodes)
-        guard let timeout = parameterCodes == "00010" ? FetchDeadline.hopTimeout(cap: cap) : cap else {
+        // So does any hop after a failed v1 read (`keepDeadline`): failing in time lets the last good reading be served.
+        guard let timeout = Self.legacyTimeout(parameterCodes: parameterCodes, keepDeadline: keepDeadline) else {
             throw WaterLevelError.requestFailed
         }
         let result: HTTPResult

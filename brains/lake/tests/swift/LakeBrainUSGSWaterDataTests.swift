@@ -177,6 +177,59 @@ final class LakeBrainUSGSWaterDataTests: XCTestCase {
         XCTAssertFalse(fake.urls.contains { $0.contains("/time-series-metadata/") })
     }
 
+    func testANamedGaugeReadsOnlyItsNamedSeries() async throws {
+        func f(_ id: String, _ value: String) -> String {
+            Self.feature(id, site: "02441390", param: "72020", time: "2026-12-19T04:45:00+00:00", value: "\"\(value)\"")
+        }
+        let tail = f("052cd2bf00", "136.47"), head = f("d6888d0a00", "163.44")
+        func read(_ features: [String]) async -> (LakeUSGSV1Read, WaterDataFake) {
+            let fake = WaterDataFake { _, _ in Self.ok(Self.collection(features)) }
+            return (await fake.client().recentLevel(site: "02441390", parameter: "72020", hours: 24, explain: true), fake)
+        }
+        let (both, fake) = await read([tail, head])
+        XCTAssertNil(both.result.error)
+        XCTAssertEqual(both.result.observations.map(\.ft), [163.44], "the headwater, never the tailwater, never merged")
+        XCTAssertEqual(fake.urls.count, 1, "a named series needs no metadata")
+        XCTAssertEqual(both.evidence?.series.count, 2)
+
+        let (other, _) = await read([tail])
+        XCTAssertEqual(other.failure?.code, .pinnedMissing, "the other sensor alone is refused, not served as the lake")
+        XCTAssertTrue(other.result.observations.isEmpty)
+        let (twice, _) = await read([head, f("d6888d0a11", "163.50")])
+        XCTAssertEqual(twice.failure?.code, .pinnedMissing, "the short id must name one series")
+        let (none, _) = await read([])
+        XCTAssertEqual(none.failure?.code, .noReadings)
+    }
+
+    func testMarionReadsTheSeriesLegacyServes() async throws {
+        let a = Self.feature("957711b4", site: "02169921", param: "00062", time: "2026-12-19T04:15:00+00:00", value: #""73.59""#)
+        let b = Self.feature("afa2f4a7", site: "02169921", param: "00062", time: "2026-12-19T04:15:00+00:00", value: #""74.66""#)
+        let fake = WaterDataFake { _, _ in Self.ok(Self.collection([a, b])) }
+        let r = await fake.client().recentLevel(site: "02169921", parameter: "00062", hours: 24)
+        XCTAssertEqual(r.result.observations.map(\.ft), [73.59])
+    }
+
+    func testConroeAndLivingstonReadTheSeriesLegacyServesNotThePrimaryOne() async throws {
+        for (site, legacy, primary) in [("08067600", "6d11217d", "174e4850"), ("08066190", "2f692bf6", "073537eb")] {
+            let time = "2026-12-19T04:45:00+00:00"
+            let a = Self.feature(primary + "00", site: site, param: "62614", time: time, value: #""130.17""#)
+            let b = Self.feature(legacy + "00", site: site, param: "62614", time: time, value: #""130.00""#)
+            let both = WaterDataFake { _, _ in Self.ok(Self.collection([a, b])) }
+            let r = await both.client().recentLevel(site: site, parameter: "62614", hours: 24)
+            XCTAssertEqual(r.result.observations.map(\.ft), [130.00], site)
+            XCTAssertFalse(both.urls.contains { $0.contains("/time-series-metadata/") }, "USGS's Primary mark is not consulted")
+            let gone = WaterDataFake { _, _ in Self.ok(Self.collection([a])) }
+            let g = await gone.client().recentLevel(site: site, parameter: "62614", hours: 24)
+            XCTAssertEqual(g.failure?.code, .pinnedMissing, "refused, never the Primary one instead")
+        }
+    }
+
+    func testNamedSeriesAreUniquePerGauge() {
+        let pins = LakeUSGSWaterDataClient.livePins
+        XCTAssertEqual(Set(pins.map { "\($0.site):\($0.parameter)" }).count, pins.count)
+        XCTAssertTrue(pins.allSatisfy { $0.idPrefix.count == 8 })
+    }
+
     // MARK: D2 timestamps
 
     func testTimestampsWithAndWithoutFractionalSeconds() {
@@ -463,6 +516,109 @@ final class LakeBrainUSGSWaterDataTests: XCTestCase {
         XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: l, ogc: feed([("2026-11-22T10:00:00Z", 745.10), ("2026-11-22T11:00:00Z", 745.14)])).reason, "latest-delta")
         XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: .failed("x"), ogc: l).verdict, "legacy-unavailable")
         XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: l, ogc: .failed("x")).reason, "ogc-failed:unknown")
+    }
+
+    // MARK: explaining a live disagreement (shadow only)
+
+    /// Legacy's own answer for a site and parameter in the 2026-10-07 recording, read the way `usgs` reads it (last series wins).
+    func recordedLegacy(site: String, parameter: String) throws -> FeedResult {
+        let obj = try XCTUnwrap(try JSONSerialization.jsonObject(with: Self.recorded("fortworth-level-legacy")) as? [String: Any])
+        let series = try XCTUnwrap((obj["value"] as? [String: Any])?["timeSeries"] as? [[String: Any]])
+        var out: [LevelObservation] = []
+        for s in series {
+            let code = (((s["sourceInfo"] as? [String: Any])?["siteCode"] as? [[String: Any]])?.first?["value"]) as? String
+            let param = (((s["variable"] as? [String: Any])?["variableCode"] as? [[String: Any]])?.first?["value"]) as? String
+            guard code == site, param == parameter else { continue }
+            for block in (s["values"] as? [[String: Any]]) ?? [] {
+                for v in (block["value"] as? [[String: Any]]) ?? [] {
+                    guard let t = v["dateTime"] as? String, let at = LakeUSGSWaterDataClient.parseTime(t),
+                          let ft = Double((v["value"] as? String) ?? "") else { continue }
+                    out.append(LevelObservation(at: at, ft: ft))
+                }
+            }
+        }
+        return FeedResult(observations: LakeLevelSeries.merge(out), error: nil)
+    }
+
+    func testATwoPrimaryRefusalNamesBothSeriesAndWhichOneLegacyServed() async throws {
+        let legacy = try recordedLegacy(site: "08048890", parameter: "00065")
+        let fake = try recordedFortWorth()
+        let r = await fake.client().recentLevel(site: "08048890", parameter: "00065", hours: 12, explain: true)
+        XCTAssertEqual(r.failure?.code, .ambiguousPrimary, "explaining does not change the refusal")
+        XCTAssertEqual(fake.urls.count, 2, "the metadata read that refused it is reused")
+        let v = LakeUSGSShadow.compareLive(legacy: legacy, ogc: r.result, ogcFailure: r.failure)
+        let d = try XCTUnwrap(LakeUSGSShadow.describe(r.evidence, verdict: v, legacy: legacy))
+        XCTAssertEqual(d, "legacyExplained=44/44"
+            + "; 1ae43aac n=44 last=2026-10-07T19:15:00Z ft=12.92 same=0/44 maxDelta=7.220 primary=Primary sub=none begin=2023-01-02T00:00:00_00:00"
+            + "; abcd9dd4 n=44 last=2026-10-07T19:15:00Z ft=5.71 same=44/44 maxDelta=0.000 primary=Primary sub=none begin=2022-05-12T15:15:00_00:00")
+        let line = LakeUSGSShadow.line(site: "08048890", param: "00065", kind: "live", v, series: d)
+        XCTAssertTrue(line.hasSuffix(" ogcSeries=\"\(d)\""), line)
+    }
+
+    func testAnAgreementIsNotExplainedAndExplainIsOffByDefault() async throws {
+        let legacy = try recordedLegacy(site: "08062095", parameter: "00065")
+        let r = try await recordedFortWorth().client().recentLevel(site: "08062095", parameter: "00065", hours: 12, explain: true)
+        let v = LakeUSGSShadow.compareLive(legacy: legacy, ogc: r.result)
+        XCTAssertEqual(v.verdict, "agree")
+        XCTAssertNil(LakeUSGSShadow.describe(r.evidence, verdict: v, legacy: legacy))
+        let plain = try await recordedFortWorth().client().recentLevel(site: "08062095", parameter: "00065", hours: 12)
+        XCTAssertNil(plain.evidence)
+        XCTAssertEqual(plain.result.observations, r.result.observations, "the answer is the same with and without it")
+    }
+
+    func testDescribeTellsMixedSeriesFromDifferentValues() throws {
+        func obs(_ xs: [(String, Double)]) -> [LevelObservation] { xs.map { LevelObservation(at: iso($0.0), ft: $0.1) } }
+        let t = ["2026-12-19T01:00:00Z", "2026-12-19T02:00:00Z"]
+        let a = obs([(t[0], 200.00), (t[1], 200.10)]), b = obs([(t[0], 200.05), (t[1], 200.17)])
+        let disagree = LakeUSGSShadow.Verdict(verdict: "disagree", reason: "common-points", legacyN: 2, ogcN: 2)
+        let two = LakeUSGSSeriesEvidence(series: [.init(id: "a", meta: nil, observations: a), .init(id: "b", meta: nil, observations: b)])
+        let mixed = try XCTUnwrap(LakeUSGSShadow.describe(two, verdict: disagree, legacy: FeedResult(observations: [a[0], b[1]], error: nil)))
+        XCTAssertTrue(mixed.hasPrefix("legacyExplained=2/2; a n=2 ") && mixed.contains("same=1/2"), mixed)
+        let one = LakeUSGSSeriesEvidence(series: [.init(id: "a", meta: nil, observations: a)])
+        let other = try XCTUnwrap(LakeUSGSShadow.describe(one, verdict: disagree, legacy: FeedResult(observations: b, error: nil)))
+        XCTAssertTrue(other.hasPrefix("legacyExplained=0/2; ") && other.contains("same=0/2 maxDelta=0.070"), other)
+        XCTAssertNil(LakeUSGSShadow.describe(nil, verdict: disagree, legacy: FeedResult(observations: a, error: nil)))
+    }
+
+    func testAnEmptyAnswerSaysWhatTheSiteLists() async throws {
+        let empty = try Self.v1("empty.json")
+        func read(_ meta: LakeFeedHTTP.Response, explain: Bool = true) async -> (LakeUSGSV1Read, WaterDataFake) {
+            let fake = WaterDataFake { url, _ in url.contains("/time-series-metadata/") ? meta : Self.ok(empty) }
+            return (await fake.client().recentLevel(site: "08148000", parameter: "00062", hours: 24, explain: explain), fake)
+        }
+        func m(_ id: String, _ param: String, end: String) -> String {
+            #"{"id":"\#(id)","properties":{"parameter_code":"\#(param)","statistic_id":"00011","primary":"Primary","begin":"2007-10-01T05:00:00+00:00","end":"\#(end)"}}"#
+        }
+        let disagree = LakeUSGSShadow.Verdict(verdict: "disagree", reason: "ogc-failed:no-readings", legacyN: 1, ogcN: 0)
+        let legacy = FeedResult(observations: [LevelObservation(at: iso("2026-12-19T01:00:00Z"), ft: 1019.5)], error: nil)
+
+        let (ended, f1) = await read(Self.ok(Self.collection([m("0123456789", "00062", end: "2026-09-30T05:00:00+00:00"), m("z", "00010", end: "x")])))
+        XCTAssertEqual(ended.failure?.code, .noReadings)
+        XCTAssertEqual(f1.urls.count, 2)
+        XCTAssertEqual(LakeUSGSShadow.describe(ended.evidence, verdict: disagree, legacy: legacy),
+                       "01234567 n=0 primary=Primary sub=none begin=2007-10-01T05:00:00_00:00 end=2026-09-30T05:00:00_00:00 stat=00011")
+
+        let (moved, _) = await read(Self.ok(Self.collection([m("y", "62614", end: "x"), m("z", "00010", end: "x")])))
+        XCTAssertEqual(LakeUSGSShadow.describe(moved.evidence, verdict: disagree, legacy: legacy), "00062 not listed; site lists 00010 62614")
+        let (none, _) = await read(Self.ok(empty))
+        XCTAssertEqual(none.evidence?.note, "site lists no series")
+
+        let (limited, f2) = await read(Self.status(429))
+        XCTAssertEqual(limited.evidence?.note, "metadata rate-limited")
+        XCTAssertEqual(limited.failure?.code, .noReadings, "a failed explanation leaves the read's own reason")
+        XCTAssertEqual(f2.urls.count, 2); XCTAssertEqual(f2.pauseCount, 0, "not retried")
+
+        let (_, off) = await read(Self.ok(empty), explain: false)
+        XCTAssertEqual(off.urls.count, 1, "v1 mode asks nothing more")
+    }
+
+    func testARateLimitedExplanationDoesNotCountTowardsTurningShadowOff() async throws {
+        let empty = try Self.v1("empty.json")
+        let governor = LakeUSGSShadowGovernor(hasKey: false)
+        let fake = WaterDataFake { url, _ in url.contains("/time-series-metadata/") ? Self.status(429) : Self.ok(empty) }
+        for _ in 0..<4 { _ = await fake.client(governor: governor).recentLevel(site: "08148000", parameter: "00062", hours: 24, explain: true) }
+        XCTAssertEqual(governor.rateLimitedCount, 0)
+        XCTAssertNil(governor.skipReason())
     }
 
     func testDailyAndSiteAgreementRules() {

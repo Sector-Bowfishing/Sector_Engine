@@ -135,7 +135,10 @@ def _scope(path, schema):
 
 
 def _freshness(states: dict) -> dict:
-    """evidenceObservedAt / staleAfter / freshnessStatus from the Wind state records using Wind's EXISTING thresholds (no threshold change)."""
+    """evidenceObservedAt / staleAfter / freshnessStatus from the Wind state records using Wind's EXISTING thresholds (no threshold change).
+    Point states (lake batches, off by default) are left out: one stale point lake must not mark the live lakes' shared section STALE. Each point
+    state carries its own `stale`."""
+    states = {k: s for k, s in states.items() if s.get("spatialBasis") != "POINT"}
     if not states:
         return {"freshnessStatus": "UNKNOWN"}
     obs, stale_after, kinds, stale = [], [], [], False
@@ -169,9 +172,12 @@ SOURCE_PROVIDERS = {"nbmForecast": ("noaa-nbm-v5", C.STALE_FORECAST_CYCLE_H), "r
 def consumed_from_states(states: dict, consumed_at: str) -> list[dict]:
     """ACTUAL provider consumption of one run, read from the `sources[]` every lake state already records (sourceType, issuedAt, lastObservationAt).
     An entry exists only for a provider some state really used; nothing is derived from Wind's declared providers. Across lakes: newest evidence,
-    earliest staleAfter (the same aggregation as `_freshness`). consumption-lineage-v1 names only; absent stays absent."""
+    earliest staleAfter (the same aggregation as `_freshness`, point states left out there and here). consumption-lineage-v1 names only; absent
+    stays absent."""
     acc: dict[str, dict] = {}
     for s in states.values():
+        if isinstance(s, dict) and s.get("spatialBasis") == "POINT":
+            continue
         prov = (s.get("provenance") or {}) if isinstance(s, dict) else {}
         for src in (prov.get("sources") or s.get("sources") or []) if isinstance(s, dict) else []:
             prov = SOURCE_PROVIDERS.get((src or {}).get("sourceType"))

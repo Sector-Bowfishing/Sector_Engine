@@ -208,3 +208,32 @@ Rows evaluated for `wind` only:
 - Watchdog scope, W-H3: PASS (staged). `tools/ops/hybrid-stage/wind.json` pins all 621 directory lakes; `brains/wind/tests/test_watchdog_scope.py` proves every lake key of a sealed write set is on it and that D3's live + national list alone is not enough.
 - data-check: 2 new findings vs `origin/main` (543 vs 541), both static-heuristic false positives: `/activity` (a test's path-prefix filter, `brains/wind/tests/test_live_previous.py`) and `/lakes` (the Engine HTTP endpoint named in `tools/ops/wind_watchdog_lakes.py` help text). CG-3.1-24.
 - mission-audit: no Wind finding (4 pre-existing: LEGACY_COMBINED fish; UNREGISTERED_BRAIN generation, moon, weather). ops-check `--repo`: 0 findings.
+
+### 2026-12-18 · sessions/2026-12-18-rtdb-read-reduction.md (sector-brain download reduction, fixes 1 and 3)
+- data-check: 197 findings on `origin/main` and on the branch; 2 new information lines only (test fixture `/health/brains` in `jobs/brain-orchestrator/tests/test_cycle_reads.py`). No new data path: the change reuses reads the cycle already made and opens fewer connections.
+- ops-check `--repo`: 0 findings. Publisher readback (PL-19 / FD-15) unchanged: still one GET per key, compared byte for byte in the replay.
+
+## 2026-12-18 addendum: Water Temp score v2 DRAFT and dry run (sessions/2026-12-18-water-temp-score-v2-draft.md)
+
+Rows evaluated for `water-temp` only; nothing adopted, the authoritative score is unchanged (3.0 FROZEN):
+- SC-02 (version id and comparability): PASS for the draft. `water-temp-score-v2` DRAFT, `adoption.comparable: false`, replaces nothing until approved.
+- SC-04 (only the shared scorer computes): PASS. The dry-run runner writes an evidence file with a candidate; it writes no score block and the scorer does not load drafts (`test_draft_rubrics_not_loaded.py`, 6 passed).
+- SC-09 (classification): PASS. Every dimension carries PRED/VAL/COV; download-movable ones (COV) are marked.
+- SC-10 (candidate format): PASS. Result and report state rubricId, scale, class, derivation per dimension, baseline 3.0 and candidate 2.5 as non-authoritative.
+- SC-11 (no typed constants): PASS. The rubric declares an integrity gate (REFUSE_TO_PUBLISH on a typed value); the dry-run runner asserts that every dimension is MEASURED, RECORDED with named evidence, or UNKNOWN (added after review round 1).
+- SC-14 (missing evidence never 0): PASS. Three dimensions UNKNOWN, excluded from completeness (75 %).
+- SC-15 (separation statement): PASS. In the rubric, the protocol and the result.
+- SC-16 (gating rule restated in Engine): FAIL unchanged for v1 (CG-3.1-23); the v2 draft restates its own gates in the Engine.
+- RS-18 (pre-registration before data read): PASS. #51 comment 7831985711 (06:09Z) with every hash; commit `dcbb060b` precedes the run.
+- RS-30 (method change after inspecting results): PASS. The seasonalBias revision is recorded as proposed, not applied.
+- RS-45 (run ledger): PARTIAL. Write-once result with posted hashes instead of the shared ledger (CG-3.2-4).
+
+## 2026-12-18 addendum (later the same day): Water Temp score v2 ADOPTED, not published (approvals/water-temp-score-v2-2026-12-18.1.md)
+
+- SC-02 (versioned rubric, comparability stated): PASS. `water-temp-score-v2` ADOPTED revision 2 with `adoption.comparable: false`; the level ladder's 3.0 stays the published value with its own version id.
+- SC-04 (only the shared scorer computes a score): PASS. No scorer change; the runner writes `authoritative: false` candidates only (tested).
+- SC-08 (frozen-score record never deleted): PASS. `frozen-scores.json` unchanged; the v1 block and its history are intact; `score_baseline.py --check` OK after `--update` recorded the new rubric file's hash (every value unchanged).
+- SC-16 (gating rule in the Engine): PASS for v2 (its gates are in the rubric file); FAIL unchanged for v1 (CG-3.1-23); it would become moot if publication ever moves to v2, which is not approved.
+- Gates (PROJECT.md §7, release.md): PASS. Adoption under an Owner approval recorded on #51 (comment 7860639501) and in `docs/cortex/approvals/`; publication explicitly not approved and not done.
+- BA-01 (authorized inputs), mission-audit at adoption: FINDING, pre-existing. `brains/water-temperature/brain.json` lists `weather` as an OPTIONAL dependency (#274) that `brain-architecture.json` does not authorize for water-temp (MA-fde29341dd). Unchanged by this branch; owner decision recorded in the session record §6.
+- FD-01, data-check at adoption: 1 pre-existing finding (`verification/test_lakes_ready_contract.py:69`), unchanged here.

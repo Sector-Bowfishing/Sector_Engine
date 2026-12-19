@@ -58,7 +58,7 @@ Direct ownership-checked RTDB writes; full-fleet runs also write registry, healt
 The families in §4, enforced client-side by `ownership.py` / Swift `BrainOwnership`. The Brain never writes another Brain's slot or the shared lake-level fields. The Publisher registry registers Water Temperature in SHADOW; it writes nothing in production.
 
 ## 16. SCORING
-Score type `ENGINE_READINESS_SCORE` at `/scores/water-temp`: a **frozen** score (`water-temp-level-ladder-v1`, basis FROZEN, `docs/brains/scoring/frozen-scores.json`) published verbatim by the platform scorer. Certification, migration and documentation never move it.
+Score type `ENGINE_READINESS_SCORE` at `/scores/water-temp`: a **frozen** score (`water-temp-level-ladder-v1`, basis FROZEN, `docs/brains/scoring/frozen-scores.json`) published verbatim by the platform scorer. Certification, migration and documentation never move it. Since 2026-12-18 the Brain's adopted scoring rubric is `water-temp-score-v2` (`docs/brains/scoring/water-temp-score-v2.json`, revision 2, owner approval Sector_Ops #51 comment 7860639501); no value is published under it until Michael approves publishing, so the frozen 3.0 stays the published score.
 
 ## 17. COST RULES
 No scheduler; orchestrator-started only when stale; a fleet run takes about 4–5 minutes at 1 vCPU (`deploy-job.sh`). The TVA archive job is PAUSED. Cost-freeze rules in `docs/brains/platform/cost-freeze/` apply; no new scheduled cloud work without approval.

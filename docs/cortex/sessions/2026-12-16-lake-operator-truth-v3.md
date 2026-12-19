@@ -196,6 +196,11 @@ robots states are in the manifest's `robots` block and are checked before the fr
   Main was merged in so that the certification record could be re-run. That brings main's robots.txt fix (#329) to
   `tools/research/lake_gauge_census.py`, so this one file no longer equals its `FREEZE_v3.json` pin. The evaluation was already complete;
   the exact frozen code is commit `b16997b9`. Nothing was re-run.
+- **2026-12-19: main merged in again to clear the conflicts (approved-work runner, cloud session; Cortex not available there).** Both sides'
+  `CORTEX_GAPS.md` rows are kept, and the certification record was re-run for the merged code. No evidence file was touched, and nothing was
+  re-evaluated. Main now holds #327 and #325 in later forms than the freeze admitted: the t1 table is a rebuilt `.csv.gz`, and the t3
+  document changed (`NOT_IN_FRAME`, never used by v3). The tools read tables at their pinned commits, never from the working tree, and the
+  bytes at `9cd5245f` and `7ad75eec` still match their pins. #324 is not merged: that is still Michael's decision.
 - Nothing deleted. No status, score, rubric, binding, accepted list, live setting or database changed. Nothing on the MacBook Pro.
 
 ## Closeout

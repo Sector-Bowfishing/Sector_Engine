@@ -9,6 +9,7 @@ import datetime as dt
 
 from . import orchestration as O
 from . import operational_truth as OT
+from .operational_truth import newest_success, publication_view          # noqa: F401  (one rule, shared with control.py)
 from .timeutil import age_hours, iso, parse_time
 
 SECTIONS = ("summary", "brains", "edges", "jobs", "schedules", "executions", "decisions", "latestDecisions", "health", "cost", "blockers", "graph", "overrides", "requests")
@@ -119,32 +120,6 @@ def merge_decisions(prev_latest: dict, prev_recent: dict, decisions: list[dict],
     return latest, {x["decisionId"]: x for x in items[:limit]}
 
 
-def publication_view(reg: dict) -> dict | None:
-    """The Publisher's live record for a Brain (`brains/{id}/publication`, written by the Pulse -> Publisher path), or None. Display only."""
-    p = (reg or {}).get("publication")
-    if not isinstance(p, dict):
-        return None
-    keep = ("publishId", "result", "status", "live", "publishedAt", "generatedAt", "artifactId", "knowledgeRelease")
-    v = {k: p.get(k) for k in keep if p.get(k) is not None}
-    return v or None
-
-
-def newest_success(reg: dict) -> tuple[str | None, str | None]:
-    """(lastSuccessfulRun, basis): the newest of the registry's own lastSuccessfulRun and a live, COMPLETE, PUBLISHED Publisher publication.
-    The Pulse -> Publisher path publishes a Brain's data without rewriting the registry's lastSuccessfulRun, so the registry alone goes stale."""
-    reg = reg or {}
-    cands = []
-    if parse_time(reg.get("lastSuccessfulRun")):
-        cands.append((parse_time(reg["lastSuccessfulRun"]), reg["lastSuccessfulRun"], reg.get("lastSuccessfulRunBasis")))
-    p = publication_view(reg) or {}
-    if p.get("live") is True and p.get("result") == "PUBLISHED" and p.get("status") == "COMPLETE" and parse_time(p.get("publishedAt")):
-        cands.append((parse_time(p["publishedAt"]), p["publishedAt"], "PUBLICATION"))
-    if not cands:
-        return None, reg.get("lastSuccessfulRunBasis")
-    _, at, basis = max(cands, key=lambda c: c[0])
-    return at, basis
-
-
 def runner_view(lease: dict | None, now: dt.datetime) -> dict | None:
     """Who runs this Brain's cycles (the runner lease, exports/runners/leases/{id}.json), display only. None = no lease (the cloud jobs)."""
     if not isinstance(lease, dict) or not lease.get("holder"):
@@ -197,7 +172,7 @@ def build_control_state(manifest: dict, mode: str, now: dt.datetime, *, registri
         bl = [d for d in bl if d["decision"] != "BLOCKED_POLICY" or d["trigger"] != "SCHEDULE"]
         for d in bl:
             blockers.append({"brainId": bid, "decision": d["decision"], "trigger": d["trigger"], "reason": d["reason"], "since": d.get("since")})
-        last_run, last_basis = newest_success(reg)
+        last_run, last_basis = newest_success(reg, h)
         ageh = age_hours(last_run, now) if last_run else None
         sh = (b.get("freshness") or {}).get("staleAfterHours")
         nd = (jobs.get((b.get("schedule") or {}).get("scheduler") or "", {}) or {}).get("nextScheduledAt") if enabled else None

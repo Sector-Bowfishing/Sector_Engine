@@ -1,6 +1,6 @@
 # Lake Brain: operator-truth validation v3b (`lake-operator-truth-v3b`), discovery first: DRAFT, NOT REGISTERED
 
-**Nothing may run from this file.** It has no sha256 lock, frozen list, runner or window dates. It becomes a pre-registration only after the steps in
+**Nothing may run from this file.** It has no sha256 lock, frozen list or window dates, and the runner refuses without them. It becomes a pre-registration only after the steps in
 section 9. No level was fetched to write it: every number comes from committed files, or from the published results of v2 and census run 1.
 
 `/validation/lake-brain` stays `NOT_VALIDATED`. A v3b `PASS` does not set `PARTIAL` (section 10, answer 4).
@@ -32,6 +32,14 @@ rows:
 | **C, if no site datum or fallback source can be shown** | **50** | **46** | usgs 35, cwms 8, a2w 7 | Yes, but barely |
 | D. C, and evidence may also resolve a `-rev` CWMS series | 139 | 123 | usgs 61, cwms 41, a2w 37 | Yes, on paper |
 | D, if no site datum or fallback source can be shown | 76 | 67 | usgs 35, cwms 19, a2w 22 | Yes, on paper |
+| E. C, but second gauges from USGS only | 76 | 16 | usgs 60, cwms 12, a2w 4 | **No** |
+| E, and no coordinates for bound CWMS gauges | 60 | 0 | usgs 60 | **No** |
+
+**Added 2026-12-19: without the CWMS catalog, v3b can neither pass nor fail.** Census run 2 stopped because `cwms-data.usace.army.mil`'s robots.txt
+disallows `/cwms-data/catalog/` (#51 comment 7841412935). That catalog is the only source here for CWMS second gauges, and for the coordinates of bound CWMS
+gauges. Without it at most 16 lakes can have cross-agency truth (0 if those coordinates cannot be read another way), against the 45 that V1 needs. The result would be `INCONCLUSIVE` before any level is read. Cases C and D assume
+the catalog may be read. The level readings themselves (`/cwms-data/timeseries?...`) are not disallowed: the rule there is `/cwms-data/timeseries/`.
+Allowing `-rev` series (case D) would not rescue it: cross-agency truth would then come from two strata only (cwms and a2w), and V1 needs three.
 
 **`INCONCLUSIVE` is the likely result.** v3b needs 45 cross-agency lakes. Case C allows 46 if no site record names a missing datum and no fallback's
 source gauge can be shown (rules 4.5 and 4.6), and at most 86 if all can. Every one also needs a real second gauge and proof of who owns a CWMS gauge,
@@ -99,7 +107,7 @@ A candidate enters the verdict only when all hold:
    states: not bound by another reviewed lake, and no other directory lake has the station inside or nearer its outline. One station serves one lake. A station that could belong to a lake in a state that is not `DONE` (the station is in that state, or within
    1.5 km of a lake listed there) is report-only.
 
-Ceilings A to D include rules 1 to 3 and the agency part of rule 6. The two "if no" rows are **not**
+Ceilings A to E include rules 1 to 3 and the agency part of rule 6. The two "if no" rows are **not**
 ceilings: they add rule 5 and the unknown-fallback part of rule 6 with neither exception proven (every CWMS location is assumed to name its datum).
 Rules 4 and 7 can only lower every row.
 
@@ -138,6 +146,20 @@ file, that list and the log are pinned by sha256 in the registration.
 before the earliest lake's first `M`, so no scored value exists when the list is frozen. Values are fetched once, from 24 h after the latest lake's
 last `M` and no later than 6 days after it.
 
+**The window has a last possible date.** v2's reader, kept unchanged here, takes every USGS level from `waterservices.usgs.gov`, which USGS
+[closes in the first quarter of 2027](https://waterdata.usgs.gov/blog/api-waterservices-decom). The replacement API's robots.txt disallows the paths
+that serve levels, so it is not used. By the schedule recorded on 2026-11-22 (project migration plan, from USGS's degradation post; to be read again
+at registration) the service is slowed in steps, is off for about 24 h on 2027-01-27 and 48 h on 2027-02-15, and is gone on 2027-02-22. To fetch
+with a day to spare before the second blackout, the first night can be no later than **2027-01-23**, so v3b must be on main before
+**2027-01-20T05:00Z**: in practice by the end of 2027-01-19. The fetch days should also miss 2027-01-27. A first night in the last week of January would leave
+only the few days between that blackout and the closure. Any later one needs another USGS reader, which would change v2's method and is Michael's decision.
+
+**Attempts.** One fetch counts, the first that completes; up to three may be begun. An attempt is aborted for reasons that never look at a level: the
+process or its disk fails, the request budget or the window ends, robots.txt cannot be reached, or more than 20 % of one host's requests end in a
+timeout, 408, 429, 5xx, a redirect or a page that is not JSON. The next attempt asks for everything again, and the ledger shows every attempt. A lake whose
+own series fails in the attempt that completes is `INSUFFICIENT`. If no attempt completes, v3b ends without a verdict: nothing is scored, and the ledger and
+#51 say so.
+
 ## 7. Matching, per-lake result and fleet verdict: v2's, unchanged
 
 - **Matching and metric:** v2 section 6. PASS: `n >= 14`, at least 90 % of nights within 0.50 ft, and MedAE <= 0.25 ft.
@@ -154,13 +176,19 @@ Lake research folder only. The runner proposes no status change by itself. No bi
 ## 9. Steps from this draft to a registered v3b
 
 1. ~~Michael answers section 10.~~ Done 2026-12-17.
-2. ~~Commit the evidence search procedure (section 5).~~ Done. Next: register and run census run 2 under its own new rules id: the per-state budget (Sector_Engine #312 suggests 3,000) and the ledger binding that
-   `lake_gauge_census_by_state.py` does not have yet. v3b asks for no other change to it.
-3. Write the freeze script. It looks up the bound gauges' coordinates and datum (metadata only; the census records them only for bound gauges it
-   rediscovers) and applies section 4.
+2. ~~Commit the evidence search procedure (section 5).~~ Done. Census run 2 is registered as `LGC-2026-12-18.1`
+   (`docs/brains/lake-gauge-census/`). It stopped at its controls step on 2026-12-18 and searched no lake (section 1, case E). Michael's decision
+   (2026-12-19, #51 comment 7858644796, item 3): USGS only, so census run 3 (`LGC-2026-12-19.1`) reads no CWMS and **cannot supply v3b**. The scripts below
+   stay pinned to run 2's id and refuse to run. v3b waits for USACE's permission to read the catalog, then a census registration that may use it.
+3. ~~Write the freeze script.~~ Done, before run 2 started: `freeze_v3b.py`. Its `metadata` step looks up the bound gauges' coordinates and datum
+   (metadata only; the census records them only for bound gauges it rediscovers), `worklists` writes the two lists of section 5's procedure, and
+   `freeze` applies section 4. Where section 4 leaves a case open, the choice made is listed in the script's `OPEN_CASES`, which every frozen
+   list carries. Next, after run 2: `metadata` on the Mac mini, then `worklists`.
 4. Write and review the origin-evidence file (section 5).
-5. Freeze the list. Write the v3b runner and tests, fill in the window, pin every sha256, get an independent review, and merge. Only then is v3b
-   registered.
+5. ~~Write the v3b runner and tests.~~ Done, before run 2 started: `run_operator_truth_v3b.py`. It refuses until the files below exist and match.
+   Left: freeze the list (`frozen_v3b.json`) and commit it with `origin_evidence_v3b.json`, `relays_v3b.json` and `evidence_log_v3b.jsonl`; write
+   `PREREGISTRATION_v3b.md` from this draft with the runner's window and pins blocks, and its `.sha256`; get an independent review, and merge. Only
+   then is v3b registered.
 
 ## 10. Michael's decisions
 

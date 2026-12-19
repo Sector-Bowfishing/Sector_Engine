@@ -85,6 +85,27 @@ def test_brain_summary_mirrors_uncapped_gates_and_dimensions():
     assert "dimensions" not in bare and "gates" not in bare["score"] and "uncapped" not in bare["score"]
 
 
+def test_a_publication_newer_than_the_registry_clock_keeps_a_brain_fresh():
+    """An unchanged registry section is not republished, so lastSuccessfulRun stands still while the Brain publishes (Sector_Ops #51, 2026-12-19)."""
+    reg = {"status": "CALIBRATION", "staleAfterHours": 26, "lastSuccessfulRun": ISO(456), "health": "WARNING"}
+    pub = {"result": "PUBLISHED", "status": "COMPLETE", "live": True, "publishedAt": ISO(10)}
+    s = brain_summary("water-clarity", {**reg, "publication": pub}, None, None, None, {}, NOW)
+    assert (s["stale"], s["freshness"]["verdict"], s["freshness"]["ageHours"], s["freshness"]["lastSuccessBasis"]) == (False, "FRESH", 10.0, "PUBLICATION")
+    assert s["lastSuccessfulRun"] == reg["lastSuccessfulRun"]                            # the registry's own fact is still shown as published
+    for other in (None, {**pub, "publishedAt": ISO(30)}, {**pub, "live": False}, {**pub, "status": "FAILED"}, {**pub, "result": "READBACK_MISMATCH"}):
+        s = brain_summary("water-clarity", {**reg, "publication": other}, None, None, None, {}, NOW)
+        assert s["stale"] is True and s["freshness"]["verdict"] == "STALE", other
+
+
+def test_a_publication_of_a_failing_run_never_makes_a_brain_fresh():
+    """A run that missed its lakes still publishes (it records the miss) and does not advance lastSuccessfulRun: the Brain must keep reading STALE."""
+    pub = {"result": "PUBLISHED", "status": "COMPLETE", "live": True, "publishedAt": ISO(1)}
+    reg = {"status": "CALIBRATION", "staleAfterHours": 26, "lastSuccessfulRun": ISO(96), "publication": pub}
+    for reg_health, health in (("DEGRADED", None), ("DEGRADED", {"status": "HEALTHY"}), (None, {"status": "FAILED"})):
+        s = brain_summary("water-clarity", {**reg, "health": reg_health}, health, None, None, {}, NOW)
+        assert (s["stale"], s["healthCurrent"]) == (True, False) and "lastSuccessBasis" not in s["freshness"], (reg_health, health)
+
+
 # ---- freshness semantics (Cortex 2.2 FD-07; Firebase remediation 2026-10-21) -----------------------------------------------------------------
 from sector_brain_platform.control import STALE_BY_AGE, STALE_BY_FLAG, fleet_summary, slot_max_age  # noqa: E402
 

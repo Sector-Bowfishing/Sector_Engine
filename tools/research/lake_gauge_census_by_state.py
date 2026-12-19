@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Lake gauge census, run 2 mechanics: one state at a time, each with its own request budget, resumable (Sector_Ops #51, Engine
-overnight 2026-12-15, Job 4). CODE ONLY: nothing here has been run.
+overnight 2026-12-15, Job 4), and the registered run 3 (LGC-2026-12-19.1, USGS only) bound to the shared run ledger.
+Run 2 (LGC-2026-12-18.1) stopped at its controls step and is finished; "run 2" below means these mechanics.
 
 Why: census run 1 (LGC-2026-12-01.1) spent its single 12,000-request budget on the first 152 of 648 lakes and stopped. Here every
 state gets its own budget, so one expensive state can no longer starve every state after it, and a state that runs out is simply
@@ -9,8 +10,7 @@ run again later.
 How it works (every request still goes through lake_gauge_census.Fetcher: GET-only, allowlisted hosts, robots.txt, rate limit,
 notBefore, write-once outputs; the discovery, classification and summary code is lake_gauge_census's, unchanged):
   * The rules file must be a registered rules file (its committed `.sha256` sidecar must match) that declares
-    `fetch.maxRequestsPerState`. The current LGC-2026-12-01.1 rules do not, so this tool refuses them: a counted run 2 needs a new
-    pre-registration (a new rules id with the per-state budget, and its ledger binding), which is a research step, not code.
+    `fetch.maxRequestsPerState`. Run 1's LGC-2026-12-01.1 rules do not, so this tool refuses them.
   * <out>/run.json binds the folder to one rules file, one targets table and one version of the two tools (their sha256s), written
     once by the first invocation. A later invocation with anything different is refused, so a folder never mixes runs.
     One invocation at a time: <out>/.lock is created exclusively and removed at the end (a killed run leaves it; remove it by hand
@@ -35,8 +35,9 @@ notBefore, write-once outputs; the discovery, classification and summary code is
     With no cached provider data either (an outage), it stops the invocation. With cached data (a stall: part of this state is
     already cached, so either the providers are down or only this state's last requests keep failing), the next state runs, and two
     states in a row that stall for the first time stop the invocation (a state that stalled before says nothing new about the
-    providers, so it never stops the others). The remaining states are left for the next one. States with fewer stalls run first, so a
-    stuck state never holds up an untried one. A state that stalls fetch.maxStalledAttemptsPerState times (default 10) is GAVE_UP,
+    providers, so it never stops the others). The remaining states are left for the next one. States with fewer stalls and
+    outages run first, so a stuck state never holds up an untried one (an outage ends the pass, so without this a small state whose few
+    requests always fail would end every pass before the states after it). A state that stalls fetch.maxStalledAttemptsPerState times (default 10) is GAVE_UP,
     so a state whose last requests never succeed still ends, visibly.
     A state that reaches either cap is written once as state.final.json, status GAVE_UP, and is not run again.
   * Resume from where it stopped: all attempts share one response cache (<out>/cache, lake_gauge_census.Fetcher's cache). A cached
@@ -55,7 +56,16 @@ notBefore, write-once outputs; the discovery, classification and summary code is
   * Every invocation writes a combined manifest once, <out>/manifest-<n>.json: per state its status, latest attempt, output sha256s,
     requests and lakes discovered/targeted, plus totals. The newest manifest covers every state.
 
-  python3 tools/research/lake_gauge_census_by_state.py plan   --rules R.json                    # offline: states, lakes, budget
+The registered run (LGC-2026-12-19.1; every argument and folder is fixed by the rules, bound to tools/research/protocol_run_ledger.py):
+  * One ledger attempt for `controls` and one for `census`, with the Run anchor / Run start / Run result trail on Sector_Ops #51, as in
+    run 1. Only census run #1 counts, and a census that stops after its first pass began is terminal.
+  * So the census is ONE process that goes through the states in passes (census_passes): what a pass leaves INCOMPLETE, out of budget or
+    untried after an outage is run again by the next pass, fetch.passWaitSeconds later, up to fetch.maxPasses. Then it completes with
+    every state's status on record. Only DONE states' rows are results (combined.summary.json).
+  * `run` (free folder, no ledger) refuses registered rules that declare a runBinding: they can only be run through the ledger.
+
+  python3 tools/research/lake_gauge_census_by_state.py verify | anchor | controls | census | confirm-result | audit
+  python3 tools/research/lake_gauge_census_by_state.py plan   [--rules R.json]                  # offline: states, lakes, budget
   python3 tools/research/lake_gauge_census_by_state.py run    --rules R.json --out DIR [--states AL TN] [--max-states N]
   python3 tools/research/lake_gauge_census_by_state.py status --out DIR                         # offline: latest manifest
 
@@ -64,6 +74,7 @@ It never writes Firebase, buckets, bindings, accepted lists, the knowledge relea
 from __future__ import annotations
 
 import argparse
+import contextlib
 import copy
 import datetime as dt
 import glob
@@ -78,6 +89,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lake_gauge_census as LGC  # noqa: E402
 
+RULES_ID = "LGC-2026-12-19.1"
+RULES = os.path.join(LGC.REPO, "docs", "brains", "lake-gauge-census", f"{RULES_ID}.rules.json")
 DONE = "state.done.json"
 FINAL = "state.final.json"
 SCHEMA = "sector-lake-gauge-census-by-state-v1"
@@ -167,7 +180,7 @@ def fetcher(rules: dict, out: str, now: dt.datetime, transport=None, sleep=time.
 
 def data_answers(f: LGC.Fetcher) -> tuple[int, int, int]:
     """(failed, answers, cached) for USGS, CWMS and RISE in this attempt (the Lake Registry is left out). failed: fresh requests,
-    robots.txt included, that got 429, 5xx or no answer. answers: fresh data-path requests (not robots.txt) with any other status.
+    robots.txt included, that got 429, 5xx, no answer or a 200 that is not the expected format. answers: fresh data-path requests (not robots.txt) with any other status.
     cached: data-path responses replayed from the cache."""
     hosts = {h for h, v in (f.rules.get("hosts") or {}).items() if isinstance(v, dict) and v.get("provider") in DATA_PROVIDERS}
     failed = ok = cached = 0
@@ -178,7 +191,7 @@ def data_answers(f: LGC.Fetcher) -> tuple[int, int, int]:
         if r.get("cacheHit"):
             cached += 1
             continue
-        good = 0 < (r.get("status") or 0) < 500 and r.get("status") != 429
+        good = 0 < (r.get("status") or 0) < 500 and r.get("status") != 429 and not r.get("invalid")
         if not good:
             failed += 1
         elif u.path != "/robots.txt":
@@ -302,6 +315,11 @@ def stalled_attempts(out: str, st: str) -> int:
     return sum(1 for n in attempts(out, st) if stalled(r := attempt_record(out, st, n)) and r.get("status") not in ("INTERRUPTED", "DONE"))
 
 
+def outage_attempts(out: str, st: str) -> int:
+    """Attempts of this state that saw no provider data at all (outage()). Never counted toward a cap, only used to order the states."""
+    return sum(1 for n in attempts(out, st) if outage(attempt_record(out, st, n)))
+
+
 def gave_up_why(rules: dict, out: str, st: str) -> str | None:
     """Why this state is not run again, or None while it still may be."""
     if failed_attempts(out, st) >= max_attempts(rules):
@@ -316,8 +334,12 @@ def census_doc(out: str, st: str, n: int) -> dict | None:
 
 
 # ------------------------------------------------------------------------------------------------------------------ run binding
+#: hashed when this module is loaded: the code that runs, whatever happens to the checkout during a long run.
+_TOOLS = {os.path.basename(p): LGC.sha256_file(p) for p in (os.path.abspath(__file__), os.path.abspath(LGC.__file__))}
+
+
 def tool_hashes() -> dict:
-    return {os.path.basename(p): LGC.sha256_file(p) for p in (os.path.abspath(__file__), os.path.abspath(LGC.__file__))}
+    return dict(_TOOLS)
 
 
 def binding(rules: dict, digest: str, tt: dict, registry: str | None = None, usgs_api: str | None = None,
@@ -386,9 +408,15 @@ def controls(rules: dict, out: str, now: dt.datetime, registry: str | None, usgs
         census.errors.append({"stage": "geometry", "error": str(ex)[:300]})
     try:
         res = LGC.run_controls(census, targets)
+        bad = request_controls(rules, census)
+        if bad:
+            res["requestControlsFailed"] = bad
+            res["disabledByControls"] = dict(res["disabledByControls"], usgs="; ".join(bad))
     except Exception as ex:  # noqa: BLE001 - a controls step that cannot finish is a failed controls step
         res = {"results": {}, "error": f"{type(ex).__name__}: {str(ex)[:300]}", "disabledByControls": {"*": "controls step raised"}}
     res.update({"errors": census.errors, "requests": f.count, "cacheHits": f.cache_hits, "at": now.isoformat(timespec="seconds")})
+    k = len(glob.glob(os.path.join(glob.escape(out), "controls-requests-*.jsonl"))) + 1
+    LGC._write_once(os.path.join(out, f"controls-requests-{k}.jsonl"), "".join(json.dumps(r) + "\n" for r in f.log).encode())
     if res.get("disabledByControls"):
         n = len(glob.glob(os.path.join(glob.escape(out), "controls-failed-*.json"))) + 1
         _write_json_once(os.path.join(out, f"controls-failed-{n}.json"), res)
@@ -396,6 +424,26 @@ def controls(rules: dict, out: str, now: dt.datetime, registry: str | None, usgs
                              f"(controls-failed-{n}.json). Nothing is saved as disabled: the next invocation runs the controls again.")
     _write_json_once(path, res)
     return res
+
+
+def request_controls(rules: dict, census) -> list[str]:
+    """What is wrong with the USGS requests the positive controls do not cover (rules.requestControls): an area with no lake gauge must get
+    the empty answer (run 1 misread it for 120 of 152 lakes), and the time-stamp and bound-site requests, never sent by run 1, must be
+    answered. If one of them failed for every state, the one counted run would be spent for nothing. Time stamps only, as in the census."""
+    ctl, bad = rules.get("requestControls"), []
+    if not ctl:
+        return bad
+    try:
+        st, body = census.f.get(LGC.USGS_SITE, {"format": "rdb", "bBox": ctl["emptyArea"]["bBox"], "parameterCd": ",".join(sorted(census.params)),
+                                                "siteStatus": "all", "seriesCatalogOutput": "true"}, valid=LGC.is_usgs_site_rdb)
+        if st != 200 and not LGC.waterservices_empty(st, body):
+            bad.append(f"empty area: HTTP {st}, {len(body)} bytes, sha256 {LGC.sha256_bytes(body)}")
+    except Exception as ex:  # noqa: BLE001 - robots, budget or network: a failed control
+        bad.append(f"empty area: {str(ex)[:200]}")
+    n = len(census.errors)
+    census.usgs_iv_timestamps([dict(c) for c in ctl["timeStamps"]])
+    census.usgs_coords([c["station"] for c in ctl["timeStamps"]])
+    return bad + [f"{e['stage']}: {e['error']}" for e in census.errors[n:]]
 
 
 def gaps(result: dict) -> list[str]:
@@ -544,7 +592,9 @@ def manifest(rules: dict, digest: str, out: str, groups: dict[str, list[str]], n
 
 def run_by_state(rules: dict, digest: str, out: str, now: dt.datetime, registry: str | None = LGC.REGISTRY_BASE, usgs_api: str = "auto",
                  transport=None, sleep=time.sleep, states: list[str] | None = None, max_states: int | None = None,
-                 targets_table: dict | None = None, evidence: dict | None = None, skip_controls: bool = False, clock=None) -> dict:
+                 targets_table: dict | None = None, evidence: dict | None = None, skip_controls: bool = False, clock=None,
+                 locked: bool = False) -> dict:
+    """`locked`: the caller already holds Lock(out) (census_step holds it for the whole census)."""
     per_state(rules)
     max_attempts(rules)
     max_stalled(rules)
@@ -559,14 +609,14 @@ def run_by_state(rules: dict, digest: str, out: str, now: dt.datetime, registry:
     if unknown:
         raise Refusal(f"REFUSED: no directory lakes in state(s) {unknown}")
     os.makedirs(out, exist_ok=True)
-    with Lock(out):
+    with contextlib.nullcontext() if locked else Lock(out):
         check_binding(out, binding(rules, digest, tt, registry, usgs_api, evidence))
         ctl = controls(rules, out, now, registry, usgs_api, tt, transport, sleep, skip=skip_controls, clock=clock)
         disabled = dict(ctl.get("disabledByControls") or {})
         this_run: dict[str, dict] = {}
         stopped, stalls = None, []
         try:
-            for st, ids in sorted(groups.items(), key=lambda kv: (stalled_attempts(out, kv[0]), kv[0])):
+            for st, ids in sorted(groups.items(), key=lambda kv: (stalled_attempts(out, kv[0]) + outage_attempts(out, kv[0]), kv[0])):
                 if states and st not in states:
                     continue
                 if done_record(out, st) or final_record(out, st):
@@ -621,12 +671,215 @@ def latest_manifest(out: str) -> dict | None:
     return json.load(open(ms[-1], encoding="utf-8")) if ms else None
 
 
+# ------------------------------------------------------------------------------------------------------------------ registered run
+TERMINAL = ("DONE", "GAVE_UP")
+
+
+def load_registered(path: str | None = None) -> tuple[dict, str]:
+    rules, digest = load_rules_file(path or RULES)
+    if rules.get("rulesId") != RULES_ID:
+        raise Refusal(f"REFUSED: rules {rules.get('rulesId')} are not the current registration {RULES_ID}")
+    return rules, digest
+
+
+def _patient(read, sleep, wait: int = LGC.CONFIRM_POLL_SECONDS, limit: int = LGC.CONFIRM_WAIT_SECONDS):
+    """Retry a ledger call that failed only because `gh` could not read #51 (the ledger documents that the same object may call again).
+    Every other refusal is raised at once."""
+    waited = 0
+    while True:
+        try:
+            return read()
+        except LGC.LedgerRefusal as ex:
+            if not str(ex).startswith("gh api") or waited >= limit:
+                raise
+            print(f"  #51 could not be read ({str(ex)[:120]}); retrying in {wait} s", file=sys.stderr)
+        sleep(wait)
+        waited += wait
+
+
+def check_controls(led, base: str) -> None:
+    """The census needs this ledger's completed controls step, with its controls.json unchanged and every control rediscovered."""
+    done = next((e for e in led.entries() if e["step"] == LGC.CONTROLS_STEP and e["status"] == "COMPLETED"), None)
+    if done is None:
+        raise LGC.LedgerRefusal("no completed controls step: run `controls` first")
+    path, want = os.path.join(base, "controls.json"), done["outputs"].get("controls.json")
+    if want is None:
+        raise LGC.LedgerRefusal("the controls step completed as failed: no census can run under this rules id")
+    if not os.path.exists(path) or LGC.sha256_file(path) != want:
+        raise LGC.LedgerRefusal(f"{path} is missing or is not the file the controls step recorded")
+
+
+def controls_step(rules: dict, digest: str, clock, transport=None, sleep=time.sleep) -> int:
+    """The positive controls, once, in one ledger attempt of up to fetch.controlsMaxTries tries. Exit 3 when every try failed."""
+    led = LGC.open_ledger(rules, digest)
+    base, fixed, tt = LGC.run_folder(led, rules), rules["runBinding"]["fixedArguments"], LGC.load_targets()
+    want = binding(rules, digest, tt, fixed["registry"], fixed["usgsApi"])
+    tries, wait = _positive_int(rules, "controlsMaxTries", None), _positive_int(rules, "passWaitSeconds", None)
+    os.makedirs(base, exist_ok=True)
+    with Lock(base):
+        check_binding(base, want)
+        led.begin(LGC.CONTROLS_STEP, LGC.KEY, args={"tools": tool_hashes(), "rulesSha256": digest, "inputFiles": tt["inputs"],
+                                                    "cacheBefore": LGC.tree(os.path.join(base, "cache"))})
+        try:
+            for i in range(tries):
+                try:
+                    res, code = controls(rules, base, clock(), fixed["registry"], fixed["usgsApi"], tt, transport, sleep, clock=clock), 0
+                    break
+                except ControlsFailed as ex:
+                    res, code = {"failed": str(ex)}, 3
+                    print(str(ex), file=sys.stderr)
+                    if i + 1 < tries:
+                        sleep(wait)
+            names = sorted(n for n in os.listdir(base) if re.match(r"(controls(-failed-\d+)?|run)\.json$|controls-requests-\d+\.jsonl$", n))
+            led.complete(LGC.CONTROLS_STEP, LGC.KEY, outputs={n: LGC.sha256_file(os.path.join(base, n)) for n in names})
+        except BaseException as ex:
+            sent = os.path.isdir(os.path.join(base, "cache"))   # the first Fetcher makes it, before any request
+            _end(led, LGC.CONTROLS_STEP, sent, ex)
+            raise
+    print(json.dumps(res, indent=1, default=str))
+    return code
+
+
+def _end(led, step: str, sent: bool, ex: BaseException) -> None:
+    """Abort only an attempt that ended before any request could have been sent; otherwise leave it STARTED with no end (terminal)."""
+    if not sent and not isinstance(ex, LGC.LedgerRefusal):
+        led.abort_before_result(step, LGC.KEY, f"ended before any request: {type(ex).__name__}: {str(ex)[:200]}")
+    else:
+        print(f"FAILED: {step} stopped; the attempt stays STARTED with no end, which is terminal for {led.protocol_id} (recovery: a new "
+              "rules id and revised rules recording the #51 human review)", file=sys.stderr)
+
+
+def census_passes(rules: dict, digest: str, out: str, clock, registry: str, usgs_api: str, tt: dict, transport=None,
+                  sleep=time.sleep) -> tuple[dict, int]:
+    """run_by_state again and again until every state is DONE or GAVE_UP, or fetch.maxPasses. Waits fetch.passWaitSeconds before a pass
+    only when that pass will send requests (a state whose cap is reached is only written down as GAVE_UP). Returns the last manifest."""
+    n_max, wait = _positive_int(rules, "maxPasses", None), _positive_int(rules, "passWaitSeconds", None)
+    for n in range(1, n_max + 1):
+        doc = run_by_state(rules, digest, out, clock(), registry=registry, usgs_api=usgs_api, transport=transport, sleep=sleep,
+                           targets_table=tt, clock=clock, locked=True)
+        left = [st for st, r in doc["states"].items() if r["status"] not in TERMINAL]
+        print(f"  pass {n}: {doc['totals']['byStatus']}", file=sys.stderr)
+        if not left:
+            break
+        if n < n_max and any(gave_up_why(rules, out, st) is None for st in left):
+            sleep(wait)
+    return doc, n
+
+
+def combined_summary(rules: dict, out: str, doc: dict, tt: dict) -> dict:
+    """The fleet summary over the lakes of DONE states only, with the last pass's cross-state S7 file applied. That file compares every
+    state with an output, so a station nearer a lake of a state that is not DONE is rejected too (conservative)."""
+    done = sorted(st for st, r in doc["states"].items() if r["status"] == "DONE")
+    docs = {st: census_doc(out, st, doc["states"][st]["attempt"]) for st in done}
+    with open(os.path.join(out, f"s7-cross-state-{doc['invocation']}.json"), encoding="utf-8") as fh:
+        s7 = [r for r in json.load(fh)["rejected"] if r["state"] in done]
+    gone = {(r["lakeId"], LGC.series_key(r["provider"], r["station"], r["series"])): r["reason"] for r in s7}
+    lakes = []
+    for st in done:
+        for l in docs[st]["lakes"]:
+            for c in l["candidates"]:
+                why = gone.get((l["lakeId"], LGC.series_key(c["provider"], c.get("station"), c.get("series"))))
+                if why and c.get("selection"):
+                    c["selection"] = {"verdict": "REJECT", "reasons": [why]}
+            best = next((c for c in l["candidates"] if (c.get("selection") or {}).get("verdict") == "SHORTLIST"), None)
+            l["bestShortlist"] = best and {"provider": best["provider"], "station": best["station"], "series": best["series"],
+                                           "capability": best["capabilityIfBound"]}
+            lakes.append(l)
+    errs: dict[str, int] = {}
+    for d in docs.values():
+        for k, v in (d["summary"].get("errorsByStage") or {}).items():
+            errs[k] = errs.get(k, 0) + v
+    return {"schema": SCHEMA + "/combined", "labels": LGC.LABELS, "rulesId": doc["rulesId"], "rulesSha256": doc["rulesSha256"],
+            "statesDone": done, "statesNotDone": {st: r["status"] for st, r in doc["states"].items() if st not in done},
+            "lakesInDoneStates": len(lakes), "lakesInStatesNotDone": len(tt["lakes"]) - len(lakes), "crossStateS7Rejected": len(s7),
+            "errorsByStage": errs, "summary": LGC.summarize(rules, lakes, reviewed_count=sum(1 for t in tt["lakes"] if t["reviewed"])),
+            "valuesRead": doc["valuesRead"]}
+
+
+def census_step(rules: dict, digest: str, clock, transport=None, sleep=time.sleep, poster=None) -> int:
+    """The census, in one ledger attempt, holding the folder lock from before `begin` to the end (a lock found later would be terminal)."""
+    led = LGC.open_ledger(rules, digest)
+    base = LGC.run_folder(led, rules)
+    check_controls(led, base)
+    with Lock(base):
+        return _census_locked(led, rules, digest, clock, transport, sleep, poster)
+
+
+def _census_locked(led, rules: dict, digest: str, clock, transport, sleep, poster) -> int:
+    base, fixed, tt = LGC.run_folder(led, rules), rules["runBinding"]["fixedArguments"], LGC.load_targets()
+    check_binding(base, binding(rules, digest, tt, fixed["registry"], fixed["usgsApi"]))
+    if os.path.exists(os.path.join(base, "states")):
+        raise LGC.LedgerRefusal(f"{base}/states already exists: states were run before this census began")
+    run = led.begin(LGC.CENSUS_STEP, LGC.KEY, args={"tools": tool_hashes(), "rulesSha256": digest, "inputFiles": tt["inputs"],
+                                                    "registrySource": fixed["registry"], "usgsApi": fixed["usgsApi"],
+                                                    "cacheBefore": LGC.tree(os.path.join(base, "cache"))})
+    records, began = os.path.join(base, f"census-run-{run}-records"), False
+    try:
+        LGC._emit(records, "run-start.txt", led.start_text(LGC.CENSUS_STEP, LGC.KEY), poster)
+        _patient(lambda: LGC._wait_for(lambda: led.confirm_started(LGC.CENSUS_STEP, LGC.KEY), sleep, "Run start"), sleep)
+        began = True
+        doc, passes = census_passes(rules, digest, base, clock, fixed["registry"], fixed["usgsApi"], tt, transport, sleep)
+        comb = dict(combined_summary(rules, base, doc, tt), runBinding={"ledger": str(led.path), "anchor": led.anchor(), "attempt": run})
+        _write_json_once(os.path.join(base, "combined.summary.json"), comb)
+        names = ["run.json", "controls.json", "combined.summary.json", f"manifest-{doc['invocation']}.json",
+                 f"s7-cross-state-{doc['invocation']}.json"]
+        outputs = {n: LGC.sha256_file(os.path.join(base, n)) for n in names} | {"states": LGC.tree(os.path.join(base, "states"))}
+        led.record_outputs(LGC.CENSUS_STEP, LGC.KEY, outputs)
+        s = comb["summary"]
+        sent = sum(attempt_record(base, st, n).get("requests") or 0 for st in doc["states"] for n in attempts(base, st))
+        result = {"passes": passes, "requests": sent, "statesByStatus": doc["totals"]["byStatus"], "statesNotDone": comb["statesNotDone"],
+                  "lakesInDoneStates": comb["lakesInDoneStates"], "lakesInStatesNotDone": comb["lakesInStatesNotDone"],
+                  "binding": {k: s["binding"][k] for k in ("lakes", "withShortlist", "handReviewOnly", "noCandidate", "incomplete",
+                                                           "ceilingIfAllShortlistPassStageB")},
+                  "v3EligibleLakes": s["independentTruth"]["lakesWithV3Eligible"], "cacheAfter": LGC.tree(os.path.join(base, "cache"))}
+        entry = _patient(lambda: led.complete(LGC.CENSUS_STEP, LGC.KEY, outputs=outputs, result=result), sleep)
+    except BaseException as ex:
+        _end(led, LGC.CENSUS_STEP, began, ex)
+        raise
+    print(json.dumps(dict(result, counted=entry["counted"], errorsByStage=comb["errorsByStage"],
+                          incompleteCodes=s["binding"]["incompleteCodesAllLakes"], candidateTiers=s["independentTruth"]["candidateTiers"]), indent=1))
+    LGC._emit(records, "run-result.txt", led.result_text(LGC.CENSUS_STEP, LGC.KEY), poster)
+    print("Then run: lake_gauge_census_by_state.py confirm-result")
+    return 0
+
+
+def registered(cmd: str, clock, transport=None, sleep=time.sleep, poster=None) -> int:
+    rules, digest = load_registered()
+    if cmd == "verify":
+        print(f"OK {rules['rulesId']} sha256 {digest}")
+        return 0
+    if cmd == "anchor":
+        led = LGC.open_ledger(rules, digest)
+        LGC._emit(os.path.join(LGC.run_folder(led, rules), "records"), "run-anchor.txt", led.post_anchor_text(), poster)
+        return 0
+    if cmd == "confirm-result":
+        led = LGC.open_ledger(rules, digest)
+        print(json.dumps(_patient(lambda: LGC._wait_for(lambda: led.confirm_result(LGC.CENSUS_STEP, LGC.KEY), sleep, "Run result"), sleep),
+                         indent=1, default=str))
+        return 0
+    if cmd == "audit":
+        print(json.dumps(LGC.open_ledger(rules, digest).audit(check_external=True), indent=1, default=str))
+        return 0
+    if clock() < LGC.not_before(rules):
+        raise Refusal(f"REFUSED: no networked step may run before {rules['notBefore']} ({rules['notBeforeReason']})")
+    if cmd == "controls":
+        return controls_step(rules, digest, clock, transport, sleep)
+    return census_step(rules, digest, clock, transport, sleep, poster)
+
+
 # ------------------------------------------------------------------------------------------------------------------ cli
-def main(argv=None, now: dt.datetime | None = None, transport=None, sleep=time.sleep) -> int:
+REGISTERED = {"verify": "check the registered rules' sha256", "anchor": "open the run ledger and print the Run anchor text to post on #51",
+              "controls": "the positive controls, once", "census": "the census, every state, one process",
+              "confirm-result": "after posting the Run result text on #51", "audit": "the ledger audit, checking the #51 trail"}
+
+
+def main(argv=None, now: dt.datetime | None = None, transport=None, sleep=time.sleep, poster=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
+    for name, text in REGISTERED.items():
+        sub.add_parser(name, help=text)
     p = sub.add_parser("plan")
-    p.add_argument("--rules", required=True)
+    p.add_argument("--rules", default=RULES)
     r = sub.add_parser("run")
     r.add_argument("--rules", required=True)
     r.add_argument("--out", required=True)
@@ -640,7 +893,11 @@ def main(argv=None, now: dt.datetime | None = None, transport=None, sleep=time.s
             m = latest_manifest(a.out)
             print(json.dumps(m["totals"] if m else {"manifest": None}, indent=1))
             return 0
+        if a.cmd in REGISTERED:
+            return registered(a.cmd, (lambda: now) if now else (lambda: dt.datetime.now(dt.timezone.utc)), transport, sleep, poster)
         rules, digest = load_rules_file(a.rules)
+        if a.cmd == "run" and rules.get("runBinding"):
+            raise Refusal(f"REFUSED: {rules.get('rulesId')} is bound to the run ledger: use `controls` and `census`")
         if a.cmd == "plan":
             groups = states_of(LGC.load_targets()["lakes"])
             print(json.dumps({"rulesId": rules.get("rulesId"), "maxRequestsPerState": per_state(rules), "states": len(groups),
@@ -656,6 +913,9 @@ def main(argv=None, now: dt.datetime | None = None, transport=None, sleep=time.s
         return 3
     except Refusal as ex:
         print(str(ex), file=sys.stderr)
+        return 2
+    except LGC.LedgerRefusal as ex:
+        print(f"REFUSED: {ex}", file=sys.stderr)
         return 2
 
 

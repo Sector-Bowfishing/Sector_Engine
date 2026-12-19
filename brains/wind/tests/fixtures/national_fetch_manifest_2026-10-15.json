@@ -1,0 +1,475 @@
+{
+ "schema": "sector-wind-national-fetch-manifest-projection-v1",
+ "note": "Projection of the Wind archive's fetch/national/MANIFEST.json (lake identity, QA status, table digest only) used as the NO-NETWORK input of tools/ops/wind_lake_batches.py. Not read at runtime: the runtime reads the archive's own manifest.",
+ "source": {
+  "archive": "wind candidate archive FROZEN_2026-10-15 (research workspace wind-brain/validation/candidate-archive), key fetch/national/MANIFEST.json",
+  "sha256": "97a638118c138309525572c5847cdd5bcd1beab530314d65d4432af3aff45d04",
+  "schema": "sector-wind-national-fetch-manifest-v1",
+  "candidate": "wind-candidate-2026.10.stage2-baseline",
+  "generator": "national_fetch.py 1.0.0 (+ build_fetch_tables.py 1.0.0)",
+  "byStatus": {
+   "DEFERRED": 5,
+   "FLAGGED": 20,
+   "NO_GEOMETRY": 1,
+   "PASS": 50
+  }
+ },
+ "lakes": [
+  {
+   "lakeId": "Aleknagik|AK",
+   "slug": "aleknagik-ak",
+   "status": "PASS",
+   "tableSha256": "61be2cd1e1578585fd1c77d075900d2153d77baa7ba804032058d427b33cbf66"
+  },
+  {
+   "lakeId": "Anderson Ranch Reservoir|ID",
+   "slug": "anderson-ranch-reservoir-id",
+   "status": "PASS",
+   "tableSha256": "2b85c918eba936911c84f0f06f78a865f61b8ca4a2d192bfcf732c04d10b6f8f"
+  },
+  {
+   "lakeId": "Andrews Lake|DE",
+   "slug": "andrews-lake-de",
+   "status": "FLAGGED",
+   "tableSha256": "9009cd96d8b9c5fc060dd28ad63c318a249bc3e5ac73796cceee432bf3165ae4"
+  },
+  {
+   "lakeId": "Angostura Reservoir|SD",
+   "slug": "angostura-reservoir-sd",
+   "status": "PASS",
+   "tableSha256": "419f6e42e4304b1028d7cb502d6350ee92f026d2fa35e2f78da6505fae9fb66e"
+  },
+  {
+   "lakeId": "Bluestone Lake|WV",
+   "slug": "bluestone-lake-wv",
+   "status": "PASS",
+   "tableSha256": "4d4d17e0b051913e46462270e928770c486138c9b672a37ce469dcc206269dcc"
+  },
+  {
+   "lakeId": "Bowdish Reservoir|RI",
+   "slug": "bowdish-reservoir-ri",
+   "status": "FLAGGED",
+   "tableSha256": "51229611ef925318f89d19cc23d1a2ecf14717454a909aad4ff0f815889173cb"
+  },
+  {
+   "lakeId": "Buckeye Lake|OH",
+   "slug": "buckeye-lake-oh",
+   "status": "FLAGGED",
+   "tableSha256": "09d6d916519ef5e24812aec197a711afed081a89b0d01d9cd07d78f822a9c3ff"
+  },
+  {
+   "lakeId": "C.J. Strike Reservoir|ID",
+   "slug": "c-j-strike-reservoir-id",
+   "status": "PASS",
+   "tableSha256": "9d8ab1bb1a9b8d456725311e41919e7704eb04669650e0bf4b81eaa64382c537"
+  },
+  {
+   "lakeId": "Caddo Lake|TX",
+   "slug": "caddo-lake-tx",
+   "status": "PASS",
+   "tableSha256": "753dd1a00b463c3eac61d5fdf7a85d67b312e79d18282ac651649d38deddaf95"
+  },
+  {
+   "lakeId": "Chesuncook Lake|ME",
+   "slug": "chesuncook-lake-me",
+   "status": "PASS",
+   "tableSha256": "e223a1bec777b366bdd621a0d863dc86c42f522310319bf4cc77bbc0df11f4ec"
+  },
+  {
+   "lakeId": "Clear Lake|IA",
+   "slug": "clear-lake-ia",
+   "status": "PASS",
+   "tableSha256": "7a6c4615ebe6d89b791519b93a6214c63db7258ffadbac09608566b22c8f9b18"
+  },
+  {
+   "lakeId": "Coventry Lake (Wangumbaug)|CT",
+   "slug": "coventry-lake-wangumbaug-ct",
+   "status": "PASS",
+   "tableSha256": "6eef8ff9e6460acbf2048867ae8f2842936aa2d87fa36c6e26450bb908c4298b"
+  },
+  {
+   "lakeId": "Dardanelle|AR",
+   "slug": "dardanelle-ar",
+   "status": "PASS",
+   "tableSha256": "ff258d17c7b41b11e88245a461b225a2fb9dc3769cd5afcc5853b67a0f4a56e7"
+  },
+  {
+   "lakeId": "DeGray|AR",
+   "slug": "degray-ar",
+   "status": "PASS",
+   "tableSha256": "5c2dd50d0380eb07468f4bfb9bba7c3158c4a3ef8e63fae1ff1e979141ebec5d"
+  },
+  {
+   "lakeId": "Douglas Lake|TN",
+   "slug": "douglas-lake-tn",
+   "status": "FLAGGED",
+   "tableSha256": "97f608a6332470b4452b24d62b6d8357c001476ab98642df5a6e0a215539b66e"
+  },
+  {
+   "lakeId": "Douthat Lake|VA",
+   "slug": "douthat-lake-va",
+   "status": "NO_GEOMETRY",
+   "tableSha256": null
+  },
+  {
+   "lakeId": "Eagle Lake|MS",
+   "slug": "eagle-lake-ms",
+   "status": "PASS",
+   "tableSha256": "8097731960410fe05435a304d84459beb702f0d332d3e6f17841fbcad13ff736"
+  },
+  {
+   "lakeId": "Flathead Lake|MT",
+   "slug": "flathead-lake-mt",
+   "status": "PASS",
+   "tableSha256": "be055392e347df5a092d391f2e7ca2ccde8704353ae9db75d321f420b086d78b"
+  },
+  {
+   "lakeId": "Folsom|CA",
+   "slug": "folsom-ca",
+   "status": "PASS",
+   "tableSha256": "d71fa00d8ed7e5cf6bc7b36d1d2596d342438fb364402a691b17ef614d9ba2c6"
+  },
+  {
+   "lakeId": "Glendo Reservoir|WY",
+   "slug": "glendo-reservoir-wy",
+   "status": "PASS",
+   "tableSha256": "8d8c7b5cd442e7cf05dd51723f418916616a605c04cc3ee6f7854b1a681c040a"
+  },
+  {
+   "lakeId": "Grand Lake|CO",
+   "slug": "grand-lake-co",
+   "status": "PASS",
+   "tableSha256": "34d5b82afb2a3657c39119815b91be1bbb94abc4bf77f08ad540b82e520b563a"
+  },
+  {
+   "lakeId": "Great Salt Lake|UT",
+   "slug": "great-salt-lake-ut",
+   "status": "DEFERRED",
+   "tableSha256": null
+  },
+  {
+   "lakeId": "Green River Lake|KY",
+   "slug": "green-river-lake-ky",
+   "status": "PASS",
+   "tableSha256": "bef28f33e483e6f74cca0f6c76df1b6778fd6f92cd7ec63d65e2876edaf44497"
+  },
+  {
+   "lakeId": "Griffith Lake|DE",
+   "slug": "griffith-lake-de",
+   "status": "FLAGGED",
+   "tableSha256": "0fa6645e07abb32bc7f98ba4b87791e1fd19a5a94198c022ae6f5a1162bf559d"
+  },
+  {
+   "lakeId": "Heron Lake|NM",
+   "slug": "heron-lake-nm",
+   "status": "PASS",
+   "tableSha256": "396e016334c937f722e02fcc7d03944d232a698f408b3bb11895bcc660e8f042"
+  },
+  {
+   "lakeId": "Hiwassee Lake|NC",
+   "slug": "hiwassee-lake-nc",
+   "status": "FLAGGED",
+   "tableSha256": "a48af12501cd28fd641e786b6d5fdb00bb3b3bf2c89d8be80fa81c8e602fde49"
+  },
+  {
+   "lakeId": "Istokpoga|FL",
+   "slug": "istokpoga-fl",
+   "status": "PASS",
+   "tableSha256": "093cc0747417c165398eba5f21b1ea23b14e72eb978e6a73429ec29d6bc419df"
+  },
+  {
+   "lakeId": "Jackson Lake|WY",
+   "slug": "jackson-lake-wy",
+   "status": "PASS",
+   "tableSha256": "2e249f2348a55f0406c99deca97b51c5b818896a80240c557e39b0469f47c3d4"
+  },
+  {
+   "lakeId": "Lake Bomoseen|VT",
+   "slug": "lake-bomoseen-vt",
+   "status": "PASS",
+   "tableSha256": "789a71dc6ec7d9cc7069ddb865443c013fb07dd0a185d61b578c55b51dafe072"
+  },
+  {
+   "lakeId": "Lake Chelan|WA",
+   "slug": "lake-chelan-wa",
+   "status": "PASS",
+   "tableSha256": "cc2249c29b141d3c7466166d287bfa3f1a747c8e94fb373ed7045bf3fa6c8142"
+  },
+  {
+   "lakeId": "Lake Clark|AK",
+   "slug": "lake-clark-ak",
+   "status": "PASS",
+   "tableSha256": "d09acde9541614a5b22b0711a803b287a386da43c2e05f1f956adcd61b038c9b"
+  },
+  {
+   "lakeId": "Lake Erie|NY",
+   "slug": "lake-erie-ny",
+   "status": "DEFERRED",
+   "tableSha256": null
+  },
+  {
+   "lakeId": "Lake Eufaula|OK",
+   "slug": "lake-eufaula-ok",
+   "status": "FLAGGED",
+   "tableSha256": "587f86100614b37094219964c6d8b0c8421be03f86fd23f62339d02e2c4a13e1"
+  },
+  {
+   "lakeId": "Lake Gogebic|MI",
+   "slug": "lake-gogebic-mi",
+   "status": "PASS",
+   "tableSha256": "b2720e7174cd08ceddce8e1b76031265c9c21115e56e21fdf4dd7b7d7a92eadf"
+  },
+  {
+   "lakeId": "Lake Marion|SC",
+   "slug": "lake-marion-sc",
+   "status": "PASS",
+   "tableSha256": "76de9aee2452c57f025610da647044b6055f558623ec9a69ee5ae77d4b5c5fd4"
+  },
+  {
+   "lakeId": "Lake Maurepas|LA",
+   "slug": "lake-maurepas-la",
+   "status": "PASS",
+   "tableSha256": "645fb7756f58c6326208b9ffbb6415af8bd89ec99ad57f8ad98caf1ca19e4aa3"
+  },
+  {
+   "lakeId": "Lake McConaughy|NE",
+   "slug": "lake-mcconaughy-ne",
+   "status": "PASS",
+   "tableSha256": "4ae3b81c8012c20655a5441ddf45e267cad8e0bb675d5b06c8320e42531e5ed5"
+  },
+  {
+   "lakeId": "Lake Mead|NV",
+   "slug": "lake-mead-nv",
+   "status": "PASS",
+   "tableSha256": "f3ef8df7eb315f601d83e375016c670c0ab17e5d4f18ac1398a99ed7cc5f293b"
+  },
+  {
+   "lakeId": "Lake Michigan|WI",
+   "slug": "lake-michigan-wi",
+   "status": "DEFERRED",
+   "tableSha256": null
+  },
+  {
+   "lakeId": "Lake Oahe|SD",
+   "slug": "lake-oahe-sd",
+   "status": "DEFERRED",
+   "tableSha256": null
+  },
+  {
+   "lakeId": "Lake Robinson|SC",
+   "slug": "lake-robinson-sc",
+   "status": "PASS",
+   "tableSha256": "03301a6ba3538c290fba5a232266a0f2b64bf1fd8a164d3b4d5319da60c27e3f"
+  },
+  {
+   "lakeId": "Lake Sakakawea|ND",
+   "slug": "lake-sakakawea-nd",
+   "status": "DEFERRED",
+   "tableSha256": null
+  },
+  {
+   "lakeId": "Lake Shelbyville|IL",
+   "slug": "lake-shelbyville-il",
+   "status": "FLAGGED",
+   "tableSha256": "15418bf6db1ca47c60a734d81f38376922fe2f5fab191cef773a7af0eb3f8cae"
+  },
+  {
+   "lakeId": "Lake Texoma|TX",
+   "slug": "lake-texoma-tx",
+   "status": "PASS",
+   "tableSha256": "b01fbd82dab4640948bc19bb369d5859f94d244e6d1ba557c2b1161431f09971"
+  },
+  {
+   "lakeId": "Lake Wawasee|IN",
+   "slug": "lake-wawasee-in",
+   "status": "FLAGGED",
+   "tableSha256": "8785bb8d5aae7991a8d5a2d5482f13e857e64b24c92aa6287152988074e4a991"
+  },
+  {
+   "lakeId": "Lake of Egypt|IL",
+   "slug": "lake-of-egypt-il",
+   "status": "FLAGGED",
+   "tableSha256": "66425efe38ed199e9e1a4b29a280c4a3d80dbc99ea3fe1cf50c7afcfbe00a282"
+  },
+  {
+   "lakeId": "Lake of the Ozarks|MO",
+   "slug": "lake-of-the-ozarks-mo",
+   "status": "FLAGGED",
+   "tableSha256": "46651f2cca75bdf13eaa0d93ab54612322378d67ab21962c8cecff9f01177e1c"
+  },
+  {
+   "lakeId": "Leech Lake|MN",
+   "slug": "leech-lake-mn",
+   "status": "PASS",
+   "tableSha256": "84fa8be3b3c577ef7bd14d50a0bbb2625d27f390f8945b611d452a00d76376bb"
+  },
+  {
+   "lakeId": "Logan Martin|AL",
+   "slug": "logan-martin-al",
+   "status": "FLAGGED",
+   "tableSha256": "a4fb6c955744ede7cf9d05dbb2c8b028467d16b8edd440138fa5f59d2ae1ca3d"
+  },
+  {
+   "lakeId": "Long Lake|ME",
+   "slug": "long-lake-me",
+   "status": "PASS",
+   "tableSha256": "6f56fe423c9e0d314dd182e3d25a1feee605ec2fad209d6ec53b97b8e862ab79"
+  },
+  {
+   "lakeId": "Massabesic Lake|NH",
+   "slug": "massabesic-lake-nh",
+   "status": "PASS",
+   "tableSha256": "c99f514c2938953cefbb94482c12996920cb99f3193b0f44c6fd4b60137e7052"
+  },
+  {
+   "lakeId": "Melvern Lake|KS",
+   "slug": "melvern-lake-ks",
+   "status": "PASS",
+   "tableSha256": "16cfc32cceeda3620b8c853663f3c5d34ecb993b031e5a2ac522ffd5eb1ad017"
+  },
+  {
+   "lakeId": "Mille Lacs Lake|MN",
+   "slug": "mille-lacs-lake-mn",
+   "status": "PASS",
+   "tableSha256": "4ae4f3bc55b2f0d032635193c4f49a4e38435f94a4f75cf5ed24c34336d6fcd3"
+  },
+  {
+   "lakeId": "Mosquito Creek Lake|OH",
+   "slug": "mosquito-creek-lake-oh",
+   "status": "PASS",
+   "tableSha256": "48001126efc23290ec936d39dfceabc2e1bca0e3438f5fb691bedbec32c83b48"
+  },
+  {
+   "lakeId": "Navajo Reservoir|NM",
+   "slug": "navajo-reservoir-nm",
+   "status": "PASS",
+   "tableSha256": "31345b0e887fe6fd302bc03df8649efff83777cf9496519fcca6234055edb1a1"
+  },
+  {
+   "lakeId": "Neely Henry|AL",
+   "slug": "neely-henry-al",
+   "status": "FLAGGED",
+   "tableSha256": "d8c713efc09b3f6bf85247246e6c574dec34db38c989c93dd8916d2eccd3d36d"
+  },
+  {
+   "lakeId": "Norris Lake|TN",
+   "slug": "norris-lake-tn",
+   "status": "FLAGGED",
+   "tableSha256": "860c30fcbd01bcb9ee1596a997f490c1e92b583d7190fe25ed97d4558d1aae8f"
+  },
+  {
+   "lakeId": "Oneida Lake|NY",
+   "slug": "oneida-lake-ny",
+   "status": "PASS",
+   "tableSha256": "e203cdd35a20c20bc2dc2d17ca0107709f06d89106b7707b77d0a442051108a3"
+  },
+  {
+   "lakeId": "Pontoosuc Lake|MA",
+   "slug": "pontoosuc-lake-ma",
+   "status": "PASS",
+   "tableSha256": "5040aa2d2cff3b120caf19b249e6994544808d2c47f728421524b2d6e2865041"
+  },
+  {
+   "lakeId": "Prettyboy Reservoir|MD",
+   "slug": "prettyboy-reservoir-md",
+   "status": "FLAGGED",
+   "tableSha256": "b53f8c7fff00fc8693280ca6d69cae028c253b53ff3f85badd7bc0857a177c02"
+  },
+  {
+   "lakeId": "Roosevelt|AZ",
+   "slug": "roosevelt-az",
+   "status": "PASS",
+   "tableSha256": "c6d625b7ee0455dc7cd387d6e4f0e88956ac8393ae04078c94301651270f4f8a"
+  },
+  {
+   "lakeId": "Salton Sea|CA",
+   "slug": "salton-sea-ca",
+   "status": "PASS",
+   "tableSha256": "ef33238b83b1bfa3536f40d367e1cf385317fe652d0118baafbed29607406a08"
+  },
+  {
+   "lakeId": "Sardis Lake|OK",
+   "slug": "sardis-lake-ok",
+   "status": "PASS",
+   "tableSha256": "1f52e731d56f4b13ee6129eb38c6ec6b4ff75a2dbe81d63ab051270ccfd5b364"
+  },
+  {
+   "lakeId": "Sevier Lake|UT",
+   "slug": "sevier-lake-ut",
+   "status": "PASS",
+   "tableSha256": "36ad691d4bcb547bc86a2a3342313910d17720668dd42dcf97fceeddf45b9fdf"
+  },
+  {
+   "lakeId": "Shenango River Lake|PA",
+   "slug": "shenango-river-lake-pa",
+   "status": "PASS",
+   "tableSha256": "0c8dcfe843c03b6148d645376e34f79f443cdd4e64d5836f7a43f19afab6bcfd"
+  },
+  {
+   "lakeId": "Sherman Reservoir|NE",
+   "slug": "sherman-reservoir-ne",
+   "status": "FLAGGED",
+   "tableSha256": "761fe221e1726ef70a5c70f7f16a3b6ce89115813523aff1d97c93fbdcc38644"
+  },
+  {
+   "lakeId": "Smith Mountain Lake|VA",
+   "slug": "smith-mountain-lake-va",
+   "status": "FLAGGED",
+   "tableSha256": "86e2bbb598f5cb093cb284cb8ed9b0ddee167b5a35f40eeb1ccb68a2203cc2e1"
+  },
+  {
+   "lakeId": "Sutton Lake|WV",
+   "slug": "sutton-lake-wv",
+   "status": "PASS",
+   "tableSha256": "3944e3390ca1d61b68a6690d3950c66377bdd7f6bbaf862911add62abb33b322"
+  },
+  {
+   "lakeId": "Swartswood Lake|NJ",
+   "slug": "swartswood-lake-nj",
+   "status": "PASS",
+   "tableSha256": "bffc918b027254604c55cf403b1c6a6cb35eaef708e73eb75ed89f5b6cf535c9"
+  },
+  {
+   "lakeId": "Tohopekaliga (Toho)|FL",
+   "slug": "tohopekaliga-toho-fl",
+   "status": "PASS",
+   "tableSha256": "f605da0908ea73c0c896eb9eadfa41e05ccd0e0b5a56402238729809a9ed0d09"
+  },
+  {
+   "lakeId": "Torch Lake|MI",
+   "slug": "torch-lake-mi",
+   "status": "PASS",
+   "tableSha256": "cd47ebc914029a2242494d572510592cf819f8083c3be0f893d02fca90de90ef"
+  },
+  {
+   "lakeId": "Waimaluhia Reservoir|HI",
+   "slug": "waimaluhia-reservoir-hi",
+   "status": "FLAGGED",
+   "tableSha256": "68b4ab05aaf4d5ecfff73abb3896538a3efd339c68d5516115d9565cee907176"
+  },
+  {
+   "lakeId": "Wallowa Lake|OR",
+   "slug": "wallowa-lake-or",
+   "status": "PASS",
+   "tableSha256": "69aaec51cff4d29eab9346674c92fdf7a68ea98a065fa8d25e33bbb20438fccd"
+  },
+  {
+   "lakeId": "Walter F. George / Eufaula|GA",
+   "slug": "walter-f-george-eufaula-ga",
+   "status": "FLAGGED",
+   "tableSha256": "6689beaf81afc0b178d295c522051d7b6b4ece4bd5a9e47bf25164908a7b1b42"
+  },
+  {
+   "lakeId": "Watchaug Pond|RI",
+   "slug": "watchaug-pond-ri",
+   "status": "FLAGGED",
+   "tableSha256": "e77843069018499f5b3f101ac945b67b3df0178c34395e1a1eb40983ec82a1aa"
+  },
+  {
+   "lakeId": "West Point|GA",
+   "slug": "west-point-ga",
+   "status": "PASS",
+   "tableSha256": "fe7e3c64c15a5c797e738ec250a7f1f481b7c0b994241e88c242fe41558ef473"
+  }
+ ]
+}
