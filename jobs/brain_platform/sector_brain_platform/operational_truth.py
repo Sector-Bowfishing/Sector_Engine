@@ -50,6 +50,32 @@ def effective_policy(manifest_brain: dict | None, registry: dict | None) -> dict
     return {k: v for k, v in out.items() if v is not None}
 
 
+def publication_view(reg: dict) -> dict | None:
+    """The Publisher's live record for a Brain (`brains/{id}/publication`, written by the Pulse -> Publisher path), or None. Display only."""
+    p = (reg or {}).get("publication")
+    if not isinstance(p, dict):
+        return None
+    keep = ("publishId", "result", "status", "live", "publishedAt", "generatedAt", "artifactId", "knowledgeRelease")
+    v = {k: p.get(k) for k in keep if p.get(k) is not None}
+    return v or None
+
+
+def newest_success(reg: dict) -> tuple[str | None, str | None]:
+    """(lastSuccessfulRun, basis): the newest of the registry's own lastSuccessfulRun and a live, COMPLETE, PUBLISHED Publisher publication.
+    The Pulse -> Publisher path publishes a Brain's data without rewriting the registry's lastSuccessfulRun, so the registry alone goes stale."""
+    reg = reg or {}
+    cands = []
+    if parse_time(reg.get("lastSuccessfulRun")):
+        cands.append((parse_time(reg["lastSuccessfulRun"]), reg["lastSuccessfulRun"], reg.get("lastSuccessfulRunBasis")))
+    p = publication_view(reg) or {}
+    if p.get("live") is True and p.get("result") == "PUBLISHED" and p.get("status") == "COMPLETE" and parse_time(p.get("publishedAt")):
+        cands.append((parse_time(p["publishedAt"]), p["publishedAt"], "PUBLICATION"))
+    if not cands:
+        return None, reg.get("lastSuccessfulRunBasis")
+    _, at, basis = max(cands, key=lambda c: c[0])
+    return at, basis
+
+
 def verdict(policy: dict, *, last_successful_run: str | None, now: dt.datetime, plan: dict | None = None,
             input_fingerprint: str | None = None, last_processed_fingerprint: str | None = None) -> dict:
     """{verdict FRESH|STALE|UNKNOWN, stale bool|None, reason, model, ageHours?, staleAfterHours?}"""

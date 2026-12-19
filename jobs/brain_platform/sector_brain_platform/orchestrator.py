@@ -91,7 +91,7 @@ def decide(brain_id: str, reg: dict, health: dict | None, brain_plan: dict | Non
         if age is None:
             reasons.append("never run"); action = "RUN"
         elif sa is not None and age >= float(sa):
-            reasons.append(f"published state {age} h old >= staleAfterHours {sa}"); action = "RUN"
+            reasons.append(f"registry lastSuccessfulRun {age} h old >= staleAfterHours {sa}"); action = "RUN"
         nxt = parse_time(sched.get("nextCheckAt"))
         if nxt and now >= nxt:
             reasons.append(f"nextCheckAt {sched.get('nextCheckAt')} reached"); action = "RUN"

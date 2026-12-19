@@ -85,6 +85,18 @@ def test_brain_summary_mirrors_uncapped_gates_and_dimensions():
     assert "dimensions" not in bare and "gates" not in bare["score"] and "uncapped" not in bare["score"]
 
 
+def test_a_publication_newer_than_the_registry_clock_keeps_a_brain_fresh():
+    """An unchanged registry section is not republished, so lastSuccessfulRun stands still while the Brain publishes (Sector_Ops #51, 2026-12-19)."""
+    reg = {"status": "CALIBRATION", "staleAfterHours": 26, "lastSuccessfulRun": ISO(456)}
+    pub = {"result": "PUBLISHED", "status": "COMPLETE", "live": True, "publishedAt": ISO(10)}
+    s = brain_summary("water-clarity", {**reg, "publication": pub}, None, None, None, {}, NOW)
+    assert (s["stale"], s["freshness"]["verdict"], s["freshness"]["ageHours"], s["freshness"]["lastSuccessBasis"]) == (False, "FRESH", 10.0, "PUBLICATION")
+    assert s["lastSuccessfulRun"] == reg["lastSuccessfulRun"]                            # the registry's own fact is still shown as published
+    for other in (None, {**pub, "publishedAt": ISO(30)}, {**pub, "live": False}, {**pub, "status": "FAILED"}, {**pub, "result": "READBACK_MISMATCH"}):
+        s = brain_summary("water-clarity", {**reg, "publication": other}, None, None, None, {}, NOW)
+        assert s["stale"] is True and s["freshness"]["verdict"] == "STALE", other
+
+
 # ---- freshness semantics (Cortex 2.2 FD-07; Firebase remediation 2026-10-21) -----------------------------------------------------------------
 from sector_brain_platform.control import STALE_BY_AGE, STALE_BY_FLAG, fleet_summary, slot_max_age  # noqa: E402
 

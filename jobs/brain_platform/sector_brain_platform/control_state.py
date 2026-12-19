@@ -9,6 +9,7 @@ import datetime as dt
 
 from . import orchestration as O
 from . import operational_truth as OT
+from .operational_truth import newest_success, publication_view          # noqa: F401  (one rule, shared with control.py)
 from .timeutil import age_hours, iso, parse_time
 
 SECTIONS = ("summary", "brains", "edges", "jobs", "schedules", "executions", "decisions", "latestDecisions", "health", "cost", "blockers", "graph", "overrides", "requests")
@@ -117,32 +118,6 @@ def merge_decisions(prev_latest: dict, prev_recent: dict, decisions: list[dict],
         if not same or d["decision"] == "RUN":
             items = O.append_bounded(items, _strip(d), limit)
     return latest, {x["decisionId"]: x for x in items[:limit]}
-
-
-def publication_view(reg: dict) -> dict | None:
-    """The Publisher's live record for a Brain (`brains/{id}/publication`, written by the Pulse -> Publisher path), or None. Display only."""
-    p = (reg or {}).get("publication")
-    if not isinstance(p, dict):
-        return None
-    keep = ("publishId", "result", "status", "live", "publishedAt", "generatedAt", "artifactId", "knowledgeRelease")
-    v = {k: p.get(k) for k in keep if p.get(k) is not None}
-    return v or None
-
-
-def newest_success(reg: dict) -> tuple[str | None, str | None]:
-    """(lastSuccessfulRun, basis): the newest of the registry's own lastSuccessfulRun and a live, COMPLETE, PUBLISHED Publisher publication.
-    The Pulse -> Publisher path publishes a Brain's data without rewriting the registry's lastSuccessfulRun, so the registry alone goes stale."""
-    reg = reg or {}
-    cands = []
-    if parse_time(reg.get("lastSuccessfulRun")):
-        cands.append((parse_time(reg["lastSuccessfulRun"]), reg["lastSuccessfulRun"], reg.get("lastSuccessfulRunBasis")))
-    p = publication_view(reg) or {}
-    if p.get("live") is True and p.get("result") == "PUBLISHED" and p.get("status") == "COMPLETE" and parse_time(p.get("publishedAt")):
-        cands.append((parse_time(p["publishedAt"]), p["publishedAt"], "PUBLICATION"))
-    if not cands:
-        return None, reg.get("lastSuccessfulRunBasis")
-    _, at, basis = max(cands, key=lambda c: c[0])
-    return at, basis
 
 
 def runner_view(lease: dict | None, now: dt.datetime) -> dict | None:
