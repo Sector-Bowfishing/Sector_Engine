@@ -189,12 +189,12 @@ class Unlocker:
                 steps.append("  refused for good, and the watchdog halts once more on that record: expect to clear it again")
             elif out.result is LiveResult.BASELINE_UNRECONCILED:         # it stays waiting; the pass goes on with the next one
                 first_review = True
-                steps.append("  needs its watched first publish (a section nobody has acknowledged yet). Do that before resuming: once a newer artifact is out, this one "
-                             "is refused for good and the watchdog halts again")
+                steps.append("  needs a watched first publish: nobody has acknowledged one of its sections yet. If a newer artifact goes out first, this one is refused "
+                             "for good and the watchdog halts once more, so post on #51 before resuming")
             elif out.result is not LiveResult.SKIP:                      # a SKIP reads only the Publisher's records, never live: the check below decides
                 return {"ok": False, "artifacts": takes, "steps": steps}
         if first_review and not self._live_heads(view):
-            return {"ok": True, "artifacts": takes, "steps": [*steps, "this Brain has never published live, so there is nothing to compare"]}
+            return {"ok": True, "artifacts": takes, "steps": [*steps, "the Publisher has no live baseline for this Brain, so nothing goes out until its watched first publish; that needs the scheduler on"]}
         ok, why = self._coherent(view, db)
         return {"ok": ok, "artifacts": takes, "steps": [*steps, why]}
 

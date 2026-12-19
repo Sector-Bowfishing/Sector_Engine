@@ -38,6 +38,8 @@ the evidence claim above; more tests.
 Round 3 (31c1eaed): NOT CLEAN, one medium, two low. Fixed: the rehearsal goes on past an artifact that still needs its first-publish review, as the real pass does, and says what to do about it; the
 release wording. Left: the rehearsal's cost grows with the square of the number of paths (the reviewer's estimate: 27 s per artifact at 12,000 paths).
 
+Round 4 (d5eb14b8): the logic is right; one printed instruction could not be followed (the first-publish tool needs the scheduler on) and was reworded.
+
 ## Gap found (on main, not changed here)
 `LivePublisher._expected_previous` looks only at the heads of the sections that changed. If one artifact changes only section X and the next changes only section Y, the second is refused with
 `PRECONDITION_FAILED`, and the watchdog halts every Brain. Reproduced on made-up artifacts; a Brain whose main section changes on every run mostly avoids it.
