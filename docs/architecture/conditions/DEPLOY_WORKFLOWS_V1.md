@@ -85,7 +85,7 @@ Inputs: `sha` (a commit, or `current` to keep the job's current image), `project
 2. **deploy** (WIF, `GCP_SA_ORCHESTRATOR_DEPLOY`):
    1. **Preflight.** It reads the scheduler state. If the scheduler is **not PAUSED** (for example ENABLED), the run **stops before any
       change** and reports this. `deploy-job.sh` always leaves the scheduler PAUSED and resuming it is owner-only, so a running scheduler is
-      never paused silently. The preflight then records the job's current image, env, `commit` label and arguments (`tools/deploy/job_env.py snapshot`).
+      never paused silently. The preflight then records the job's current image, env, `commit` label, arguments and memory limit (`tools/deploy/job_env.py snapshot`).
       A job whose env holds a secret reference is refused, because an env-vars file cannot carry it.
    2. For a commit, it pushes `<GCP_AR_REPO>/brain-orchestrator/brain-orchestrator:<sha>`.
    3. It runs `SKIP_IAM=1 SKIP_SCHEDULER_DEFINITION=1 CARRY_ENV=1 CONDITIONS_SOURCES_PROJECTION=<0|1> deploy-job.sh` with
@@ -93,13 +93,14 @@ Inputs: `sha` (a commit, or `current` to keep the job's current image), `project
       preflight and the stale-score guard still run.
    4. **Verify.** The job must now have exactly the carried env (everything as before, except `CONDITIONS_SOURCES_PROJECTION`, and
       `DEPLOYMENT_VERSION=brain-orchestrator@<sha12>` when a new image was deployed), the intended image, unchanged arguments, the same
-      service account, and the intended `commit` label. CPU, memory, task timeout and retries are set by `deploy-job.sh` exactly as on the
-      Cloud Shell path (1 vCPU / 512 Mi / 30 m / 0 retries); they are not carried forward.
+      service account, the intended `commit` label, and the same memory limit as before (carried since 2026-12-19; a deploy of an older
+      commit still sets 1 Gi, and the run warns about it). CPU, task timeout and retries are set by `deploy-job.sh` exactly as on the
+      Cloud Shell path (1 vCPU / 30 m / 0 retries); they are not carried forward. A Cloud Shell deploy without `CARRY_ENV=1` sets 1 Gi.
    5. **Dry cycle.** It runs `gcloud run jobs execute brain-orchestrator --args=--dry-run --wait` and requires `succeededCount >= 1` with no
       failed or cancelled task. A dry cycle writes nothing and starts nothing. gcloud's progress output is filtered before it is printed,
       because its console link carries the project number.
    6. **Rollback:** on any failure or cancellation after the preflight record, it runs `gcloud run jobs update` with the previous image, the
-      previous env (`--env-vars-file`, the whole env) and the previous `commit` label, then re-checks it, and fails the job. A job state that
+      previous env (`--env-vars-file`, the whole env), the previous `commit` label and the previous memory limit (whatever commit was deployed), then re-checks it, and fails the job. A job state that
       cannot be read counts as changed, so it restores instead of skipping.
    7. **The projection node is a MANUAL check** (it is in the step summary). The deployer has no database role, and a dry cycle writes
       nothing. `/control/conditionsSourcesV1` appears only after the owner resumes the scheduler and a real cycle runs. Read it the way the
@@ -112,7 +113,7 @@ New `deploy-job.sh` switches. Each is off unless set, and the default path is un
 |---|---|
 | `SKIP_IAM=1` | No service-account creation and no `add-iam-policy-binding` (project, bucket, Brain jobs, own job). The bindings must already exist. |
 | `SKIP_SCHEDULER_DEFINITION=1` | The scheduler is not created, updated or paused; its state is only read. The existing end check still fails unless it is PAUSED. |
-| `CARRY_ENV=1` | Reads the job's current env with `describe` and writes it back through `--env-vars-file`, changing only `CONDITIONS_SOURCES_PROJECTION` (and `DEPLOYMENT_VERSION` for a new image, because it names the deployed commit). Without it, `--set-env-vars` resets `RUNNER_LEASES`, `PUBLICATION_HANDOFF` and the rest to the script defaults, which would break the live hybrid Water Clarity setup. It refuses the other switch variables when set (they would be ignored), and it refuses an unset projection. |
+| `CARRY_ENV=1` | Reads the job's current env with `describe` and writes it back through `--env-vars-file`, keeping the current memory limit and changing only `CONDITIONS_SOURCES_PROJECTION` (and `DEPLOYMENT_VERSION` for a new image, because it names the deployed commit). Without it, `--set-env-vars` resets `RUNNER_LEASES`, `PUBLICATION_HANDOFF` and the rest to the script defaults, which would break the live hybrid Water Clarity setup. It refuses the other switch variables when set (they would be ignored), and it refuses an unset projection. |
 | `IMAGE=<ref>@sha256:<digest>` | Deploys a prebuilt image. `IMAGE=<ref>:<tag>` builds the staged context with local Docker, pushes it and deploys it by digest (for a Cloud Shell use without Cloud Build). |
 | `CARRY_IMAGE=1` | Together with `CARRY_ENV=1`, redeploys the job's current image and keeps its `commit` label: an env-only change. |
 
@@ -203,6 +204,7 @@ need nothing more; the items marked *unverified* are listed on Sector_Ops #53.
 |---|---|
 | `tools/deploy/tests/test_conditions_tiles_flag.py` | the exact preset string; TileFlags parse mirror (fail-safe cases) and the Swift enum pin; serve refusals; strict validation; single-parameter edit; read-back detection; ETag/If-Match and `validate_only` against a fake Remote Config; idempotence; dry run |
 | `tools/deploy/tests/test_job_env.py` | snapshot, carry-forward (only the projection changes), env-file round trip, secret refusal, restore and compare |
+| `tools/deploy/tests/test_orchestrator_rollback_memory.py` | the workflow's own rollback and verify shell against a fake `gcloud`: the memory limit is restored with the image and env, also for a commit that does not record it; a limit that did not come back fails |
 | `tools/deploy/tests/test_deploy_sh_image_mode.py` | `deploy.sh` `IMAGE=` flags against a fake `gcloud` in a throwaway repository: same flow, digest only, commit must be on main, default and rollback paths unchanged; `RUNTIME_SA` passed as `--service-account`, a candidate with another identity not promoted, the email never printed, refused on the `--source` path |
 | `ConditionsTilesFoundationTests.testRemoteConfigRefreshLogLine` (Swift) | the `[remote-config]` line: outcome, status and counts only |
 | `tools/deploy/tests/test_ops_status.py` | execution classification (real, dry-run, unknown), the gate (latch, failed, stale, dry-run only, unknown args, newer failure), `[remote-config]` filtering, read-only calls, no identity in the output, the RTDB read only when asked, and the pinned latch key and control node |

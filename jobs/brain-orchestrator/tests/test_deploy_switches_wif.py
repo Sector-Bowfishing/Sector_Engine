@@ -45,7 +45,8 @@ exit 0
 
 def describe(env=LIVE_ENV):
     return {"metadata": {"labels": {"commit": HEAD[:12]}}, "spec": {"template": {"spec": {"template": {"spec": {
-        "serviceAccountName": "brain-writer@x", "containers": [{"image": LIVE_IMAGE, "env": [{"name": k, "value": v} for k, v in env.items()]}]}}}}}}
+        "serviceAccountName": "brain-writer@x", "containers": [{"image": LIVE_IMAGE, "env": [{"name": k, "value": v} for k, v in env.items()],
+                                                         "resources": {"limits": {"cpu": "1", "memory": "2Gi"}}}]}}}}}}
 
 
 @pytest.fixture()
@@ -105,6 +106,22 @@ def test_carry_image_is_an_env_only_change(fake):
     assert not [c for c in calls if c.startswith("docker")]
 
 
+def test_the_current_memory_limit_is_carried(fake):
+    r, calls = run(fake, **WIF, CARRY_IMAGE="1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "--memory 2Gi" in deploy_call(calls) and "--memory 1Gi" not in deploy_call(calls)
+
+
+@pytest.mark.parametrize("limits", [{}, {"memory": "lots"}])
+def test_an_unreadable_memory_limit_is_refused_not_reset(fake, limits):
+    d = describe()
+    d["spec"]["template"]["spec"]["template"]["spec"]["containers"][0]["resources"] = {"limits": limits}
+    (fake / "describe.json").write_text(json.dumps(d))
+    r, calls = run(fake, **WIF, CARRY_IMAGE="1")
+    assert r.returncode != 0 and "memory limit" in r.stdout
+    assert not [c for c in calls if c.startswith("gcloud run jobs deploy")]
+
+
 def test_scheduler_not_paused_fails_and_is_never_paused_or_resumed(fake):
     r, calls = run(fake, **WIF, CARRY_IMAGE="1", FAKE_SCHED_STATE="ENABLED")
     assert r.returncode != 0 and "refusing to report success" in r.stdout
@@ -136,6 +153,7 @@ def test_default_path_is_unchanged(fake):
     assert r.returncode == 0, r.stdout + r.stderr
     out = r.stdout
     assert "+ gcloud run jobs deploy brain-orchestrator --source ." in out and "--set-env-vars BRAIN_TOKEN_MODE=metadata," in out
+    assert "--cpu 1 --memory 1Gi --task-timeout 30m" in out
     # identity split (Sector_Ops #19): the job runs as its own account; its IAM belongs to the identity-split scripts, so the default path adds
     # no project binding; the scheduler still calls the job as brain-writer (decision (c), 2026-11-18)
     assert "--service-account brain-orchestrator@sector-9393c.iam.gserviceaccount.com" in out
