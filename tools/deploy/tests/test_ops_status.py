@@ -160,3 +160,92 @@ def test_missing_token_refuses(monkeypatch):
     monkeypatch.delenv("OPS_STATUS_ACCESS_TOKEN", raising=False)
     lines = []
     assert S.main(["gate"], out=lines.append) == 1 and "refused" in lines[0]
+
+
+def phase(name, **n):
+    return "[cycle-profile] phase " + json.dumps({"phase": name, "seconds": 1.5, **n})
+
+
+def failed_routes(status_doc, texts, **kw):
+    """One failed and one good cycle; log entries come back newest first, as orderBy asks."""
+    r = {"/executions/bad1/tasks": (200, {"tasks": []}), "/executions/bad1": (200, status_doc)}
+    r.update(routes([ex("bad1", "2026-11-10T06:50:00Z", ok=False), ex("good1", "2026-11-10T05:50:00Z")], **kw))
+    r["entries:list"] = (200, {"entries": [{"textPayload": t, "logName": f"projects/p/logs/run.googleapis.com%2F{'varlog%2Fsystem' if 'emory limit' in t else 'stdout'}"} for t in reversed(texts)]})
+    return r
+
+
+def test_report_says_a_failed_cycle_was_killed_for_memory_and_where():
+    doc = {"conditions": [{"type": "Completed", "state": "CONDITION_FAILED", "message": "Task x failed for a@b.com: The container was terminated on signal 9."}]}
+    fake = Fake(failed_routes(doc, [phase("jobsSync", cgroupPeakMiB=300.5), phase("plan", cgroupPeakMiB=1010),
+                                    "Memory limit of 1024 MiB exceeded with 1031 MiB used. Consider raising it."]))
+    code, text = run(["report"], fake)
+    assert code == 0
+    assert "bad1 (real) failed: container terminated on signal 9; memory limit of 1024 MiB exceeded with 1031 MiB used" in text
+    assert text.index("jobsSync seconds=1.5 cgroupPeakMiB=300.5") < text.index("plan seconds=1.5 cgroupPeakMiB=1010")
+    assert "good1 (real) succeeded, for comparison" in text
+    assert "@" not in text and "Consider" not in text
+    assert all(body is None or url.endswith("entries:list") for url, body in fake.calls)
+
+
+def test_log_reasons_name_the_exception_in_one_entry_or_many_and_never_its_message():
+    tb = ['Traceback (most recent call last):', '  File "/app/orchestrate.py", line 1189, in <module>', '    sys.exit(main(token="ya29.SECRET"))',
+          '  File "/app/sector_brain_platform/rtdb.py", line 120, in __call__', "sector_brain_platform.rtdb.BrainRtdbError: GET https://x?access_token=ya29.SECRET"]
+    want = ["exception BrainRtdbError at rtdb.py:120 in __call__ (last one logged; it may have been handled)"]
+    later = ["SecretTokenError leaked", "JohnSmithException: hi", "OtherError: handled echo"]        # message lines / later log lines: never searched
+    for texts in (tb, ["\n".join(tb)], tb + later, ["\n".join(tb + later)]):
+        assert S.log_reasons(own(*texts)) == want
+    assert S.log_reasons(own(*tb[:-1], "something odd", "SecretTokenError: x"))[0].startswith("exception (class not recognised) at rtdb.py:120")
+
+
+def own(*texts):
+    return [(t, False) for t in texts]
+
+
+def test_a_failed_brains_output_is_never_the_cycles_cause():
+    tail = own("✗ clarity-brain [SCHEDULE] e_tile user@example.com terminated on signal 9", "Memory limit of 512 MiB exceeded with 520 MiB used",
+               "The child was terminated on signal 9", S.TRACEBACK, '  File "/app/run.py", line 77, in main', "ValueError: bad tile")
+    assert S.log_reasons(tail) == ["Brain clarity-brain [SCHEDULE] failed"]
+    after = own(phase("execute"), S.TRACEBACK, '  File "/app/orchestrate.py", line 9, in main', "KeyError: 'x'")
+    assert S.log_reasons(tail + after)[1].startswith("exception KeyError at orchestrate.py:9 in main")
+    assert S.log_reasons(own("✗ user@example.com did something")) == []
+
+
+def test_malformed_answers_never_stop_the_report():
+    deep = "[cycle-profile] phase {" + '"a":[' * 100000 + "}"
+    bad_log = [{"entries": [None]}, {"entries": 4}, [1], {"entries": {"a": 1}},
+               {"entries": [{"textPayload": t} for t in (deep, phase("plan", selfPeakMiB=10 ** 400), '[cycle-profile] phase {"phase":5}', '[cycle-profile] phase {"phase":null}')]}]
+    bad_status = [[1], "x", {"conditions": ["x"]}, {"conditions": 5}, {"lastAttemptResult": [1]}]
+    bad_tasks = [[1], {"tasks": [None]}, {"tasks": 3}, {"tasks": [{"lastAttemptResult": {"status": "x"}}]}]
+    for frag, docs in (("entries:list", bad_log), ("/executions/bad1", bad_status), ("/executions/bad1/tasks", bad_tasks)):
+        for doc in docs:
+            r = failed_routes({}, [])
+            r[frag] = (200, doc)
+            code, text = run(["report"], Fake(r))
+            assert code == 0 and "Engine serving revision: sector-engine-00056-9s2" in text and ("bad1 (real) failed" in text or "bad1: explanation failed" in text)
+
+    class Reset(Fake):
+        def __call__(self, url, body=None):
+            if "/executions/bad1" in url:
+                raise ConnectionResetError("secret detail")
+            return super().__call__(url, body)
+    code, text = run(["report"], Reset(failed_routes({}, [])))
+    assert code == 0 and "bad1: explanation failed (ConnectionResetError)" in text and "secret" not in text
+
+
+def test_status_reasons_and_profile_rows_drop_anything_unrecognised():
+    assert S.status_reasons(["failed with exit code 1 and token ya29.X", "some new wording", None]) == ["container exit code 1"]
+    rows_ = S.profile_rows([phase("plan", cgroupPeakMiB=5, note="user@example.com", selfPeakMiB="x"), phase("a@b.com"), "[cycle-profile] phase {bad}", "other"])
+    assert rows_ == ["plan seconds=1.5 cgroupPeakMiB=5"]
+
+
+def test_unreadable_reasons_never_break_the_report_and_the_gate_reads_none():
+    r = failed_routes({}, [])
+    r["/executions/bad1"] = (403, None)
+    r["entries:list"] = (403, None)
+    code, text = run(["report"], Fake(r))
+    assert code == 0 and "bad1 (real) failed: status not readable (HTTP 403); log not readable (HTTP 403)" in text
+    assert "scheduler brain-orchestrator: ENABLED" in text
+    fake = Fake(failed_routes({}, []))
+    assert run(["gate"], fake)[0] == 1
+    assert not any("entries:list" in u or "/executions/bad1" in u for u, _ in fake.calls)
+    assert "no recognised reason" in run(["report"], Fake(failed_routes({}, [])))[1]
