@@ -43,3 +43,5 @@ Round 4 (d5eb14b8): the logic is right; one printed instruction could not be fol
 ## Gap found (on main, not changed here)
 `LivePublisher._expected_previous` looks only at the heads of the sections that changed. If one artifact changes only section X and the next changes only section Y, the second is refused with
 `PRECONDITION_FAILED`, and the watchdog halts every Brain. Reproduced on made-up artifacts; a Brain whose main section changes on every run mostly avoids it.
+
+Fixed later the same day: `2026-12-19-publisher-split-sections.md`.

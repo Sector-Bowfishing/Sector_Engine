@@ -1,5 +1,6 @@
 """Publisher LIVE V1: the live apply path against FAKE clients only. No production service, credential or network is touched."""
 import copy
+import datetime as dt
 import json
 
 import pytest
@@ -17,6 +18,10 @@ STORES = ["memory", "gcs"]
 
 def changed(n, minutes, speed):
     return bundle(n=n, minutes=minutes, sections=[lake_section(speed=speed), registry_section(), source_section()])
+
+
+def later(r, seconds=60):
+    r.clock += dt.timedelta(seconds=seconds)
 
 
 def same_content_new_run(n, minutes):
@@ -182,6 +187,61 @@ def test_precondition_live_state_changed_by_someone_else_refuses_the_publish():
     r.rtdb.update({PUB + "/artifactId": "legacy-writer-wrote-here"})
     calls = r.rtdb.calls
     out = r.live.publish(r.ref(changed(2, 30, 8.0)))
+    assert out.result is LiveResult.PRECONDITION_FAILED and r.rtdb.calls == calls
+
+
+@pytest.mark.parametrize("kind", STORES)
+def test_consecutive_publications_may_change_different_sections(kind):
+    """Live shows the LAST publication, whichever section it changed. Looking only at the heads of the sections changed now would expect an older one and refuse."""
+    r = Rig(store_kind=kind)
+    r.publish_first(bundle(n=1))
+    for n, art in ((2, changed(2, 30, 9.0)),                                                 # only the lake section
+                   (3, bundle(n=3, minutes=31, sections=[lake_section(speed=9.0), registry_section(status="SHADOW"), source_section()])),   # only the registry section
+                   (4, bundle(n=4, minutes=32, sections=[lake_section(speed=7.0), registry_section(status="SHADOW"), source_section()]))):  # the lake section again
+        later(r)
+        out = r.live.publish(r.ref(art))
+        assert out.result is LiveResult.PUBLISHED, (n, out.detail)
+        assert [s["result"] for s in out.record["sections"]].count("PUBLISHED") == 1
+        assert r.rtdb.get(PUB)["artifactId"] == out.record["artifactId"]
+
+
+def test_a_section_the_next_artifact_leaves_out_still_counts_as_the_last_publication():
+    r = Rig()
+    r.publish_first(bundle(n=1))
+    later(r)
+    assert r.live.publish(r.ref(changed(2, 30, 9.0))).result is LiveResult.PUBLISHED          # the lake section
+    later(r)
+    out = r.live.publish(r.ref(bundle(n=3, minutes=31, sections=[registry_section(status="SHADOW")])))      # an artifact with no lake section at all
+    assert out.result is LiveResult.PUBLISHED, out.detail
+
+
+def test_two_publications_in_one_second_are_ordered_by_when_their_artifacts_were_made():
+    for low_id_first in (True, False):                                                       # publish ids are random: they must not decide
+        r = Rig()
+        r.publish_first(bundle(n=1))
+        later(r)
+        ids = iter(["a" * 8, "b" * 8] if low_id_first else ["b" * 8, "a" * 8])
+        r.live._shadow._new_id = lambda: next(ids)
+        assert r.live.publish(r.ref(changed(2, 30, 9.0))).result is LiveResult.PUBLISHED
+        two = bundle(n=3, minutes=31, sections=[lake_section(speed=9.0), registry_section(status="SHADOW"), source_section()])
+        assert r.live.publish(r.ref(two)).result is LiveResult.PUBLISHED
+        ids = iter(["c" * 8])
+        later(r)
+        three = bundle(n=4, minutes=32, sections=[lake_section(speed=7.0), registry_section(status="SHADOW"), source_section()])
+        out = r.live.publish(r.ref(three))
+        assert out.result is LiveResult.PUBLISHED, out.detail
+
+
+def test_a_foreign_live_publication_is_still_refused_after_split_section_publications():
+    r = Rig()
+    r.publish_first(bundle(n=1))
+    later(r)
+    r.live.publish(r.ref(changed(2, 30, 9.0)))
+    first = r.history.head("wind", "wind-registry-v1")["artifactId"]
+    r.rtdb.update({PUB: {**r.rtdb.get(PUB), "artifactId": first}})                            # live put back to the older publication behind the Publisher's back
+    calls = r.rtdb.calls
+    later(r)
+    out = r.live.publish(r.ref(bundle(n=3, minutes=31, sections=[lake_section(speed=9.0), registry_section(status="SHADOW"), source_section()])))
     assert out.result is LiveResult.PRECONDITION_FAILED and r.rtdb.calls == calls
 
 
