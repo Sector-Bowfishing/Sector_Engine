@@ -435,7 +435,7 @@ def request_controls(rules: dict, census) -> list[str]:
         return bad
     try:
         st, body = census.f.get(LGC.USGS_SITE, {"format": "rdb", "bBox": ctl["emptyArea"]["bBox"], "parameterCd": ",".join(sorted(census.params)),
-                                                "siteStatus": "all", "seriesCatalogOutput": "true"})
+                                                "siteStatus": "all", "seriesCatalogOutput": "true"}, valid=LGC.is_usgs_site_rdb)
         if st != 200 and not LGC.waterservices_empty(st, body):
             bad.append(f"empty area: HTTP {st}, {len(body)} bytes, sha256 {LGC.sha256_bytes(body)}")
     except Exception as ex:  # noqa: BLE001 - robots, budget or network: a failed control

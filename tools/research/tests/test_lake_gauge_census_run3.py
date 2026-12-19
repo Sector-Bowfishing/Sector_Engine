@@ -38,7 +38,7 @@ def test_every_rule_that_decides_a_result_is_run_1s_word_for_word():
 
 
 def test_run_3_is_run_2_without_cwms_and_nothing_else():
-    fetch_texts = {"neverHosts", "neverHostsNote", "maxRequestsPerStateBasis", "cwmsOfficeFailures", "queryEncoding", "passes"}
+    fetch_texts = {"neverHosts", "neverHostsNote", "maxRequestsPerStateBasis", "cwmsOfficeFailures", "queryEncoding", "passes", "usgsSiteFormat"}
     assert {k for k in set(RULES) | set(RUN2) if RULES.get(k) != RUN2.get(k)} == {
         "rulesId", "title", "registeredAt", "registeredBefore", "notBefore", "scope", "hosts", "fetch", "publication", "controls", "summaryCounts",
         "runBinding", "recordedDisabledProviders", "approval", "changesFromRun1", "changesFromRun2", "previousRun"}
@@ -237,6 +237,41 @@ def test_one_state_usgs_never_answers_does_not_hold_up_the_states_after_it(env):
     doc = S.latest_manifest(env["base"])
     assert doc["states"][first]["status"] != "DONE" and all(doc["states"][st]["status"] == "DONE" for st in rest)
     assert S.attempts(env["base"], rest[0]) == [1] and S.outage_attempts(env["base"], first) == RULES["fetch"]["maxPasses"]
+
+
+class Maintenance(T.World):
+    """WaterServices answers the matching site requests with HTTP 200 and something that is not a site table, until `until()`."""
+
+    def __init__(self, body, match, until):
+        super().__init__()
+        self.body, self.match, self.until = body, match, until
+
+    def __call__(self, url, headers):
+        if "/nwis/site/" in url and self.match in url and not self.until():
+            self.calls.append(url)
+            return 200, self.body
+        return super().__call__(url, headers)
+
+
+@pytest.mark.parametrize("body", [b"<html>maintenance</html>", b"", b"# a comment only\n"])
+@pytest.mark.parametrize("match", ["bBox=", "sites="])
+def test_a_200_that_is_not_a_site_table_is_a_failure_and_is_fetched_again(env, body, match):
+    ready(env)
+    waited = lambda: RULES["fetch"]["passWaitSeconds"] in env["naps"]  # noqa: E731
+    assert cli(env, "census", Maintenance(body, match, waited)) == 0
+    res = env["ledger"]().require("census", "all")["result"]
+    assert res["passes"] == 2 and res["statesByStatus"] == {"DONE": 2}
+
+
+def test_a_200_that_is_never_a_site_table_ends_with_no_result(env):
+    ready(env)
+    assert cli(env, "census", Maintenance(b"<html>maintenance</html>", "bBox=", lambda: False)) == 0
+    res = env["ledger"]().require("census", "all")["result"]
+    assert res["statesByStatus"] == {"GAVE_UP": 2} and res["lakesInDoneStates"] == 0
+
+
+def test_a_site_table_with_no_rows_is_an_answer():
+    assert G.is_usgs_site_rdb(b"# header\nagency_cd\tsite_no\n5s\t15s\n") and not G.is_usgs_site_rdb(b"<html>\tsite_no</html>")
 
 
 def test_the_passes_end_at_max_passes(env, monkeypatch):

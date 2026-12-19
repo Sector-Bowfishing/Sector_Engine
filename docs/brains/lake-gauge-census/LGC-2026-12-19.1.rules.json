@@ -75,7 +75,8 @@
     "maxPasses": 48,
     "passWaitSeconds": 1800,
     "controlsMaxTries": 3,
-    "passes": "the census goes through the states in passes, in one process and one ledger attempt. A pass runs every state that is not DONE or GAVE_UP; an outage ends a pass early. If any state can still be run, the next pass starts passWaitSeconds later. A state whose failures never clear is GAVE_UP after maxAttemptsPerState attempts (at least 5.5 hours); an outage that also takes down robots.txt is not counted and is waited out up to maxPasses (about a day); one that leaves only cached answers ends at maxStalledAttemptsPerState (about 6 hours). The census then completes with every state's status on record. With USGS the only data source, a state whose every USGS request fails looks like an outage: it ends the pass, is not counted, and is tried again after the states with fewer such attempts, so it cannot hold up the others. If it never clears it is left not DONE at maxPasses, and its lakes are not results"
+    "passes": "the census goes through the states in passes, in one process and one ledger attempt. A pass runs every state that is not DONE or GAVE_UP; an outage ends a pass early. If any state can still be run, the next pass starts passWaitSeconds later. A state whose failures never clear is GAVE_UP after maxAttemptsPerState attempts (at least 5.5 hours); an outage that also takes down robots.txt is not counted and is waited out up to maxPasses (about a day); one that leaves only cached answers ends at maxStalledAttemptsPerState (about 6 hours). The census then completes with every state's status on record. With USGS the only data source, a state whose every USGS request fails looks like an outage: it ends the pass, is not counted, and is tried again after the states with fewer such attempts, so it cannot hold up the others. If it never clears it is left not DONE at maxPasses (one to three days, depending on how USGS fails), and its lakes are not results",
+    "usgsSiteFormat": "a WaterServices site answer with HTTP 200 counts only when it is the RDB site table (its header names agency_cd and site_no; no rows is still an answer). Anything else, such as a maintenance page or an empty body, is a provider failure: never cached, never 'no gauge', retried in a later pass"
   },
   "usgs": {
     "parameters": {
@@ -437,9 +438,12 @@
     "changed": [
       "CWMS is disabled by rule: added to recordedDisabledProviders, removed from hosts, added to neverHosts. Its two positive controls are therefore not run",
       "texts that describe the above: controls.lakes, summaryCounts, approval, scope.countsAtRegistration, and under fetch: neverHostsNote, maxRequestsPerStateBasis, cwmsOfficeFailures, queryEncoding",
-      "order of the states (fetch.passes): one whose attempts got no provider answer at all now runs after the others, because without CWMS one failing small state would end every pass early"
+      "order of the states (fetch.passes): one whose attempts got no provider answer at all now runs after the others, because without CWMS one failing small state would end every pass early",
+      "a USGS HTTP 200 that is not a site table is a failure (fetch.usgsSiteFormat). Before, it would have been read as no gauge",
+      "for the record only: title, registeredAt, registeredBefore, notBefore, previousRun and the wording of changesFromRun1.unchanged"
     ],
     "unchanged": "everything else (a test compares them), including every budget, pass and cache limit, the USGS request rules, requestControls and the run binding apart from the rules id",
+    "outputNote": "structuralCap in each state's census.json is run 1's count: it still treats bound CWMS and RISE gauges as locatable, which they are not here. Do not quote it for this run",
     "effect": "fewer lakes can be shortlisted than with CWMS, and a USGS-only census cannot supply the Lake operator-truth v3b test: at most 16 lakes could have cross-agency truth, and 0 while bound CWMS gauges stay unlocated, against the 45 it needs (its draft, section 1, case E). The purpose here is finding gauges for lakes without one, plus per-lake evidence"
   }
 }
