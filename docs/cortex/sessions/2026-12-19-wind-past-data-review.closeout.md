@@ -2,11 +2,11 @@
 
 ```text
 Standards: Rehtac Cortex 3.2.0 @ a9cc506, pack sector/engine
-Task: Wind past-data review and sheltered-bank robustness · Folder: wind-brain (research home absent in this cloud session; CG-3.1-22) · Date: 2026-12-19 · Manifest task status: OPEN (the branch is not pushed; the manifest is on the Mac mini)
+Task: Wind past-data review and sheltered-bank robustness · Folder: wind-brain (research home absent in this cloud session; CG-3.1-22) · Date: 2026-12-19 · Manifest task status: OPEN (branch pushed, not merged; the manifest is on the Mac mini)
 ```
 
 ## Preserved results
-Local branch `research/wind-shelter-robustness-2026-12-19`: plan (sha256 6b2cc9a7…c01e), addendum (99378964…8579), two result files, report, tool. Also delivered to Michael as files. No data was downloaded.
+Branch `research/wind-shelter-robustness-2026-12-19`: plan (sha256 6b2cc9a7…c01e), addendum (99378964…8579), two result files, report, tool. Also delivered to Michael as files. No data was downloaded.
 
 ## Manifests updated
 none (the wind-brain manifest is on the Mac mini)
@@ -24,4 +24,4 @@ none; scratch files go with the session
 none created
 
 ## Blockers
-Pushing the branch was refused by the session's permission check and needs Michael's yes. Forecast backtests need the Mac mini, because this session cannot reach the archives. H2 is sealed until 2027-01-01.
+Forecast backtests need the Mac mini, because this session cannot reach the archives. H2 is sealed until 2027-01-01.

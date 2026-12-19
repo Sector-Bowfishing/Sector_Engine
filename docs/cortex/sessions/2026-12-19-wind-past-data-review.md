@@ -2,7 +2,7 @@
 
 ```text
 Standards: Rehtac Cortex 3.2.0 @ a9cc506 (clean), pack sector/engine. WARNING: pin 12f9635 differs; the diff is Cortex's own CLAUDE.md (8 lines), no standard changed.
-Repository: Sector-Bowfishing/Sector_Engine · Branch: research/wind-shelter-robustness-2026-12-19 (from main 6431d38f, LOCAL, not pushed) · Host: cloud session · Date: 2026-12-19
+Repository: Sector-Bowfishing/Sector_Engine · Branch: research/wind-shelter-robustness-2026-12-19 (from main 6431d38f, pushed 2026-12-19 after Michael's yes in chat; not merged) · Host: cloud session · Date: 2026-12-19
 ```
 
 ## 1. Scope
