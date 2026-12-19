@@ -405,7 +405,9 @@ class PublicationCoordinator:
             k, digest, lin = hit
             ran = lin.get("executionId")
             ran = ran if ran and isinstance(ran, str) else run_id                # any other type: recorded under the run it matched, where collect() reports the mismatch
-            ref = ArtifactRef(brain, lin.get("artifactId"), k, digest, ran, lin.get("artifactSchema"))      # an absent field fails validation in collect()
+            aid = lin.get("artifactId")
+            aid = aid if isinstance(aid, str) else None                         # the ledger and control/orchestrator carry this id: an object or NaN there would fail the whole control write
+            ref = ArtifactRef(brain, aid, k, digest, ran, lin.get("artifactSchema"))      # an absent field fails validation in collect()
             rec = self.collect(ref)
             if basis == "TIME_WINDOW":
                 rec["matchBasis"] = basis

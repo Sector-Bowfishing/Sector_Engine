@@ -324,6 +324,7 @@ BAD_DOCUMENTS = {
     "list executionId": raw({"executionId": ["x"]}), "object executionId": raw({"executionId": {"a": 1}}), "int executionId": raw({"executionId": 7}), "no executionId": raw(drop=("executionId",)),
     "malformed executionId": raw({"executionId": "run-1"}), "NaN": raw(pad=float("nan")), "lone surrogate": raw(pad="\ud800"), "deeply nested": b'{"lineage":' + b"[" * 200_000 + b"]" * 200_000 + b"}",
     "not JSON": b"{", "not UTF-8": b"\xff\xfe\xfa", "empty": b"", "list lineage": b'{"lineage":["x"]}', "malformed id": raw({"artifactId": "nope"}), "no schema": raw(drop=("artifactSchema",)),
+    "object id": raw({"artifactId": {"a.b/c": 1}}), "NaN id": raw({"artifactId": float("nan")}), "nested id": raw({"artifactId": [[[["x"]]]]}), "long id": raw({"artifactId": "x" * 5000}),
 }
 
 
@@ -331,6 +332,7 @@ BAD_DOCUMENTS = {
 @pytest.mark.parametrize("name", list(BAD_DOCUMENTS))
 def test_the_whole_stage_survives_one_malformed_artifact_on_every_cycle(name, dry_run, tmp_path):
     """Through run_stage, over the same persisted ledger, with a new good artifact each cycle: every good run is collected whatever sits beside it."""
+    from sector_brain_platform import DryRunStore
     from sector_brain_platform.publication_stage import run_stage
     r, _, _ = scripted_stack()
     shadow, _, _ = make(store=r.store)
@@ -343,6 +345,8 @@ def test_the_whole_stage_survives_one_malformed_artifact_on_every_cycle(name, dr
         json.dumps(out, sort_keys=True)                                                         # --emit-publication-state writes exactly this
         assert out["summary"]["brains"]["wind"]["produced"] >= n and good in out["outputChanged"]
         assert out["summary"]["brains"]["wind"]["published"] == 0
+        # the Orchestrator writes the summary outside the stage's own try, so it must always be writable
+        DryRunStore(brain_id="brain-platform").update({"control/orchestrator": {"publication": {"summary": out["summary"]}}})
 
 
 def test_shadowing_a_backlog_keeps_no_plans_so_memory_stays_flat():

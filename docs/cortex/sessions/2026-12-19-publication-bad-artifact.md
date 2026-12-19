@@ -18,6 +18,8 @@ outputs are handed to the Publisher in that cycle, and the same artifact fails e
 | `lineage.executionId` is a list, object or number | `run_stage()`: used as a dictionary key | Recorded `INVALID` under the run it matched |
 | NaN, Infinity, a lone surrogate, or nesting too deep to read | `collect()` / `reconcile()` | `INVALID` (`NOT_CANONICAL`), or passed over if it can't be parsed |
 
+An `artifactId` that isn't text is recorded as null. The Orchestrator copies it into `control/orchestrator`, where an object or NaN would fail that whole write.
+
 A failed read of the store itself still fails the stage, on purpose: it may be temporary, so it must not become a permanent INVALID record.
 
 An invalid artifact is never shadow-checked, never handed to the Publisher and never counted as published. Valid artifacts are treated exactly as before.
@@ -32,6 +34,8 @@ Whether this has ever happened in production: no artifact store was read. The fi
 - An artifact that can't be read at all is not named anywhere. Only the run it belonged to shows, as MISSING.
 - `import_publisher_history` reads only records the Publisher itself writes, and still assumes they are JSON objects.
 - The stage still downloads every stored artifact each cycle.
+- With a file ledger (`--publication-ledger`, local use only), a lineage field other than the id nested about 990 levels deep still fails the stage. The stored ledger is not affected.
 
 ## Review
 Round 1 (29c4eb0e): NOT CLEAN. It ran 21 malformed inputs through `run_stage` and found the last three rows of the table still raising. All fixed, and the tests now go through `run_stage`.
+Round 2 (6b8c719c): NOT CLEAN. All round 1 findings resolved; one new problem, an `artifactId` that isn't text breaking the `control/orchestrator` write. Fixed, with a test that writes the summary.
