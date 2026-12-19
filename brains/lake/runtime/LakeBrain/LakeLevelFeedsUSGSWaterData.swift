@@ -19,7 +19,7 @@
 //    D1 Several series per site and parameter come back flat (one `time_series_id` each). The series that matches the binding is
 //       selected: a single series, or else the one `time-series-metadata` marks Primary; when that does not settle it, the read is
 //       refused. Series are never merged (WaterServices' reader merged them last-wins). The gage-height reader keeps its stricter
-//       rule: more than one series is refused. A gauge whose sensors USGS does not rank is read from the one series named for it
+//       rule: more than one series is refused. A gauge where that would not give the sensor legacy serves is read from the one series named for it
 //       (`livePins`, live lake elevation only); when that series is not in the answer, the read is refused, never substituted.
 //    D2 Times are UTC without fractional seconds (`2026-10-07T08:30:00+00:00`); both that and the legacy form are parsed.
 //    D3 Daily statistics: `statistic_id` per feature, merged with the legacy precedence (00003 > 32400 > 30800 > 00001 > 00002,
@@ -638,9 +638,9 @@ struct LakeUSGSWaterDataClient: Sendable {
 
     enum Pick { case primary, single }
 
-    /// The one series a live lake-elevation read takes at a gauge with several sensors that USGS does not rank (none or several
-    /// marked Primary). Each entry names the series legacy serves there today, so it changes no level; it is not a judgement that
-    /// the sensor is right. Not for a gauge where exactly one series is Primary, and not for daily history (its series have other ids).
+    /// The one series a live lake-elevation read takes at a gauge with several sensors, where USGS's Primary mark picks none or another one than
+    /// legacy serves. Each entry names the series legacy serves there today, so changing the service changes no level; it is not a
+    /// judgement that the sensor is right. Not for daily history (its series have other ids).
     struct LivePin: Equatable, Sendable {
         var site: String
         var parameter: String
@@ -648,7 +648,7 @@ struct LakeUSGSWaterDataClient: Sendable {
         var idPrefix: String
     }
 
-    /// Evidence: shadow run of 2026-12-19 05:12Z, Sector_Ops #51 comment 7861414783.
+    /// Evidence: shadow runs of 2026-12-19, 05:12Z (Sector_Ops #51 comment 7861414783) and, for Conroe, 06:54Z (comment 7862707724).
     static let livePins: [LivePin] = [
         // Columbus Lake MS (Stennis Lock and Dam): headwater, 763 of 763 legacy readings, 163.44 ft in a 162-164 ft pool. The other
         // series is the tailwater, about 27 ft lower.
@@ -656,6 +656,11 @@ struct LakeUSGSWaterDataClient: Sendable {
         // Lake Marion SC (Elloree, the lake's last fallback): the series that begins 2023-12-18, 764 of 764 legacy readings. The 2007
         // one reads up to 1.07 ft higher; why is not known.
         LivePin(site: "02169921", parameter: "00062", idPrefix: "957711b4"),
+        // The next two override USGS's own Primary mark, which is on an older sensor (from 2007). Which sensor is the better one is open.
+        // Lake Conroe TX: begins 2026-08-17, 761 of 761 legacy readings. The Primary one matches 631, up to 0.04 ft apart.
+        LivePin(site: "08067600", parameter: "62614", idPrefix: "6d11217d"),
+        // Lake Livingston TX: begins 2026-08-10, 763 of 763 legacy readings. The Primary one matches 202, up to 0.17 ft apart.
+        LivePin(site: "08066190", parameter: "62614", idPrefix: "2f692bf6"),
     ]
 
     /// The rows of the pinned series, or why the read is refused. A single series that is not the pinned one is refused too: it is the

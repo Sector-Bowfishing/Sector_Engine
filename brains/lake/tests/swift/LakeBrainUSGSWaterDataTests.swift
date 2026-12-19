@@ -209,11 +209,25 @@ final class LakeBrainUSGSWaterDataTests: XCTestCase {
         XCTAssertEqual(r.result.observations.map(\.ft), [73.59])
     }
 
-    func testNamedSeriesAreUniquePerGaugeAndDoNotCoverLivingston() {
+    func testConroeAndLivingstonReadTheSeriesLegacyServesNotThePrimaryOne() async throws {
+        for (site, legacy, primary) in [("08067600", "6d11217d", "174e4850"), ("08066190", "2f692bf6", "073537eb")] {
+            let time = "2026-12-19T04:45:00+00:00"
+            let a = Self.feature(primary + "00", site: site, param: "62614", time: time, value: #""130.17""#)
+            let b = Self.feature(legacy + "00", site: site, param: "62614", time: time, value: #""130.00""#)
+            let both = WaterDataFake { _, _ in Self.ok(Self.collection([a, b])) }
+            let r = await both.client().recentLevel(site: site, parameter: "62614", hours: 24)
+            XCTAssertEqual(r.result.observations.map(\.ft), [130.00], site)
+            XCTAssertFalse(both.urls.contains { $0.contains("/time-series-metadata/") }, "USGS's Primary mark is not consulted")
+            let gone = WaterDataFake { _, _ in Self.ok(Self.collection([a])) }
+            let g = await gone.client().recentLevel(site: site, parameter: "62614", hours: 24)
+            XCTAssertEqual(g.failure?.code, .pinnedMissing, "refused, so the lake's NWPS source answers")
+        }
+    }
+
+    func testNamedSeriesAreUniquePerGauge() {
         let pins = LakeUSGSWaterDataClient.livePins
         XCTAssertEqual(Set(pins.map { "\($0.site):\($0.parameter)" }).count, pins.count)
         XCTAssertTrue(pins.allSatisfy { $0.idPrefix.count == 8 })
-        XCTAssertFalse(pins.contains { $0.site == "08066190" }, "USGS marks one Primary there; which sensor is right is an open check")
     }
 
     // MARK: D2 timestamps
