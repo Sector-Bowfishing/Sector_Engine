@@ -492,6 +492,7 @@ class Fetcher:
         if 300 <= status < 400:
             raise Refused(f"redirect {status} from {url} (redirects are never followed)")
         if status == 200 and valid is not None and not valid(body):
+            self.log[-1]["invalid"] = True   # the request just logged by _raw: not an answer (lake_gauge_census_by_state.data_answers)
             raise RuntimeError(f"HTTP 200 from {urllib.parse.urlsplit(url).hostname} is not the expected format ({len(body)} bytes, "
                                f"sha256 {sha256_bytes(body)})")
         if cache and self.cache and status == 200:

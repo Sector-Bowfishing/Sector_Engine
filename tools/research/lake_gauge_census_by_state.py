@@ -180,7 +180,7 @@ def fetcher(rules: dict, out: str, now: dt.datetime, transport=None, sleep=time.
 
 def data_answers(f: LGC.Fetcher) -> tuple[int, int, int]:
     """(failed, answers, cached) for USGS, CWMS and RISE in this attempt (the Lake Registry is left out). failed: fresh requests,
-    robots.txt included, that got 429, 5xx or no answer. answers: fresh data-path requests (not robots.txt) with any other status.
+    robots.txt included, that got 429, 5xx, no answer or a 200 that is not the expected format. answers: fresh data-path requests (not robots.txt) with any other status.
     cached: data-path responses replayed from the cache."""
     hosts = {h for h, v in (f.rules.get("hosts") or {}).items() if isinstance(v, dict) and v.get("provider") in DATA_PROVIDERS}
     failed = ok = cached = 0
@@ -191,7 +191,7 @@ def data_answers(f: LGC.Fetcher) -> tuple[int, int, int]:
         if r.get("cacheHit"):
             cached += 1
             continue
-        good = 0 < (r.get("status") or 0) < 500 and r.get("status") != 429
+        good = 0 < (r.get("status") or 0) < 500 and r.get("status") != 429 and not r.get("invalid")
         if not good:
             failed += 1
         elif u.path != "/robots.txt":

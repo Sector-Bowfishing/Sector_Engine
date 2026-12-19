@@ -267,7 +267,8 @@ def test_a_200_that_is_never_a_site_table_ends_with_no_result(env):
     ready(env)
     assert cli(env, "census", Maintenance(b"<html>maintenance</html>", "bBox=", lambda: False)) == 0
     res = env["ledger"]().require("census", "all")["result"]
-    assert res["statesByStatus"] == {"GAVE_UP": 2} and res["lakesInDoneStates"] == 0
+    assert res["passes"] == RULES["fetch"]["maxPasses"] and "DONE" not in res["statesByStatus"]      # waited out like a 503 outage
+    assert res["lakesInDoneStates"] == 0
 
 
 def test_a_site_table_with_no_rows_is_an_answer():
