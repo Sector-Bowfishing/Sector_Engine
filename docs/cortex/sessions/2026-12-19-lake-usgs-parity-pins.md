@@ -27,7 +27,7 @@ A clean day must not be quoted as proof that the sensor is right.
 
 ## Limits
 - Both named sensors are only four months old. If USGS retires one, its last readings go stale (about 4 hours) and the lake falls to its NWPS source (`LCTT2`, `LVDT2`), if that is fresh;
-  `pinned-series-missing` only appears once the old readings leave the 8-day window. If NWPS fails too, the lake has no level.
+  `pinned-series-missing` only appears once the old readings leave the 8-day window. If NWPS fails too, the lake shows its last reading, marked stale, then no level once the window passes.
 - The shadow line for these gauges no longer prints the USGS marks (`primary`, `sub`, `begin`).
 - Live level only. Daily history is picked by the Primary rule, so history and the live level may come from different sensors, up to the gaps above.
 - The shadow build on the Mac mini must be rebuilt from main to use this.
