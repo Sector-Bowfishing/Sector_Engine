@@ -13,8 +13,10 @@ Branch: research/wind-real-water-2026-12-19 (from research/wind-shelter-robustne
 - **Metadata seen before the plan:** the NDBC station list and file index already held in `water-temperature/`. An online lookup of the same was declined
   before the plan existed.
 - **Blocker:** GSHHG returned 404 at `/mgg/shorelines/data/gshhg/latest/gshhg-shp-2.3.7.zip` on `www.ngdc.noaa.gov`. The ledger has the fetch as
-  ABORTED_BEFORE_RESULT, which may be retried. Two lookups of the current address were declined by the permission system; the second came after
-  Michael approved it in chat. No other route was tried.
+  ABORTED_BEFORE_RESULT, which may be retried. Cause of the declined lookups: `.claude/settings.json` denies `Bash(curl:*)`. Not changed.
+- **Lookup (Michael, chat: "Allow the lookup"), done in the built-in browser:** `www.ngdc.noaa.gov/mgg/shorelines/` now redirects to NOAA archive accession
+  **0304143** on `www.ncei.noaa.gov` (the plan allows a redirect to a `noaa.gov` host). The landing, accession, details and download pages all returned
+  503; the landing page was tried again after 15 minutes. The file's address there is still unknown.
 - **To resume:** correct `SHORE` in `tools/research/wind_real_water.py` (the plan names the file, version and host, not the path, so its sha256 is unchanged), or put the zip in
   `wind-brain/research/real-water-2026-12-19/raw/`; run `fetch`, then `score`. Then: result report, manifest entry, closeout, post on #51.
 - **Local data:** that `raw/` folder holds `station_table.txt` and `stdmet_index.html` only (RECONSTRUCTABLE, www.ndbc.noaa.gov). Not yet in the manifest.
