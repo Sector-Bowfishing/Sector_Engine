@@ -48,7 +48,7 @@
 #                                     Unset: the revision keeps the service's current identity (as before).
 #   IMAGE=… ENGINE_SWITCHES="NAME=value,…" ./deploy.sh
 #                                     IMAGE mode only: set the named Engine switches on the new revision. Names and values
-#                                     are limited to tools/deploy/engine_switches.py. Each needs its own owner approval.
+#                                     are limited to tools/deploy/engine_switches.py. Turning one on needs an owner approval.
 #                                     With or without it, IMAGE mode refuses to promote a candidate whose switches differ
 #                                     from the serving revision's in any way that was not asked for.
 #

@@ -16,7 +16,7 @@ NBM wind for nights 2 to 7 (`SECTOR_WIND_FORECAST_MODEL`, WS-3). The deploy work
 | The workflow compares the service's switches with the serving revision's before deploying any commit, and `deploy.sh` checks the candidate again | A rollback moves traffic, not the service's settings. Without this, a switch from a rolled-back deploy would go live with the next deploy, unasked |
 
 ## Limits
-- Tested against a fake `gcloud`, not Google Cloud. The first real run also proves that `gcloud run revisions describe --format=json` has the expected shape; if not, the deploy stops before promotion.
+- Tested against a fake `gcloud`, not Google Cloud. The first real run also proves that `gcloud run revisions describe` and `gcloud run services describe` (JSON) have the expected shape; if not, the deploy stops before promotion.
 - `./deploy.sh` without `IMAGE` (the Cloud Shell path) has no left-over check.
 - The approval link is checked for its form only. The workflow cannot read Sector_Ops.
 - The switches are not shown by `ops-status.yml`. The deploy log prints the candidate's.
@@ -28,3 +28,5 @@ NBM wind for nights 2 to 7 (`SECTOR_WIND_FORECAST_MODEL`, WS-3). The deploy work
 ## Review
 Round 1 (87bdc538): NOT CLEAN, two medium, five low, one nit. All fixed: the left-over check lived only in the deployed commit's `deploy.sh`, so an older commit skipped it; the workflow wiring and the
 `--rollback` guard had no tests; turning a switch off needed an approval link; one message was wrong when a live switch was lost; the USGS request load was not mentioned.
+
+Round 2 (537e3897): CLEAN, three low and two nits. The wording notes and the test for a disabled step were added afterwards, without a third review.

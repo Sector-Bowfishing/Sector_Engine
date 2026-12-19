@@ -110,6 +110,8 @@ def test_the_inputs_reach_every_step_that_needs_them():
     ask, link = "${{ inputs.switches }}", "${{ inputs.switches_approval }}"
     assert step("gate")[0]["SWITCHES"] == ask and step("gate")[0]["SWITCHES_APPROVAL"] == link
     assert step("preview")[0]["SWITCHES"] == ask and step("preview")[0]["WORKFLOW_SHA"] == "${{ github.sha }}"
+    block = re.split(r"\n      - ", read(".github", "workflows", "deploy-engine.yml").split("- id: switches\n")[1])[0]
+    assert not re.search(r"^        (if|continue-on-error):", block, re.M)                     # the check can't be skipped or ignored
     assert step("deploy")[0]["ENGINE_SWITCHES"] == ask and step("deploy")[1] == "./deploy.sh"
     text = read(".github", "workflows", "deploy-engine.yml")
     assert text.index(STEPS["preview"]) < text.index("name: " + STEPS["deploy"])
