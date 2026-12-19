@@ -14,7 +14,7 @@ All fields below are **additive**. Existing fields keep their names and meaning,
 
 | model | verdict | evidence |
 |---|---|---|
-| TIME | FRESH / STALE by `lastSuccessfulRun` age vs `staleAfterHours`; UNKNOWN with no successful run | registry `lastSuccessfulRun` |
+| TIME | FRESH / STALE by `lastSuccessfulRun` age vs `staleAfterHours`; UNKNOWN with no successful run | the newest of registry `lastSuccessfulRun` and a live, COMPLETE, PUBLISHED `publication.publishedAt` (ignored while the recorded health is not HEALTHY or WARNING: the registry's, else `/health/brains/{id}`; no recorded health does not block it) |
 | VERSION | FRESH when the Brain's own `--plan` says SKIP (published version = newest canonical); STALE on PUBLISH; UNKNOWN with no plan this cycle | in-process Brain plan (orchestrator) |
 | FINGERPRINT | FRESH when the current input fingerprint equals the one the Brain last processed; STALE when it differs; UNKNOWN when either is missing (manual runs record no processed fingerprint) | orchestrator decision context `last_in_fps` |
 
@@ -25,7 +25,7 @@ Missing evidence is **UNKNOWN, never FRESH**. `stale` is `true` / `false` / abse
 
 `/control/orchestratorV1/brains/{id}.freshness` = `{staleAfterHours?, ageHours?, stale?, verdict, reason, model, policySource, declaredModel?, declaredStaleAfterHours?}`.
 
-`/control/overview/brains/{id}`: `stale`, `staleReason`, `staleAfterHours` and `stalenessModel` now follow the effective policy. Added: `freshness` = `{verdict, stale, reason, model, policySource, ageHours, staleAfterHours?, mirroredFrom?, declared…?, note?}`.
+`/control/overview/brains/{id}`: `stale`, `staleReason`, `staleAfterHours` and `stalenessModel` now follow the effective policy. Added: `freshness` = `{verdict, stale, reason, model, policySource, ageHours, staleAfterHours?, mirroredFrom?, lastSuccessBasis?, declared…?, note?}`.
 
 ## 2. Why a Brain is not HEALTHY: `healthReasons`
 `{basis, reasons[]}` is present only when health is WARNING, DEGRADED or FAILED. Basis, in order:
