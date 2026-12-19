@@ -512,6 +512,15 @@ def test_robots_rules_match_per_rfc9309(robots, path, allowed):
     assert G.RobotsRules(robots, RULES["fetch"]["userAgent"]).allows("https://h.example" + path) is allowed
 
 
+@pytest.mark.parametrize("path,allowed", [("catalog/LOCATIONS?office=SAS", False), ("catalog/TIMESERIES?office=SAS&like=x", False),
+                                          ("timeseries?name=x&office=SAS", True), ("timeseries/recent?office=SAS", False)])
+def test_the_cwms_robots_lines_disallow_the_catalog_but_not_the_level_readings(path, allowed):
+    """The lines docs/brains/LAKE_BRAIN_PROVIDERS.md section 7 records (read 2026-11-22). The catalog ones ended census run 2 at its controls."""
+    text = "\n".join(["User-agent: *", "Allow: /cwms-data/", "Disallow: /cwms-data/auth/", "Disallow: /cwms-data/catalog/",
+                      "Disallow: /cwms-data/timeseries/", "Disallow: /cwms-data/swagger-docs", "Disallow: /auth/"])
+    assert G.RobotsRules(text, "Sector-LakeGaugeCensus/1.0").allows("https://cwms-data.usace.army.mil/cwms-data/" + path) is allowed
+
+
 @pytest.mark.parametrize("lead", [" ", "\n", "\t"])
 def test_a_url_with_whitespace_never_slips_past_robots(tmp_path, lead):
     w = World(robots={"api.waterdata.usgs.gov": USGS_OGC_ROBOTS})

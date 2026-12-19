@@ -1,12 +1,16 @@
 # Lake gauge census (run 1: LGC-2026-12-01.1; run 2: LGC-2026-12-18.1)
 
-> **Run 2 is registered, not run:** [`LGC-2026-12-18.1.rules.json`](LGC-2026-12-18.1.rules.json), sha256 `62afe76ae11cf2ed93c18b97c4c547330055592b48405d4c5005f20962148ffc`, run by
+> **Run 2 is finished without searching any lake** (2026-12-18, Sector_Ops #51 comment 7841412935). Its controls step failed three times: `cwms-data.usace.army.mil`'s
+> robots.txt disallows `/cwms-data/catalog/`, so neither CWMS control could be found. Both USGS controls were. This rules id cannot be used again; a next census needs new
+> registered rules, after Michael decides how to treat the CWMS catalog. USGS only would rule out a v3b PASS or FAIL (its draft, section 1, case E).
+>
+> Run 2's rules: [`LGC-2026-12-18.1.rules.json`](LGC-2026-12-18.1.rules.json), sha256 `62afe76ae11cf2ed93c18b97c4c547330055592b48405d4c5005f20962148ffc`, run by
 > `tools/research/lake_gauge_census_by_state.py` on the Mac mini ([request](MINI_REQUEST_RUN2.md)). Every lake, one state at a time, each
 > with its own 3,000-request budget, in one process and one ledger attempt. Everything that decides a verdict is run 1's, word for word;
 > `changesFromRun1` in the rules lists what differs. The USGS OGC API is never contacted, so the OGC fallback below does not apply to run 2.
 > The rest of this page describes run 1 and the shared method.
 
-Status: tool and pre-registered rules only. Under `.6` only the positive controls ran (2026-12-01, controls-run-1). **Census run 1 spent its request budget after 152 of 648 lakes; run 2 is registered and has not run.** No binding, accepted list, `LakeSourceBindingsGenerated.swift`,
+Status: tool and pre-registered rules only. Under `.6` only the positive controls ran (2026-12-01, controls-run-1). **Census run 1 spent its request budget after 152 of 648 lakes; run 2 stopped at its controls step and searched no lake.** No binding, accepted list, `LakeSourceBindingsGenerated.swift`,
 knowledge release, score or rubric changes here.
 
 ## Why
