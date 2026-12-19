@@ -71,18 +71,12 @@ class _LiveHistory(PublishHistory):
         h = super().head(brain_id, schema, scope)
         return h if h and h.get("live") else None
 
-    def heads(self, brain_id):
-        return _live_only(super().heads(brain_id))
-
 
 class _NoBaselineHistory(PublishHistory):
     """Rollback re-applies the previous artifact IN FULL, so it is evaluated against NO baseline (never a SKIP, every section changed)."""
 
     def head(self, brain_id, schema, scope="default"):
         return None
-
-    def heads(self, brain_id):
-        return {}
 
 
 class _RollbackShadow(ShadowPublisher):
@@ -351,10 +345,10 @@ class LivePublisher:
         plan, rec = res.plan, res.record
         pub_key = plan.publication_key
         held = {(s["artifactSchema"], s["scope"]) for s in rec["sections"]}
-        lost = [f"{s['artifactSchema']}/{s['scope']} (last published before that by {s['previousPublishId']})" for s in cur.get("sections", ())
-                if s["result"] == "PUBLISHED" and s.get("previousPublishId") and (s["artifactSchema"], s["scope"]) not in held]
-        if lost:                                                                  # its paths would count as new and be deleted, not restored
-            raise NoRollbackTarget(f"the publication before {publish_id} does not hold {', '.join(lost)}; rolling back would delete that data instead of restoring it")
+        lost = [f"{s['artifactSchema']}/{s['scope']} (its publication before that: {s.get('previousPublishId') or 'none'})" for s in cur.get("sections", ())
+                if s["result"] == "PUBLISHED" and (s["artifactSchema"], s["scope"]) not in held]
+        if lost:                                                                  # its paths would count as new and be deleted, whatever was there before
+            raise NoRollbackTarget(f"the publication before {publish_id} does not hold {', '.join(lost)}; rolling back would delete that data, and could not put back what was there before")
         orphans = sorted(k for k in (cur.get("pathSha256") or {}) if k not in plan.updates and k != pub_key)
         rollback_rec = {**rec, "result": LiveResult.ROLLED_BACK.value, "status": COMPLETE, "mode": LIVE_MODE, "live": True, "publishedAt": now, "sections": _live_sections(rec["sections"]),
                         "rollback": {"fromPublishId": publish_id, "restoredPublishId": prior["publishId"], "approvalRef": approval_ref, "reason": reason[:200]}}

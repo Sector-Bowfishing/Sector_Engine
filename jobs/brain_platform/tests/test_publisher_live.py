@@ -267,6 +267,36 @@ def test_a_rollback_after_split_section_publications_restores_the_one_just_befor
     assert r.rtdb.get(f"lakes/{LAKE_A}/states/wind")["windMS"] == 9.0 and r.rtdb.get("brains/wind/status") == "CALIBRATION"
 
 
+def test_a_rollback_of_a_sections_first_live_publication_is_refused_when_the_one_before_does_not_hold_it():
+    """What was there before is the legacy writer's data, which the Publisher never stored."""
+    r = Rig()
+    r.publish_first(bundle(n=1, sections=[registry_section()]))
+    later(r)
+    ref = r.ref(bundle(n=2, minutes=30, sections=[lake_section(speed=3.0)]))
+    r.reconcile(ref)
+    out = r.live.publish(ref)
+    assert out.result is LiveResult.PUBLISHED, out.detail
+    calls = r.rtdb.calls
+    later(r)
+    with pytest.raises(NoRollbackTarget, match="wind-lake-state-v1/lake-live.*none"):
+        r.live.rollback("wind", out.publish_id, approval_ref="approval/rb", reason="x")
+    assert r.rtdb.calls == calls and r.rtdb.get(f"lakes/{LAKE_A}/states/wind")["windMS"] == 3.0
+
+
+def test_an_unchanged_section_the_previous_publication_does_not_hold_does_not_block_a_rollback():
+    r = Rig()
+    r.publish_first(bundle(n=1))
+    later(r)
+    second = r.live.publish(r.ref(bundle(n=2, minutes=30, sections=[registry_section(status="SHADOW")])))
+    later(r)
+    third = r.live.publish(r.ref(bundle(n=3, minutes=31, sections=[lake_section(), registry_section(status="BLOCKED"), source_section()])))
+    before = r.rtdb.get(f"lakes/{LAKE_A}/states/wind")
+    later(r)
+    assert third.result is LiveResult.PUBLISHED and r.live.rollback("wind", third.publish_id, approval_ref="approval/rb", reason="x").result is LiveResult.ROLLED_BACK
+    assert r.rtdb.get("brains/wind/status") == "SHADOW" and r.rtdb.get(PUB)["artifactId"] == second.record["artifactId"]
+    assert before and r.rtdb.get(f"lakes/{LAKE_A}/states/wind") == before
+
+
 @pytest.mark.parametrize("module,name", [("BL", "is_reconciled"), (None, "assert_publisher_keys")])
 def test_a_newer_publication_that_lands_while_this_one_is_prepared_is_not_overwritten(monkeypatch, module, name):
     r = Rig()

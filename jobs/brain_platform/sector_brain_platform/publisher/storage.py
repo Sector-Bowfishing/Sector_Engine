@@ -165,7 +165,7 @@ class PublishHistory:
         return json.loads(b) if b else None
 
     def heads(self, brain_id: str) -> dict:
-        """{(schema, scope): head} for every section this Brain ever published, also those a new artifact leaves out."""
+        """{(schema, scope): head} for every section this Brain ever published, also those a new artifact leaves out. Goes through head(), so a view that hides a head hides it here."""
         pre, out = f"publishes/{_seg(brain_id, 'brainId')}/_heads/", {}
         for k in self.store.list(pre):
             schema, _, scope = k[len(pre):-len(".json")].partition("/")
