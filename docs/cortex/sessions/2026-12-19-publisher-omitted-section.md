@@ -21,9 +21,9 @@ The second case was already on main. It had to be closed here, because accepting
 ## Limits left
 - A refused rollback leaves the Brain as it was, quarantine included. `tools/ops/publisher_unlock.py` is the other way out.
 - The rollback guard works per section, not per path. If the previous artifact holds the section but not every lake in it, a rollback still deletes the missing lakes (already on main).
-- A rollback leaves a first-published section's baseline behind (already on main). A later rollback of that section can then be refused although nothing would have been lost.
-- A section's FIRST live publication is still refused, and every Brain halts, if another section was published alone after the owner acknowledged it and the artifact leaves that section out. The
-  acknowledgement rule was left alone on purpose: it is the owner's review of what was live.
+- Rolling back a publication that introduced a section is always refused, even if nothing was there before. Main removed the new data when the artifact also held a section that was already live.
+- A section's FIRST live publication is still refused, and every Brain halts, if anything else was published after the owner acknowledged the section, unless the artifact also changes a section that
+  is already live. The acknowledgement rule was left alone on purpose: it is the owner's review of what was live.
 - The Publisher-clock, storage-error and same-second limits in the earlier record still apply. The clock and same-second limits are wider now: the newest baseline can be in any section of the Brain.
 
 ## Not known
@@ -33,3 +33,5 @@ Whether either case ever happened in production: no store or database was read. 
 Round 1 (ea79db1a): NOT CLEAN, one medium, five low. The rollback guard let through a section's first live publication, so a rollback that main refused would have deleted its data. The guard now
 covers every changed section. Two redundant overrides were removed, two tests added, and the limits above corrected. The reviewer also ran 1,500 random publish and rollback sequences: none was
 refused at publish, and every accepted rollback restored the state before it (main: 2,917 refusals, 736 wrong rollbacks).
+
+Round 2 (e70b804c): CLEAN. Its two wording corrections to the limits were applied here.
