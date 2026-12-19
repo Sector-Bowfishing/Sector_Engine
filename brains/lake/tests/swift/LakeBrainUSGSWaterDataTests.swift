@@ -177,6 +177,45 @@ final class LakeBrainUSGSWaterDataTests: XCTestCase {
         XCTAssertFalse(fake.urls.contains { $0.contains("/time-series-metadata/") })
     }
 
+    func testANamedGaugeReadsOnlyItsNamedSeries() async throws {
+        func f(_ id: String, _ value: String) -> String {
+            Self.feature(id, site: "02441390", param: "72020", time: "2026-12-19T04:45:00+00:00", value: "\"\(value)\"")
+        }
+        let tail = f("052cd2bf00", "136.47"), head = f("d6888d0a00", "163.44")
+        func read(_ features: [String]) async -> (LakeUSGSV1Read, WaterDataFake) {
+            let fake = WaterDataFake { _, _ in Self.ok(Self.collection(features)) }
+            return (await fake.client().recentLevel(site: "02441390", parameter: "72020", hours: 24, explain: true), fake)
+        }
+        let (both, fake) = await read([tail, head])
+        XCTAssertNil(both.result.error)
+        XCTAssertEqual(both.result.observations.map(\.ft), [163.44], "the headwater, never the tailwater, never merged")
+        XCTAssertEqual(fake.urls.count, 1, "a named series needs no metadata")
+        XCTAssertEqual(both.evidence?.series.count, 2)
+
+        let (other, _) = await read([tail])
+        XCTAssertEqual(other.failure?.code, .pinnedMissing, "the other sensor alone is refused, not served as the lake")
+        XCTAssertTrue(other.result.observations.isEmpty)
+        let (twice, _) = await read([head, f("d6888d0a11", "163.50")])
+        XCTAssertEqual(twice.failure?.code, .pinnedMissing, "the short id must name one series")
+        let (none, _) = await read([])
+        XCTAssertEqual(none.failure?.code, .noReadings)
+    }
+
+    func testMarionReadsTheSeriesLegacyServes() async throws {
+        let a = Self.feature("957711b4", site: "02169921", param: "00062", time: "2026-12-19T04:15:00+00:00", value: #""73.59""#)
+        let b = Self.feature("afa2f4a7", site: "02169921", param: "00062", time: "2026-12-19T04:15:00+00:00", value: #""74.66""#)
+        let fake = WaterDataFake { _, _ in Self.ok(Self.collection([a, b])) }
+        let r = await fake.client().recentLevel(site: "02169921", parameter: "00062", hours: 24)
+        XCTAssertEqual(r.result.observations.map(\.ft), [73.59])
+    }
+
+    func testNamedSeriesAreUniquePerGaugeAndDoNotCoverLivingston() {
+        let pins = LakeUSGSWaterDataClient.livePins
+        XCTAssertEqual(Set(pins.map { "\($0.site):\($0.parameter)" }).count, pins.count)
+        XCTAssertTrue(pins.allSatisfy { $0.idPrefix.count == 8 })
+        XCTAssertFalse(pins.contains { $0.site == "08066190" }, "USGS marks one Primary there; which sensor is right is an open check")
+    }
+
     // MARK: D2 timestamps
 
     func testTimestampsWithAndWithoutFractionalSeconds() {

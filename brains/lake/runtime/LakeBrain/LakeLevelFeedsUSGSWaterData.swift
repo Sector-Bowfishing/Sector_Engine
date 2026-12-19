@@ -19,7 +19,8 @@
 //    D1 Several series per site and parameter come back flat (one `time_series_id` each). The series that matches the binding is
 //       selected: a single series, or else the one `time-series-metadata` marks Primary; when that does not settle it, the read is
 //       refused. Series are never merged (WaterServices' reader merged them last-wins). The gage-height reader keeps its stricter
-//       rule: more than one series is refused.
+//       rule: more than one series is refused. A gauge whose sensors USGS does not rank is read from the one series named for it
+//       (`livePins`, live lake elevation only); when that series is not in the answer, the read is refused, never substituted.
 //    D2 Times are UTC without fractional seconds (`2026-10-07T08:30:00+00:00`); both that and the legacy form are parsed.
 //    D3 Daily statistics: `statistic_id` per feature, merged with the legacy precedence (00003 > 32400 > 30800 > 00001 > 00002,
 //       then any other statistic in code order — legacy's fallback, matched by asking `daily` for every statistic when the binding
@@ -314,6 +315,7 @@ struct LakeUSGSReadFailure: Error, Equatable, Sendable {
     enum Code: String, Sendable {
         case rateLimited = "rate-limited", http, unreachable, redirect, nonJSON = "non-json", html = "html-page", pageLimit = "page-limit"
         case ambiguousPrimary = "ambiguous-primary", metadataUnreadable = "metadata-unreadable", severalSeries = "several-series"
+        case pinnedMissing = "pinned-series-missing"
         case statisticNotServed = "statistic-not-served", emptyHistory = "empty-history", unit, noReadings = "no-readings"
         case siteRefused = "site-refused", badRequest = "bad-request"
     }
@@ -636,6 +638,39 @@ struct LakeUSGSWaterDataClient: Sendable {
 
     enum Pick { case primary, single }
 
+    /// The one series a live lake-elevation read takes at a gauge with several sensors that USGS does not rank (none or several
+    /// marked Primary). Each entry names the series legacy serves there today, so it changes no level; it is not a judgement that
+    /// the sensor is right. Not for a gauge where exactly one series is Primary, and not for daily history (its series have other ids).
+    struct LivePin: Equatable, Sendable {
+        var site: String
+        var parameter: String
+        /// The first 8 characters of `time_series_id`, as the shadow line prints them; must match exactly one series of the answer.
+        var idPrefix: String
+    }
+
+    /// Evidence: shadow run of 2026-12-19 05:12Z, Sector_Ops #51 comment 7861414783.
+    static let livePins: [LivePin] = [
+        // Columbus Lake MS (Stennis Lock and Dam): headwater, 763 of 763 legacy readings, 163.44 ft in a 162-164 ft pool. The other
+        // series is the tailwater, about 27 ft lower.
+        LivePin(site: "02441390", parameter: "72020", idPrefix: "d6888d0a"),
+        // Lake Marion SC (Elloree, the lake's last fallback): the series that begins 2023-12-18, 764 of 764 legacy readings. The 2007
+        // one reads up to 1.07 ft higher; why is not known.
+        LivePin(site: "02169921", parameter: "00062", idPrefix: "957711b4"),
+    ]
+
+    /// The rows of the pinned series, or why the read is refused. A single series that is not the pinned one is refused too: it is the
+    /// other sensor. No rows at all is an empty answer, as for any gauge.
+    static func pinned(_ rows: [Row], _ pin: LivePin) -> Result<[Row], ReadFailure> {
+        let mine = rows.filter { $0.parameter == pin.parameter && ($0.location.isEmpty || $0.location == locationId(pin.site)) }
+        let ids = Set(mine.map(\.seriesId))
+        if ids.isEmpty { return .success([]) }
+        let match = ids.filter { $0.hasPrefix(pin.idPrefix) }
+        guard match.count == 1, let chosen = match.first else {
+            return .failure(ReadFailure(.pinnedMissing, "\(ids.count) \(pin.parameter) series at this site, \(match.count) match the named series \(pin.idPrefix); refused rather than substituted"))
+        }
+        return .success(mine.filter { $0.seriesId == chosen })
+    }
+
     /// The rows of the one series of `parameter` at `site` the binding means. `.single`: more than one series is refused.
     /// `.primary`: one series, else the single series `time-series-metadata` marks Primary, else refused. Never merged.
     func select(_ rows: [Row], site: String, parameter: String, pick: Pick, label: String, timeout: TimeInterval) async -> Result<[Row], ReadFailure> {
@@ -690,7 +725,13 @@ struct LakeUSGSWaterDataClient: Sendable {
         switch await paged(url, timeout: 60) {
         case .failure(let e): return .failed(e, "USGS \(site) \(parameter) unreachable (Water Data API: \(e.why))")
         case .success(let rows):
-            let (selection, metadata) = await selectWithMetadata(rows, site: site, parameter: parameter, pick: .primary, label: parameter, timeout: 60)
+            let selected: (picked: Result<[Row], ReadFailure>, metadata: [SeriesMeta])
+            if let pin = Self.livePins.first(where: { $0.site == site && $0.parameter == parameter }) {
+                selected = (Self.pinned(rows, pin), [])
+            } else {
+                selected = await selectWithMetadata(rows, site: site, parameter: parameter, pick: .primary, label: parameter, timeout: 60)
+            }
+            let (selection, metadata) = selected
             var read: LakeUSGSV1Read
             switch selection {
             case .failure(let e): read = .failed(e, "USGS \(site) \(parameter): \(e.why)")
