@@ -239,6 +239,8 @@ enum USGSWaterData {
         let primary: String?
         let sublocation_identifier: String?
         let begin: String?
+        /// Only asked for by `USGSSiteSeries`: USGS's own words for the series, which can name its depth.
+        var web_description: String? = nil
     }
 
     static func decodePage(_ data: Data) throws -> (observations: [Observation], next: URL?) {
