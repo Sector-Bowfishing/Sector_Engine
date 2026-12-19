@@ -151,11 +151,11 @@ class ShadowPublisher:
         if parsed.consumed is not None:
             base["consumed"] = [dict(c) for c in parsed.consumed]       # the publication record carries what the execution ACTUALLY consumed (history + /brains/{id}/publication)
         # baselines, per section
-        heads = {(s.schema_id, s.scope): self.history.head(producer, s.schema_id, s.scope) for s in parsed.sections}
+        every = self.history.heads(producer)
+        heads = {(s.schema_id, s.scope): every.get((s.schema_id, s.scope)) for s in parsed.sections}
         gens = {k: self.history.head_generation(producer, k[0], k[1]) for k in heads}
-        prior = [h for h in heads.values() if h]
-        if prior:
-            base["previousPublishId"] = max(prior, key=V.head_order)["publishId"]
+        if every:                                                       # the Brain's last publication, also when this artifact leaves out the section it changed
+            base["previousPublishId"] = max(every.values(), key=V.head_order)["publishId"]
         sec_info, changed = [], []
         for sec in parsed.sections:
             h = heads[(sec.schema_id, sec.scope)]
