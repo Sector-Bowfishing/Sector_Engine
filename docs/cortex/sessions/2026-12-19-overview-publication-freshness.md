@@ -30,3 +30,5 @@ Pulse's `publication.engineRevision` is a hand-set label stamped on every Clarit
 
 ## Review
 Round 1 (934811d8): 1 MEDIUM-HIGH (a failing run's publication would have read FRESH), fixed for both planes with tests; 3 LOW wording points, fixed.
+Round 2 (a8a9ee76): 1 MEDIUM (an abandoned `/health/brains/lake-brain` record could have vetoed Lake's publications), fixed: the registry's own health decides; 2 LOW wording points, fixed.
+Accepted: a Lake or Water Temp that is steadily DEGRADED with an unchanged registry section reads STALE although it publishes on time.

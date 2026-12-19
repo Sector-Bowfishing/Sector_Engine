@@ -101,7 +101,7 @@ def test_a_publication_of_a_failing_run_never_makes_a_brain_fresh():
     """A run that missed its lakes still publishes (it records the miss) and does not advance lastSuccessfulRun: the Brain must keep reading STALE."""
     pub = {"result": "PUBLISHED", "status": "COMPLETE", "live": True, "publishedAt": ISO(1)}
     reg = {"status": "CALIBRATION", "staleAfterHours": 26, "lastSuccessfulRun": ISO(96), "publication": pub}
-    for reg_health, health in (("DEGRADED", None), ("DEGRADED", {"status": "HEALTHY"}), ("HEALTHY", {"status": "DEGRADED"}), (None, {"status": "FAILED"})):
+    for reg_health, health in (("DEGRADED", None), ("DEGRADED", {"status": "HEALTHY"}), (None, {"status": "FAILED"})):
         s = brain_summary("water-clarity", {**reg, "health": reg_health}, health, None, None, {}, NOW)
         assert (s["stale"], s["healthCurrent"]) == (True, False) and "lastSuccessBasis" not in s["freshness"], (reg_health, health)
 
