@@ -102,9 +102,7 @@ public enum TributaryFlowService {
     }
 
     private static func usgs(site: String, arm: String, name: String?, now: Date) async -> TributaryFlow? {
-        guard let url = URL(string: "https://waterservices.usgs.gov/nwis/iv/?format=json&sites=\(site)&parameterCd=00060&period=PT13H"),
-              let r = try? await HTTP.get(url), r.isSuccess else { return nil }
-        let pts = parseUSGS(r.body)
+        let pts = await USGSDischarge.points(site: site, window: .last13Hours)
         guard let last = pts.last, now.timeIntervalSince(last.0) <= maxGaugeAgeHours * 3600 else { return nil }
         let cutoff = last.0.addingTimeInterval(-12 * 3600)
         let base = pts.last { $0.0 <= cutoff } ?? pts.first

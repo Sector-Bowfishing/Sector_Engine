@@ -200,7 +200,7 @@ enum USGSWaterData {
         return c?.url
     }
 
-    private static func idQueryURL(_ collection: String, ids: [String], properties: String) -> URL? {
+    static func idQueryURL(_ collection: String, ids: [String], properties: String) -> URL? {
         var c = URLComponents(string: "\(base)/\(collection)/items")
         c?.queryItems = [
             URLQueryItem(name: "f", value: "json"),
