@@ -2,7 +2,7 @@
 """Cloud Run job state for the orchestrator deploy (DEPLOY_WORKFLOWS_V1.md §2). Standard library only; never calls gcloud itself.
 
   python3 tools/deploy/job_env.py snapshot --describe job.json --out snap.json
-        image, env, `commit` label, service account and args of `gcloud run jobs describe <job> --format=json`.
+        image, env, `commit` label, service account, args and memory limit of `gcloud run jobs describe <job> --format=json`.
   python3 tools/deploy/job_env.py carry --snapshot snap.json --projection 0|1 [--deployment-version V] --out env.yaml
         the env-vars file for `--env-vars-file`: EVERY current value carried forward, only CONDITIONS_SOURCES_PROJECTION
         (and DEPLOYMENT_VERSION when a new image is deployed, because it names the deployed commit) changed.
@@ -61,6 +61,7 @@ def snapshot(describe: dict) -> dict:
         "commit": ((describe.get("metadata") or {}).get("labels") or {}).get("commit", ""),
         "serviceAccount": tspec.get("serviceAccountName", ""),
         "args": list(c.get("args") or []),
+        "memory": str(((c.get("resources") or {}).get("limits") or {}).get("memory") or ""),
     }
 
 
@@ -129,7 +130,7 @@ def main(argv=None) -> int:
             snap = snapshot(json.load(open(a.describe)))
             json.dump(snap, open(a.out, "w"), indent=1, sort_keys=True)
             print(f"snapshot: image {short_image(snap['image'])}, commit {snap['commit'] or '?'}, {len(snap['env'])} env vars, "
-                  f"{PROJECTION}={snap['env'].get(PROJECTION, '<unset>')}")
+                  f"{PROJECTION}={snap['env'].get(PROJECTION, '<unset>')}, memory {snap['memory'] or '?'}")
         elif a.cmd == "carry":
             snap = json.load(open(a.snapshot))
             env = carried(snap, a.projection, a.deployment_version)

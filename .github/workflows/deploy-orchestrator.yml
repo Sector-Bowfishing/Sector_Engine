@@ -243,6 +243,12 @@ jobs:
           want = sha12 if mode == "build" else b["commit"]
           assert a["commit"] == want, f"commit label {a['commit']!r}, want {want!r}"
           print("job arguments, service account and commit label as intended:", a["args"], a["commit"])
+          # A commit from before 2026-12-19 does not record or carry the memory limit: its deploy sets 1Gi. Say so; the rollback still restores it.
+          if "memory" in b:
+              assert a["memory"] == b["memory"], f"memory limit changed: {b['memory']!r} -> {a['memory']!r}"
+              print("memory limit carried:", a["memory"])
+          else:
+              print("::warning::this commit's deploy-job.sh does not carry the memory limit: the job is now on that script's default")
           EOF
 
       - id: dry
@@ -266,7 +272,7 @@ jobs:
           EOF
 
       - id: rollback
-        name: Put the previous image, env, commit label and service account back on any failure or cancellation
+        name: Put the previous image, env, commit label, service account and memory limit back on any failure or cancellation
         if: (failure() || cancelled()) && steps.preflight.outputs.recorded == '1'
         env:
           PROJECT_ID: ${{ steps.auth.outputs.project_id }}
@@ -274,21 +280,26 @@ jobs:
           prev_image="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["image"])' "$STATE/before.json")"
           prev_commit="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["commit"])' "$STATE/before.json")"
           prev_sa="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["serviceAccount"])' "$STATE/before.json")"
+          # Read from the describe output itself, so it also works for a commit whose job_env.py does not record memory.
+          mem() { python3 -c 'import json,sys; c=json.load(open(sys.argv[1]))["spec"]["template"]["spec"]["template"]["spec"]["containers"][0]; print(((c.get("resources") or {}).get("limits") or {}).get("memory") or "")' "$1"; }
+          prev_mem="$(mem "$STATE/before-describe.json")"
           # A failed read counts as "changed": restore rather than guess.
           if gcloud run jobs describe "$JOB" --project "$PROJECT_ID" --region "$REGION" --format=json > "$STATE/now-describe.json" \
              && python3 tools/deploy/job_env.py snapshot --describe "$STATE/now-describe.json" --out "$STATE/now.json" \
              && python3 tools/deploy/job_env.py compare --snapshot "$STATE/now.json" --env "$STATE/restore.yaml" --image "$prev_image" \
              && python3 -c 'import json,sys; sys.exit(json.load(open(sys.argv[1]))["commit"] != sys.argv[2])' "$STATE/now.json" "$prev_commit" \
-             && python3 -c 'import json,sys; sys.exit(json.load(open(sys.argv[1]))["serviceAccount"] != sys.argv[2])' "$STATE/now.json" "$prev_sa"; then
-            echo "the job still has its previous image and env: nothing to roll back"
+             && python3 -c 'import json,sys; sys.exit(json.load(open(sys.argv[1]))["serviceAccount"] != sys.argv[2])' "$STATE/now.json" "$prev_sa" \
+             && [[ "$(mem "$STATE/now-describe.json")" == "$prev_mem" ]]; then
+            echo "the job still has its previous image, env and memory limit: nothing to roll back"
           else
             gcloud run jobs update "$JOB" --project "$PROJECT_ID" --region "$REGION" --image "$prev_image" \
-              ${prev_sa:+--service-account "$prev_sa"} \
+              ${prev_sa:+--service-account "$prev_sa"} ${prev_mem:+--memory "$prev_mem"} \
               --env-vars-file "$STATE/restore.yaml" ${prev_commit:+--update-labels "commit=$prev_commit"} --quiet
             gcloud run jobs describe "$JOB" --project "$PROJECT_ID" --region "$REGION" --format=json > "$STATE/now-describe.json"
             python3 tools/deploy/job_env.py snapshot --describe "$STATE/now-describe.json" --out "$STATE/now.json"
             python3 tools/deploy/job_env.py compare --snapshot "$STATE/now.json" --env "$STATE/restore.yaml" --image "$prev_image"
-            echo "### ROLLED BACK: previous image, env, commit label and service account restored" >> "$GITHUB_STEP_SUMMARY"
+            [[ "$(mem "$STATE/now-describe.json")" == "$prev_mem" ]] || { echo "::error::the memory limit was not restored (want ${prev_mem:-unset})"; exit 1; }
+            echo "### ROLLED BACK: previous image, env, commit label, service account and memory limit (${prev_mem:-unset}) restored" >> "$GITHUB_STEP_SUMMARY"
           fi
           exit 1
 
@@ -307,7 +318,7 @@ jobs:
             echo "| image digest | \`${DIGEST:-unchanged (current image)}\` |"
             echo "| build (build job) | ${{ needs.build.result }} |"
             echo "| deploy-job.sh | ${{ steps.deploy.outcome }} |"
-            echo "| env carried, only the projection changed; args unchanged | ${{ steps.verify.outcome }} |"
+            echo "| env and memory carried, only the projection changed; args unchanged | ${{ steps.verify.outcome }} |"
             echo "| dry cycle | ${{ steps.dry.outcome }} |"
             echo "| rollback | ${{ steps.rollback.outcome }} |"
             echo

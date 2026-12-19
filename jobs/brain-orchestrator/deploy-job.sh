@@ -24,6 +24,7 @@
 #   CARRY_ENV=1                  carry the job's CURRENT env forward (gcloud run jobs describe) and change only CONDITIONS_SOURCES_PROJECTION
 #                                (plus DEPLOYMENT_VERSION when a new image is deployed). Without it the script's env list resets every other switch
 #                                (RUNNER_LEASES, PUBLICATION_HANDOFF, ...) to the defaults above. The other switch variables are refused with it.
+#                                The job's CURRENT memory limit is carried too (2026-12-19: a deploy reset the owner's 2Gi to 1Gi).
 #   IMAGE=<registry>/<name>@sha256:<digest>  deploy that PREBUILT image (built from this commit's staged context elsewhere, e.g. the
 #                                workflow's build job); no --source, no Cloud Build, no Docker here
 #   IMAGE=<registry>/<name>:<tag>  build the staged context with local Docker, push it there, deploy it by digest (no --source, no Cloud Build)
@@ -241,11 +242,15 @@ BUILD_FLAGS=(--source .)
 LABEL_COMMIT="$COMMIT"
 ENV_FLAGS=(--set-env-vars "BRAIN_TOKEN_MODE=metadata,BRAIN_RTDB_URL=$RTDB_URL,ENGINE_URL=$ENGINE_URL,LAKE_BRAIN_ARCHIVE=$LAKE_BRAIN_ARCHIVE,BIOLOGY_BUCKET=$BIOLOGY_BUCKET,DEPLOYMENT_VERSION=brain-orchestrator@$COMMIT,ORCHESTRATOR_SCOPE=pilots,WATER_TEMP_SCOPE=pilots,WIND_MEASUREMENTS=$WIND_MEASUREMENTS,PUBLICATION_COORDINATION=$PUBLICATION_COORDINATION,PUBLICATION_HANDOFF=$PUBLICATION_HANDOFF,RUNNER_LEASES=$RUNNER_LEASES,CONDITIONS_SOURCES_PROJECTION=$CONDITIONS_SOURCES_PROJECTION,PUBLICATION_ARTIFACT_BUCKET=$PUBLICATION_ARTIFACT_BUCKET,PUBLICATION_CUTOVER=/job/jobs/brain-orchestrator/publication-cutover.json")
 [[ "$SI_ARTIFACT_JOB" == "off" ]] || ENV_FLAGS=(--set-env-vars "${ENV_FLAGS[1]},SI_ARTIFACT_JOB=1")   # only when on: an off deploy keeps the same key set
+MEMORY="1Gi"                                                     # the default; CARRY_ENV=1 keeps the job's current limit instead
 CARRY_DIR=""
 if [[ "$CARRY_ENV" == "1" ]]; then
   CARRY_DIR="$(mktemp -d)"
   gcloud run jobs describe "$JOB" --project "$PROJECT_ID" --region "$REGION" --format=json > "$CARRY_DIR/describe.json"
   python3 "$ROOT/tools/deploy/job_env.py" snapshot --describe "$CARRY_DIR/describe.json" --out "$CARRY_DIR/snapshot.json"
+  MEMORY="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["memory"])' "$CARRY_DIR/snapshot.json")"
+  [[ "$MEMORY" =~ ^[1-9][0-9]*(Mi|Gi|M|G)$ ]] || { echo "  CARRY_ENV=1: cannot read the job's memory limit ('$MEMORY'); refusing rather than resetting it"; exit 1; }
+  echo "  memory: carried $MEMORY"
   DV_ARGS=(--deployment-version "brain-orchestrator@$COMMIT")
   if [[ "$CARRY_IMAGE" == "1" ]]; then
     DV_ARGS=()                                                  # same image: DEPLOYMENT_VERSION still names it
@@ -275,7 +280,7 @@ elif [[ -n "$IMAGE" ]]; then
 fi
 run gcloud run jobs deploy "$JOB" "${BUILD_FLAGS[@]}" \
   --project "$PROJECT_ID" --region "$REGION" --service-account "$SA" \
-  --tasks 1 --max-retries 0 --cpu 1 --memory 1Gi --task-timeout 30m \
+  --tasks 1 --max-retries 0 --cpu 1 --memory "$MEMORY" --task-timeout 30m \
   --labels "commit=$LABEL_COMMIT" ${ARGS_FLAG[@]+"${ARGS_FLAG[@]}"} \
   "${ENV_FLAGS[@]}"
 if [[ "$SKIP_IAM" != "1" ]]; then     # the scheduler's caller starts this job

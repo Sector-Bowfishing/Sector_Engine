@@ -93,13 +93,14 @@ Inputs: `sha` (a commit, or `current` to keep the job's current image), `project
       preflight and the stale-score guard still run.
    4. **Verify.** The job must now have exactly the carried env (everything as before, except `CONDITIONS_SOURCES_PROJECTION`, and
       `DEPLOYMENT_VERSION=brain-orchestrator@<sha12>` when a new image was deployed), the intended image, unchanged arguments, the same
-      service account, and the intended `commit` label. CPU, memory, task timeout and retries are set by `deploy-job.sh` exactly as on the
-      Cloud Shell path (1 vCPU / 512 Mi / 30 m / 0 retries); they are not carried forward.
+      service account, the intended `commit` label, and the same memory limit as before (carried since 2026-12-19; a deploy of an older
+      commit still sets 1 Gi, and the run warns about it). CPU, task timeout and retries are set by `deploy-job.sh` exactly as on the
+      Cloud Shell path (1 vCPU / 30 m / 0 retries); they are not carried forward. A Cloud Shell deploy without `CARRY_ENV=1` sets 1 Gi.
    5. **Dry cycle.** It runs `gcloud run jobs execute brain-orchestrator --args=--dry-run --wait` and requires `succeededCount >= 1` with no
       failed or cancelled task. A dry cycle writes nothing and starts nothing. gcloud's progress output is filtered before it is printed,
       because its console link carries the project number.
    6. **Rollback:** on any failure or cancellation after the preflight record, it runs `gcloud run jobs update` with the previous image, the
-      previous env (`--env-vars-file`, the whole env) and the previous `commit` label, then re-checks it, and fails the job. A job state that
+      previous env (`--env-vars-file`, the whole env), the previous `commit` label and the previous memory limit (whatever commit was deployed), then re-checks it, and fails the job. A job state that
       cannot be read counts as changed, so it restores instead of skipping.
    7. **The projection node is a MANUAL check** (it is in the step summary). The deployer has no database role, and a dry cycle writes
       nothing. `/control/conditionsSourcesV1` appears only after the owner resumes the scheduler and a real cycle runs. Read it the way the
@@ -203,6 +204,7 @@ need nothing more; the items marked *unverified* are listed on Sector_Ops #53.
 |---|---|
 | `tools/deploy/tests/test_conditions_tiles_flag.py` | the exact preset string; TileFlags parse mirror (fail-safe cases) and the Swift enum pin; serve refusals; strict validation; single-parameter edit; read-back detection; ETag/If-Match and `validate_only` against a fake Remote Config; idempotence; dry run |
 | `tools/deploy/tests/test_job_env.py` | snapshot, carry-forward (only the projection changes), env-file round trip, secret refusal, restore and compare |
+| `tools/deploy/tests/test_orchestrator_rollback_memory.py` | the workflow's own rollback and verify shell against a fake `gcloud`: the memory limit is restored with the image and env, also for a commit that does not record it; a limit that did not come back fails |
 | `tools/deploy/tests/test_deploy_sh_image_mode.py` | `deploy.sh` `IMAGE=` flags against a fake `gcloud` in a throwaway repository: same flow, digest only, commit must be on main, default and rollback paths unchanged; `RUNTIME_SA` passed as `--service-account`, a candidate with another identity not promoted, the email never printed, refused on the `--source` path |
 | `ConditionsTilesFoundationTests.testRemoteConfigRefreshLogLine` (Swift) | the `[remote-config]` line: outcome, status and counts only |
 | `tools/deploy/tests/test_ops_status.py` | execution classification (real, dry-run, unknown), the gate (latch, failed, stale, dry-run only, unknown args, newer failure), `[remote-config]` filtering, read-only calls, no identity in the output, the RTDB read only when asked, and the pinned latch key and control node |
