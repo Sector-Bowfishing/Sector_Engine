@@ -18,7 +18,8 @@ refuses and writes nothing. It needs the scheduler PAUSED and nothing running, a
 Know before choosing
   * The locked artifact is usually still waiting, so the next pass publishes it again. The tool lists what goes out. If its values are bad, switch the Brain
     off before resuming.
-  * Unlock before deploying a new knowledge release for that Brain. Afterwards the waiting artifact is refused for its old release, and so is the unlock.
+  * Unlock before deploying a new knowledge release for that Brain. Afterwards the waiting artifact is refused for its old
+    release, and the unlock may be too.
   * It does not go back to an older publication. If that is what is needed, or the tool refuses, post on #51.
 
 It resumes nothing and does not clear the watchdog; the last lines say how. Evidence (0700, never commit) goes to ~/publisher-unlock-evidence/<time>/."""
@@ -178,7 +179,7 @@ class Unlocker:
         todo, problems = PR.pending(view, self.brain, self.cutover)
         if problems:
             steps.append(f"the Publisher ignores {len(problems)} request(s) it cannot use, for example {problems[0]}")
-        takes = []
+        takes, first_review = [], False
         for i, (_, ref) in enumerate(todo, 1):                           # all of them, in order: one pass takes several, and a later one can fail on its own
             out = self.make_live(view, db, i).publish(ref)               # a second apart: the Publisher orders its records by whole seconds, and a rehearsal is fast
             steps.append(f"{ref.artifact_id}: {out.result.value} {out.detail or ''}{out.codes or ''}".strip())
@@ -186,12 +187,14 @@ class Unlocker:
                 takes.append(ref.artifact_id)
             elif out.result in REFUSED_ONCE:
                 steps.append("  refused for good, and the watchdog halts once more on that record: expect to clear it again")
-            elif out.result is LiveResult.BASELINE_UNRECONCILED:         # waits for the watched first publish; nothing of this Brain goes out before that
-                if not self._live_heads(view):
-                    return {"ok": True, "artifacts": takes, "steps": steps}
-                break
+            elif out.result is LiveResult.BASELINE_UNRECONCILED:         # it stays waiting; the pass goes on with the next one
+                first_review = True
+                steps.append("  needs its watched first publish (a section nobody has acknowledged yet). Do that before resuming: once a newer artifact is out, this one "
+                             "is refused for good and the watchdog halts again")
             elif out.result is not LiveResult.SKIP:                      # a SKIP reads only the Publisher's records, never live: the check below decides
                 return {"ok": False, "artifacts": takes, "steps": steps}
+        if first_review and not self._live_heads(view):
+            return {"ok": True, "artifacts": takes, "steps": [*steps, "this Brain has never published live, so there is nothing to compare"]}
         ok, why = self._coherent(view, db)
         return {"ok": ok, "artifacts": takes, "steps": [*steps, why]}
 

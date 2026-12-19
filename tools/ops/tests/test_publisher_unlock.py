@@ -60,11 +60,11 @@ class World:
         return LivePublisher(default_registry(), PublishHistory(view or self.view), db or self.db, LiveAuthorization(BrainAuthorization("wind", REF)), clock=lambda: at,
                              release_resolver=lambda *a: self.release_ok)
 
-    def submit(self, speed, version=None, **over):
+    def submit(self, speed, version=None, sections=None, **over):
         """An artifact whose lake and registry sections changed; its source section did not."""
         self.n += 1
-        ref = ArtifactWriter(self.raw, "wind").write(bundle(n=self.n, minutes=30 * self.n, sections=[lake_section(speed=speed), registry_section(version=version or f"v{self.n}"),
-                                                                                              source_section()], **over))
+        sections = sections or [lake_section(speed=speed), registry_section(version=version or f"v{self.n}"), source_section()]
+        ref = ArtifactWriter(self.raw, "wind").write(bundle(n=self.n, minutes=30 * self.n, sections=sections, **over))
         PR.write_request(self.raw, PR.build_request(ref, approval_ref=REF, requested_at=f"2026-10-15T{self.n:02d}:30:00Z", run_id="r"))
         return ref
 
@@ -286,6 +286,17 @@ def test_a_first_publish_that_was_never_acknowledged_may_be_unlocked(tmp_path, m
     w.submit(4.0)
     LK.acquire(w.view, "wind", "p-dead", "2026-10-15T04:00:00Z")
     assert w.go("unlock") == 0 and "BASELINE_UNRECONCILED" in capsys.readouterr().out and not w.locked()
+
+
+def test_the_rehearsal_goes_on_past_an_artifact_that_needs_its_first_review(world, capsys):
+    a = world.killed("before")
+    new = world.submit(6.0, sections=[lake_section(speed=6.0, scope="fleet-readiness", lakes=("synthetic_other",)), registry_section(version="n")])
+    b = world.submit(5.0)
+    assert world.go("unlock") == 0
+    text = capsys.readouterr().out
+    assert f"{new.artifact_id}: BASELINE_UNRECONCILED" in text and "watched first publish" in text and f"in this order: {a.artifact_id}, {b.artifact_id}." in text
+    results = [world.live().publish(x).result for _, x in PR.pending(world.view, "wind", world.cutover)[0]]
+    assert results == [LiveResult.PUBLISHED, LiveResult.BASELINE_UNRECONCILED, LiveResult.PUBLISHED]
 
 
 def test_requests_the_publisher_ignores_do_not_block_the_way_out(world, capsys):

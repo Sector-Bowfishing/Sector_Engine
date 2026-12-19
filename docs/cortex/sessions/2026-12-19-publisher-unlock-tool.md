@@ -26,7 +26,7 @@ late, the baseline heads). It cannot write the Brain database.
 Tested with the real Publisher code, in-memory and fake-GCS stores and a fake database. Not tried against Google Cloud. How long a rehearsal takes for a 648-lake Brain is not measured.
 
 ## Still refused, by design
-When live was changed by something other than the Publisher; when a new knowledge release was deployed while the Brain was locked, so the waiting artifact is refused; or when the only way out is an older publication. `LivePublisher.rollback` exists for that last case but has no general owner command.
+When live was changed by something other than the Publisher; when a new knowledge release was deployed while the Brain was locked, so the waiting artifact is refused and live still holds the failed publish; or when the only way out is an older publication. `LivePublisher.rollback` exists for that last case but has no general owner command.
 
 ## Review
 Round 1 (e89966db): NOT CLEAN, two high, four medium, five low. The two high and one medium came from `rollback`, which was removed. The rest are fixed: half-moved baseline heads, artifacts refused for good,
@@ -34,6 +34,9 @@ old requests with another approval, one unreadable Brain hiding the others, lock
 
 Round 2 (d9a773f0): NOT CLEAN, two medium, three low. Fixed: a skip no longer counts as proof that live is right; every waiting artifact is rehearsed, not only the first; the release case is stated;
 the evidence claim above; more tests.
+
+Round 3 (31c1eaed): NOT CLEAN, one medium, two low. Fixed: the rehearsal goes on past an artifact that still needs its first-publish review, as the real pass does, and says what to do about it; the
+release wording. Left: the rehearsal's cost grows with the square of the number of paths (the reviewer's estimate: 27 s per artifact at 12,000 paths).
 
 ## Gap found (on main, not changed here)
 `LivePublisher._expected_previous` looks only at the heads of the sections that changed. If one artifact changes only section X and the next changes only section Y, the second is refused with
