@@ -160,3 +160,59 @@ def test_missing_token_refuses(monkeypatch):
     monkeypatch.delenv("OPS_STATUS_ACCESS_TOKEN", raising=False)
     lines = []
     assert S.main(["gate"], out=lines.append) == 1 and "refused" in lines[0]
+
+
+def phase(name, **n):
+    return "[cycle-profile] phase " + json.dumps({"phase": name, "seconds": 1.5, **n})
+
+
+def failed_routes(status_doc, texts, **kw):
+    """One failed and one good cycle; log entries come back newest first, as orderBy asks."""
+    r = {"/executions/bad1/tasks": (200, {"tasks": []}), "/executions/bad1": (200, status_doc)}
+    r.update(routes([ex("bad1", "2026-11-10T06:50:00Z", ok=False), ex("good1", "2026-11-10T05:50:00Z")], **kw))
+    r["entries:list"] = (200, {"entries": [{"textPayload": t} for t in reversed(texts)]})
+    return r
+
+
+def test_report_says_a_failed_cycle_was_killed_for_memory_and_where():
+    doc = {"conditions": [{"type": "Completed", "state": "CONDITION_FAILED", "message": "Task x failed for a@b.com: The container was terminated on signal 9."}]}
+    fake = Fake(failed_routes(doc, [phase("jobsSync", cgroupPeakMiB=300.5), phase("plan", cgroupPeakMiB=1010),
+                                    "Memory limit of 1024 MiB exceeded with 1031 MiB used. Consider raising it."]))
+    code, text = run(["report"], fake)
+    assert code == 0
+    assert "bad1 (real) failed: container terminated on signal 9; memory limit of 1024 MiB exceeded with 1031 MiB used" in text
+    assert text.index("jobsSync seconds=1.5 cgroupPeakMiB=300.5") < text.index("plan seconds=1.5 cgroupPeakMiB=1010")
+    assert "good1 (real) succeeded, for comparison" in text
+    assert "@" not in text and "Consider" not in text
+    assert all(body is None or url.endswith("entries:list") for url, body in fake.calls)
+
+
+def test_log_reasons_name_the_exception_in_one_entry_or_many_and_never_its_message():
+    tb = ['Traceback (most recent call last):', '  File "/app/orchestrate.py", line 1189, in <module>', '    sys.exit(main(token="ya29.SECRET"))',
+          '  File "/app/sector_brain_platform/rtdb.py", line 120, in __call__', "sector_brain_platform.rtdb.BrainRtdbError: GET https://x?access_token=ya29.SECRET"]
+    for texts in (tb, ["\n".join(tb)]):
+        assert S.log_reasons(texts) == ["exception BrainRtdbError at rtdb.py:120 in __call__ (last one logged; it may have been handled)"]
+
+
+def test_log_reasons_name_a_failed_brain_without_its_tail():
+    assert S.log_reasons(["✗ weather-brain [SCHEDULE] exit code 1 user@example.com terminated on signal 9"]) == ["Brain weather-brain [SCHEDULE] failed"]
+    assert S.log_reasons(["✗ user@example.com did something"]) == []
+
+
+def test_status_reasons_and_profile_rows_drop_anything_unrecognised():
+    assert S.status_reasons(["failed with exit code 1 and token ya29.X", "some new wording", None]) == ["container exit code 1"]
+    rows_ = S.profile_rows([phase("plan", cgroupPeakMiB=5, note="user@example.com", selfPeakMiB="x"), phase("a@b.com"), "[cycle-profile] phase {bad}", "other"])
+    assert rows_ == ["plan seconds=1.5 cgroupPeakMiB=5"]
+
+
+def test_unreadable_reasons_never_break_the_report_and_the_gate_reads_none():
+    r = failed_routes({}, [])
+    r["/executions/bad1"] = (403, None)
+    r["entries:list"] = (403, None)
+    code, text = run(["report"], Fake(r))
+    assert code == 0 and "bad1 (real) failed: status not readable (HTTP 403); log not readable (HTTP 403)" in text
+    assert "scheduler brain-orchestrator: ENABLED" in text
+    fake = Fake(failed_routes({}, []))
+    assert run(["gate"], fake)[0] == 1
+    assert not any("entries:list" in u or "/executions/bad1" in u for u, _ in fake.calls)
+    assert "no recognised reason" in run(["report"], Fake(failed_routes({}, [])))[1]
