@@ -1,4 +1,5 @@
 """brain-publisher (the recurring central Publisher job): one bounded pass against FAKE clients only. No production service, credential or network is touched."""
+import datetime as dt
 import json
 import os
 import re
@@ -8,10 +9,11 @@ import pytest
 import publish_job as J
 from gatep_fixtures import bundle, lake_section, registry_section, source_section
 from live_rig import Rig
+from publisher_fixtures import LAKE_A
 from sector_brain_platform import execution_control as EC
 from sector_brain_platform import publication_requests as PR
 from sector_brain_platform.publisher import PublishHistory, default_registry
-from sector_brain_platform.publisher.storage import AccessDenied, orchestrator_view
+from sector_brain_platform.publisher.storage import AccessDenied, StorageError, orchestrator_view
 from sector_brain_platform.publisher_live.authorization import BrainAuthorization, LiveAuthorization
 from sector_brain_platform.publisher_live.publisher import LivePublisher
 
@@ -31,8 +33,8 @@ def cutover(tmp_path, brains=None):
 
 class World:
     """One artifact store + fake Brain database; the Orchestrator writes requests, the job publishes through a LivePublisher whose history uses the job's own view."""
-    def __init__(self):
-        self.rig = Rig(brains=("wind",))
+    def __init__(self, store_kind="memory"):
+        self.rig = Rig(brains=("wind",), store_kind=store_kind)
         self.store, self.rtdb = self.rig.store, self.rig.rtdb
         self.made = []
 
@@ -122,6 +124,94 @@ def test_the_pass_is_bounded(tmp_path):
         w.produce(n=n, speed=speed, minutes=n, reconcile=(n == 1))
     rep = w.run(cutover(tmp_path), live=True, max_artifacts=2)
     assert len(rep["brains"]["wind"]["results"]) == 2 and rep["brains"]["wind"]["status"] == "BUDGET_EXHAUSTED"
+
+
+class Outage:
+    """Storage errors on the Publisher's own records: the nth write whose key holds `part` fails, `landed` = it was stored and only the reply was lost."""
+    def __init__(self, monkeypatch, store, part, nth=1, landed=False):
+        real, self.n = store.put, 0
+
+        def put(key, data, **kw):
+            if part in key:
+                self.n += 1
+                if self.n == nth:
+                    if landed:
+                        real(key, data, **kw)
+                    raise StorageError("injected: 503")
+            return real(key, data, **kw)
+        monkeypatch.setattr(store, "put", put)
+
+
+def two_changes(w, n, speed, status, minutes):
+    ref = w.rig.ref(bundle(n=n, minutes=minutes, sections=[lake_section(speed=speed), registry_section(status=status), source_section()]))
+    PR.write_request(orchestrator_view(w.store), PR.build_request(ref, approval_ref=APPROVAL, requested_at=f"2026-10-31T0{n}:00:00Z", run_id=f"run-{n}"))
+    return ref
+
+
+def results(rep):
+    return [(x["artifactId"], x["result"]) for x in rep["brains"]["wind"].get("results", [])]
+
+
+def live_values(w):
+    return w.rtdb.get(f"lakes/{LAKE_A}/states/wind")["windMS"], w.rtdb.get("brains/wind/status")
+
+
+def heads_at(w):
+    return {h["artifactId"] for k, h in PublishHistory(w.store).heads("wind").items() if k[0] in ("wind-lake-state-v1", "wind-registry-v1")}
+
+
+@pytest.mark.parametrize("kind", ["memory", "gcs"])
+@pytest.mark.parametrize("part,nth,landed", [("/record.json", 1, False), ("/record.json", 1, True), ("/_heads/", 1, False), ("/_heads/", 1, True), ("/_heads/", 2, False), ("/_heads/", 2, True)])
+def test_a_storage_error_after_a_publish_never_makes_a_later_artifact_skip(tmp_path, monkeypatch, kind, part, nth, landed):
+    """The second artifact goes live, then storing that fails. The third puts the first one's values back: judged against the first one's baselines, it would be a SKIP."""
+    w, path = World(kind), cutover(tmp_path)
+    w.produce(n=1, speed=3.0)
+    assert w.run(path, live=True)["published"] == 1
+    first = live_values(w)
+    w.rig.clock += dt.timedelta(minutes=1)
+    second, third = two_changes(w, 2, 9.0, "SHADOW", 2), two_changes(w, 3, 3.0, first[1], 3)
+    with monkeypatch.context() as m:
+        Outage(m, w.store, part, nth, landed)
+        assert results(w.run(path, live=True)) == [(second.artifact_id, "ERROR"), (third.artifact_id, "LOCK_BUSY")]       # nothing is judged against a half-moved baseline
+    assert live_values(w) == (9.0, "SHADOW")
+    calls = w.rtdb.calls
+    w.rig.clock += dt.timedelta(hours=1)
+    got = results(w.run(path, live=True))
+    complete = part == "/_heads/" and (nth, landed) == (2, True)                                # only the last reply was lost: there is nothing left to finish
+    assert got == ([] if complete else [(second.artifact_id, "RECOVERED")]) + [(third.artifact_id, "PUBLISHED")]
+    assert w.rtdb.calls == calls + 1 and live_values(w) == first and heads_at(w) == {third.artifact_id}
+    last = w.store.get(f"publishes/wind/{w.rtdb.get('brains/wind/publication')['publishId']}/record.json")
+    assert PublishHistory(w.store).get_record("wind", json.loads(last)["previousPublishId"])["artifactId"] == second.artifact_id        # a rollback goes to the second one
+    assert w.run(path, live=True)["brains"]["wind"]["pending"] == 0
+
+
+def test_an_unfinished_publication_is_completed_before_an_artifact_requested_earlier(tmp_path, monkeypatch):
+    w, path = World(), cutover(tmp_path)
+    w.produce(n=1, speed=3.0)
+    w.run(path, live=True)
+    w.rig.clock += dt.timedelta(minutes=1)
+    newer = two_changes(w, 3, 9.0, "SHADOW", 3)
+    with monkeypatch.context() as m:
+        Outage(m, w.store, "/_heads/", 2)
+        w.run(path, live=True)
+    older = two_changes(w, 2, 5.0, "SHADOW", 2)
+    w.rig.clock += dt.timedelta(hours=1)
+    assert results(w.run(path, live=True)) == [(newer.artifact_id, "RECOVERED"), (older.artifact_id, "REJECTED")] and live_values(w) == (9.0, "SHADOW")
+
+
+def test_an_unfinished_publication_that_is_refused_on_the_retry_is_not_tried_for_ever(tmp_path, monkeypatch):
+    w, path = World(), cutover(tmp_path)
+    w.produce(n=1, speed=3.0)
+    w.run(path, live=True)
+    w.rig.clock += dt.timedelta(minutes=1)
+    ref = two_changes(w, 2, 9.0, "SHADOW", 2)
+    with monkeypatch.context() as m:
+        Outage(m, w.store, "/_heads/", 1)
+        w.run(path, live=True)
+    rec = next(r for r in PublishHistory(w.store).records("wind") if r["artifactId"] == ref.artifact_id)
+    assert w.run(path, live=False)["brains"]["wind"]["pending"] == 1
+    PublishHistory(w.store).append_record({**rec, "publishId": "refused-since", "result": "REJECTED", "status": "FAILED", "live": False})
+    assert w.run(path, live=True)["brains"]["wind"]["pending"] == 0
 
 
 def test_the_request_module_reads_live_records_with_the_live_publishers_own_mode_name():

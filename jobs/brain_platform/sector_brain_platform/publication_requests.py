@@ -18,7 +18,8 @@ import json
 from .publisher.canonical import canonical_bytes, sha256_ref
 from .publisher.model import Rejected
 from .publisher.refs import ArtifactRef, artifact_location
-from .publisher.storage import ScopedObjectStore
+from .publisher.storage import ScopedObjectStore, head_key
+from .publisher.validate import head_order
 
 SCHEMA = "sector-publication-request-v1"
 PREFIX = "exports/orchestrator/publication-requests/"
@@ -84,9 +85,18 @@ def parse_request(raw: bytes | None, key: str, cutover: dict) -> tuple[ArtifactR
     return ref, None
 
 
+def _unfinished(store, brain_id: str, published: list) -> str | None:
+    """The artifact of the Brain's last publication, if the Publisher stored its record but a storage error stopped it from moving every baseline head (a head still has the
+    generation the record saw before the publish). Publishing it again only completes that (RECOVERED)."""
+    last = max(published, key=lambda r: head_order({**r, "evaluatedAt": r.get("evaluatedAt") or ""}), default=None)
+    gens = (last or {}).get("headGenerations") or {}
+    return last["artifactId"] if any(store.generation(head_key(brain_id, *k.split("/", 1))) == g for k, g in gens.items()) else None
+
+
 def pending(store, brain_id: str, cutover: dict) -> tuple[list, list]:
-    """Requests for one Brain that the Publisher's history does not yet show as decided. -> ([(requestedAt, ArtifactRef)], problems), oldest first."""
-    decided = set()
+    """Requests for one Brain that the Publisher's history does not yet show as decided. -> ([(requestedAt, ArtifactRef)], problems), oldest first, but a last publication whose
+    bookkeeping is unfinished before all others: until it is complete, they would be judged against an old baseline."""
+    refused, published = set(), []
     for k in store.list(f"publishes/{brain_id}/"):
         if k.endswith("/record.json"):
             try:
@@ -95,8 +105,12 @@ def pending(store, brain_id: str, cutover: dict) -> tuple[list, list]:
                 continue
             if r.get("mode") != LIVE_MODE:
                 continue                                           # a shadow record never decides a live request
-            if (r.get("result") == "PUBLISHED" and r.get("live") and r.get("status") == "COMPLETE") or r.get("result") in FINAL_NOT_APPLIED:
-                decided.add(r.get("artifactId"))
+            if r.get("result") == "PUBLISHED" and r.get("live") and r.get("status") == "COMPLETE":
+                published.append(r)
+            elif r.get("result") in FINAL_NOT_APPLIED:
+                refused.add(r.get("artifactId"))
+    unfinished = _unfinished(store, brain_id, published)
+    decided = refused | ({r.get("artifactId") for r in published} - {unfinished})       # an unfinished one that was refused since is not tried for ever
     out, problems = [], []
     for k in sorted(store.list(f"{PREFIX}{brain_id}/")):
         raw = store.get(k)
@@ -111,7 +125,7 @@ def pending(store, brain_id: str, cutover: dict) -> tuple[list, list]:
             problems.append({"key": k, "kind": "ARTIFACT_DIGEST_MISMATCH" if data is not None else "ARTIFACT_MISSING", "why": "the stored artifact is not the requested one"})
             continue
         out.append((json.loads(raw)["requestedAt"], ref))
-    return sorted(out, key=lambda x: x[0]), problems
+    return sorted(out, key=lambda x: (x[1].artifact_id != unfinished, x[0])), problems
 
 
 _SAME = tuple(f for f in FIELDS if f not in ("requestedAt", "runId"))     # what makes two requests the same request

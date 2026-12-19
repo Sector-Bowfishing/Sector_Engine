@@ -97,6 +97,7 @@ class LivePublisher:
         kw = dict(mode=PublisherMode.DRY_RUN, clock=clock, id_factory=id_factory, release_resolver=release_resolver)
         live_view = _LiveHistory(history.store)
         self._shadow = ShadowPublisher(registry, live_view, ShadowSink(), **kw)
+        self._unsettled = None                        # the artifact whose commit raised in this instance: what is live, or which heads moved, is not known
         self._rb_shadow = _RollbackShadow(registry, _NoBaselineHistory(history.store), ShadowSink(), **kw)
 
     # ------------------------------------------------------------------------------------------------------------------------------------
@@ -116,6 +117,8 @@ class LivePublisher:
         q = LK.quarantined(self.history.store, ref.brain_id)
         if q:
             return LivePublishResult(LiveResult.QUARANTINED, detail=f"{ref.brain_id} is quarantined by {q.get('publishId')}: {q.get('reason')}; roll back or clear after review")
+        if self._unsettled not in (None, ref.artifact_id):
+            return LivePublishResult(LiveResult.LOCK_BUSY, detail=f"{self._unsettled} failed part-way in this pass; it is finished first, on the next one")
         res = self._shadow.evaluate_reference(ref)
         rec = {**res.record, "mode": LIVE_MODE, "live": False}
         if res.is_rejection:
@@ -237,6 +240,7 @@ class LivePublisher:
                 if same_marker and not AP.readback(self.rtdb, {k: v for k, v in updates.items() if k != pub_key}):
                     rec_ = self._recover(brain, rec_full, pointers, gens, lp.get("publishId"), now)
                     rec_.updates = updates
+                    self._unsettled = None
                     return rec_                                                                                  # an earlier attempt applied it: finalise, do not re-apply
             elif pending and pending.get("artifactId") != new_artifact_id:
                 return self._fail(LiveResult.PRECONDITION_FAILED, rec_full, f"an interrupted publication of {pending.get('artifactId')} is pending; resume or roll it back first", now)
@@ -258,7 +262,11 @@ class LivePublisher:
                 return self._mismatch(brain, rec_full, bad, now, "authoritative readback differs from the plan")
             fin = self._finalise(brain, rec_full, pointers, gens, now, result_ok, calls, kind)
             fin.updates = updates
+            self._unsettled = None
             return fin
+        except Exception:
+            self._unsettled = new_artifact_id
+            raise
         finally:
             LK.release(store, brain, publish_id, now)
 
