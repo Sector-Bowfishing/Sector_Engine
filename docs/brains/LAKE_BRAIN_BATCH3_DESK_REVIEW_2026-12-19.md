@@ -34,7 +34,7 @@ must confirm them against `combined.summary.json`.
 
 | Lake | Evidence | What is left |
 |---|---|---|
-| Belton, Lewisville, Lavon, Ray Hubbard, Somerville TX | R1–R8 pass on 11-28, 24+ years of history. R1 used distance to the lake's centre point: the outline fetch was refused that day, and #327 lists them as point-only | Michael's yes to the [11-29 pack](LAKE_BRAIN_BINDING_PACK_TX5_2026-11-29.md). No explicit answer found on #51; on 11-29 Michael approved merging the pack as a proposal (7264347507), with no Lake release |
+| Belton, Lewisville, Lavon, Ray Hubbard, Somerville TX | R1–R8 pass on 11-28, 24+ years of history. R1 used distance to the lake's centre point: the outline fetch was refused that day, and #327 lists them as point-only | Michael's yes to the [11-29 pack](LAKE_BRAIN_BINDING_PACK_TX5_2026-11-29.md). No explicit answer found on #51; on 11-29 the pack was merged as proposed data only, under Michael's general "I approve and merge everything" (7264347507), with no Lake release |
 | Detroit OR, Savage River MD, Tygart WV | On the 11-22 list, on the Corps' own level series. Detroit (−92 ft) and Savage River (−30 ft) failed the plain full-pool rule on their USGS gauges on 11-28, which is the drawdown that list allows for | Build them from the Corps series, not the census gauge. **Detroit may fail:** it is also held for a history/live gap over 15 ft, and the 11-22 check warned of a possible court-ordered deep drawdown. Savage River's Corps datum is LOCAL, so check R8. Savage River and Tygart also have an off-water directory point |
 | Pymatuning PA | Cleared 12-17 | The gauge had been silent since 12-15 18:45Z; confirm it reports again |
 
