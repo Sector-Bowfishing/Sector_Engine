@@ -6,30 +6,39 @@ schedule or customer path changed. It takes effect only with a Publisher deploy,
 Cortex tooling was not available in this cloud session (`CORTEX_HOME` unset), so the briefing and its standing checks were not run.
 
 ## What was wrong (reproduced on made-up artifacts)
-After a verified publish the Publisher stores its record, then moves one baseline head per changed section. If storage fails in between, the record already counts as "decided", so nobody tries
-that artifact again and the heads stay old. Then, depending on which head was missed:
+After a verified publish the Publisher stores its record, then moves one baseline head per changed section. If storage fails between those writes, the record already counts as decided, so
+nobody tries that artifact again and some heads stay old.
 
 | Next artifact | Before | Now |
 |---|---|---|
 | Puts a section back to what the old head says | That section is skipped, and the live data stays wrong until it changes again | Published |
 | No head had moved, and something changed | `PRECONDITION_FAILED`; the watchdog then halts every Brain | Published |
-| Requested earlier than the interrupted one, made earlier, arrives late | Could replace the newer section | Refused, as any older artifact |
 
-## What changed
-- `publication_requests.pending()` keeps the last publication waiting while a head still has the generation its record saw before the publish (`headGenerations`), and puts it first. The existing
-  recovery path then finishes it on the next pass (`RECOVERED`) with no second data write. If it was refused since, it stays decided.
-- `LivePublisher`: after a commit raises, the same pass answers `LOCK_BUSY`, with no record, for any other artifact of that Brain. It waits for the next pass.
+## What changed (`publisher_live/publisher.py`)
+- **`_settle`, before an artifact is judged:** the Publisher reads which publication is live now and, under the apply lock, moves the heads that publication did not get to move. A head is due
+  only if it still has the generation that publication's record saw before its publish. It writes heads only, never the database, and never publishes anything again.
+- **A publication that was undone is not the live one,** so it is left alone.
+- **If storage still fails,** the artifact ends in `ERROR` with no record, and is tried again on the next pass.
+- **If the record itself could not be stored,** later artifacts in the same pass wait (`LOCK_BUSY`, no record). The interrupted artifact is retried on the next pass, as before.
+- **Rollback records now also carry `headGenerations`,** so a rollback interrupted the same way is finished too.
 
-No new permission: the job already reads and lists `publishes/`.
+No new permission: the job already reads and writes these.
 
 ## Cost
-One small read per section the last publication changed, per Brain and pass.
+Per submitted artifact: one read of the Brain's `publication` node in the database, and in storage one record plus one generation per section that publication changed.
 
 ## Limits left
-- If the record itself could not be stored, the artifact was already retried, but by request time: one requested earlier still goes first, and is refused or halts as before.
-- If the retry is refused (for example after a new knowledge release), the heads stay old and the next artifact behaves as before this change.
-- A storage error while finishing a ROLLBACK is not covered; nor is a killed run, whose lock stays held (`tools/ops/publisher_unlock.py` finishes the latter).
-- Only the Brain's last publication is checked. Records written without `headGenerations` count as finished.
+- It runs only when another artifact is submitted. Until then the heads stay old, with no effect.
+- A dry run moves no head, so after such an error its report can be judged against the old baseline.
+- If one head can never be written, the Brain stalls: every artifact ends in `ERROR`, with no record. The job exits 1. Before, the Brain went on with wrong baselines.
+- The customer copy of an interrupted publication is still not written until the next publication.
+- If the record could not be stored: an artifact requested earlier still goes first and is refused, and if the publication was undone by hand, its waiting request publishes it again. Both as before.
+- A killed run still leaves its lock held; `tools/ops/publisher_unlock.py` finishes that.
+- Records written without `headGenerations` (older rollbacks) are treated as finished.
 
 ## Not known
 Whether this ever happened in production: no store or database was read. Tested with in-memory and fake-GCS stores and a fake database only.
+
+## Review
+Round 1 (9dc9ed6f): NOT CLEAN, one high, two medium, four low. That version kept the interrupted artifact waiting and published it again, which could put undone data back live, could halt the
+watchdog when the retry was refused, and still skipped wrongly if the retry failed early. It was replaced by the design above.

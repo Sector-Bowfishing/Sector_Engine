@@ -160,58 +160,113 @@ def heads_at(w):
     return {h["artifactId"] for k, h in PublishHistory(w.store).heads("wind").items() if k[0] in ("wind-lake-state-v1", "wind-registry-v1")}
 
 
-@pytest.mark.parametrize("kind", ["memory", "gcs"])
-@pytest.mark.parametrize("part,nth,landed", [("/record.json", 1, False), ("/record.json", 1, True), ("/_heads/", 1, False), ("/_heads/", 1, True), ("/_heads/", 2, False), ("/_heads/", 2, True)])
-def test_a_storage_error_after_a_publish_never_makes_a_later_artifact_skip(tmp_path, monkeypatch, kind, part, nth, landed):
-    """The second artifact goes live, then storing that fails. The third puts the first one's values back: judged against the first one's baselines, it would be a SKIP."""
-    w, path = World(kind), cutover(tmp_path)
+def interrupted(w, path, monkeypatch, part, nth, landed=False):
+    """A first artifact is live; a second one goes live, then storing its bookkeeping fails. -> (the second, the live values before it)"""
     w.produce(n=1, speed=3.0)
     assert w.run(path, live=True)["published"] == 1
     first = live_values(w)
     w.rig.clock += dt.timedelta(minutes=1)
-    second, third = two_changes(w, 2, 9.0, "SHADOW", 2), two_changes(w, 3, 3.0, first[1], 3)
+    second = two_changes(w, 2, 9.0, "SHADOW", 2)
     with monkeypatch.context() as m:
         Outage(m, w.store, part, nth, landed)
-        assert results(w.run(path, live=True)) == [(second.artifact_id, "ERROR"), (third.artifact_id, "LOCK_BUSY")]       # nothing is judged against a half-moved baseline
+        assert results(w.run(path, live=True)) == [(second.artifact_id, "ERROR")]
     assert live_values(w) == (9.0, "SHADOW")
-    calls = w.rtdb.calls
     w.rig.clock += dt.timedelta(hours=1)
+    return second, first
+
+
+FAULTS = pytest.mark.parametrize("part,nth,landed", [(p, n, x) for p, n in (("/record.json", 1), ("/_heads/", 1), ("/_heads/", 2)) for x in (False, True)])
+
+
+@pytest.mark.parametrize("kind", ["memory", "gcs"])
+@FAULTS
+def test_a_storage_error_after_a_publish_never_makes_the_next_artifact_skip_or_fail(tmp_path, monkeypatch, kind, part, nth, landed):
+    """The third artifact puts the first one's values back: judged against the first one's baselines, it would be a SKIP."""
+    w, path = World(kind), cutover(tmp_path)
+    second, first = interrupted(w, path, monkeypatch, part, nth, landed)
+    third, calls = two_changes(w, 3, 3.0, first[1], 3), w.rtdb.calls
     got = results(w.run(path, live=True))
-    complete = part == "/_heads/" and (nth, landed) == (2, True)                                # only the last reply was lost: there is nothing left to finish
-    assert got == ([] if complete else [(second.artifact_id, "RECOVERED")]) + [(third.artifact_id, "PUBLISHED")]
+    unrecorded = part == "/record.json" and not landed                                          # still waiting itself: recovered, as before
+    assert got == ([(second.artifact_id, "RECOVERED")] if unrecorded else []) + [(third.artifact_id, "PUBLISHED")]
     assert w.rtdb.calls == calls + 1 and live_values(w) == first and heads_at(w) == {third.artifact_id}
-    last = w.store.get(f"publishes/wind/{w.rtdb.get('brains/wind/publication')['publishId']}/record.json")
-    assert PublishHistory(w.store).get_record("wind", json.loads(last)["previousPublishId"])["artifactId"] == second.artifact_id        # a rollback goes to the second one
+    h = PublishHistory(w.store)
+    last = h.get_record("wind", w.rtdb.get("brains/wind/publication")["publishId"])
+    assert h.get_record("wind", last["previousPublishId"])["artifactId"] == second.artifact_id          # a rollback goes to the second one
     assert w.run(path, live=True)["brains"]["wind"]["pending"] == 0
 
 
-def test_an_unfinished_publication_is_completed_before_an_artifact_requested_earlier(tmp_path, monkeypatch):
+@pytest.mark.parametrize("part,later_result", [("/record.json", "LOCK_BUSY"), ("/_heads/", "PUBLISHED")])
+def test_the_next_artifact_of_the_same_pass_is_not_judged_on_a_half_moved_baseline(tmp_path, monkeypatch, part, later_result):
     w, path = World(), cutover(tmp_path)
     w.produce(n=1, speed=3.0)
     w.run(path, live=True)
+    first = live_values(w)
     w.rig.clock += dt.timedelta(minutes=1)
-    newer = two_changes(w, 3, 9.0, "SHADOW", 3)
+    second, third = two_changes(w, 2, 9.0, "SHADOW", 2), two_changes(w, 3, 3.0, first[1], 3)
     with monkeypatch.context() as m:
-        Outage(m, w.store, "/_heads/", 2)
-        w.run(path, live=True)
-    older = two_changes(w, 2, 5.0, "SHADOW", 2)
+        Outage(m, w.store, part)
+        assert results(w.run(path, live=True)) == [(second.artifact_id, "ERROR"), (third.artifact_id, later_result)]
     w.rig.clock += dt.timedelta(hours=1)
-    assert results(w.run(path, live=True)) == [(newer.artifact_id, "RECOVERED"), (older.artifact_id, "REJECTED")] and live_values(w) == (9.0, "SHADOW")
+    w.run(path, live=True)
+    assert live_values(w) == first and heads_at(w) == {third.artifact_id}
 
 
-def test_an_unfinished_publication_that_is_refused_on_the_retry_is_not_tried_for_ever(tmp_path, monkeypatch):
+def test_while_storage_still_fails_the_next_artifact_waits_without_a_record(tmp_path, monkeypatch):
+    w, path = World(), cutover(tmp_path)
+    _, first = interrupted(w, path, monkeypatch, "/_heads/", 2)
+    third, before = two_changes(w, 3, 3.0, first[1], 3), w.store.list("publishes/wind/")
+    with monkeypatch.context() as m:
+        Outage(m, w.store, "/_heads/")
+        assert results(w.run(path, live=True)) == [(third.artifact_id, "ERROR")]
+    assert w.store.list("publishes/wind/") == before and b"HELD" not in w.store.get("publishes/wind/_locks/apply.json")
+    assert results(w.run(path, live=True)) == [(third.artifact_id, "PUBLISHED")] and live_values(w) == first
+
+
+@pytest.mark.parametrize("nth,third_result", [(1, "PUBLISHED"), (2, "PRECONDITION_FAILED")])
+def test_an_interrupted_publication_that_was_undone_never_goes_live_again(tmp_path, monkeypatch, nth, third_result):
+    """Undone by putting the old values back, the way tools/ops/wind_first_publish.py restore does."""
     w, path = World(), cutover(tmp_path)
     w.produce(n=1, speed=3.0)
     w.run(path, live=True)
+    before = w.rtdb.snapshot()
     w.rig.clock += dt.timedelta(minutes=1)
-    ref = two_changes(w, 2, 9.0, "SHADOW", 2)
+    two_changes(w, 2, 9.0, "SHADOW", 2)
     with monkeypatch.context() as m:
-        Outage(m, w.store, "/_heads/", 1)
+        Outage(m, w.store, "/_heads/", nth)
         w.run(path, live=True)
-    rec = next(r for r in PublishHistory(w.store).records("wind") if r["artifactId"] == ref.artifact_id)
-    assert w.run(path, live=False)["brains"]["wind"]["pending"] == 1
-    PublishHistory(w.store).append_record({**rec, "publishId": "refused-since", "result": "REJECTED", "status": "FAILED", "live": False})
-    assert w.run(path, live=True)["brains"]["wind"]["pending"] == 0
+    w.rtdb.tree = before
+    heads = PublishHistory(w.store).heads("wind")
+    assert w.run(path, live=True)["brains"]["wind"]["pending"] == 0 and w.rtdb.snapshot() == before
+    third = two_changes(w, 3, 3.0, "BLOCKED", 3)
+    assert results(w.run(path, live=True)) == [(third.artifact_id, third_result)]
+    assert live_values(w) == ((3.0, "BLOCKED") if nth == 1 else (3.0, before["brains"]["wind"]["status"]))
+    if nth == 2:
+        assert PublishHistory(w.store).heads("wind") == heads
+
+
+@pytest.mark.parametrize("a2", [1, 2])
+@pytest.mark.parametrize("rb", [1, 2])
+def test_a_rollback_interrupted_by_a_storage_error_holds_and_is_finished_too(tmp_path, monkeypatch, a2, rb):
+    w, path = World(), cutover(tmp_path)
+    _, first = interrupted(w, path, monkeypatch, "/_heads/", a2)
+    with monkeypatch.context() as m:
+        Outage(m, w.store, "/_heads/", rb)
+        with pytest.raises(StorageError):
+            w.publisher("wind").rollback("wind", w.rtdb.get("brains/wind/publication")["publishId"], approval_ref="approval/rb", reason="x")
+    assert live_values(w) == first
+    w.rig.clock += dt.timedelta(hours=1)
+    assert w.run(path, live=True)["brains"]["wind"]["pending"] == 0 and live_values(w) == first
+    third = two_changes(w, 3, 5.0, "BLOCKED", 3)
+    assert results(w.run(path, live=True)) == [(third.artifact_id, "PUBLISHED")] and heads_at(w) == {third.artifact_id}
+
+
+def test_a_dry_run_moves_no_head(tmp_path, monkeypatch):
+    w, path = World(), cutover(tmp_path)
+    interrupted(w, path, monkeypatch, "/_heads/", 1)
+    two_changes(w, 3, 5.0, "BLOCKED", 3)
+    heads, keys = PublishHistory(w.store).heads("wind"), w.store.list("publishes/")
+    w.run(path, live=False)
+    assert PublishHistory(w.store).heads("wind") == heads and w.store.list("publishes/") == keys
 
 
 def test_the_request_module_reads_live_records_with_the_live_publishers_own_mode_name():

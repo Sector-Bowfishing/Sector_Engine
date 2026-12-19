@@ -382,7 +382,8 @@ def test_a_run_overtaken_by_another_publishing_the_same_artifact_waits(monkeypat
     assert r.live.publish(ref).result is LiveResult.SKIP
 
 
-def test_a_run_judged_between_two_head_moves_of_a_newer_run_waits(monkeypatch):
+@pytest.mark.parametrize("settle", [True, False])
+def test_a_run_judged_between_two_head_moves_of_a_newer_run_waits(monkeypatch, settle):
     """The newer run moved one section's head before this run was evaluated and the other one after its head reads."""
     r = Rig()
     r.publish_first(bundle(n=1))
@@ -407,6 +408,8 @@ def test_a_run_judged_between_two_head_moves_of_a_newer_run_waits(monkeypatch):
             raise Hold
         return real(brain, schema, *a)
     monkeypatch.setattr(r.history, "advance_head", advance)
+    if not settle:                                                                            # the check under the lock in _commit must hold on its own too
+        monkeypatch.setattr(r.live, "_settle", lambda *a: None)
     try:
         with pytest.raises(Hold):
             r.live.publish(newer)

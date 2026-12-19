@@ -97,12 +97,16 @@ class LivePublisher:
         kw = dict(mode=PublisherMode.DRY_RUN, clock=clock, id_factory=id_factory, release_resolver=release_resolver)
         live_view = _LiveHistory(history.store)
         self._shadow = ShadowPublisher(registry, live_view, ShadowSink(), **kw)
-        self._unsettled = None                        # the artifact whose commit raised in this instance: what is live, or which heads moved, is not known
+        self._raised = {}                             # brain -> the artifact whose publish last raised in this instance (one pass)
         self._rb_shadow = _RollbackShadow(registry, _NoBaselineHistory(history.store), ShadowSink(), **kw)
 
     # ------------------------------------------------------------------------------------------------------------------------------------
     def publish(self, ref: ArtifactRef) -> LivePublishResult:
-        return self._run(ref, apply=True)
+        try:
+            return self._run(ref, apply=True)
+        except Exception:
+            self._raised[ref.brain_id] = ref.artifact_id
+            raise
 
     def dry_run(self, ref: ArtifactRef) -> LivePublishResult:
         """Same preparation as publish(); nothing is written anywhere (no lock, no record, no RTDB update). `updates` is what publish() would send."""
@@ -117,8 +121,9 @@ class LivePublisher:
         q = LK.quarantined(self.history.store, ref.brain_id)
         if q:
             return LivePublishResult(LiveResult.QUARANTINED, detail=f"{ref.brain_id} is quarantined by {q.get('publishId')}: {q.get('reason')}; roll back or clear after review")
-        if self._unsettled not in (None, ref.artifact_id):
-            return LivePublishResult(LiveResult.LOCK_BUSY, detail=f"{self._unsettled} failed part-way in this pass; it is finished first, on the next one")
+        wait = self._settle(ref, now) if apply else None
+        if wait:
+            return LivePublishResult(LiveResult.LOCK_BUSY, detail=wait)
         res = self._shadow.evaluate_reference(ref)
         rec = {**res.record, "mode": LIVE_MODE, "live": False}
         if res.is_rejection:
@@ -135,6 +140,50 @@ class LivePublisher:
                 self.history.append_record(rec)
             return LivePublishResult(LiveResult.SKIP, rec)
         return self._ready(ref, res, rec, now, apply)
+
+    def _settle(self, ref, now):
+        """Before an artifact is judged: if a storage error kept the publication that is live NOW from moving every baseline head, move the missing ones. Returns why the
+        artifact must wait, or None. Writes only heads, never the database; a publication that was undone is not the live one, so it is left alone."""
+        brain = ref.brain_id
+        pub_key = f"brains/{brain}/publication"
+        live = self.rtdb.get(pub_key)
+        live = live if isinstance(live, dict) else {}
+        publish_id = live.get("publishId")
+        if not publish_id or live.get("artifactId") == ref.artifact_id:                 # the live artifact itself: _commit recovers it
+            return None
+        rec = self.history.get_record(brain, publish_id)
+        if rec is None:                                                                 # applied, but its record could not be stored: its own request is retried
+            return f"{live.get('artifactId')} failed part-way in this pass; it is retried on the next one" if self._raised.get(brain) == live.get("artifactId") else None
+        if not self._missing_heads(brain, rec):
+            return None
+        try:
+            LK.acquire(self.history.store, brain, publish_id, now)
+        except LK.LockBusy as e:
+            return str(e)
+        try:
+            again = self.rtdb.get(pub_key)
+            missing = self._missing_heads(brain, rec)
+            if not missing or not isinstance(again, dict) or again.get("publishId") != publish_id:
+                return "another run published or finished while this one was prepared; it is judged again next time"
+            for s, gen in missing:
+                self.history.advance_head(brain, s["artifactSchema"], s["scope"], self._pointer(rec, s), gen)
+        finally:
+            LK.release(self.history.store, brain, publish_id, now)
+        return None
+
+    def _missing_heads(self, brain, rec):
+        """[(section, generation)] of a live record's changed sections whose head still has the generation the record saw before its publish."""
+        if not rec.get("live") or rec.get("status") != COMPLETE:
+            return []
+        gens = rec.get("headGenerations") or {}
+        due = [(s, gens.get(f"{s['artifactSchema']}/{s['scope']}")) for s in rec["sections"] if s["result"] == "PUBLISHED"]
+        return [(s, g) for s, g in due if g is not None and self.history.head_generation(brain, s["artifactSchema"], s["scope"]) == g]
+
+    @staticmethod
+    def _pointer(rec, section):
+        p = {"publishId": rec["publishId"], "artifactId": rec["artifactId"], "outputFingerprint": section["outputFingerprint"], "fingerprintAlgorithm": rec["fingerprintAlgorithm"],
+             "generatedAt": rec["generatedAt"], "evaluatedAt": rec["evaluatedAt"], "live": True}
+        return {**p, "rollbackOf": rec["rollback"]["fromPublishId"]} if rec.get("rollback") else p
 
     def _ready(self, ref, res, rec, now, apply) -> LivePublishResult:
         brain, plan = rec["brainId"], res.plan
@@ -164,9 +213,7 @@ class LivePublisher:
         if not apply:
             return out
         gens = {k: self.history.head_generation(brain, k[0], k[1]) for k in heads}
-        pointers = {k: {"publishId": rec["publishId"], "artifactId": rec["artifactId"], "outputFingerprint": s["outputFingerprint"],
-                        "fingerprintAlgorithm": rec["fingerprintAlgorithm"], "generatedAt": rec["generatedAt"], "evaluatedAt": rec["evaluatedAt"], "live": True}
-                    for k, s in ((( x["artifactSchema"], x["scope"]), x) for x in changed)}
+        pointers = {(s["artifactSchema"], s["scope"]): self._pointer(rec, s) for s in changed}
         return self._commit(brain=brain, updates=updates, pub_key=pub_key, rec_full={**live_rec, "pathSha256": rec.get("pathSha256"), "headGenerations": {f"{k[0]}/{k[1]}": g for k, g in gens.items()}},
                             pointers=pointers, gens=gens, expected_prev=expected_prev, new_artifact_id=rec["artifactId"], now=now, result_ok=LiveResult.PUBLISHED, mode=out.mode, judged=rec)
 
@@ -240,7 +287,6 @@ class LivePublisher:
                 if same_marker and not AP.readback(self.rtdb, {k: v for k, v in updates.items() if k != pub_key}):
                     rec_ = self._recover(brain, rec_full, pointers, gens, lp.get("publishId"), now)
                     rec_.updates = updates
-                    self._unsettled = None
                     return rec_                                                                                  # an earlier attempt applied it: finalise, do not re-apply
             elif pending and pending.get("artifactId") != new_artifact_id:
                 return self._fail(LiveResult.PRECONDITION_FAILED, rec_full, f"an interrupted publication of {pending.get('artifactId')} is pending; resume or roll it back first", now)
@@ -262,11 +308,7 @@ class LivePublisher:
                 return self._mismatch(brain, rec_full, bad, now, "authoritative readback differs from the plan")
             fin = self._finalise(brain, rec_full, pointers, gens, now, result_ok, calls, kind)
             fin.updates = updates
-            self._unsettled = None
             return fin
-        except Exception:
-            self._unsettled = new_artifact_id
-            raise
         finally:
             LK.release(store, brain, publish_id, now)
 
@@ -367,10 +409,8 @@ class LivePublisher:
         assert_publisher_keys(brain_id, updates)
         changed = [s for s in rec["sections"] if s["result"] == "SHADOW"]
         gens = {(s["artifactSchema"], s["scope"]): self.history.head_generation(brain_id, s["artifactSchema"], s["scope"]) for s in changed}
-        pointers = {(s["artifactSchema"], s["scope"]): {"publishId": rec["publishId"], "artifactId": rec["artifactId"], "outputFingerprint": s["outputFingerprint"],
-                                                        "fingerprintAlgorithm": rec["fingerprintAlgorithm"], "generatedAt": rec["generatedAt"], "evaluatedAt": rec["evaluatedAt"],
-                                                        "live": True, "rollbackOf": publish_id} for s in changed}
-        full = {**rollback_rec, "pathSha256": rec.get("pathSha256"), "rollbackDeletes": orphans}
+        pointers = {(s["artifactSchema"], s["scope"]): self._pointer(rollback_rec, s) for s in changed}
+        full = {**rollback_rec, "pathSha256": rec.get("pathSha256"), "rollbackDeletes": orphans, "headGenerations": {f"{k[0]}/{k[1]}": g for k, g in gens.items()}}
         out = self._commit(brain=brain_id, updates=updates, pub_key=pub_key, rec_full=full, pointers=pointers, gens=gens, expected_prev=cur["artifactId"],
                            new_artifact_id=rec["artifactId"], now=now, result_ok=LiveResult.ROLLED_BACK,
                            mode="SINGLE" if len(AP.canonical_bytes(updates)) <= self.max_update_bytes else "CHUNKED")
