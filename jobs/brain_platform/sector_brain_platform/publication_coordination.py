@@ -357,7 +357,9 @@ class PublicationCoordinator:
                             lin = (json.loads(data).get("lineage") or {})
                         except (ValueError, TypeError):
                             continue
-                        found.append((k, data, lin))
+                        # digest and matching fields only: keeping every artifact's bytes held a Brain's whole history in memory and the
+                        # job was killed at its limit (Sector_Ops #51, 2026-12-19)
+                        found.append((k, sha256_ref(data), {f: lin[f] for f in ("executionId", "generatedAt", "artifactId", "artifactSchema") if f in lin}))
                 index[brain] = found
             return index[brain]
         for ex in executions or []:
@@ -377,23 +379,23 @@ class PublicationCoordinator:
                 out["failedRuns"].append({"brainId": brain, "runId": run_id})
                 continue
             hit, basis = None, None
-            for k, data, lin in artifacts(brain):
+            for k, digest, lin in artifacts(brain):
                 if lin.get("executionId") == run_id:
-                    hit, basis = (k, data, lin), "EXECUTION_ID"
+                    hit, basis = (k, digest, lin), "EXECUTION_ID"
                     break
             if hit is None:
                 s, e = parse_time(ex.get("startedAt")), parse_time(ex.get("endedAt"))
-                for k, data, lin in artifacts(brain):
+                for k, digest, lin in artifacts(brain):
                     g = parse_time(lin.get("generatedAt"))
                     if s and e and g and s - dt.timedelta(minutes=window_minutes) <= g <= e + dt.timedelta(minutes=window_minutes) and not self._known_artifact(brain, lin.get("artifactId")):
-                        hit, basis = (k, data, lin), "TIME_WINDOW"
+                        hit, basis = (k, digest, lin), "TIME_WINDOW"
                         break
             if hit is None:
                 self.report_missing(brain, run_id, "SUCCEEDED", "no artifact in the store for this execution")
                 out["missing"].append({"brainId": brain, "runId": run_id})
                 continue
-            k, data, lin = hit
-            ref = ArtifactRef(brain, lin["artifactId"], k, sha256_ref(data), lin.get("executionId") or run_id, lin["artifactSchema"])
+            k, digest, lin = hit
+            ref = ArtifactRef(brain, lin["artifactId"], k, digest, lin.get("executionId") or run_id, lin["artifactSchema"])
             rec = self.collect(ref)
             if basis == "TIME_WINDOW":
                 rec["matchBasis"] = basis

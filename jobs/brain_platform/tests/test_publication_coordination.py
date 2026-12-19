@@ -236,3 +236,25 @@ def test_the_coordinator_has_no_database_client_and_never_writes_brain_intellige
     assert not any(m.split(".")[-1] in ("rtdb", "gcp", "publisher_live") or m.startswith(("urllib", "requests", "http")) for m in imported)          # no database, cloud or network client is imported
     params = inspect.signature(PC.PublicationCoordinator.__init__).parameters
     assert "rtdb" not in params and "db" not in params                                                                                       # and none can be injected
+
+
+def test_reconcile_memory_does_not_grow_with_the_number_of_stored_artifacts():
+    """Sector_Ops #51, 2026-12-19: the index kept every artifact's bytes, so cycles were killed at the job's 1 GiB limit (signal 9)."""
+    import tracemalloc
+
+    class ManyArtifacts:                                        # 60 artifacts of 1 MB each, built on read and never held by the store
+        def list(self, prefix):
+            return [f"{prefix}a{i:03d}/artifact.json" for i in range(60)] if prefix.startswith("artifacts/") else []
+
+        def get(self, key, generation=None):
+            return json.dumps({"lineage": {"executionId": key, "generatedAt": "2020-01-01T00:00:00Z"}, "pad": "x" * 1_000_000}).encode()
+
+    co = PublicationCoordinator(PublicationLedger(None), ManyArtifacts(), clock=clock)
+    tracemalloc.start()
+    try:
+        out = co.reconcile([ex("no-such-run")])
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert len(out["missing"]) == 1
+    assert peak < 15_000_000, f"peak {peak} bytes for 60 MB of stored artifacts"
