@@ -8,16 +8,17 @@ The Publisher stops a Brain in two ways, and the watchdog then halts EVERY Brain
 checkout of the commit the Publisher is deployed from (if that commit is older than this tool, the tool prints how to add it). It changes no IAM and no
 switch. Nothing deploys or schedules it.
 
-  python3 tools/ops/publisher_unlock.py show [--brain B]       read-only: what is locked, why, and what the next publish would do
+  python3 tools/ops/publisher_unlock.py show [--brain B]       read-only: what is locked, why, and what the waiting publishes would do
   python3 tools/ops/publisher_unlock.py unlock --brain B --changed-by <name> --approval-ref <the #51 comment> --reason "<why>"
 
 `unlock` lifts the lock and the quarantine. If a run died after publishing but before its bookkeeping was complete, it also completes that. It never writes the
-Brain database. First the real Publisher code is run against the real data with every write kept in memory; if the next publish would not end well, the tool
-refuses and writes nothing. It needs the scheduler PAUSED and nothing running, and asks for a typed confirmation. If it is interrupted, run it again.
+Brain database. First the real Publisher code is run against the real data with every write kept in memory; if the waiting publishes would not end well, the tool
+refuses and writes nothing. It needs the scheduler PAUSED and nothing running, and asks for a typed confirmation. If it is interrupted, run it again (it may ask you to wait 30 minutes first).
 
 Know before choosing
-  * The locked artifact is usually still waiting, so the next pass publishes it again. The tool says which one. If its values are bad, switch the Brain off
-    before resuming.
+  * The locked artifact is usually still waiting, so the next pass publishes it again. The tool lists what goes out. If its values are bad, switch the Brain
+    off before resuming.
+  * Unlock before deploying a new knowledge release for that Brain. Afterwards the waiting artifact is refused for its old release, and so is the unlock.
   * It does not go back to an older publication. If that is what is needed, or the tool refuses, post on #51.
 
 It resumes nothing and does not clear the watchdog; the last lines say how. Evidence (0700, never commit) goes to ~/publisher-unlock-evidence/<time>/."""
@@ -42,8 +43,6 @@ from sector_brain_platform.publisher_live.model import COMPLETE, LiveResult  # n
 
 Stop, say = W.Stop, W.say
 OWN_FILES = ("tools/ops/publisher_unlock.py", "tools/ops/wind_first_publish.py")
-#: what the next pass may end in for `unlock` to be safe: it publishes, finishes an earlier publish, has nothing new, or asks for a first-publish review
-GOOD_NEXT = (LiveResult.PUBLISHED, LiveResult.RECOVERED, LiveResult.SKIP, LiveResult.BASELINE_UNRECONCILED)
 #: decided once and never retried: the pass moves on to the next artifact (the watchdog still counts each one)
 REFUSED_ONCE = (LiveResult.REJECTED, LiveResult.FAILED_VALIDATION)
 
@@ -103,7 +102,8 @@ class ReadOnlyDb:
 
 
 class Unlocker:
-    """One Brain. `view` is the Publisher's view of the artifact store, `db` a database reader, `make_live(view, db)` builds a LivePublisher."""
+    """One Brain. `view` is the Publisher's view of the artifact store, `db` a database reader, `make_live(view, db, later)` builds a
+    LivePublisher whose clock runs `later` seconds ahead."""
 
     def __init__(self, brain, *, view, db, make_live, cutover, now):
         self.brain, self.view, self.db, self.make_live, self.cutover, self.now = brain, view, ReadOnlyDb(db), make_live, cutover, now
@@ -159,43 +159,53 @@ class Unlocker:
         if data is None:
             raise Stop(f"the artifact of the live publication {rec['publishId']} is missing from the store")
         lineage = json.loads(data)["lineage"]
-        out = self.make_live(view, db).publish(ArtifactRef(self.brain, rec["artifactId"], artifact_location(self.brain, rec["artifactId"]), sha256_ref(data),
+        out = self.make_live(view, db, 0).publish(ArtifactRef(self.brain, rec["artifactId"], artifact_location(self.brain, rec["artifactId"]), sha256_ref(data),
                                                            lineage["executionId"], lineage["artifactSchema"]))
         if out.result is not LiveResult.RECOVERED or self._unfinished(view, db):
             raise Stop(f"the bookkeeping of the live publication {rec['publishId']} could not be completed: {out.result.value} {out.detail}")
 
     def rehearse(self):
-        """The unlock and the next pass, with the real code and data and every write in memory. -> {ok, artifact, steps}: `artifact` is the one it would publish."""
+        """The unlock and every waiting publish, with the real code and data and every write in memory. -> {ok, artifacts, steps}: `artifacts` are those
+        it would publish, in order."""
         view, db, steps = OverlayObjectStore(self.view), RehearsalDb(self.db), []
         self._lift(view)
         if self.unfinished:
             try:
                 self._finish(view, db)
             except Stop as e:
-                return {"ok": False, "artifact": None, "steps": [str(e)]}
+                return {"ok": False, "artifacts": [], "steps": [str(e)]}
             steps.append(f"completes the bookkeeping of the live publication {self.unfinished['publishId']}")
         todo, problems = PR.pending(view, self.brain, self.cutover)
         if problems:
             steps.append(f"the Publisher ignores {len(problems)} request(s) it cannot use, for example {problems[0]}")
-        live = self.make_live(view, db)
-        for _, ref in todo:
-            out = live.publish(ref)
+        takes = []
+        for i, (_, ref) in enumerate(todo, 1):                           # all of them, in order: one pass takes several, and a later one can fail on its own
+            out = self.make_live(view, db, i).publish(ref)               # a second apart: the Publisher orders its records by whole seconds, and a rehearsal is fast
             steps.append(f"{ref.artifact_id}: {out.result.value} {out.detail or ''}{out.codes or ''}".strip())
-            if out.result in REFUSED_ONCE:
+            if out.result in (LiveResult.PUBLISHED, LiveResult.RECOVERED):
+                takes.append(ref.artifact_id)
+            elif out.result in REFUSED_ONCE:
                 steps.append("  refused for good, and the watchdog halts once more on that record: expect to clear it again")
-                continue
-            return {"ok": out.result in GOOD_NEXT, "artifact": ref.artifact_id, "steps": steps}
+            elif out.result is LiveResult.BASELINE_UNRECONCILED:         # waits for the watched first publish; nothing of this Brain goes out before that
+                if not self._live_heads(view):
+                    return {"ok": True, "artifacts": takes, "steps": steps}
+                break
+            elif out.result is not LiveResult.SKIP:                      # a SKIP reads only the Publisher's records, never live: the check below decides
+                return {"ok": False, "artifacts": takes, "steps": steps}
         ok, why = self._coherent(view, db)
-        return {"ok": ok, "artifact": None, "steps": [*steps, why]}
+        return {"ok": ok, "artifacts": takes, "steps": [*steps, why]}
+
+    def _live_heads(self, view):
+        heads = [json.loads(view.get(k)) for k in view.list(f"publishes/{self.brain}/_heads/")]
+        return [h for h in heads if h.get("live")]
 
     def _coherent(self, view, db):
-        """With nothing left to publish there is no publish to rehearse: then the live publication must be the one the Publisher's own bookkeeping expects."""
-        heads = [json.loads(view.get(k)) for k in view.list(f"publishes/{self.brain}/_heads/")]
-        newest = max((h for h in heads if h.get("live")), key=lambda h: (h.get("evaluatedAt", ""), h["publishId"]), default=None)
+        """How it ends: the live publication must be the one the Publisher's own records expect, or the next new result is refused."""
+        newest = max(self._live_heads(view), key=lambda h: (h.get("evaluatedAt", ""), h["publishId"]), default=None)
         node = self.node(db)
         if newest and node.get("artifactId") == newest["artifactId"] and node.get("status") == COMPLETE and not node.get("pending") and not self._unfinished(view, db):
-            return True, "nothing more is waiting, and the live publication matches the Publisher's records"
-        return False, "nothing more is waiting, and the live publication does not match the Publisher's records"
+            return True, "after that, the live publication matches the Publisher's records"
+        return False, "after that, the live publication does not match the Publisher's records"
 
     def _lift(self, view, **who):
         """Release what stands, keeping the old document as evidence. Refused if either changed since it was read."""
@@ -255,7 +265,7 @@ def describe(u):
 
 
 def rehearse(u):
-    say("  rehearsing `unlock` and the next publish (reads only, can take a few minutes) ...")
+    say("  rehearsing `unlock` and every waiting publish (reads only, can take a few minutes) ...")
     r = u.rehearse()
     for step in r["steps"]:
         say(f"    {step}")
@@ -282,7 +292,7 @@ def act(cloud, u, a, evidence, ask):
         raise Stop(f"the lock is only {int(u.lock_age_min())} minutes old; a publish may still be running somewhere. Try again later")
     r = rehearse(u)
     if not r["ok"]:
-        raise Stop("the next publish would not end well, so unlocking would only halt everything again; nothing was written")
+        raise Stop("the waiting publishes would not end well, so unlocking would only halt everything again; nothing was written")
     who = {"changedBy": a.changed_by, "approvalRef": a.approval_ref, "reason": a.reason}
     with open(os.path.join(evidence, "before.json"), "w", encoding="utf-8") as fh:
         json.dump({"brain": u.brain, "lock": u.lock, "quarantine": u.quarantine, "publication": u.node(), "rehearsal": r, **who}, fh, indent=1, sort_keys=True)
@@ -293,8 +303,8 @@ def act(cloud, u, a, evidence, ask):
     u.unlock(**who)
     say(f"DONE: {u.brain} is unlocked. Evidence (private, never commit): {evidence}")
     by, ref = shlex.quote(a.changed_by), shlex.quote(a.approval_ref)
-    if r["artifact"]:
-        say(f"\nThe next pass takes artifact {r['artifact']}. If its values are bad, switch the Brain off before resuming:")
+    if r["artifacts"]:
+        say(f"\nThe next cycles publish, in this order: {', '.join(r['artifacts'])}. If any of those values are bad, switch the Brain off before resuming:")
         say(f"  python3 tools/ops/execution_control.py brain --brain {u.brain} --disable --changed-by {by} --reason \"unlock reviewed\"")
     say("\nNothing is resumed. The failed publish still trips the watchdog, so clear it, check it, then resume:")
     say(f"  python3 tools/ops/watchdog.py clear --changed-by {by} --approval-ref {ref} --reason \"{u.brain} unlocked\"")
@@ -328,7 +338,8 @@ def connect(brain, cutover):
     auth = LiveAuthorization(BrainAuthorization(brain, cutover[brain]["approvalRef"]))
     return Unlocker(brain, view=PR.publisher_job_view(GcsRestObjectStore(W.BUCKET, tokens)), cutover=cutover, now=lambda: dt.datetime.now(dt.timezone.utc),
                     db=BrainRtdb(W.RTDB, tokens, brain_id=None),
-                    make_live=lambda view, db: LivePublisher(default_registry(), PublishHistory(view), db, auth, release_resolver=resolver))
+                    make_live=lambda view, db, later: LivePublisher(default_registry(), PublishHistory(view), db, auth, release_resolver=resolver,
+                                                                    clock=lambda: dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=later)))
 
 
 def main(argv=None, *, cloud=None, connect=connect, ask=input, cutover_path=W.CUTOVER) -> int:

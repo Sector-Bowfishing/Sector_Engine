@@ -35,7 +35,7 @@ class Killed(BaseException):
 
 
 class World:
-    def __init__(self, tmp_path, kind):
+    def __init__(self, tmp_path, kind, first=True):
         self.raw, self.db = make_store(kind), FakeRtdb()
         self.view, self.now = PR.publisher_job_view(self.raw), T0 + dt.timedelta(hours=6)
         self.scheduler, self.running, self.status, self.commit = "PAUSED", "0", "", SHA[:12]
@@ -46,19 +46,25 @@ class World:
         with open(self.cutover_path, "w") as fh:
             json.dump(doc, fh)
         self.cutover = doc["brains"]
-        self.n, self.prompts, self.at_prompt = 0, [], None
+        self.n, self.prompts, self.at_prompt, self.release_ok = 0, [], None, True
+        if not first:
+            return
         first = self.submit(4.0)
         self.live().acknowledge_baseline(first, approval_ref="t")
         assert self.live().publish(first).result is LiveResult.PUBLISHED
 
-    def live(self, view=None, db=None):
-        return LivePublisher(default_registry(), PublishHistory(view or self.view), db or self.db, LiveAuthorization(BrainAuthorization("wind", REF)), clock=lambda: self.now)
+    def live(self, view=None, db=None, later=0):
+        if later == 0 and view is None:
+            self.now += dt.timedelta(seconds=1)                        # every real publish has its own second
+        at = self.now + dt.timedelta(seconds=later)
+        return LivePublisher(default_registry(), PublishHistory(view or self.view), db or self.db, LiveAuthorization(BrainAuthorization("wind", REF)), clock=lambda: at,
+                             release_resolver=lambda *a: self.release_ok)
 
-    def submit(self, speed):
+    def submit(self, speed, version=None, **over):
         """An artifact whose lake and registry sections changed; its source section did not."""
         self.n += 1
-        ref = ArtifactWriter(self.raw, "wind").write(bundle(n=self.n, minutes=30 * self.n, sections=[lake_section(speed=speed), registry_section(version=f"v{self.n}"),
-                                                                                              source_section()]))
+        ref = ArtifactWriter(self.raw, "wind").write(bundle(n=self.n, minutes=30 * self.n, sections=[lake_section(speed=speed), registry_section(version=version or f"v{self.n}"),
+                                                                                              source_section()], **over))
         PR.write_request(self.raw, PR.build_request(ref, approval_ref=REF, requested_at=f"2026-10-15T{self.n:02d}:30:00Z", run_id="r"))
         return ref
 
@@ -66,18 +72,18 @@ class World:
         todo, _ = PR.pending(self.view, "wind", self.cutover)
         return self.live().publish(todo[0][1])
 
-    def mismatch(self, speed=8.0):
+    def mismatch(self, speed=8.0, **over):
         """A publish whose read-back differs: the Brain is quarantined."""
-        ref = self.submit(speed)
+        ref = self.submit(speed, **over)
         self.db.corrupt_after_apply = lambda t: t["lakes"][LAKE_A]["states"]["wind"].update(windMS=99)
         out = self.live().publish(ref)
         self.db.corrupt_after_apply = None
         assert out.result is LiveResult.READBACK_MISMATCH
         return ref, out
 
-    def killed(self, where):
+    def killed(self, where, version=None):
         """The process dies at `where`; its lock is never released."""
-        ref = self.submit(8.0)
+        ref = self.submit(8.0, version)
         live, real_update, real_release = self.live(), self.db.update, LK.release
 
         def before(_):
@@ -155,7 +161,7 @@ def test_unlock_lifts_the_quarantine_and_the_next_pass_ends_as_rehearsed(world, 
     db = world.db.snapshot()
     assert world.go("unlock") == 0
     text = capsys.readouterr().out
-    assert f"{ref.artifact_id}: PUBLISHED" in text and f"The next pass takes artifact {ref.artifact_id}" in text and "watchdog.py clear" in text and "--disable" in text
+    assert f"{ref.artifact_id}: PUBLISHED" in text and f"The next cycles publish, in this order: {ref.artifact_id}." in text and "watchdog.py clear" in text and "--disable" in text
     assert not world.locked() and world.db.snapshot() == db                                     # it writes the two markers only, never the Brain database
     doc = json.loads(world.view.get(LK.quarantine_key("wind")))
     assert doc["state"] == "CLEARED" and doc["previous"]["publishId"] == out.publish_id and doc["approvalRef"] == "sector-ops-51#1" and doc["changedBy"] == "michael"
@@ -233,8 +239,53 @@ def test_an_artifact_refused_for_good_does_not_block_the_way_out(world, capsys):
     ref, _ = world.mismatch()
     assert world.go("unlock") == 0
     text = capsys.readouterr().out
-    assert f"{old.artifact_id}: REJECTED" in text and "expect to clear it again" in text and f"The next pass takes artifact {ref.artifact_id}" in text
+    assert f"{old.artifact_id}: REJECTED" in text and "expect to clear it again" in text and f"The next cycles publish, in this order: {ref.artifact_id}." in text
     assert world.next_pass().result is LiveResult.REJECTED and world.next_pass().result is LiveResult.PUBLISHED
+
+
+def test_a_skip_is_no_proof_that_live_is_right(world, capsys):
+    """An artifact equal to the records is skipped without reading live, so a foreign live value would stay and block the next change."""
+    LK.acquire(world.view, "wind", "p-dead", "2026-10-15T04:00:00Z")
+    world.now += dt.timedelta(hours=1)
+    world.submit(4.0, version="v1")
+    assert world.go("show") == 0 and "unlock: POSSIBLE" in capsys.readouterr().out            # the same artifact, with live as recorded
+    world.db.update({PUB + "/artifactId": "another-writer"})
+    before = world.state()
+    assert world.go("unlock") == 1
+    assert ": SKIP" in capsys.readouterr().out and world.state() == before
+
+
+def test_a_quarantined_artifact_refused_for_good_then_a_skip_is_not_a_way_out(world, capsys):
+    ref, _ = world.mismatch(knowledge_release="r1", manifest_ref="image:knowledge-release.json", manifest_sha256="sha256:" + "a" * 64)
+    world.submit(4.0, version="v1")
+    world.release_ok = False
+    before = world.state()
+    assert world.go("unlock") == 1
+    text = capsys.readouterr().out
+    assert "FAILED_VALIDATION" in text and ": SKIP" in text and "does not match" in text and world.state() == before
+
+
+def test_a_later_waiting_artifact_that_would_fail_refuses_the_unlock(world, capsys):
+    first = world.killed("before", version="v1")                                                 # only its lake section changed
+    later = world.submit(8.0, version="v9")                                                      # only its registry section changed
+    before = world.state()
+    assert world.go("unlock") == 1
+    text = capsys.readouterr().out
+    assert f"{first.artifact_id}: PUBLISHED" in text and f"{later.artifact_id}: PRECONDITION_FAILED" in text and world.state() == before
+
+
+def test_every_waiting_artifact_is_listed_in_order_and_goes_out(world, capsys):
+    a, b = world.mismatch()[0], world.submit(5.0)
+    assert world.go("unlock") == 0 and f"in this order: {a.artifact_id}, {b.artifact_id}." in capsys.readouterr().out
+    assert [world.next_pass().result for _ in range(2)] == [LiveResult.PUBLISHED] * 2 and world.db.get(WIND)["windMS"] == 5
+
+
+def test_a_first_publish_that_was_never_acknowledged_may_be_unlocked(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    w = World(tmp_path, "memory", first=False)
+    w.submit(4.0)
+    LK.acquire(w.view, "wind", "p-dead", "2026-10-15T04:00:00Z")
+    assert w.go("unlock") == 0 and "BASELINE_UNRECONCILED" in capsys.readouterr().out and not w.locked()
 
 
 def test_requests_the_publisher_ignores_do_not_block_the_way_out(world, capsys):
