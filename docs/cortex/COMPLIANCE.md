@@ -233,6 +233,7 @@ Rows evaluated for `water-temp` only; nothing adopted, the authoritative score i
 - SC-02 (versioned rubric, comparability stated): PASS. `water-temp-score-v2` ADOPTED revision 2 with `adoption.comparable: false`; the level ladder's 3.0 stays the published value with its own version id.
 - SC-04 (only the shared scorer computes a score): PASS. No scorer change; the runner writes `authoritative: false` candidates only (tested).
 - SC-08 (frozen-score record never deleted): PASS. `frozen-scores.json` unchanged; the v1 block and its history are intact; `score_baseline.py --check` OK after `--update` recorded the new rubric file's hash (every value unchanged).
-- SC-16 (gating rule in the Engine): PASS for v2 (its gates are in the rubric file); FAIL unchanged for v1 (CG-3.1-23), now moot once publication moves to v2.
+- SC-16 (gating rule in the Engine): PASS for v2 (its gates are in the rubric file); FAIL unchanged for v1 (CG-3.1-23); it would become moot if publication ever moves to v2, which is not approved.
 - Gates (PROJECT.md §7, release.md): PASS. Adoption under an Owner approval recorded on #51 (comment 7860639501) and in `docs/cortex/approvals/`; publication explicitly not approved and not done.
-
+- BA-01 (authorized inputs), mission-audit at adoption: FINDING, pre-existing. `brains/water-temperature/brain.json` lists `weather` as an OPTIONAL dependency (#274) that `brain-architecture.json` does not authorize for water-temp (MA-fde29341dd). Unchanged by this branch; owner decision recorded in the session record §6.
+- FD-01, data-check at adoption: 1 pre-existing finding (`verification/test_lakes_ready_contract.py:69`), unchanged here.

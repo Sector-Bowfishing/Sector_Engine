@@ -38,7 +38,9 @@ Repository: github.com/Sector-Bowfishing/Sector_Engine · Branch: cortex/water-t
 | `research-check --closeout` | closeout | 0 findings | command | RS-40 |
 | `worktree-check` | worktrees | 8 worktrees before this one, all KEEP_*; this one registered ACTIVE; none touched | command | DEV-01..03 |
 | `ops-check --repo .` | ops | 0 findings | command | PL-* |
-| `mission-audit --brain water-temp --text` | water-temp | 0 findings | command | BA-* |
+| `mission-audit --repo .` (re-run at adoption, 2026-12-18) | water-temp | 1 pre-existing finding: UNAUTHORIZED_INPUT MA-fde29341dd, `brains/water-temperature/brain.json` consumes `weather` (the smart-refresh dependency from #274, `84a5d7c5`) while `brain-architecture.json` does not list it as an authorized input of water-temp; the file is unchanged on this branch. Decision-required (owner): add Weather as an authorized input of Water Temp in Cortex, or drop the dependency. 4 other pre-existing: UNREGISTERED_BRAIN generation, moon, weather; LEGACY_COMBINED fish | command | BA-01, BA-* |
+| `data-check --repo .` (at adoption) | repo | 1 pre-existing: UNREGISTERED_PATH `verification/test_lakes_ready_contract.py:69` `/lakes` (file unchanged here, last changed `475ce57c` on main) | command | FD-01 |
+| `rules-check`, `bundle-scan` | — | not applicable: no rules file or bundle in this change (each needs `--rules` / `--dist`) | — | — |
 | `score_baseline.py --check` | scores | OK (water-clarity 8.0, water-temp 3.0, wind 3.3) | command | SC-04, SC-08 |
 | `data-check`, `rules-check`, `bundle-scan` | — | not run: no data path, rule, bundle or score-contract change (drafts, research tool and records only) | — | — |
 | Core security triggers | — | none (no secrets, no network writes, no new dependencies in the Engine) | — | SEC-* |
@@ -51,10 +53,11 @@ Repository: github.com/Sector-Bowfishing/Sector_Engine · Branch: cortex/water-t
 | Research tools | `pytest tools/research` | 1152 passed, 45 skipped |
 | Score publisher | `pytest jobs/brain-scores` | 43 passed |
 | Dry run | `water_temp_score_v2_dryrun.py` once, under the registered protocol | wrote result.json/lakes.csv/pairs.csv.gz; a second run refuses (write-once, exit 3) |
-Not run: Swift tests (no Swift change); `data-check` (no data path change).
+| Engineering-status report (CI per-commit certification check) | `collect_certification.py` (every Brain's Kit V1 suite; Wind needed the `eccodes` bindings in the scratch venv), then `build_engineering_status.py --write`, `--check`; `pytest tools/architecture/tests` | failing: none; report OK; 196 passed. Regenerated because any code change makes the committed report stale; every Kit V1 outcome unchanged |
+Not run: Swift tests (no Swift change).
 
 ### Independent review
-Round 1 (separate review agent, read-only, on `e7ef76a6`/`20179338`): **CLEAN for scope and scoring integrity**; 2 MEDIUM (write-up "3 of 10" breadth points should be 2; rubric `heldBackNights` wording conflicted with the lake-level rule the runner applies), 8 LOW (SC-11 claim stronger than the code, dropped out-of-range nights not counted, 5.54 rounding, unsourced TVA history claim and Ops snapshot figures, reachable-maximum wording, exact-string sealed-lake check, missing runner tests, not-loaded test unaware of the v2 version). All applied in the next commit; the rubric and runner hashes therefore differ from the registered ones (wording, reporting fields, an assertion and a refusal only; no computation changed). `result.json` keeps the hashes of what ran. Recorded in the write-up §7. Round 2 (on `b90a9f51`): **CLEAN**, 2 LOW (sealed-name check should also catch a base name that contains another; stale test count here), both applied in the next commit.
+Round 1 (separate review agent, read-only, on `e7ef76a6`/`20179338`): **CLEAN for scope and scoring integrity**; 2 MEDIUM (write-up "3 of 10" breadth points should be 2; rubric `heldBackNights` wording conflicted with the lake-level rule the runner applies), 8 LOW (SC-11 claim stronger than the code, dropped out-of-range nights not counted, 5.54 rounding, unsourced TVA history claim and Ops snapshot figures, reachable-maximum wording, exact-string sealed-lake check, missing runner tests, not-loaded test unaware of the v2 version). All applied in the next commit; the rubric and runner hashes therefore differ from the registered ones (wording, reporting fields, an assertion and a refusal only; no computation changed). `result.json` keeps the hashes of what ran. Recorded in the write-up §7. Round 2 (on `b90a9f51`): **CLEAN**, 2 LOW (sealed-name check should also catch a base name that contains another; stale test count here), both applied in the next commit. Round 3 (on the adoption commit `2a658169`): **CLEAN**, 3 LOW (assert the revision-2 value, not only the evidence text; evidence runs are governed by RS-18/RS-45, not by the approval; SC-16 wording presumed publication) and 2 nits, all applied in the next commit; the reviewer confirmed the rubric diff is limited to status, adoption, publication, the season rule and text, with weights, steps and gates byte-identical, and that `/scores/water-temp` still resolves to 3.0 FROZEN.
 
 ## 5. Open items
 ### Current release blockers
@@ -73,7 +76,8 @@ WT-SAT-1 (reports 2027-05-07) feeds `satelliteCoverage`; its 15 lakes join v2 th
 | # | Item | Options | Recommendation | Evidence |
 |---|---|---|---|---|
 | 1 | Adopt `water-temp-score-v2` as the Water Temp rubric (CG-2.8-1 / CG-2.8-6 for this Brain) | (a) adopt as measuring stick, publish no value yet; (b) adopt and publish; (c) keep v1; (d) revise first | (a) with revision 2 (seasonalBias as median of per-lake season biases) folded in before adoption | draft §3, §6 |
-| 2 | How to retire the v1 frozen block if v2 is adopted | dated history record in `SCORING.md` / `evidence/`; never deleted | history record | draft §5 step 7 |
+| 2 | How to retire the v1 frozen block when a value is published under v2 | dated history record in `SCORING.md` / `evidence/`; never deleted | history record | draft §5 step 7 |
+| 3 | Water Temp consumes Weather (smart refresh, #274) but the Cortex architecture does not authorize it (mission-audit MA-fde29341dd, pre-existing) | (a) add Weather to water-temp `authorizedInputs` in Cortex (maintenance session); (b) drop the dependency | (a): the dependency is OPTIONAL and bounded; the architecture should say so | `brains/water-temperature/brain.json:138` |
 ### Approvals (gated)
 | # | Action | Target, effect, rollback, risk | Granted / pending |
 |---|---|---|---|

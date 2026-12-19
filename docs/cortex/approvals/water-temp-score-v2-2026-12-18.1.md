@@ -16,7 +16,8 @@
 - The rubric file to live in `docs/brains/scoring/` with status ADOPTED and this approval recorded in it; the score baseline (`verification/integration/score_baseline.py --update`) to record its hash in the same commit.
 - `SCORING.md`, the Water Temp operating contract and the Cortex records to state the adopted rubric.
 - Landing the adoption on main (PR #340) after a clean independent review and green CI.
-- Registered, read-only evidence runs under the adopted rubric (RS-18 registration on #51 first; shared run ledger, RS-45); their results are candidates (SC-10) until publication is approved.
+
+Not gated by this approval, governed by the research standard instead: registered, read-only evidence runs under the adopted rubric (RS-18 registration on #51 first; shared run ledger, RS-45). Their results are candidates (SC-10) until publication is approved.
 
 ## What it does not allow
 - Publishing any value under `water-temp-score-v2`: `/scores/water-temp`, `/control/overview`, `/scores/engine` and every readback keep the frozen 3.0. A scorer change (`scoring.py`, `score_brains.py`), a `frozen-scores.json` change, a re-baseline of the published value, an Orchestrator or Publisher deploy for it, each needs Michael separately.

@@ -235,7 +235,7 @@
   "freshnessAtScoringTime": "Coverage dimensions judge each lake's published state when the scorer runs, by the Brain's own stale rule (WATER_TEMP_BRAIN.md vocabularies). Accuracy dimensions use the rolling window in rules.window.",
   "evidence": {
     "file": "docs/brains/scoring/evidence/water-temp-score-v2-evidence.json: not yet created. No evidence run under the adopted rubric has been registered; the only run is the revision-1 dry run docs/brains/scoring/drafts/WT-SCORE-V2-DRYRUN-1.result.json. The first authoritative run needs RS-18 registration on #51 and the shared run ledger (RS-45).",
-    "producer": "a pre-registered, read-only runner (tools/research/water_temp_score_v2_dryrun.py (dry runs and evidence runs; it never writes a score block)) computes the metrics and writes the evidence file with every input hash; only the shared scorer (SC-04) turns the evidence file into a score block",
+    "producer": "a pre-registered, read-only runner, tools/research/water_temp_score_v2_dryrun.py for dry runs and evidence runs alike, computes the metrics and writes the evidence file with every input hash and authoritative: false; it never writes a score block. Only the shared scorer (SC-04) turns an evidence file into a score block, and only once publication under this rubric is approved.",
     "cadence": "accuracy: once per season, under a registered protocol; coverage: every scorer run from published state"
   },
   "movesUp": [

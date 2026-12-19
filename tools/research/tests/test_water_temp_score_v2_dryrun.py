@@ -183,6 +183,10 @@ def test_seasonal_bias_is_the_median_over_lakes_not_the_pooled_bias(t1, facts):
     assert abs(pooled["DJF"]["biasC"] - med) > 0.5 and pooled["DJF"]["biasC"] > med                # the pooled bias is pulled toward it; the median is not
     dims = {d["id"]: d for d in res["dimensions"]}
     assert dims["seasonalBias"]["status"] == "SCORED" and "revision 2" in dims["seasonalBias"]["evidence"]
+    steps = _rubric()["dimensions"][2]["scale"]["steps"]
+    graded = [abs(v["medianLakeBiasC"]) for v in by_lake.values() if v["lakes"] >= 5]
+    assert dims["seasonalBias"]["value"] == float(R.step_ladder(max(graded), steps))              # scored from the median over lakes
+    assert dims["seasonalBias"]["value"] > R.step_ladder(max(abs(pooled[s]["biasC"]) for s in ("DJF", "SON")), steps)   # pooled would score lower
     assert "MAM" not in [s for s, v in by_lake.items() if v["lakes"] >= 5]                       # no spring nights in the fixture
 
 
