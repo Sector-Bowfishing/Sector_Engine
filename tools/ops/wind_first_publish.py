@@ -459,7 +459,8 @@ def stop_help(state, evidence, cloud, fp):
         say("While it is paused, EVERY Brain is paused." + ("" if state.get("pausing") else " This run did not pause it."))
     if blocked:
         say(f"\nDO NOT RESUME YET. The Publisher left {' and '.join(blocked)} on Wind. The watchdog halts every Brain while that stands, with Wind off too, and "
-            "watchdog.py clear does not lift it. Post on #51: it has to be lifted first, after a review of what is live.")
+            "watchdog.py clear does not lift it. Post on #51 first. After a review of what is live, tools/ops/publisher_unlock.py can lift it "
+            "(start with `show --brain wind`).")
     elif now != "ENABLED" and state.get("pausing"):
         if state.get("sent"):
             say("\nA failed publish also trips the watchdog, with Wind off too: the next cycle would halt every Brain again. So post on #51 first. Once the cause is "
