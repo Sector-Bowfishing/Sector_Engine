@@ -265,13 +265,23 @@ def test_a_quarantined_artifact_refused_for_good_then_a_skip_is_not_a_way_out(wo
     assert "FAILED_VALIDATION" in text and ": SKIP" in text and "does not match" in text and world.state() == before
 
 
-def test_a_later_waiting_artifact_that_would_fail_refuses_the_unlock(world, capsys):
-    first = world.killed("before", version="v1")                                                 # only its lake section changed
-    later = world.submit(8.0, version="v9")                                                      # only its registry section changed
+def test_a_later_waiting_artifact_that_would_fail_refuses_the_unlock(world, monkeypatch, capsys):
+    first, later, real = world.killed("before"), world.submit(5.0), U.RehearsalDb.update
+
+    def spoiled(db, updates):                                                                    # only the later one reads back differently
+        real(db, {**updates, WIND: {**updates[WIND], "windMS": 99}} if updates.get(WIND, {}).get("windMS") == 5 else updates)
+    monkeypatch.setattr(U.RehearsalDb, "update", spoiled)
     before = world.state()
     assert world.go("unlock") == 1
     text = capsys.readouterr().out
-    assert f"{first.artifact_id}: PUBLISHED" in text and f"{later.artifact_id}: PRECONDITION_FAILED" in text and world.state() == before
+    assert f"{first.artifact_id}: PUBLISHED" in text and f"{later.artifact_id}: READBACK_MISMATCH" in text and world.state() == before
+
+
+def test_waiting_artifacts_that_change_different_sections_all_go_out(world, capsys):
+    first = world.killed("before", version="v1")                                                 # only its lake section changed
+    later = world.submit(8.0, version="v9")                                                      # only its registry section changed
+    assert world.go("unlock") == 0 and f"in this order: {first.artifact_id}, {later.artifact_id}." in capsys.readouterr().out
+    assert [world.next_pass().result for _ in range(2)] == [LiveResult.PUBLISHED] * 2
 
 
 def test_every_waiting_artifact_is_listed_in_order_and_goes_out(world, capsys):
