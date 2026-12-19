@@ -96,10 +96,10 @@ The cloud plan would restart the legacy `wind-hourly` writer to compare against,
 5. **M3:** record Wind's knowledge release approval.
 6. **M4:** merge the flip PR (draft today; it needs the real approvalRef and `--blockers-cleared` once 1–5 are done).
    - *Added 2026-12-19:* `hybrid_stage.py apply` also sets Wind's run cadence (`freshness.dueAfterHours` 0.75 in `control_manifest.json`). Without it the Orchestrator would grant Wind a
-     cycle every second hour, because it grants hourly and Wind would be due only after 1.5 h. `hybrid_stage.py check` fails while a live Brain has a placeholder approvalRef, open blockers or another cadence.
+     cycle every second hour, because it grants hourly and Wind would be due only after 1.5 h. `hybrid_stage.py check` fails while a live Brain has a placeholder approvalRef, open blockers, or a cadence other than the one its fragment names (only Wind's names one).
 7. **M5:** deploy the Orchestrator and the Publisher from `main`, restating every live switch.
 8. **M6:** the first-publish baseline acknowledgement (the first-publish run sheet on Sector_Ops #51 (built on `jobs/brain_platform/sector_brain_platform/publisher_live/baseline.py`)).
-9. **M7:** `execution_control.py enable … --brains water-clarity,lake-brain,wind`.
+9. **M7:** `execution_control.py enable … --max-starts-per-cycle 4 --brains <every Brain enabled today>,wind` (corrected 2026-12-19). At the default of 2 starts, hourly Lake and Wind take both and Sector Intelligence never runs; a Brain left off the list is switched off. Exact commands: step 6 of Sector_Ops #51 comment 7860723380.
 10. **M8/M9:** the watched first publish, then a 6-cycle watch.
 11. **B6-equivalent:** retire the `wind-hourly` direct writer after 3 clean days, with `CUTOVER_COMPLETE`.
 

@@ -269,7 +269,7 @@ def _grants_in_a_day(monkeypatch, manifest, policy):
 
 def test_apply_makes_wind_hourly_and_without_it_wind_would_run_every_second_hour(tmp_path, monkeypatch, capsys):
     before = _wind_files(tmp_path, monkeypatch)
-    argv = ["apply", "--brain", "wind", "--approval-ref", "owner-approval-test", "--blockers-cleared"]
+    argv = ["apply", "--brain", "wind", "--approval-ref", "owner-approval-2026-12-27/test", "--blockers-cleared"]
     files = {p.name: p.read_text() for p in tmp_path.iterdir()}
     assert HS.main(argv) == 0 and "dueAfterHours" in capsys.readouterr().out
     assert {p.name: p.read_text() for p in tmp_path.iterdir()} == files              # diff only
@@ -295,7 +295,7 @@ def test_check_refuses_an_applied_wind_with_a_placeholder_approval_open_blockers
     assert "placeholder" in out and "still lists 1 blockers" in out
     for name, text in clean.items():
         (tmp_path / name).write_text(text)
-    assert HS.main(argv + ["owner-approval-test"]) == 0
+    assert HS.main(argv + ["owner-approval-2026-12-27/test"]) == 0
     monkeypatch.setattr(HS, "fragments", lambda *a: {b: dict(f, blockers=[]) for b, f in real(*a).items()})
     capsys.readouterr()
     assert HS.main(["check"]) == 0 and "wind: LIVE (applied), OK" in capsys.readouterr().out
@@ -331,3 +331,25 @@ def test_a_cadence_the_staleness_rule_would_not_allow_is_refused():
         HS.with_cadence(dict(f, freshness={"dueAfterHours": 1.5}), base)
     with pytest.raises(HS.StageError, match="no freshness.staleAfterHours"):
         HS.with_cadence(dict(f, brainId="nope"), base)
+
+
+@pytest.mark.parametrize("ref", ["TODO", "owner-approval-PENDING/x", "check-only", "owner-approval-2026-12-27", "<approvalRef>"])
+def test_only_a_dated_owner_approval_is_accepted_for_a_live_brain(ref):
+    f = dict(HS.fragments()["lake-brain"])
+    r, w, c = committed()
+    r["approvals"]["lake-brain"] = w["brains"]["lake-brain"]["approvalRef"] = c["brains"]["lake-brain"]["approvalRef"] = ref
+    assert any("placeholder" in p for p in HS.live_problems(f, r, w, c))
+
+
+def test_the_cadence_edit_refuses_a_layout_it_would_get_wrong():
+    """An earlier "wind" object takes the textual edit; the re-parse must notice and refuse instead of writing the wrong place."""
+    text = json.dumps({"decoy": {"wind": {"freshness": {"staleAfterHours": 9}}}, "brains": {"wind": {"freshness": {"staleAfterHours": 1.5}}}})
+    with pytest.raises(HS.StageError, match="edit it by hand"):
+        HS.with_cadence(HS.fragments()["wind"], text)
+
+
+def test_check_reports_a_staged_cadence_that_could_not_be_applied(tmp_path, monkeypatch, capsys):
+    manifest = _wind_files(tmp_path, monkeypatch)
+    del manifest["brains"]["wind"]["freshness"]
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    assert HS.main(["check"]) == 1 and "wind: control_manifest" in capsys.readouterr().out

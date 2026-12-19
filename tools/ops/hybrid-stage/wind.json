@@ -677,6 +677,6 @@
     "W-H2 (D2): done. artifact_entry.py refuses a hand-off (--emit) without --read-rtdb (2026-11-23), and Sector-Pulse's wind-central passes --read-rtdb with the brain-rtdb-read-token credential",
     "IAM step W-H1: done per Sector_Ops #51 comment 7093316526 (applied by Michael 2026-11-23 ~06:25Z; five bindings for wind)",
     "Mac mini: power settings so the hourly cycle never sleeps: done per Sector_Ops #51 comment 7093316526",
-    "owner approvals for this apply PR, the Orchestrator + Publisher deploys, and the execution control enabling wind"
+    "owner approvals for this apply PR, the Orchestrator + Publisher deploys, and the execution control enabling wind with --max-starts-per-cycle 4 (at the default 2, hourly Lake and Wind take both starts and Sector Intelligence never runs)"
   ]
 }

@@ -39,6 +39,7 @@ CUTOVER = os.path.join(ROOT, "jobs", "brain-orchestrator", "publication-cutover.
 MANIFEST = os.path.join(PLATFORM, "sector_brain_platform", "control_manifest.json")
 SCHEMA = "sector-hybrid-stage-v1"
 HOLDERS = ("pulse",)
+APPROVAL_REF = re.compile(r"^owner-approval-\d{4}-\d{2}-\d{2}/\S+$")
 LAKE_KEY = re.compile(r"^[A-Za-z0-9_]{1,80}$")         # RTDB lake keys (keys.lake_key), the form the watchdog matches: never "Name|ST"
 
 if PLATFORM not in sys.path:
@@ -112,7 +113,7 @@ def merged(frag: dict, approval_ref: str, runner: dict, watchdog: dict, cutover:
     brain = frag["brainId"]
     r, w, c = copy.deepcopy(runner), copy.deepcopy(watchdog), copy.deepcopy(cutover)
     if brain in (r.get("primary") or {}) or brain in (w.get("brains") or {}) or brain in (c.get("brains") or {}):
-        raise StageError(f"{brain} is already in a live policy: nothing to apply")
+        raise StageError(f"{brain} is already in a live policy: nothing to apply (to redo an interrupted or draft apply, restore the policy files from main first)")
     r.setdefault("primary", {})[brain] = frag["runnerPolicy"]["primary"]
     r.setdefault("approvals", {})[brain] = approval_ref
     w.setdefault("brains", {})[brain] = {"holder": frag["watchdog"]["holder"], "lakes": list(frag["watchdog"]["lakes"]), "approvalRef": approval_ref}
@@ -203,8 +204,9 @@ def live_problems(frag: dict, runner: dict, watchdog: dict, cutover: dict) -> li
             "cutover": ((cutover.get("brains") or {}).get(brain) or {}).get("approvalRef")}
     if not all(refs.values()) or len(set(refs.values())) != 1:
         probs.append(f"{brain}: the three approvalRefs must be present and equal ({refs})")
-    if any("PENDING" in str(v).upper() for v in refs.values()):
-        probs.append(f"{brain}: the approvalRef is a placeholder ({refs['cutover']}): re-run apply with the owner's real one")
+    if not all(APPROVAL_REF.match(str(v)) for v in refs.values()):
+        probs.append(f"{brain}: the approvalRef is a placeholder ({refs['cutover']}), not owner-approval-YYYY-MM-DD/...: restore the policy files "
+                     "from main, then apply with the owner's real one")
     if frag["blockers"]:
         probs.append(f"{brain} is live but its fragment still lists {len(frag['blockers'])} blockers")
     return probs
