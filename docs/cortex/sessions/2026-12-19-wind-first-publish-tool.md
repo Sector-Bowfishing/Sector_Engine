@@ -1,0 +1,30 @@
+# Wind's watched first publish: the owner tool (2026-12-19, approved-work runner)
+
+Scope: the missing piece of the Wind switch-on batch (Sector_Ops #51, comment 7860723380, step 6: "Don't start this until the first-publish script is posted here"). Michael asked for that batch
+to be prepared in comment 7860550143. Done under the standing approvals (items 1 to 3). Nothing was run, switched on or deployed; no score, rubric, validation status, schedule or customer path changed.
+
+Cortex tooling was not available in this cloud session (`CORTEX_HOME` unset), so the briefing and its standing checks were not run.
+
+## What it is
+`tools/ops/wind_first_publish.py`, for the owner in Cloud Shell. `check` is read-only. `publish` runs the same checks, pauses the scheduler, shows the difference against live, asks for `ACK`, saves
+the undo data, runs one Publisher pass for one artifact, reads every path back and resumes. `restore` is the undo. It refuses to run until a commit carrying Wind's approved cutover is merged and
+deployed to both jobs, so on today's main it stops at the first check.
+
+It follows the reviewed Water Temp script (comment 6890543318). In the repo instead of a comment, so it has tests and runs at the deployed commit.
+
+## What differs from the Water Temp script, and why
+| Change | Why |
+|---|---|
+| Several waiting artifacts are allowed; the oldest is published | Wind makes one an hour. The Water Temp rule (exactly one) would have to be met within the hour |
+| Nothing to fill in | The approval reference and commit are read from the checkout and compared with both deployed jobs |
+| Undo data is saved before the acknowledgement | A failed save then leaves nothing written |
+| The acknowledgement is refused if live data moved after the difference was shown | So `ACK` always means what was on the screen |
+| It stops if the scheduler was already paused | It must not resume a pause somebody else made |
+| It lists the sections not covered yet | An artifact carries only changed sections. A new section later stops Wind with `BASELINE_UNRECONCILED` until this is run again |
+| `restore` does not compare the deployed commit | An undo must work after the jobs were rolled back |
+
+## Not known
+Tested with the real Publisher code, a sealed artifact from the real Wind code, an in-memory store, a fake database and a fake `gcloud`. Not tried against Google Cloud.
+
+## Still needed before Wind's first publish
+The 7-day shadow (not started; needs Michael's yes), the cutover PR (including the hourly setting), its deploy, and the Wind switch. Each is Michael's.
