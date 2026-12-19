@@ -151,7 +151,8 @@ class PublicationCoordinator:
         try:
             ref.validate()
         except Rejected as e:
-            rec["artifact"] = {"state": "INVALID", "artifactId": ref.artifact_id, "problems": [v.code for v in e.violations]}
+            rec["artifact"] = {"state": "INVALID", "artifactId": ref.artifact_id, "problems": [v["code"] for v in e.violations]}
+            rec["publication"].update(reason="ARTIFACT_REFERENCE_INVALID")
             return self.ledger.put(rec)
         data = self.store.get(ref.location)
         if data is None:
@@ -354,13 +355,14 @@ class PublicationCoordinator:
                     if k.endswith("/artifact.json"):
                         data = self.store.get(k)
                         try:
-                            lin = (json.loads(data).get("lineage") or {})
-                        except (ValueError, TypeError):
+                            lin = json.loads(data).get("lineage") or {}
+                        except (ValueError, TypeError, AttributeError):
+                            continue
+                        if not isinstance(lin, dict):                                         # names no run: it can match nothing, and must not stop the other artifacts
                             continue
                         # digest and matching fields only: keeping every artifact's bytes held a Brain's whole history in memory and the
                         # job was killed at its limit (Sector_Ops #51, 2026-12-19)
-                        if isinstance(lin, dict):                                             # any other shape is kept as it is: matching handles it as before
-                            lin = {f: lin[f] for f in ("executionId", "generatedAt", "artifactId", "artifactSchema") if f in lin}
+                        lin = {f: lin[f] for f in ("executionId", "generatedAt", "artifactId", "artifactSchema") if f in lin}
                         found.append((k, sha256_ref(data), lin))
                 index[brain] = found
             return index[brain]
@@ -397,7 +399,7 @@ class PublicationCoordinator:
                 out["missing"].append({"brainId": brain, "runId": run_id})
                 continue
             k, digest, lin = hit
-            ref = ArtifactRef(brain, lin["artifactId"], k, digest, lin.get("executionId") or run_id, lin["artifactSchema"])
+            ref = ArtifactRef(brain, lin.get("artifactId"), k, digest, lin.get("executionId") or run_id, lin.get("artifactSchema"))      # an absent field fails validation in collect()
             rec = self.collect(ref)
             if basis == "TIME_WINDOW":
                 rec["matchBasis"] = basis

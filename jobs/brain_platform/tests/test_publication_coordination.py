@@ -260,14 +260,55 @@ def test_reconcile_memory_does_not_grow_with_the_number_of_stored_artifacts():
     assert peak < 15_000_000, f"peak {peak} bytes for 60 MB of stored artifacts"
 
 
-@pytest.mark.parametrize("bad", [7, True, ["executionId"], "executionId", [1], "abc"])
-def test_a_non_object_lineage_is_handled_exactly_where_matching_reaches_it(bad):
+NEW_RUN = "55555555-5555-4555-8555-555555555555"
+
+
+def put_bad(r, aid, lineage_changes=None, drop=()):
+    """Store one malformed artifact at the canonical location of `aid` (it sorts before the good one, so matching always reaches it first)."""
+    from sector_brain_platform.publisher.canonical import canonical_bytes
+    doc = wind_artifact(n=9)
+    doc["lineage"].update({"artifactId": aid, **(lineage_changes or {})})
+    for f in drop:
+        del doc["lineage"][f]
+    r.store.put(artifact_location("wind", aid), canonical_bytes(doc))
+
+
+AID = "00000000-0000-4000-8000-000000000000"
+
+
+@pytest.mark.parametrize("doc", [{"lineage": 7}, {"lineage": True}, {"lineage": ["executionId"]}, {"lineage": "executionId"}, ["lineage"], 7, None])
+def test_an_artifact_with_no_readable_lineage_is_passed_over_and_stops_nothing(doc):
     r, co, _ = scripted_stack()
+    r.store.put(artifact_location("wind", AID), json.dumps(doc).encode())
     lin = json.loads(r.store.get(write(r, n=1).location))["lineage"]
-    r.store.put("artifacts/wind/zzz/artifact.json", json.dumps({"lineage": bad}).encode())
-    assert len(co.reconcile([ex(lin["executionId"])])["collected"]) == 1                        # the good artifact sorts first: the bad one is never reached
-    with pytest.raises(AttributeError):
-        co.reconcile([ex("55555555-5555-4555-8555-555555555555")])
+    out = co.reconcile([ex(NEW_RUN, start=T0 + dt.timedelta(days=3)), ex(lin["executionId"])])
+    assert out["missing"] == [{"brainId": "wind", "runId": NEW_RUN}]                             # recorded as a run with no artifact, never as published
+    assert len(out["collected"]) == 1 and co.ledger.get(out["collected"][0])["artifact"]["state"] == "COLLECTED"
+
+
+@pytest.mark.parametrize("changes, drop", [
+    ({"artifactId": "not-an-id"}, ()),                                                          # malformed id
+    ({"artifactId": "11111111-1111-4111-8111-111111111111"}, ()),                               # stored somewhere other than its own location
+    ({"artifactSchema": "Not A Schema"}, ()),
+    ({}, ("artifactId",)),
+    ({}, ("artifactSchema",)),
+])
+def test_one_artifact_with_an_invalid_reference_is_recorded_and_the_rest_still_publish(changes, drop):
+    r, co, sc = scripted_stack(LiveResult.PUBLISHED)
+    put_bad(r, AID, {"executionId": NEW_RUN, **changes}, drop)
+    lin = json.loads(r.store.get(write(r, n=1).location))["lineage"]
+    runs = [ex(NEW_RUN), ex(lin["executionId"])]
+    out = co.reconcile(runs)
+    for key in out["collected"]:
+        co.evaluate_shadow(key)
+        co.request_publication(key)
+    bad, = co.ledger.for_run("wind", NEW_RUN)
+    assert bad["artifact"]["state"] == "INVALID" and bad["artifact"]["problems"] == ["ARTIFACT_REF_INVALID"]
+    assert bad["publication"]["outcome"] == "NOT_REQUESTED" and bad["publication"]["reason"] == "ARTIFACT_REFERENCE_INVALID"
+    good, = co.ledger.for_run("wind", lin["executionId"])
+    assert good["publication"]["outcome"] == "PUBLISHED" and sc.calls == 1                       # only the good artifact ever reached the Publisher
+    assert {"runId": NEW_RUN, "artifactId": bad["artifact"]["artifactId"], "reason": "ARTIFACT_REFERENCE_INVALID"} in co.summary()["brains"]["wind"]["problems"]
+    assert co.reconcile(runs)["alreadyKnown"] == 2                                               # settled: not looked at again next cycle
 
 
 def test_shadowing_a_backlog_keeps_no_plans_so_memory_stays_flat():
