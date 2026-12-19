@@ -234,6 +234,7 @@ def test_malformed_answers_never_stop_the_report():
 
 def test_status_reasons_and_profile_rows_drop_anything_unrecognised():
     assert S.status_reasons(["failed with exit code 1 and token ya29.X", "some new wording", None]) == ["container exit code 1"]
+    assert S.status_reasons(["terminated on signal 9, exit code 0"]) == ["container terminated on signal 9"]
     rows_ = S.profile_rows([phase("plan", cgroupPeakMiB=5, note="user@example.com", selfPeakMiB="x"), phase("a@b.com"), "[cycle-profile] phase {bad}", "other"])
     assert rows_ == ["plan seconds=1.5 cgroupPeakMiB=5"]
 

@@ -43,7 +43,7 @@ RC_LINE = re.compile(r"\[remote-config\] refresh outcome=[a-z-]{1,20} status=(?:
 FAIL_SHAPES = (
     (re.compile(r"[Mm]emory limit of (\d{1,6}) ?(MiB|GiB|Mi|Gi)\w* exceeded with (\d{1,6}) ?(MiB|GiB|Mi|Gi)"), "memory limit of {0} {1} exceeded with {2} {3} used"),
     (re.compile(r"terminated on signal:? ?(\d{1,2})\b"), "container terminated on signal {0}"),
-    (re.compile(r"\bexit(?:ed with)?(?: status| code)[:( ]+(\d{1,3})\b"), "container exit code {0}"),
+    (re.compile(r"\bexit(?:ed with)?(?: status| code)[:( ]+([1-9]\d{0,2})\b"), "container exit code {0}"),
     (re.compile(r"\b(?:maximum|configured) timeout\b"), "timeout"),
 )
 BRAIN_FAILED = re.compile(r"^✗ ([a-z0-9-]{1,40}) \[([A-Z_]{1,30})\]")

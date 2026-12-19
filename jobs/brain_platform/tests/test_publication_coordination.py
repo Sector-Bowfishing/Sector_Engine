@@ -236,3 +236,79 @@ def test_the_coordinator_has_no_database_client_and_never_writes_brain_intellige
     assert not any(m.split(".")[-1] in ("rtdb", "gcp", "publisher_live") or m.startswith(("urllib", "requests", "http")) for m in imported)          # no database, cloud or network client is imported
     params = inspect.signature(PC.PublicationCoordinator.__init__).parameters
     assert "rtdb" not in params and "db" not in params                                                                                       # and none can be injected
+
+
+def test_reconcile_memory_does_not_grow_with_the_number_of_stored_artifacts():
+    """Sector_Ops #51, 2026-12-19: the index kept every artifact's bytes, so cycles were killed at the job's 1 GiB limit (signal 9)."""
+    import tracemalloc
+
+    class ManyArtifacts:                                        # 60 artifacts of 1 MB each, built on read and never held by the store
+        def list(self, prefix):
+            return [f"{prefix}a{i:03d}/artifact.json" for i in range(60)] if prefix.startswith("artifacts/") else []
+
+        def get(self, key, generation=None):
+            return json.dumps({"lineage": {"executionId": key, "generatedAt": "2020-01-01T00:00:00Z"}, "pad": "x" * 1_000_000}).encode()
+
+    co = PublicationCoordinator(PublicationLedger(None), ManyArtifacts(), clock=clock)
+    tracemalloc.start()
+    try:
+        out = co.reconcile([ex("no-such-run")])
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert len(out["missing"]) == 1
+    assert peak < 15_000_000, f"peak {peak} bytes for 60 MB of stored artifacts"
+
+
+@pytest.mark.parametrize("bad", [7, True, ["executionId"], "executionId", [1], "abc"])
+def test_a_non_object_lineage_is_handled_exactly_where_matching_reaches_it(bad):
+    r, co, _ = scripted_stack()
+    lin = json.loads(r.store.get(write(r, n=1).location))["lineage"]
+    r.store.put("artifacts/wind/zzz/artifact.json", json.dumps({"lineage": bad}).encode())
+    assert len(co.reconcile([ex(lin["executionId"])])["collected"]) == 1                        # the good artifact sorts first: the bad one is never reached
+    with pytest.raises(AttributeError):
+        co.reconcile([ex("55555555-5555-4555-8555-555555555555")])
+
+
+def test_shadowing_a_backlog_keeps_no_plans_so_memory_stays_flat():
+    """A dry cycle's ledger starts empty, so it shadows the whole published history every time: the sink must not keep every plan."""
+    import tracemalloc
+
+    from sector_brain_platform.publisher import PublishHistory, PublisherMode, ShadowPublisher, ShadowSink, default_registry
+    from sector_brain_platform.publisher.storage import OverlayObjectStore
+
+    def artifact(n):
+        state = {"kind": "modeled", "windMS": n / 10, "generatedAt": "2026-10-15T03:00:00Z", "grid": [[n, i, i / 7] for i in range(2500)]}
+        return wind_artifact(n=n, minutes=n, mutations=[{"op": "SET", "path": "/lakes/test_lake_alpha/states/wind", "value": state}])
+
+    refs = {}
+    for n in range(1, 11):
+        data = json.dumps(artifact(n), sort_keys=True, separators=(",", ":")).encode()
+        lin = json.loads(data)["lineage"]
+        refs[artifact_location("wind", lin["artifactId"])] = (n, ArtifactRef("wind", lin["artifactId"], artifact_location("wind", lin["artifactId"]), sha256_ref(data),
+                                                                            lin["executionId"], lin["artifactSchema"]))
+
+    class Built:                                                # artifacts are built on read, so the store itself holds nothing
+        def get(self, key, generation=None):
+            return json.dumps(artifact(refs[key][0]), sort_keys=True, separators=(",", ":")).encode() if key in refs else None
+
+        def generation(self, key):
+            return 1 if key in refs else 0
+
+        def list(self, prefix):
+            return sorted(k for k in refs if k.startswith(prefix))
+
+    def peak(keep):
+        shadow = ShadowPublisher(default_registry(), PublishHistory(OverlayObjectStore(Built())), ShadowSink(keep_plans=keep), mode=PublisherMode.SHADOW, clock=clock)
+        co = PublicationCoordinator(PublicationLedger(None), Built(), shadow=shadow, clock=clock)
+        tracemalloc.start()
+        try:
+            verdicts = [co.process(ref)["shadow"]["result"] for _, ref in refs.values()]
+            return verdicts, tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+    kept, (held_old, peak_old) = peak(True)
+    dropped, (held_new, peak_new) = peak(False)
+    assert kept == dropped and set(kept) == {"SHADOW_READY"}                                    # same verdicts
+    print(f"held {held_old} -> {held_new}, peak {peak_old} -> {peak_new}")
+    assert held_new < held_old / 10 and peak_new < peak_old / 3
