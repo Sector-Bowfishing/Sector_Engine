@@ -13,7 +13,7 @@ If Michael accepts all 12, the reviewed set goes from 294 to **306**. Without th
 | Lake Darling ND | 1595.99 | All rules, with the NWS DARN8 backup dropped and the dam series as history | no |
 | Isabella CA | 2555.06 | Drawdown: 5.3 ft under the Corps' December limit (2560.4); 19 of 35 years were lower | no |
 | Lucky Peak ID | 2950.37 | Drawdown: 5.4 ft over the Corps' winter pool (about 2,945); 29 of 71 years were lower | no |
-| Tygart WV | 1042.10 | Drawdown: 2.7 ft over the Corps' winter level (1039.45); 1 of 8 years was lower, and it is only 0.2 ft above the lowest. **The thinnest pass**; see "Looser than November" | no |
+| Tygart WV | 1042.10 | Drawdown: 2.7 ft over the Corps' winter level (1039.45); 1 of 8 years was lower, and it is only 0.2 ft above the lowest for this date. **The thinnest pass**; see "Looser than November" | no |
 | Belton, Lewisville, Lavon, Ray Hubbard, Somerville TX | 591.90, 517.55, 487.19, 430.93, 235.82 | All rules | **yes** |
 | Lillinonah CT | 196.70 | All rules; the datum is cleared on precedent, not named | **yes** |
 | Great Salt Lake UT | 4190.70 | All rules, south arm | **yes** |
@@ -25,7 +25,7 @@ If Michael accepts all 12, the reviewed set goes from 294 to **306**. Without th
 | Blue Marsh PA | The −0.74 ft fix works exactly (1,672 readings). But the NWS backup PLVP1 is on the old datum too, and reads +0.74 ft | The same −0.74 ft on PLVP1, or drop it, then a re-check |
 | Savage River MD | 5.4 ft over the Corps' December limit (5 ft allowed), and the Corps datum is LOCAL: the NAVD88 companion series is gone | A lower level and a named datum. NWS and USGS agree with it within 0.04 ft |
 | Alamo AZ | 9.1 ft over the Corps' 1,125 ft target and above every December since 2018 | A return to target |
-| Detroit OR | The deep drawdown ended 12-16; the lake is at 1427.81 and refilling to 1,450. Below every December in 42 years | Re-check once it has refilled |
+| Detroit OR | The deep drawdown ended 12-16; the lake is at 1427.81 and refilling to 1,450. Below its level for this date in all 42 years | Re-check once it has refilled |
 | Dworshak ID | No Corps level found for this December: its rule-curve field is blank, and the 1,558 ft flood limit found is from water year 2022. The lake is inside its own history, 46 ft under that 1,558 ft | A current Corps figure |
 | Mattamuskeet NC | No usable full pool, so it always needs a review by hand | Michael's review; every other rule passes |
 
@@ -39,8 +39,11 @@ If Michael accepts all 12, the reviewed set goes from 294 to **306**. Without th
 - Weak spots in the passes: Lake Darling's backup is the same reading as its main series, so it proves nothing extra. Lavon's gauge is 1.48 km from the directory point (limit 1.5), and no Texas lake has an outline.
 - 80 of 81 data requests worked; the Savage River companion series returned 404. R1–R5 for 19 lakes are earlier recorded results; only Upper Klamath and Mattamuskeet were run again, because their gauges are new.
 
-## Two access notes
-- **Corps robots.txt.** It allows `/cwms-data/` and disallows `/cwms-data/timeseries/` (with a final slash). The check used the documented query form `/cwms-data/timeseries?name=…`, which that line does not match. Earlier robots-checked runs and the live job read it the same way. The Corps could have meant both.
+## Three access notes
+- **Four Corps lakes would go live through a service this check did not read.** The draft records for Isabella, Lucky Peak, Tygart and Lake Darling use `a2w` (Access2Water, `water.usace.army.mil`) first, as the
+  batch 2 builder does. The same series ids were read here from the Corps' CWMS service instead. Access2Water was not contacted and its robots.txt is still unchecked. Isabella and Lucky Peak have no backup. Before
+  acceptance, either check Access2Water or make the tested `cwms` series the first source.
+- **Corps robots.txt.** It allows `/cwms-data/` and disallows `/cwms-data/timeseries/` (with a final slash). The check used the documented query form `/cwms-data/timeseries?name=…`, which that line does not match. The live job uses the same form. The Corps could have meant both.
 - **Folsom.** The series the October table picked is labelled `CDEC-confidential-raw` by the Corps. It was not read. The public `Rev-USBR-Combined` series was used, and any Folsom binding should use that one.
 
 ## Files

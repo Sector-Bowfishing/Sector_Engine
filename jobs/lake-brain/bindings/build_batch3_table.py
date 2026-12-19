@@ -47,7 +47,7 @@ SERIES = {
     "Lake Lillinonah|CT": {
         "live": {"provider": "nwps", "station": "LLIC3", "series": "HPIRZ", "cadenceMin": 1440, "lagMin": 120,
                  "note": "NWS NWPS gauge LLIC3 observed HPIRZ (one reading a day)"},
-        "history": {"kind": "hadsDaily", "lid": "LLIC3", "pe": "HP", "offsetFt": 0.0}, "years": 9, "firstYear": None},
+        "history": {"kind": "hadsDaily", "lid": "LLIC3", "pe": "HP", "offsetFt": 0.0}, "years": 9, "firstYear": 2011},
 }
 
 # Directory rows (LakeDirectory, 2026-12-16 snapshot) of lakes added after the October research directory. They have no NID, plan or context research.
@@ -61,6 +61,7 @@ FIXES = {
     "Lake Darling|ND": {
         "dropLive": ("nwps", "DARN8"), "history": [{"kind": "cwmsDaily", "office": "MVP", "series": DARLING}], "years": 8, "firstYear": 2018,
         "note": f"NWS DARN8 fallback dropped (+1.06 ft, another datum); history was USGS 05115500, which stopped in 2022, now the live dam series [{SOURCE}]"},
+    "Tygart Lake|WV": {"years": 7, "firstYear": 2019, "note": f"7 complete years (2018 has 324 days, under 329); the October row said 8 [{SOURCE}]"},
 }
 
 
@@ -110,8 +111,8 @@ def build() -> dict:
             assert rec is not None, why
         fix = FIXES.get(lake)
         if fix:
-            rec["live"] = [r for r in rec["live"] if (r["provider"], r["station"]) != fix["dropLive"]]
-            rec.update(history=fix["history"], historyCompleteYears=fix["years"], historyFirstYear=fix["firstYear"], historyNotes=rec["historyNotes"] + [fix["note"]])
+            rec["live"] = [r for r in rec["live"] if (r["provider"], r["station"]) != fix.get("dropLive")]
+            rec.update(history=fix.get("history", rec["history"]), historyCompleteYears=fix["years"], historyFirstYear=fix["firstYear"], historyNotes=rec["historyNotes"] + [fix["note"]])
         assert not any("confidential" in json.dumps(x).lower() for x in rec["live"] + rec["history"]), lake
         rec["verification"]["batch3Check"] = evidence(c)
         records.append(rec)

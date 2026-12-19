@@ -46,6 +46,10 @@ class Batch3Draft(unittest.TestCase):
         self.assertNotIn("batch3", open(GENERATOR).read())
         self.assertTrue(all(r["status"] == "MACHINE_VERIFIED" for r in self.recs.values()))
 
+    def test_history_years_are_the_checked_ones(self):
+        for k, r in self.recs.items():
+            self.assertEqual(str(r["historyCompleteYears"]), self.checks[k]["historyCompleteYears"], k)
+
     def test_no_lake_or_gauge_is_already_bound(self):
         bound = [r for f in ("bindings.proposed.v1.json", "bindings.batch2.v1.json") for r in json.load(open(os.path.join(DATA, f)))["bindings"]]
         self.assertEqual(set(self.recs) & {r["lakeId"] for r in bound}, set())

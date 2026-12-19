@@ -648,7 +648,7 @@
    ],
    "historyCompleteYears": 9,
    "historyClass": "SUFFICIENT",
-   "historyFirstYear": null,
+   "historyFirstYear": 2011,
    "historyBasis": "batch3",
    "historyNotes": [],
    "plan": null,
@@ -1269,11 +1269,13 @@
      "series": "Tygart-Lake.Elev.Inst.1Hour.0.OBS"
     }
    ],
-   "historyCompleteYears": 8,
+   "historyCompleteYears": 7,
    "historyClass": "SUFFICIENT",
-   "historyFirstYear": 2018,
+   "historyFirstYear": 2019,
    "historyBasis": "base",
-   "historyNotes": [],
+   "historyNotes": [
+    "7 complete years (2018 has 324 days, under 329); the October row said 8 [2026-12-19 batch 3 re-check (Sector_Ops #51 comment 7866415789)]"
+   ],
    "plan": {
     "matchedProject": "LRP:Tygart | Tygart Lake",
     "matchBasis": "nid,sameStation,name,geo<=5km",
