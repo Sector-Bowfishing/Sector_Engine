@@ -170,7 +170,7 @@ def failed_routes(status_doc, texts, **kw):
     """One failed and one good cycle; log entries come back newest first, as orderBy asks."""
     r = {"/executions/bad1/tasks": (200, {"tasks": []}), "/executions/bad1": (200, status_doc)}
     r.update(routes([ex("bad1", "2026-11-10T06:50:00Z", ok=False), ex("good1", "2026-11-10T05:50:00Z")], **kw))
-    r["entries:list"] = (200, {"entries": [{"textPayload": t} for t in reversed(texts)]})
+    r["entries:list"] = (200, {"entries": [{"textPayload": t, "logName": f"projects/p/logs/run.googleapis.com%2F{'varlog%2Fsystem' if 'emory limit' in t else 'stdout'}"} for t in reversed(texts)]})
     return r
 
 
@@ -190,13 +190,46 @@ def test_report_says_a_failed_cycle_was_killed_for_memory_and_where():
 def test_log_reasons_name_the_exception_in_one_entry_or_many_and_never_its_message():
     tb = ['Traceback (most recent call last):', '  File "/app/orchestrate.py", line 1189, in <module>', '    sys.exit(main(token="ya29.SECRET"))',
           '  File "/app/sector_brain_platform/rtdb.py", line 120, in __call__', "sector_brain_platform.rtdb.BrainRtdbError: GET https://x?access_token=ya29.SECRET"]
-    for texts in (tb, ["\n".join(tb)]):
-        assert S.log_reasons(texts) == ["exception BrainRtdbError at rtdb.py:120 in __call__ (last one logged; it may have been handled)"]
+    want = ["exception BrainRtdbError at rtdb.py:120 in __call__ (last one logged; it may have been handled)"]
+    later = ["SecretTokenError leaked", "JohnSmithException: hi", "OtherError: handled echo"]        # message lines / later log lines: never searched
+    for texts in (tb, ["\n".join(tb)], tb + later, ["\n".join(tb + later)]):
+        assert S.log_reasons(own(*texts)) == want
+    assert S.log_reasons(own(*tb[:-1], "something odd", "SecretTokenError: x"))[0].startswith("exception (class not recognised) at rtdb.py:120")
 
 
-def test_log_reasons_name_a_failed_brain_without_its_tail():
-    assert S.log_reasons(["✗ weather-brain [SCHEDULE] exit code 1 user@example.com terminated on signal 9"]) == ["Brain weather-brain [SCHEDULE] failed"]
-    assert S.log_reasons(["✗ user@example.com did something"]) == []
+def own(*texts):
+    return [(t, False) for t in texts]
+
+
+def test_a_failed_brains_output_is_never_the_cycles_cause():
+    tail = own("✗ clarity-brain [SCHEDULE] e_tile user@example.com terminated on signal 9", "Memory limit of 512 MiB exceeded with 520 MiB used",
+               "The child was terminated on signal 9", S.TRACEBACK, '  File "/app/run.py", line 77, in main', "ValueError: bad tile")
+    assert S.log_reasons(tail) == ["Brain clarity-brain [SCHEDULE] failed"]
+    after = own(phase("execute"), S.TRACEBACK, '  File "/app/orchestrate.py", line 9, in main', "KeyError: 'x'")
+    assert S.log_reasons(tail + after)[1].startswith("exception KeyError at orchestrate.py:9 in main")
+    assert S.log_reasons(own("✗ user@example.com did something")) == []
+
+
+def test_malformed_answers_never_stop_the_report():
+    deep = "[cycle-profile] phase {" + '"a":[' * 100000 + "}"
+    bad_log = [{"entries": [None]}, {"entries": 4}, [1], {"entries": {"a": 1}},
+               {"entries": [{"textPayload": t} for t in (deep, phase("plan", selfPeakMiB=10 ** 400), '[cycle-profile] phase {"phase":5}', '[cycle-profile] phase {"phase":null}')]}]
+    bad_status = [[1], "x", {"conditions": ["x"]}, {"conditions": 5}, {"lastAttemptResult": [1]}]
+    bad_tasks = [[1], {"tasks": [None]}, {"tasks": 3}, {"tasks": [{"lastAttemptResult": {"status": "x"}}]}]
+    for frag, docs in (("entries:list", bad_log), ("/executions/bad1", bad_status), ("/executions/bad1/tasks", bad_tasks)):
+        for doc in docs:
+            r = failed_routes({}, [])
+            r[frag] = (200, doc)
+            code, text = run(["report"], Fake(r))
+            assert code == 0 and "Engine serving revision: sector-engine-00056-9s2" in text and ("bad1 (real) failed" in text or "bad1: explanation failed" in text)
+
+    class Reset(Fake):
+        def __call__(self, url, body=None):
+            if "/executions/bad1" in url:
+                raise ConnectionResetError("secret detail")
+            return super().__call__(url, body)
+    code, text = run(["report"], Reset(failed_routes({}, [])))
+    assert code == 0 and "bad1: explanation failed (ConnectionResetError)" in text and "secret" not in text
 
 
 def test_status_reasons_and_profile_rows_drop_anything_unrecognised():
