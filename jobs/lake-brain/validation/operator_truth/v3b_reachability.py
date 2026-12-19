@@ -96,14 +96,16 @@ def _v1(strata: collections.Counter) -> bool:
     return sum(strata.values()) >= V1_MIN_SCORED and sum(v >= V1_STRATUM_N for v in strata.values()) >= V1_MIN_STRATA
 
 
-def ceiling(rules: dict, lakes: list[dict], value_only: bool, evidence: bool) -> dict:
+def ceiling(rules: dict, lakes: list[dict], value_only: bool, evidence: bool, candidates: tuple = ("usgs", "cwms"),
+            located: tuple = LOCATABLE) -> dict:
+    """`candidates`: the providers a second gauge may come from. `located`: the providers whose bound gauges have known coordinates."""
     strata = {t: collections.Counter() for t in TIERS}
     compared = compared_agencies()
     for t in lakes:
         bound = [primary(t)] if value_only else t["bound"]
-        coords = {(b["provider"], b.get("station"), b.get("series")): (40.0, -100.0) for b in bound if b["provider"] in LOCATABLE}
+        coords = {(b["provider"], b.get("station"), b.get("series")): (40.0, -100.0) for b in bound if b["provider"] in located}
         got = {LGC.independence(rules, c, bound, coords, evidence_for(rules, bound, c) if evidence else {}, {})["tier"]
-               for c in (ideal("usgs"), ideal("cwms")) if c["provider"] != compared.get(t["lakeId"])}
+               for c in map(ideal, candidates) if c["provider"] != compared.get(t["lakeId"])}
         best = next((x for x in TIERS if x in got), None)
         if best:
             strata[best][primary(t)["provider"]] += 1
@@ -130,6 +132,9 @@ def report() -> dict:
         "C_noExceptionProven": ceiling(rules, strict, value_only=True, evidence=True),
         "D_asCAndRevResolvedByEvidence": ceiling(rev_ok, lakes, value_only=True, evidence=True),
         "D_noExceptionProven": ceiling(rev_ok, strict, value_only=True, evidence=True),
+        # cwms-data.usace.army.mil's robots.txt disallows /cwms-data/catalog/, where both the CWMS candidates and the bound CWMS gauges' coordinates come from
+        "E_usgsCandidatesOnly": ceiling(rules, lakes, value_only=True, evidence=True, candidates=("usgs",)),
+        "E_noCwmsCatalogAtAll": ceiling(rules, lakes, value_only=True, evidence=True, candidates=("usgs",), located=("usgs",)),
     }
 
 

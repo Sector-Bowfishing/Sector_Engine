@@ -32,6 +32,13 @@ rows:
 | **C, if no site datum or fallback source can be shown** | **50** | **46** | usgs 35, cwms 8, a2w 7 | Yes, but barely |
 | D. C, and evidence may also resolve a `-rev` CWMS series | 139 | 123 | usgs 61, cwms 41, a2w 37 | Yes, on paper |
 | D, if no site datum or fallback source can be shown | 76 | 67 | usgs 35, cwms 19, a2w 22 | Yes, on paper |
+| E. C, but second gauges from USGS only | 76 | 16 | usgs 60, cwms 12, a2w 4 | **No** |
+| E, and no coordinates for bound CWMS gauges | 60 | 0 | usgs 60 | **No** |
+
+**Added 2026-12-19: without the CWMS catalog, v3b cannot reach a verdict.** Census run 2 stopped because `cwms-data.usace.army.mil`'s robots.txt
+disallows `/cwms-data/catalog/` (#51 comment 7841412935). That catalog is the only source here for CWMS second gauges, and for the coordinates of bound CWMS
+gauges. Without it at most 16 lakes can have cross-agency truth (0 if those coordinates cannot be read another way), against the 45 that V1 needs. The result would be `INCONCLUSIVE` before any level is read. Cases C and D assume
+the catalog may be read. The level readings themselves (`/cwms-data/timeseries?...`) are not disallowed: the rule there is `/cwms-data/timeseries/`.
 
 **`INCONCLUSIVE` is the likely result.** v3b needs 45 cross-agency lakes. Case C allows 46 if no site record names a missing datum and no fallback's
 source gauge can be shown (rules 4.5 and 4.6), and at most 86 if all can. Every one also needs a real second gauge and proof of who owns a CWMS gauge,
@@ -169,7 +176,8 @@ Lake research folder only. The runner proposes no status change by itself. No bi
 
 1. ~~Michael answers section 10.~~ Done 2026-12-17.
 2. ~~Commit the evidence search procedure (section 5).~~ Done. Census run 2 is registered as `LGC-2026-12-18.1`
-   (`docs/brains/lake-gauge-census/`). Next: run it on the Mac mini.
+   (`docs/brains/lake-gauge-census/`). It stopped at its controls step on 2026-12-18 and searched no lake (section 1, case E). Next: Michael's decision on
+   the CWMS catalog, then a new census registration. The scripts below are pinned to run 2's id and need the matching change.
 3. ~~Write the freeze script.~~ Done, before run 2 started: `freeze_v3b.py`. Its `metadata` step looks up the bound gauges' coordinates and datum
    (metadata only; the census records them only for bound gauges it rediscovers), `worklists` writes the two lists of section 5's procedure, and
    `freeze` applies section 4. Where section 4 leaves a case open, the choice made is listed in the script's `OPEN_CASES`, which every frozen

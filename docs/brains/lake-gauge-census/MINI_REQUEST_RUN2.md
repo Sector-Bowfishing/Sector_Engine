@@ -1,5 +1,7 @@
 # Mac mini request: lake gauge census run 2 (LGC-2026-12-18.1)
 
+> **Finished: do not run.** `controls` exited 3 on 2026-12-18 and this rules id is closed (Sector_Ops #51 comment 7841412935).
+
 > Steps 0 and 1 were done on 2026-12-18 ([result](https://github.com/Sector-Bowfishing/Sector_Engine/pull/334#issuecomment-7830229118)). Start at step 2.
 
 Read-only, metadata only. Approvals: Sector_Ops #51, Owner approvals of 2026-12-16 (comment 7787510262) and 2026-12-17 (comment 7823195955).
