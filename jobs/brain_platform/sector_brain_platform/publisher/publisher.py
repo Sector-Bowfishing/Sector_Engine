@@ -155,7 +155,7 @@ class ShadowPublisher:
         gens = {k: self.history.head_generation(producer, k[0], k[1]) for k in heads}
         prior = [h for h in heads.values() if h]
         if prior:
-            base["previousPublishId"] = max(prior, key=lambda h: (h.get("evaluatedAt", ""), h["publishId"]))["publishId"]
+            base["previousPublishId"] = max(prior, key=V.head_order)["publishId"]
         sec_info, changed = [], []
         for sec in parsed.sections:
             h = heads[(sec.schema_id, sec.scope)]

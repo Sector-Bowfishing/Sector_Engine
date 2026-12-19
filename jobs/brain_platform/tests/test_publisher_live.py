@@ -249,6 +249,55 @@ def test_a_newer_publication_that_lands_while_this_one_is_prepared_is_not_overwr
     assert r.rtdb.get(f"lakes/{LAKE_A}/states/wind")["windMS"] == 3.0
 
 
+REGISTRY_ONLY = [lake_section(), registry_section(status="SHADOW"), source_section()]
+LAKE_AND_REGISTRY = [lake_section(speed=3.0), registry_section(status="SHADOW"), source_section()]
+
+
+@pytest.mark.parametrize("sections", [REGISTRY_ONLY, LAKE_AND_REGISTRY], ids=["only-a-section-unchanged-here", "both"])
+@pytest.mark.parametrize("read", range(3))
+def test_a_run_judged_on_an_old_baseline_waits_instead_of_publishing(monkeypatch, sections, read):
+    """A newer run lands after this one's evaluation, before each of its three head reads in turn."""
+    r = Rig()
+    r.publish_first(bundle(n=1))
+    later(r)
+    stale, newer = r.ref(changed(2, 30, 2.0)), r.ref(bundle(n=3, minutes=60, sections=sections))
+    real, seen = r.history.head, {"n": 0}
+
+    def head(*a, **kw):
+        seen["n"] += 1
+        if seen["n"] == read + 1:
+            assert r.live.publish(newer).result is LiveResult.PUBLISHED
+        return real(*a, **kw)
+    monkeypatch.setattr(r.history, "head", head)
+    records = len(r.history.records("wind"))
+    out = r.live.publish(stale)
+    speed = r.rtdb.get(f"lakes/{LAKE_A}/states/wind")["windMS"]
+    assert seen["n"] > read and speed == sections[0]["mutations"][0]["value"]["windMS"]        # the newer run's data stands
+    assert out.result in (LiveResult.LOCK_BUSY, LiveResult.PRECONDITION_FAILED) and r.rtdb.get(PUB)["artifactId"] == newer.artifact_id
+    if out.result is LiveResult.LOCK_BUSY:
+        assert len(r.history.records("wind")) == records + 1                                  # only the newer run's: the request waits, nothing halts
+    later(r, 3600)
+    assert r.live.publish(r.ref(bundle(n=4, minutes=90, sections=[lake_section(speed=5.0), registry_section(status="SHADOW"), source_section()]))).result is LiveResult.PUBLISHED
+
+
+def test_a_run_overtaken_by_another_publishing_the_same_artifact_waits(monkeypatch):
+    r = Rig()
+    r.publish_first(bundle(n=1))
+    later(r)
+    ref, real, state = r.ref(changed(2, 30, 2.0)), r.live._shadow.evaluate_reference, {"done": False}
+
+    def evaluate(x):
+        res = real(x)
+        if not state["done"]:
+            state["done"] = True
+            assert r.live.publish(ref).result is LiveResult.PUBLISHED
+        return res
+    monkeypatch.setattr(r.live._shadow, "evaluate_reference", evaluate)
+    calls = r.rtdb.calls
+    assert r.live.publish(ref).result is LiveResult.LOCK_BUSY and r.rtdb.calls == calls + 1    # published once
+    assert r.live.publish(ref).result is LiveResult.SKIP
+
+
 def test_a_new_section_is_still_compared_with_what_its_acknowledgement_saw():
     r = Rig()
     r.publish_first(bundle(n=1))

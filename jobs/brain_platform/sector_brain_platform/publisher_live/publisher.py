@@ -22,7 +22,7 @@ from ..publisher.plan import rtdb_record
 from ..publisher.refs import ArtifactRef, artifact_location
 from ..publisher.registry import Registry
 from ..publisher.storage import PreconditionFailed
-from ..publisher.validate import parse_time
+from ..publisher.validate import head_order
 from . import apply as AP
 from . import baseline as BL
 from . import locks as LK
@@ -31,7 +31,6 @@ from .model import (COMPLETE, LIVE_LIFECYCLES, LIVE_MODE, LiveError, LiveResult,
 from .security_model import assert_publisher_keys
 
 DEFAULT_MAX_UPDATE_BYTES = 4 * 1024 * 1024
-_EPOCH = dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc)
 
 
 def _live_sections(sections):
@@ -134,8 +133,13 @@ class LivePublisher:
         brain, plan = rec["brainId"], res.plan
         pub_key = plan.publication_key
         changed = [s for s in rec["sections"] if s["result"] == "SHADOW"]
-        heads = {(s["artifactSchema"], s["scope"]): self.history.head(brain, s["artifactSchema"], s["scope"]) for s in changed}
-        unchanged_heads = [self.history.head(brain, s["artifactSchema"], s["scope"]) for s in rec["sections"] if s["result"] != "SHADOW"]
+        all_heads = {(s["artifactSchema"], s["scope"]): self.history.head(brain, s["artifactSchema"], s["scope"]) for s in rec["sections"]}
+        for s in rec["sections"]:
+            h = all_heads[(s["artifactSchema"], s["scope"])]
+            if (h["publishId"] if h and h.get("live") else None) != s.get("previousPublishId"):
+                # another run published since the evaluation: what is changed, unchanged or older was judged on an old baseline. No record, so the request waits for the next pass
+                return LivePublishResult(LiveResult.LOCK_BUSY, rec, detail=f"{s['artifactSchema']}/{s['scope']}: another run published while this one was prepared; it is judged again next time")
+        heads = {(s["artifactSchema"], s["scope"]): all_heads[(s["artifactSchema"], s["scope"])] for s in changed}
         store = self.history.store
         for (schema, scope), h in heads.items():
             if not BL.is_reconciled(store, brain, schema, scope, h):
@@ -150,7 +154,7 @@ class LivePublisher:
             assert_publisher_keys(brain, updates)
         except PermissionError as e:
             return LivePublishResult(LiveResult.REJECTED, rec, codes=["PATH_NOT_AUTHORIZED"], detail=str(e))
-        expected_prev = self._expected_previous(brain, changed, heads, unchanged_heads)
+        expected_prev = self._expected_previous(brain, changed, all_heads)
         out = LivePublishResult(LiveResult.PUBLISHED, live_rec, updates, mode="SINGLE" if len(AP.canonical_bytes(updates)) <= self.max_update_bytes else "CHUNKED")
         if not apply:
             return out
@@ -161,13 +165,12 @@ class LivePublisher:
         return self._commit(brain=brain, updates=updates, pub_key=pub_key, rec_full={**live_rec, "pathSha256": rec.get("pathSha256"), "headGenerations": {f"{k[0]}/{k[1]}": g for k, g in gens.items()}},
                             pointers=pointers, gens=gens, expected_prev=expected_prev, new_artifact_id=rec["artifactId"], now=now, result_ok=LiveResult.PUBLISHED, mode=out.mode)
 
-    def _expected_previous(self, brain, changed, heads, unchanged_heads):
+    def _expected_previous(self, brain, changed, all_heads):
         """The artifactId live `publication` must currently show: the newest live head's artifact, or (first live publish of the changed sections) what the baseline
-        acknowledgement saw. `publication` names the LAST publication, whichever sections it changed, so the artifact's unchanged sections count too.
-        evaluatedAt has whole seconds: publications within one second are ordered by when their artifacts were generated."""
-        if any(h and h.get("live") for h in heads.values()):
-            live_heads = [h for h in (*heads.values(), *unchanged_heads) if h and h.get("live")]
-            return max(live_heads, key=lambda h: (h.get("evaluatedAt", ""), parse_time(h.get("generatedAt")) or _EPOCH, h["publishId"]))["artifactId"]
+        acknowledgement saw. `publication` names the LAST publication, whichever sections it changed, so the artifact's unchanged sections count too."""
+        live = {k: h for k, h in all_heads.items() if h and h.get("live")}
+        if any((s["artifactSchema"], s["scope"]) in live for s in changed):
+            return max(live.values(), key=head_order)["artifactId"]
         for s in changed:
             ack = BL.acknowledgement(self.history.store, brain, s["artifactSchema"], s["scope"])
             if ack:

@@ -20,8 +20,8 @@ When a changed section already has a live head, the expected record is the newes
 | Choice | Why |
 |---|---|
 | Only the new artifact's sections count, so one that leaves out the last published section is still refused, as before | Accepting it would let a later rollback restore an older publication than the one just before it (review round 1) |
-| The heads are read at the same point as before | Reading them later let an older artifact replace a newer one when two Publisher runs overlap (review round 1) |
-| Two publications in the same second are ordered by when their artifacts were generated, then by id | Head times have whole seconds and ids are random. With more heads counted, a tie could otherwise pick the wrong one |
+| If any of the artifact's heads moved since it was evaluated, the Publisher answers `LOCK_BUSY` and writes nothing | Another run published meanwhile, so what is changed or older was judged on an old baseline (review rounds 1 and 2). No record is written, so the request waits for the next pass and nothing halts. This also closes a case already on main, where the older artifact replaced the newer one |
+| Two publications in the same second are ordered by when their artifacts were generated, then by id. A record's `previousPublishId`, which a rollback uses, follows the same order | Head times have whole seconds and ids are random. With more heads counted, a tie could otherwise pick the wrong one |
 | The acknowledgement rule for a section's first publication is unchanged | It is the owner's review of what was live |
 
 `publisher_unlock.py` is unchanged: its rehearsal runs the deployed Publisher's own code. Its last check keeps its own ordering, without the same-second rule, so for such a pair it may refuse an unlock. One of its tests used this bug as its example of a failing publish; it now uses a bad read-back.
@@ -33,12 +33,15 @@ Whether this ever happened in production: no store or database was read. Tested 
 One small read for each unchanged section, per publication; none for a skip.
 
 ## Limits left (found in review)
-- An artifact that leaves out the last published section is still refused, and the watchdog then halts every Brain. The Wind, Clarity and flat builders leave a section out when it has nothing to write.
+- An artifact that leaves out the last published section is still refused, and the watchdog then halts every Brain. The Wind, Clarity, Fish and flat builders leave a section out when it has nothing to write.
 - If the Publisher's clock goes back by more than the gap between two publications, a rarely changing section can stay "newest" and later publications are refused. Before, only a Brain whose
   changed sections included that one was affected.
 - Already on main: if a head write fails with a storage error after a verified publish, nothing is quarantined and a later publish can skip a section wrongly. In one case (the next artifact
   changes only other sections) the old check happened to refuse; now it publishes.
-- Already on main: a run that finishes between this one's evaluation and its head read can be overwritten by older data. The window is unchanged.
+- If two artifacts are published in the same second and the second was generated earlier, the next one can still be refused.
 
 ## Review
 Round 1 (878b8c6e): NOT CLEAN, two medium, five low. That version listed every head of the Brain, later in the run. It was narrowed as described above.
+
+Round 2 (ca174578): NOT CLEAN, two medium, two low. An overlapping run that changed only a section held unchanged here could still be overwritten, and this record said otherwise. Fixed with the
+`LOCK_BUSY` rule above; the rollback target now uses the same order too.
