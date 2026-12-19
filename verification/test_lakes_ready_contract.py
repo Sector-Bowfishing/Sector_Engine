@@ -130,7 +130,7 @@ def test_contract_1_x_is_additive_over_1_0():
         assert (FIELDS[p]["type"], FIELDS[p]["required"]) == (t, req), p
     # New keys the Engine always sends (directoryId, brainKey, a ready layer's value) are required: adding a response key is
     # additive for a client that ignores unknown keys.
-    assert CONTRACT["version"] == "1.2.0" and GOLDEN["version"] == 1
+    assert CONTRACT["version"] == "1.3.0" and GOLDEN["version"] == 1
 
 
 def test_contract_1_2_is_additive_over_1_1():
@@ -145,7 +145,7 @@ def test_contract_1_2_is_additive_over_1_1():
     new = {p for p in FIELDS if p.startswith("lakes[].layers.wind")}
     assert new == {"lakes[].layers.wind", *(f"lakes[].layers.wind.{k}" for k in ("status", "asOf", "speedMph", "fromDeg", "hourly")),
                    *(f"lakes[].layers.wind.hourly[].{k}" for k in ("time", "speedMph", "fromDeg"))}
-    assert [r["version"] for r in CONTRACT["revisions"]] == ["1.0.0", "1.1.0", "1.2.0"]
+    assert [r["version"] for r in CONTRACT["revisions"]] == ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
 
 
 def test_validator_catches_breaking_changes():
@@ -200,3 +200,11 @@ def test_contract_paths_are_well_formed():
 def test_conditions_goldens_do_not_pick_up_this_golden():
     """The /conditions golden loaders glob <dir>/*.json; this golden sits at the top level so it is not one of them."""
     assert all("lakes-ready" not in str(f) for f in (ROOT / "verification/fixtures/phone-contract").glob("*/*.json"))
+
+
+def test_a_failed_read_is_503_and_never_an_empty_list():
+    """1.3.0 (Sector_Ops #51 comment 7874261060): the apps read an empty list as "no lakes", so a failed read must not be one."""
+    assert set(CONTRACT["httpStatuses"]) == {"200", "404", "503"}
+    server = (ROOT / "Sources/SectorEngineServer/main.swift").read_text()
+    assert "case .unavailable: return Response(status: .serviceUnavailable)" in server
+    assert "case .off: return Response(status: .notFound)" in server

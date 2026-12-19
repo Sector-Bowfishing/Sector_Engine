@@ -131,8 +131,8 @@ final class LakesReadyAPITests: XCTestCase {
     func run(_ reader: BrainOutputReader?, config: LakesReadyConfig = on, level: LakeLevelEligibility = levelOn,
              extents: [String: ReadyLakeExtent] = LakesReadyAPITests.extents,
              wind: [String: LakeWindForecast] = [:]) async -> LakesReadyResponse? {
-        await LakesReadyAPI.response(config: config, reader: reader, extents: extents, wind: wind, levelEligibility: level,
-                                     now: Self.now)
+        await LakesReadyAPI.answer(config: config, reader: reader, extents: extents, wind: wind, levelEligibility: level,
+                                   now: Self.now).response
     }
 
     // MARK: flag
@@ -161,8 +161,8 @@ final class LakesReadyAPITests: XCTestCase {
         XCTAssertEqual(json, #"{"generatedAt":"2026-11-10T15:30:00Z","lakes":[],"version":1}"#)
     }
 
-    func testNoCopiesAFailedReadOrJunkAreAnEmptyList() async throws {
-        for reader: BrainOutputReader in [Recording([:]), Failing(), Recording(["customer/lakes": "[1,2]"]),
+    func testNoCopiesAreAnEmptyList() async throws {
+        for reader: BrainOutputReader in [Recording([:]), Recording(["customer/lakes": "{}"]),
                                           Recording(["customer/lakes": "{\"k\":\"not an object\"}"])] {
             let got = await run(reader)
 
@@ -170,6 +170,28 @@ final class LakesReadyAPITests: XCTestCase {
             XCTAssertEqual(out.lakes, [])
             XCTAssertEqual(out.version, 1)
         }
+    }
+
+    func testAFailedOrDamagedReadIsUnavailableNeverAnEmptyList() async {
+        for reader: BrainOutputReader in [Failing(), Recording(["customer/lakes": "[1,2]"]),
+                                          Recording(["customer/lakes": "{\"Berlin_Lake_OH\": {\"clar"])] {
+            let direct = await LakesReadyAPI.answer(config: Self.on, reader: reader, levelEligibility: Self.levelOn, now: Self.now)
+            XCTAssertEqual(direct, .unavailable)
+            let served = await LakesReadyAPI.answer(config: Self.on, cache: LakesReadySnapshotCache(reader: reader),
+                                                    levelEligibility: Self.levelOn, now: Self.now)
+            XCTAssertEqual(served, .unavailable)
+        }
+    }
+
+    func testOffAndNoReaderAreNotFailures() async {
+        let off = await LakesReadyAPI.answer(config: LakesReadyConfig(enabled: false), cache: LakesReadySnapshotCache(reader: Failing()),
+                                             now: Self.now)
+        XCTAssertEqual(off, .off)
+        let empty = LakesReadyAnswer.lakes(LakesReadyResponse(version: 1, generatedAt: "2026-11-10T15:30:00Z", lakes: []))
+        let noReader = await LakesReadyAPI.answer(config: Self.on, cache: nil, now: Self.now)
+        XCTAssertEqual(noReader, empty)
+        let noCopies = await LakesReadyAPI.answer(config: Self.on, cache: LakesReadySnapshotCache(reader: Recording([:])), now: Self.now)
+        XCTAssertEqual(noCopies, empty)
     }
 
     // MARK: statuses and freshness
@@ -405,8 +427,8 @@ final class LakesReadyAPITests: XCTestCase {
         let snapshots = LakesReadySnapshotCache(reader: base)
         let extents = LakeRegistryExtentCache(url: URL(string: "https://example.invalid/x")!,
                                               fetch: { _ in Data(LakesReadyAPITests.registryIndex.utf8) })
-        let got = await LakesReadyAPI.response(config: Self.on, cache: snapshots, extents: extents, levelEligibility: Self.levelOn,
-                                               now: Self.now)
+        let got = await LakesReadyAPI.answer(config: Self.on, cache: snapshots, extents: extents, levelEligibility: Self.levelOn,
+                                             now: Self.now).response
         let direct = await run(Recording(["customer/lakes": Self.subtree]))
         XCTAssertEqual(got, direct)
         XCTAssertEqual(base.paths, ["customer/lakes"])
@@ -415,8 +437,8 @@ final class LakesReadyAPITests: XCTestCase {
     func testFlagOffFetchesNoRegistry() async {
         let f = Fetches()
         let extents = LakeRegistryExtentCache(url: URL(string: "https://example.invalid/x")!, fetch: { try f.next($0) })
-        let out = await LakesReadyAPI.response(config: LakesReadyConfig(enabled: false), cache: nil, extents: extents, now: Self.now)
-        XCTAssertNil(out)
+        let out = await LakesReadyAPI.answer(config: LakesReadyConfig(enabled: false), cache: nil, extents: extents, now: Self.now)
+        XCTAssertEqual(out, .off)
         XCTAssertEqual(f.urls, [])
     }
 
@@ -448,9 +470,9 @@ final class LakesReadyAPITests: XCTestCase {
         let clock = Clock()
         let base = Recording(["customer/lakes": Self.subtree])
         let cache = LakesReadySnapshotCache(reader: base, ttl: 60, clock: { clock.t })
-        let a = await LakesReadyAPI.response(config: Self.on, cache: cache, levelEligibility: Self.levelOn, now: Self.now)
-        let b = await LakesReadyAPI.response(config: Self.on, cache: cache, levelEligibility: Self.levelOn, now: Self.now)
-        XCTAssertEqual(a?.lakes.count, 3)
+        let a = await LakesReadyAPI.answer(config: Self.on, cache: cache, levelEligibility: Self.levelOn, now: Self.now)
+        let b = await LakesReadyAPI.answer(config: Self.on, cache: cache, levelEligibility: Self.levelOn, now: Self.now)
+        XCTAssertEqual(a.response?.lakes.count, 3)
         XCTAssertEqual(a, b)
         XCTAssertEqual(base.paths, ["customer/lakes"])
         clock.t = clock.t.addingTimeInterval(61)
@@ -462,15 +484,16 @@ final class LakesReadyAPITests: XCTestCase {
         let clock = Clock()
         let flaky = Flaky()
         let cache = LakesReadySnapshotCache(reader: flaky, ttl: 60, failureTTL: 5, clock: { clock.t })
-        let failed = await LakesReadyAPI.response(config: Self.on, cache: cache, levelEligibility: Self.levelOn, now: Self.now)
-        XCTAssertEqual(failed?.lakes, [], "a failed read is an empty list")
+        let failed = await LakesReadyAPI.answer(config: Self.on, cache: cache, levelEligibility: Self.levelOn, now: Self.now)
+        XCTAssertEqual(failed, .unavailable)
         flaky.setFailing(false)
         clock.t = clock.t.addingTimeInterval(2)
-        _ = await cache.snapshot()
+        let still = await LakesReadyAPI.answer(config: Self.on, cache: cache, levelEligibility: Self.levelOn, now: Self.now)
+        XCTAssertEqual(still, .unavailable, "the kept failure answers 503 too, never an empty list")
         XCTAssertEqual(flaky.reads, 1, "within the failure TTL no new read is started")
         clock.t = clock.t.addingTimeInterval(4)
-        let ok = await LakesReadyAPI.response(config: Self.on, cache: cache, levelEligibility: Self.levelOn, now: Self.now)
-        XCTAssertEqual(ok?.lakes.count, 3, "after the failure TTL, well inside the 60 s TTL, the next request reads again")
+        let ok = await LakesReadyAPI.answer(config: Self.on, cache: cache, levelEligibility: Self.levelOn, now: Self.now)
+        XCTAssertEqual(ok.response?.lakes.count, 3, "after the failure TTL, well inside the 60 s TTL, the next request reads again")
         XCTAssertEqual(flaky.reads, 2)
     }
 
@@ -493,8 +516,8 @@ final class LakesReadyAPITests: XCTestCase {
         let counts = await withTaskGroup(of: Int.self) { group -> [Int] in
             for _ in 0..<8 {
                 group.addTask {
-                    await LakesReadyAPI.response(config: Self.on, cache: cache, levelEligibility: Self.levelOn, now: Self.now)?
-                        .lakes.count ?? -1
+                    await LakesReadyAPI.answer(config: Self.on, cache: cache, levelEligibility: Self.levelOn, now: Self.now)
+                        .response?.lakes.count ?? -1
                 }
             }
             var out: [Int] = []
@@ -515,8 +538,8 @@ final class LakesReadyAPITests: XCTestCase {
     func testFlagOffWithACacheReadsNothing() async {
         let base = Recording(["customer/lakes": Self.subtree])
         let cache = LakesReadySnapshotCache(reader: base)
-        let out = await LakesReadyAPI.response(config: LakesReadyConfig(enabled: false), cache: cache, now: Self.now)
-        XCTAssertNil(out)
+        let out = await LakesReadyAPI.answer(config: LakesReadyConfig(enabled: false), cache: cache, now: Self.now)
+        XCTAssertEqual(out, .off)
         XCTAssertEqual(base.paths, [])
     }
 

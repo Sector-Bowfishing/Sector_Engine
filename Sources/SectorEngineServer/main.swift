@@ -174,7 +174,8 @@ if lakeLevelEligibility.enabled {
 // exposes no new endpoint (404, as /lake/level). Even then it fails closed: it
 // reads only the Publisher's CUSTOMER-lane copies through the configured reader
 // (SECTOR_BRAIN_OUTPUT_READER; none by default), and with no reader or no fresh
-// copy it answers 200 with an empty list.
+// copy it answers 200 with an empty list. When the read itself fails it answers
+// 503, so an app keeps the list it has instead of showing "no lakes".
 let lakesReadyConfig = LakesReadyConfig.fromEnvironment()
 if lakesReadyConfig.enabled {
     // The whole customer/lakes subtree in one read: a longer bound than one small copy's.
@@ -184,11 +185,12 @@ if lakesReadyConfig.enabled {
     // Each listed lake's wind (#158): the Engine's Open-Meteo forecast at the lake's point, labeled ESTIMATE (LakeWind.swift).
     let winds = LakeWindCache()
     router.get("lakes/ready") { _, _ -> Response in
-        guard let body = await LakesReadyAPI.response(config: lakesReadyConfig, cache: cache, extents: extents, winds: winds,
-                                                      levelEligibility: lakeLevelEligibility) else {
-            return Response(status: .notFound)
+        switch await LakesReadyAPI.answer(config: lakesReadyConfig, cache: cache, extents: extents, winds: winds,
+                                          levelEligibility: lakeLevelEligibility) {
+        case .off: return Response(status: .notFound)
+        case .unavailable: return Response(status: .serviceUnavailable)
+        case .lakes(let body): return jsonResponse(body)
         }
-        return jsonResponse(body)
     }
 }
 
