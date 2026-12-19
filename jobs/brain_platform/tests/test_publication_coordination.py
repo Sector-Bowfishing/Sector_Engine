@@ -311,6 +311,40 @@ def test_one_artifact_with_an_invalid_reference_is_recorded_and_the_rest_still_p
     assert co.reconcile(runs)["alreadyKnown"] == 2                                               # settled: not looked at again next cycle
 
 
+def raw(changes=None, drop=(), **top):
+    doc = wind_artifact(n=9)
+    doc["lineage"].update({"artifactId": AID, "executionId": NEW_RUN, **(changes or {})})
+    for f in drop:
+        del doc["lineage"][f]
+    return json.dumps({**doc, **top}, sort_keys=True, separators=(",", ":")).encode()
+
+
+BAD_DOCUMENTS = {
+    "no generatedAt": raw(drop=("generatedAt",)), "null generatedAt": raw({"generatedAt": None}), "int generatedAt": raw({"generatedAt": 7}), "list generatedAt": raw({"generatedAt": ["x"]}),
+    "list executionId": raw({"executionId": ["x"]}), "object executionId": raw({"executionId": {"a": 1}}), "int executionId": raw({"executionId": 7}), "no executionId": raw(drop=("executionId",)),
+    "malformed executionId": raw({"executionId": "run-1"}), "NaN": raw(pad=float("nan")), "lone surrogate": raw(pad="\ud800"), "deeply nested": b'{"lineage":' + b"[" * 200_000 + b"]" * 200_000 + b"}",
+    "not JSON": b"{", "not UTF-8": b"\xff\xfe\xfa", "empty": b"", "list lineage": b'{"lineage":["x"]}', "malformed id": raw({"artifactId": "nope"}), "no schema": raw(drop=("artifactSchema",)),
+}
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+@pytest.mark.parametrize("name", list(BAD_DOCUMENTS))
+def test_the_whole_stage_survives_one_malformed_artifact_on_every_cycle(name, dry_run, tmp_path):
+    """Through run_stage, over the same persisted ledger, with a new good artifact each cycle: every good run is collected whatever sits beside it."""
+    from sector_brain_platform.publication_stage import run_stage
+    r, _, _ = scripted_stack()
+    shadow, _, _ = make(store=r.store)
+    r.store.put(artifact_location("wind", AID), BAD_DOCUMENTS[name])
+    runs, ledger = [ex(NEW_RUN)], str(tmp_path / "ledger.json")
+    for n in (1, 2, 3):
+        good = json.loads(r.store.get(write(r, n=n, minutes=n).location))["lineage"]["executionId"]
+        runs.append(ex(good))
+        out = run_stage(store=r.store, ledger_path=ledger, executions=runs, shadow=shadow, clock=clock, dry_run=dry_run)
+        json.dumps(out, sort_keys=True)                                                         # --emit-publication-state writes exactly this
+        assert out["summary"]["brains"]["wind"]["produced"] >= n and good in out["outputChanged"]
+        assert out["summary"]["brains"]["wind"]["published"] == 0
+
+
 def test_shadowing_a_backlog_keeps_no_plans_so_memory_stays_flat():
     """A dry cycle's ledger starts empty, so it shadows the whole published history every time: the sink must not keep every plan."""
     import tracemalloc

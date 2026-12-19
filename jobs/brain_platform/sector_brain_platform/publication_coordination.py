@@ -163,8 +163,12 @@ class PublicationCoordinator:
             rec["artifact"] = {"state": "INVALID", "artifactId": ref.artifact_id, "location": ref.location, "problems": ["DIGEST_MISMATCH"], "expected": ref.sha256, "actual": sha256_ref(data)}
             rec["publication"].update(reason="ARTIFACT_DIGEST_MISMATCH")
             return self.ledger.put(rec)
-        art = json.loads(data)
-        if canonical_bytes(art) != data:                                         # a Brain's ArtifactWriter always stores canonical bytes; anything else was not sealed by it
+        try:
+            art = json.loads(data)
+            canonical = isinstance(art, dict) and canonical_bytes(art) == data
+        except (ValueError, TypeError, RecursionError):                          # not JSON, NaN or Infinity, a lone surrogate, or nested too deeply to read
+            canonical = False
+        if not canonical:                                         # a Brain's ArtifactWriter always stores canonical bytes; anything else was not sealed by it
             rec["artifact"] = {"state": "INVALID", "artifactId": ref.artifact_id, "location": ref.location, "problems": ["NOT_CANONICAL"]}
             rec["publication"].update(reason="ARTIFACT_NOT_CANONICAL")
             return self.ledger.put(rec)
@@ -356,7 +360,7 @@ class PublicationCoordinator:
                         data = self.store.get(k)
                         try:
                             lin = json.loads(data).get("lineage") or {}
-                        except (ValueError, TypeError, AttributeError):
+                        except (ValueError, TypeError, AttributeError, RecursionError):
                             continue
                         if not isinstance(lin, dict):                                         # names no run: it can match nothing, and must not stop the other artifacts
                             continue
@@ -399,7 +403,9 @@ class PublicationCoordinator:
                 out["missing"].append({"brainId": brain, "runId": run_id})
                 continue
             k, digest, lin = hit
-            ref = ArtifactRef(brain, lin.get("artifactId"), k, digest, lin.get("executionId") or run_id, lin.get("artifactSchema"))      # an absent field fails validation in collect()
+            ran = lin.get("executionId")
+            ran = ran if ran and isinstance(ran, str) else run_id                # any other type: recorded under the run it matched, where collect() reports the mismatch
+            ref = ArtifactRef(brain, lin.get("artifactId"), k, digest, ran, lin.get("artifactSchema"))      # an absent field fails validation in collect()
             rec = self.collect(ref)
             if basis == "TIME_WINDOW":
                 rec["matchBasis"] = basis
@@ -413,11 +419,14 @@ class PublicationCoordinator:
         fp = rec["artifact"].get("outputFingerprint")
         if rec["artifact"].get("state") != "COLLECTED" or not fp:
             return "UNKNOWN"
-        prev = [r for r in self.ledger.records(rec["brainId"]) if r["key"] != rec["key"] and r["artifact"].get("state") == "COLLECTED"
-                and r["artifact"].get("generatedAt", "") < (rec["artifact"].get("generatedAt") or "~")]
+
+        def at(r):
+            g = r["artifact"].get("generatedAt")
+            return g if isinstance(g, str) else ""                               # absent or not text: sorts oldest, never compared across types
+        prev = [r for r in self.ledger.records(rec["brainId"]) if r["key"] != rec["key"] and r["artifact"].get("state") == "COLLECTED" and at(r) < (at(rec) or "~")]
         if not prev:
             return "UNKNOWN"
-        last = max(prev, key=lambda r: r["artifact"].get("generatedAt") or "")
+        last = max(prev, key=at)
         return "NO" if last["artifact"].get("outputFingerprint") == fp else "YES"
 
     def import_publisher_history(self, brain_ids) -> dict:
