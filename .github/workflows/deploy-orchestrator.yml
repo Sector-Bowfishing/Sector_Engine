@@ -10,7 +10,7 @@
 #           and commit label are recorded. Then deploy-job.sh with SKIP_IAM=1 SKIP_SCHEDULER_DEFINITION=1 CARRY_ENV=1 (ORCH_ARGS unset: the
 #           job's arguments are unchanged), a check that the job now has exactly the carried env and the intended image, and one dry cycle
 #           (`gcloud run jobs execute brain-orchestrator --args=--dry-run --wait`). Any failure or cancellation after the record puts the
-#           previous image, env and commit label back.
+#           previous image, env, commit label, service account and memory limit back.
 #
 # Repository configuration (never hard-coded, never echoed; a SECRET of the same name wins over a variable and is masked in logs):
 #   GCP_WIF_PROVIDER, GCP_SA_ORCHESTRATOR_DEPLOY, GCP_AR_REPO (<region>-docker.pkg.dev/<project>; the image is
@@ -318,7 +318,7 @@ jobs:
             echo "| image digest | \`${DIGEST:-unchanged (current image)}\` |"
             echo "| build (build job) | ${{ needs.build.result }} |"
             echo "| deploy-job.sh | ${{ steps.deploy.outcome }} |"
-            echo "| env and memory carried, only the projection changed; args unchanged | ${{ steps.verify.outcome }} |"
+            echo "| env carried, only the projection changed; args unchanged (memory: see the verify log; a commit from before 2026-12-19 sets 1Gi) | ${{ steps.verify.outcome }} |"
             echo "| dry cycle | ${{ steps.dry.outcome }} |"
             echo "| rollback | ${{ steps.rollback.outcome }} |"
             echo

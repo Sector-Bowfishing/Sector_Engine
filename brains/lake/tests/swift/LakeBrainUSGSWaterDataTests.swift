@@ -220,7 +220,7 @@ final class LakeBrainUSGSWaterDataTests: XCTestCase {
             XCTAssertFalse(both.urls.contains { $0.contains("/time-series-metadata/") }, "USGS's Primary mark is not consulted")
             let gone = WaterDataFake { _, _ in Self.ok(Self.collection([a])) }
             let g = await gone.client().recentLevel(site: site, parameter: "62614", hours: 24)
-            XCTAssertEqual(g.failure?.code, .pinnedMissing, "refused, so the lake's NWPS source answers")
+            XCTAssertEqual(g.failure?.code, .pinnedMissing, "refused, never the Primary one instead")
         }
     }
 

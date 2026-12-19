@@ -639,7 +639,7 @@ struct LakeUSGSWaterDataClient: Sendable {
     enum Pick { case primary, single }
 
     /// The one series a live lake-elevation read takes at a gauge with several sensors, where USGS's Primary mark picks none or another one than
-    /// legacy serves. Each entry names the series legacy serves there today, so changing the service changes no level; it is not a
+    /// legacy serves. Each entry names the series legacy serves there today, as compared over one 8-day window; it is not a
     /// judgement that the sensor is right. Not for daily history (its series have other ids).
     struct LivePin: Equatable, Sendable {
         var site: String
