@@ -1,0 +1,287 @@
+"""tools/ops/publisher_unlock.py: the owner's way out of a Publisher quarantine or a stuck lock. The real LivePublisher and the real request queue run against an
+in-memory store and a fake database; Google Cloud is a fake command runner. No network, no credentials."""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import sys
+
+import pytest
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+for p in (os.path.join(ROOT, "tools", "ops"), os.path.join(ROOT, "jobs", "brain_platform"), os.path.join(ROOT, "jobs", "brain_platform", "tests")):
+    sys.path.insert(0, p)
+import publisher_unlock as U  # noqa: E402
+from publisher_fixtures import LAKE_A, T0, wind_artifact  # noqa: E402
+from sector_brain_platform import publication_requests as PR  # noqa: E402
+from sector_brain_platform.publisher import ArtifactWriter, PublishHistory, default_registry  # noqa: E402
+from sector_brain_platform.publisher_live import locks as LK  # noqa: E402
+from sector_brain_platform.publisher_live.authorization import BrainAuthorization, LiveAuthorization  # noqa: E402
+from sector_brain_platform.publisher_live.fakes import FakeRtdb  # noqa: E402
+from sector_brain_platform.publisher_live.model import LiveResult  # noqa: E402
+from sector_brain_platform.publisher_live.publisher import LivePublisher  # noqa: E402
+from sector_brain_platform.publisher_live.rig import make_store  # noqa: E402
+
+REF, SHA, PUB = "owner-approval-2026-12-27/sector-ops-51-wind", "ab" * 20, "brains/wind/publication"
+WHO = ["--changed-by", "michael", "--approval-ref", "sector-ops-51#1", "--reason", "reviewed"]
+WIND = f"lakes/{LAKE_A}/states/wind"
+
+
+class Killed(BaseException):
+    """The Publisher process dies: no handler of its own runs to a useful end."""
+
+
+class World:
+    def __init__(self, tmp_path, kind):
+        self.raw, self.db = make_store(kind), FakeRtdb()
+        self.view, self.now = PR.publisher_job_view(self.raw), T0 + dt.timedelta(hours=6)
+        self.scheduler, self.running, self.status, self.commit = "PAUSED", "0", "", SHA[:12]
+        self.cutover_path = str(tmp_path / "cutover.json")
+        with open(U.W.CUTOVER, encoding="utf-8") as fh:
+            doc = json.load(fh)                                        # the committed document, plus the entry the Wind cutover adds
+        doc["brains"]["wind"] = {"state": "CENTRAL", "approvalRef": REF}
+        with open(self.cutover_path, "w") as fh:
+            json.dump(doc, fh)
+        self.cutover = doc["brains"]
+        self.n, self.prompts, self.at_prompt = 0, [], None
+        first = self.submit(4.0)
+        self.live().acknowledge_baseline(first, approval_ref="t")
+        assert self.live().publish(first).result is LiveResult.PUBLISHED
+
+    def live(self, view=None, db=None):
+        return LivePublisher(default_registry(), PublishHistory(view or self.view), db or self.db, LiveAuthorization(BrainAuthorization("wind", REF)), clock=lambda: self.now)
+
+    def submit(self, speed):
+        self.n += 1
+        ref = ArtifactWriter(self.raw, "wind").write(wind_artifact(n=self.n, speed=speed, minutes=30 * self.n))
+        PR.write_request(self.raw, PR.build_request(ref, approval_ref=REF, requested_at=f"2026-10-15T{self.n:02d}:30:00Z", run_id="r"))
+        return ref
+
+    def next_pass(self):
+        todo, _ = PR.pending(self.view, "wind", self.cutover)
+        return self.live().publish(todo[0][1])
+
+    def mismatch(self, speed=8.0):
+        """A publish whose read-back differs: the Brain is quarantined."""
+        ref = self.submit(speed)
+        self.db.corrupt_after_apply = lambda t: t["lakes"][LAKE_A]["states"]["wind"].update(windMS=99)
+        out = self.live().publish(ref)
+        self.db.corrupt_after_apply = None
+        assert out.result is LiveResult.READBACK_MISMATCH
+        return ref, out
+
+    def killed(self, where):
+        """The process dies at `where`; its lock is never released."""
+        ref = self.submit(8.0)
+        live, real_update, real_release = self.live(), self.db.update, LK.release
+
+        def before(_):
+            raise Killed
+
+        def after(u):
+            real_update(u)
+            raise Killed
+        self.db.update, LK.release = {"before": before, "after": after}[where], lambda *a: None
+        try:
+            with pytest.raises(Killed):
+                live.publish(ref)
+        finally:
+            self.db.update, LK.release = real_update, real_release
+        self.now += dt.timedelta(hours=1)
+        return ref
+
+    def run(self, argv, *, capture=True, env=None):
+        line = " ".join(argv)
+        if "status --porcelain" in line:
+            return 0, self.status
+        if argv[0] == "git":
+            return 0, SHA + "\n"
+        if "scheduler jobs describe" in line:
+            return 0, self.scheduler + "\n"
+        if "run jobs describe brain-publisher" in line:
+            return 0, json.dumps({"metadata": {"labels": {"commit": self.commit}}})
+        if "executions list" in line:
+            return 0, self.running
+        raise AssertionError(f"unexpected command: {line}")
+
+    def connect(self, brain, cutover):
+        return U.Unlocker(brain, view=self.view, db=self.db, make_live=self.live, cutover=cutover, now=lambda: self.now)
+
+    def state(self):
+        return {k: self.raw.generation(k) for k in self.raw.list("publishes/")}, self.db.snapshot()
+
+    def go(self, cmd, *argv, answer=None):
+        def ask(q):
+            self.prompts.append(q)
+            if self.at_prompt:
+                self.at_prompt()
+            return answer if answer is not None else f"{cmd.upper()} wind"
+        extra = [] if cmd == "show" else ["--brain", "wind", *WHO]
+        return U.main([cmd, *extra, *argv], cloud=U.W.Cloud(run=self.run), connect=self.connect, ask=ask, cutover_path=self.cutover_path)
+
+    def locked(self):
+        u = self.connect("wind", self.cutover)
+        return u.blocked
+
+
+@pytest.fixture(params=["memory", "gcs"])
+def world(tmp_path, monkeypatch, request):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    return World(tmp_path, request.param)
+
+
+def test_show_reports_an_unlocked_brain_and_writes_nothing(world, capsys):
+    before = world.state()
+    assert world.go("show") == 0
+    assert "not locked" in capsys.readouterr().out and world.state() == before
+
+
+def test_show_rehearses_both_ways_out_of_a_quarantine_and_writes_nothing(world, capsys):
+    ref, out = world.mismatch()
+    before = world.state()
+    assert world.go("show") == 0
+    text = capsys.readouterr().out
+    assert "QUARANTINED" in text and out.publish_id in text and "unlock: POSSIBLE" in text and "rollback: POSSIBLE" in text and ref.artifact_id in text
+    assert world.state() == before and world.prompts == []
+
+
+def test_unlock_lifts_the_quarantine_and_the_next_pass_ends_as_rehearsed(world, capsys):
+    ref, out = world.mismatch()
+    db = world.db.snapshot()
+    assert world.go("unlock") == 0
+    text = capsys.readouterr().out
+    assert "result: PUBLISHED" in text and "watchdog.py clear" in text and "--disable" in text
+    assert not world.locked() and world.db.snapshot() == db                                     # it writes the two markers only, never the Brain database
+    doc = json.loads(world.view.get(LK.quarantine_key("wind")))
+    assert doc["state"] == "CLEARED" and doc["previous"]["publishId"] == out.publish_id and doc["approvalRef"] == "sector-ops-51#1" and doc["changedBy"] == "michael"
+    again = world.next_pass()
+    assert again.result is LiveResult.PUBLISHED and again.record["artifactId"] == ref.artifact_id and world.db.get(WIND)["windMS"] == 8
+
+
+def test_rollback_restores_the_previous_values_and_says_the_bad_artifact_is_still_waiting(world, capsys):
+    good = world.db.get(WIND)
+    ref, _ = world.mismatch()
+    assert world.go("rollback") == 0
+    text = capsys.readouterr().out
+    assert world.db.get(WIND) == good and not world.locked()
+    assert f"The next pass takes artifact {ref.artifact_id}" in text and "execution_control.py brain --brain wind --disable" in text
+    assert world.next_pass().record["artifactId"] == ref.artifact_id                            # the warning is true
+
+
+def test_a_rollback_saves_what_was_live_first(world, tmp_path):
+    world.mismatch()
+    live = world.db.get(WIND)
+    assert world.go("rollback") == 0
+    (folder,) = (tmp_path / "publisher-unlock-evidence").iterdir()
+    saved = json.loads((folder / "before.json").read_text())
+    assert saved["before"][WIND] == live and saved["quarantine"]["state"] == "QUARANTINED" and folder.stat().st_mode & 0o777 == 0o700
+
+
+@pytest.mark.parametrize("where,want", [("before", "PUBLISHED"), ("after", "RECOVERED")])
+def test_a_lock_left_by_a_killed_publisher(world, where, want, capsys):
+    ref = world.killed(where)
+    assert world.live().publish(ref).result is LiveResult.LOCK_BUSY
+    assert world.go("unlock") == 0
+    assert f"result: {want}" in capsys.readouterr().out and not world.locked()
+    out = world.next_pass()
+    assert out.result.value == want and out.record["artifactId"] == ref.artifact_id and world.db.get(WIND)["windMS"] == 8
+
+
+def test_a_lock_with_nothing_waiting_is_lifted_only_when_live_matches_the_records(world, capsys):
+    LK.acquire(world.view, "wind", "p-dead", "2026-10-15T04:00:00Z")
+    world.now += dt.timedelta(hours=1)
+    assert world.go("show") == 0 and "unlock: POSSIBLE" in capsys.readouterr().out
+    world.db.update({PUB + "/artifactId": "someone-else"})
+    assert world.go("unlock") == 1 and world.locked() and "does not match the Publisher's records" in capsys.readouterr().out
+    assert world.prompts == []
+
+
+def test_unlock_is_refused_when_the_next_publish_would_fail(world, capsys):
+    world.mismatch()
+    world.db.update({PUB + "/artifactId": "another-writer"})
+    before = world.state()
+    assert world.go("unlock") == 1
+    text = capsys.readouterr().out
+    assert "PRECONDITION_FAILED" in text and "Do not resume" in text and world.state() == before and world.prompts == []
+    assert world.go("rollback") == 1 and "rollback is not possible" in capsys.readouterr().out and world.state() == before
+
+
+def test_the_first_publication_has_nothing_to_roll_back_to(world, capsys):
+    LK.quarantine(world.view, "wind", world.db.get(PUB)["publishId"], "test", "2026-10-15T04:00:00Z")
+    before = world.state()
+    assert world.go("rollback") == 1 and "NoRollbackTarget" in capsys.readouterr().out and world.state() == before
+
+
+@pytest.mark.parametrize("change,why", [
+    (lambda w: setattr(w, "scheduler", "ENABLED"), "pause the scheduler"),
+    (lambda w: setattr(w, "running", "1\n0"), "still running"),
+    (lambda w: setattr(w, "commit", "cd" * 6), "git checkout -q --detach cdcdcdcdcdcd"),
+    (lambda w: setattr(w, "status", " M jobs/x.py"), "local changes"),
+])
+@pytest.mark.parametrize("cmd", ["unlock", "rollback"])
+def test_a_failed_check_writes_nothing(world, cmd, change, why, capsys):
+    world.mismatch()
+    change(world)
+    before = world.state()
+    assert world.go(cmd) == 1 and why in capsys.readouterr().out and world.state() == before and world.prompts == []
+
+
+def test_only_this_tools_own_files_may_differ_from_the_deployed_commit(world):
+    world.status = "M  tools/ops/publisher_unlock.py\nA  tools/ops/wind_first_publish.py"
+    assert world.go("show") == 0
+
+
+@pytest.mark.parametrize("cmd", ["unlock", "rollback"])
+def test_anything_but_the_typed_words_writes_nothing(world, cmd):
+    world.mismatch()
+    before = world.state()
+    assert world.go(cmd, answer="yes") == 1 and world.state() == before
+
+
+@pytest.mark.parametrize("cmd", ["unlock", "rollback"])
+def test_an_unlocked_brain_is_left_alone(world, cmd, capsys):
+    before = world.state()
+    assert world.go(cmd) == 1 and "is not locked" in capsys.readouterr().out and world.state() == before
+
+
+def test_a_young_lock_is_left_alone(world, capsys):
+    LK.acquire(world.view, "wind", "p-now", world.now.strftime("%Y-%m-%dT%H:%M:%SZ"))
+    assert world.go("unlock") == 1 and "minutes old" in capsys.readouterr().out and world.locked()
+
+
+def test_a_marker_that_changes_at_the_prompt_is_not_overwritten(world, capsys):
+    world.mismatch()
+    world.at_prompt = lambda: LK.quarantine(world.view, "wind", "p-new", "a new problem", "2026-10-15T09:00:00Z")
+    assert world.go("unlock") == 1 and "changed while this ran" in capsys.readouterr().out
+    assert LK.quarantined(world.view, "wind")["publishId"] == "p-new"
+
+
+def test_a_resume_at_the_prompt_stops_it(world, capsys):
+    world.mismatch()
+    world.at_prompt = lambda: setattr(world, "scheduler", "ENABLED")
+    assert world.go("unlock") == 1 and "pause the scheduler" in capsys.readouterr().out and world.locked()
+
+
+def test_a_brain_outside_the_cutover_and_an_empty_reason_are_refused(world, capsys):
+    assert U.main(["unlock", "--brain", "fish", *WHO], cloud=U.W.Cloud(run=world.run), connect=world.connect, cutover_path=world.cutover_path) == 1
+    assert "not published centrally" in capsys.readouterr().out
+    assert U.main(["unlock", "--brain", "wind", *WHO[:-1], " "], cloud=U.W.Cloud(run=world.run), connect=world.connect, cutover_path=world.cutover_path) == 1
+    assert "must not be empty" in capsys.readouterr().out
+
+
+def test_every_central_brain_has_a_packaged_release():
+    with open(U.W.CUTOVER, encoding="utf-8") as fh:
+        central = [b for b, e in json.load(fh)["brains"].items() if e["state"] == "CENTRAL"]
+    dirs = U.release_dirs()
+    assert central and all(os.path.exists(os.path.join(dirs[b], "knowledge-release.json")) for b in central)
+
+
+def test_the_rehearsal_database_reads_like_the_real_one():
+    real = FakeRtdb({"a": {"b": {"c": 1, "d": 2}}, "z": 1})
+    sim = U.RehearsalDb(FakeRtdb(real.snapshot()))
+    for u in ({"a/b/c": 5}, {"a/b/e/f": {"g": 1}}, {"a/b": {"x": {"y": 2}}}, {"a/b/x/y": None, "a/b/w": 3}, {"a/q": {"r": 1}}, {"z": None}, {"a/q/r": None}):
+        real.update(u)
+        sim.update(u)
+        for p in ("a", "a/b", "a/b/c", "a/b/d", "a/b/e", "a/b/e/f/g", "a/b/x", "a/b/x/y", "a/b/w", "a/q", "a/q/r", "z", "nope/x"):
+            assert (sim.get(p) or None) == (real.get(p) or None), (u, p)
