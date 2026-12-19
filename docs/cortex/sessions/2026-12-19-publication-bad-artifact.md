@@ -39,3 +39,4 @@ Whether this has ever happened in production: no artifact store was read. The fi
 ## Review
 Round 1 (29c4eb0e): NOT CLEAN. It ran 21 malformed inputs through `run_stage` and found the last three rows of the table still raising. All fixed, and the tests now go through `run_stage`.
 Round 2 (6b8c719c): NOT CLEAN. All round 1 findings resolved; one new problem, an `artifactId` that isn't text breaking the `control/orchestrator` write. Fixed, with a test that writes the summary.
+Round 3 (6c31b756): NOT CLEAN. The round 2 fix cleaned the id in the record but not in the "already known" check, so a bad artifact could hide another run's MISSING record. The id is now cleaned once, when it is read.

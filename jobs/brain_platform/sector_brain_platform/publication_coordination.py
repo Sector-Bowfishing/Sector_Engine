@@ -367,6 +367,8 @@ class PublicationCoordinator:
                         # digest and matching fields only: keeping every artifact's bytes held a Brain's whole history in memory and the
                         # job was killed at its limit (Sector_Ops #51, 2026-12-19)
                         lin = {f: lin[f] for f in ("executionId", "generatedAt", "artifactId", "artifactSchema") if f in lin}
+                        if not isinstance(lin.get("artifactId"), str):
+                            lin["artifactId"] = None                                          # the ledger and control/orchestrator carry this id: an object or NaN there would fail the whole control write
                         found.append((k, sha256_ref(data), lin))
                 index[brain] = found
             return index[brain]
@@ -405,9 +407,7 @@ class PublicationCoordinator:
             k, digest, lin = hit
             ran = lin.get("executionId")
             ran = ran if ran and isinstance(ran, str) else run_id                # any other type: recorded under the run it matched, where collect() reports the mismatch
-            aid = lin.get("artifactId")
-            aid = aid if isinstance(aid, str) else None                         # the ledger and control/orchestrator carry this id: an object or NaN there would fail the whole control write
-            ref = ArtifactRef(brain, aid, k, digest, ran, lin.get("artifactSchema"))      # an absent field fails validation in collect()
+            ref = ArtifactRef(brain, lin.get("artifactId"), k, digest, ran, lin.get("artifactSchema"))      # an absent field fails validation in collect()
             rec = self.collect(ref)
             if basis == "TIME_WINDOW":
                 rec["matchBasis"] = basis

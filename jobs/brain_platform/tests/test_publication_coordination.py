@@ -349,6 +349,19 @@ def test_the_whole_stage_survives_one_malformed_artifact_on_every_cycle(name, dr
         DryRunStore(brain_id="brain-platform").update({"control/orchestrator": {"publication": {"summary": out["summary"]}}})
 
 
+@pytest.mark.parametrize("bad", [7, ["x"], {"a": 1}, None, "nope"])
+def test_a_malformed_artifact_never_hides_another_run_that_produced_nothing(bad):
+    """Both runs share a time window: the bad artifact belongs to one of them and must not stand in for the other, in any cycle."""
+    r, co, _ = scripted_stack()
+    other = "66666666-6666-4666-8666-666666666666"
+    r.store.put(artifact_location("wind", AID), raw({"artifactId": bad}))
+    for cycle in range(3):
+        out = co.reconcile([ex(NEW_RUN), ex(other)])
+        assert [m["runId"] for m in out["missing"]] == [other] and len(out["collected"]) == (1 if cycle == 0 else 0)
+    rec, = co.ledger.for_run("wind", other)
+    assert rec["artifact"]["state"] == "MISSING" and co.summary()["brains"]["wind"]["missingArtifacts"] == 1
+
+
 def test_shadowing_a_backlog_keeps_no_plans_so_memory_stays_flat():
     """A dry cycle's ledger starts empty, so it shadows the whole published history every time: the sink must not keep every plan."""
     import tracemalloc
