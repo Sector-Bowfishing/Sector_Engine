@@ -2,7 +2,7 @@
 
 > **Run 2 is finished without searching any lake** (2026-12-18, Sector_Ops #51 comment 7841412935). Its controls step failed three times: `cwms-data.usace.army.mil`'s
 > robots.txt disallows `/cwms-data/catalog/`, so neither CWMS control could be found. Both USGS controls were. This rules id cannot be used again; a next census needs new
-> registered rules, after Michael decides how to treat the CWMS catalog. USGS only would rule out a v3b verdict (its draft, section 1, case E).
+> registered rules, after Michael decides how to treat the CWMS catalog. USGS only would rule out a v3b PASS or FAIL (its draft, section 1, case E).
 >
 > Run 2's rules: [`LGC-2026-12-18.1.rules.json`](LGC-2026-12-18.1.rules.json), sha256 `62afe76ae11cf2ed93c18b97c4c547330055592b48405d4c5005f20962148ffc`, run by
 > `tools/research/lake_gauge_census_by_state.py` on the Mac mini ([request](MINI_REQUEST_RUN2.md)). Every lake, one state at a time, each

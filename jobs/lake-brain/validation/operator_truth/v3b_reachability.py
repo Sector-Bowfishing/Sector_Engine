@@ -2,7 +2,7 @@
 """Operator-truth v3b, design aid: the most lakes that could EVER qualify, from committed files only (no network, no level value).
 
 For every reviewed lake it asks the gauge census's own `independence()` about an IDEAL second gauge (a USGS and a CWMS pool gauge, 5 km from
-every bound gauge). RISE is off throughout, as in the registered census rules. Real gauges can only do worse under the same rules, so each
+every bound gauge; case E leaves the CWMS one out). RISE is off throughout, as in the registered census rules. Real gauges can only do worse under the same rules, so each
 count is an upper bound, not a forecast, except the two `noExceptionProven` rows: rules 4.5 and 4.6 with no exception proven. It decides nothing and writes nothing.
 
 usage: v3b_reachability.py        (prints one JSON object)

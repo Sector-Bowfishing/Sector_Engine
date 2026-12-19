@@ -8,7 +8,7 @@ Approval: Owner approval 2026-12-16 (Sector_Ops #51 comment 7787510262: all lake
 Census run 2 stopped because the CWMS robots.txt disallows the catalog (#51 comment 7841412935). Michael was asked to choose between USGS only and a named exception, and was told USGS only would make 45 lakes "even less likely". Nobody had computed it.
 
 ## Found (offline, committed files only)
-- USGS second gauges only: at most 16 lakes with cross-agency truth. V1 needs 45, so a verdict is impossible, not just unlikely.
+- USGS second gauges only: at most 16 lakes with cross-agency truth. V1 needs 45, so a PASS or FAIL is impossible, not just unlikely.
 - Without coordinates for bound CWMS gauges as well: 0.
 - The level readings (`/cwms-data/timeseries?...`) are not disallowed; only paths under `/cwms-data/timeseries/` are.
 
@@ -19,3 +19,6 @@ Census run 2 stopped because the CWMS robots.txt disallows the catalog (#51 comm
 
 ## Not done
 No new census rules were written: they depend on Michael's answer. No rule, threshold, score, status or registered file changed, and no provider was contacted.
+
+## Review
+Independent review of b870fed5: CLEAN, 4 LOW wording notes, all applied. The reviewer recounted the 16 lakes by hand.

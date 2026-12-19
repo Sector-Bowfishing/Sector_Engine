@@ -35,10 +35,11 @@ rows:
 | E. C, but second gauges from USGS only | 76 | 16 | usgs 60, cwms 12, a2w 4 | **No** |
 | E, and no coordinates for bound CWMS gauges | 60 | 0 | usgs 60 | **No** |
 
-**Added 2026-12-19: without the CWMS catalog, v3b cannot reach a verdict.** Census run 2 stopped because `cwms-data.usace.army.mil`'s robots.txt
+**Added 2026-12-19: without the CWMS catalog, v3b can neither pass nor fail.** Census run 2 stopped because `cwms-data.usace.army.mil`'s robots.txt
 disallows `/cwms-data/catalog/` (#51 comment 7841412935). That catalog is the only source here for CWMS second gauges, and for the coordinates of bound CWMS
 gauges. Without it at most 16 lakes can have cross-agency truth (0 if those coordinates cannot be read another way), against the 45 that V1 needs. The result would be `INCONCLUSIVE` before any level is read. Cases C and D assume
 the catalog may be read. The level readings themselves (`/cwms-data/timeseries?...`) are not disallowed: the rule there is `/cwms-data/timeseries/`.
+Allowing `-rev` series (case D) would not rescue it: cross-agency truth would then come from two strata only (cwms and a2w), and V1 needs three.
 
 **`INCONCLUSIVE` is the likely result.** v3b needs 45 cross-agency lakes. Case C allows 46 if no site record names a missing datum and no fallback's
 source gauge can be shown (rules 4.5 and 4.6), and at most 86 if all can. Every one also needs a real second gauge and proof of who owns a CWMS gauge,
@@ -106,7 +107,7 @@ A candidate enters the verdict only when all hold:
    states: not bound by another reviewed lake, and no other directory lake has the station inside or nearer its outline. One station serves one lake. A station that could belong to a lake in a state that is not `DONE` (the station is in that state, or within
    1.5 km of a lake listed there) is report-only.
 
-Ceilings A to D include rules 1 to 3 and the agency part of rule 6. The two "if no" rows are **not**
+Ceilings A to E include rules 1 to 3 and the agency part of rule 6. The two "if no" rows are **not**
 ceilings: they add rule 5 and the unknown-fallback part of rule 6 with neither exception proven (every CWMS location is assumed to name its datum).
 Rules 4 and 7 can only lower every row.
 
