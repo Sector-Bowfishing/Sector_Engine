@@ -1,4 +1,4 @@
-# Session record: Lake operator-truth v3, discovery-first (pre-registered; history fetch started; evaluation held)
+# Session record: Lake operator-truth v3, discovery-first (pre-registered; evaluated 2026-12-17, INCONCLUSIVE)
 
 Standards: Rehtac Cortex 3.1.6 @ a785035 (clean), pack sector/engine. Date: 2026-12-16. Host: the Mac mini (`Mac-Mini.local`).
 Branch: `research/lake-operator-truth-v3-2026-12-16` off origin/main `b66fcca3`, in the registered worktree
@@ -200,7 +200,8 @@ robots states are in the manifest's `robots` block and are checked before the fr
   `CORTEX_GAPS.md` rows are kept, and the certification record was re-run for the merged code. No evidence file was touched, and nothing was
   re-evaluated. Main now holds #327 and #325 in later forms than the freeze admitted: the t1 table is a rebuilt `.csv.gz`, and the t3
   document changed (`NOT_IN_FRAME`, never used by v3). The tools read tables at their pinned commits, never from the working tree, and the
-  bytes at `9cd5245f` and `7ad75eec` still match their pins. #324 is not merged: that is still Michael's decision.
+  bytes at `9cd5245f` and `7ad75eec` still match their pins. `lake_gauge_census.py` also has main's later census changes, so it is still the one file that differs from its
+  freeze pin; the frozen code stays `b16997b9`. #324 is not merged: that is still Michael's decision.
 - Nothing deleted. No status, score, rubric, binding, accepted list, live setting or database changed. Nothing on the MacBook Pro.
 
 ## Closeout

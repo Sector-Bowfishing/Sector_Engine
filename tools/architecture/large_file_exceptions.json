@@ -52,7 +52,7 @@
       "reason": "Hash-pinned candidate table named by the t1 fetch and the v3 freeze; replacing it would break their provenance.",
       "source": "The #327 USGS table and census run 1 metadata, pinned in ADMISSIONS_v3.json",
       "generator": "jobs/lake-brain/validation/operator_truth/adapt_tables_v3.py",
-      "rebuild": "adapt_tables_v3.py t1 --check",
+      "rebuild": "adapt_tables_v3.py t1 --census-dir DIR --check",
       "sha256": "8f82c039a4a0736de39d272a909d254e8ee2a75d88c3a9c6192ef26200de70ac"
     },
     {
