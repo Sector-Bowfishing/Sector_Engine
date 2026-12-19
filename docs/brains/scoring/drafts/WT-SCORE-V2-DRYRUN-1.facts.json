@@ -1,0 +1,12 @@
+{
+  "protocol": "WT-SCORE-V2-DRYRUN-1",
+  "note": "RECORDED coverage facts for the dry run, each with its source. None is a live read: the live RTDB nodes are NOT_VERIFIED on this host (no read token; a credentialed production read is owner-gated). Fixed before any value is read.",
+  "directoryLakeCount": 648,
+  "directoryLakeCountEvidence": "Sources/SectorEngine/Support/LakeDirectory.swift, 648 entries at origin/main 1e3b1f6f (grep -c of entry lines); tools/ops/hybrid-stage/water-temp.json watchdog.lakes has 648.",
+  "ownSensorLakesWithFreshObservedValue": 16,
+  "observedCoverageEvidence": "RECORDED, not live: Sector_Engine #319 (merged, site check of 2026-12-16): 24 verified own-sensor lakes, of which up to 16 had a reading 0.3-3.3 h old at the check; 8 verified lakes had no valid reading in 7 days. The customer copy switch was off, so customers saw none of them. Live /lakes/*/states/waterTemp not read.",
+  "lakesWithFreshRealValue": null,
+  "freshValueCoverageEvidence": "UNKNOWN: two records disagree and the live node was not read. docs/brains/WATER_TEMP_SAT_1_PREREGISTRATION_DRAFT.md (2026-12-15): 'Pulse's water-temp-central runs the Brain for the five pilot lakes only ... published states ... all dated 2026-10-13'. Sector_Ops brain-readiness-gates-2026-12-16.json: 'Publisher published 66 this cycle' for water-temp and 'Pulse water-temp-central: 2 ok, 0 failed'. tools/ops/hybrid-stage/water-temp.json lists 648 watchdog lakes. Resolving this needs a read of the published states.",
+  "bandCalibrationNote": "UNKNOWN: the Brain publishes no uncertainty band (WaterTemperatureBrain.swift has no band field; the app shows 'Estimate' with no range, Sector_Ops #51 WT-NOW-4 decision). The C2 band coverage from the T1 rows is reported as context only, never scored.",
+  "satelliteCoverageNote": "UNKNOWN: WT-SAT-1 scores from 2026-12-24 and reports 2027-05-07. No satellite value is validated today."
+}

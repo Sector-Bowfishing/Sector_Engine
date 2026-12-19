@@ -27,10 +27,12 @@ not enough to change it now.
 ## Limits
 - Not covered: daily history, site altitude and the gage-height reader.
 - An explanation that takes v1 past its 20 s deadline turns `no-readings` into `ogc-timeout`. If legacy also had no readings, that line
-  reads `disagree` instead of `legacy-unavailable`. Waiting for it also uses the run's 300 s budget. Both need a v1 read that was already slow.
+  reads `disagree` instead of `legacy-unavailable`. That needs a v1 read that was already slow. Any wait for it also uses the run's 300 s budget.
 - The Mac mini's shadow build must be rebuilt from main to log the new field.
 - The call in `LakeLevelFeeds.swift` that turns the explanation on has no test of its own; the reviewer checked it by reading.
 
 ## Review
 Round 1 (594e5a35): no runtime defect; 1 MEDIUM and 5 LOW. Fixed: the documented reading of `legacyExplained` (M1), and wording that overstated three limits. Left as they are: the
 500-series page limit on the extra request, and the untested call above.
+
+Round 2 (406d1c83): CLEAN, 1 LOW (one sentence under Limits), fixed. Main was then merged in; only the two generated status files conflicted, and they were rebuilt.

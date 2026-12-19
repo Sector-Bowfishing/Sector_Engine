@@ -1,0 +1,18 @@
+{
+  "protocol": "WT-SCORE-V2-DRYRUN-1",
+  "note": "Lakes whose files the runner must never open, and sensors whose lakes are IN_SAMPLE. Lake ids are LakeDirectory ids as the T1 selection spells them. Fixed before any value is read.",
+  "wtSat1Scored": [
+    "Caesar Creek Lake|OH", "Cheney Reservoir|KS", "Falls Lake|NC", "Walker Lake|NV", "Monroe Lake|IN", "Lake Champlain|VT",
+    "Storm Lake|IA", "Assawompset Pond|MA", "Calcasieu Lake|LA", "Old Hickory Lake|TN"
+  ],
+  "wtSat1Training": [
+    "Lake Mattamuskeet|NC", "Barren River Lake|KY", "Lake Russell (R.B. Russell)|GA", "West Grand Lake|ME", "Lake Barkley|KY"
+  ],
+  "protected": ["Guntersville|AL", "Wheeler|AL", "Wilson|AL", "Pickwick Lake|TN"],
+  "calibrationSites": [
+    "0208458893", "02087182", "02188100", "02193900", "03075871", "03228400", "04294413", "422719121571400", "444306122144600"
+  ],
+  "calibrationSitesSource": "validation/campaign-2026-10-22/wt_w5_sensor_snapshot.json rows with inM0CalibrationSet=true (10 rows, 9 distinct USGS sites; the M0 calibration of 2026-09-23). The 17 LOLO gauges themselves are not recorded anywhere this session can read (T1_RESULTS.md 'Limits'), so some HELD_BACK lakes may still be in-sample; this is a stated limitation, not corrected after the fact.",
+  "inSampleLakes": ["Lake Marion|SC"],
+  "inSampleLakesSource": "T1_RESULTS.md: 'Lake Marion (USGS 02171000) is the production calibration's regression-test lake'."
+}

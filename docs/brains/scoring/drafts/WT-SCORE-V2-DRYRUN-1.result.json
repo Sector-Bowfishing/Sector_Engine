@@ -1,0 +1,507 @@
+{
+ "dimensions": [
+  {
+   "derivation": "MEASURED",
+   "evidence": "median per-lake RMSE 2.119 C over 7 held-back lakes",
+   "id": "sensorAccuracy",
+   "status": "SCORED",
+   "value": 6.0,
+   "weight": 30
+  },
+  {
+   "derivation": "MEASURED",
+   "evidence": "2 of 7 held-back lakes with RMSE <= 2.0 C",
+   "id": "fitForPurposeShare",
+   "status": "SCORED",
+   "value": 2.9,
+   "weight": 15
+  },
+  {
+   "derivation": "MEASURED",
+   "evidence": "largest |season bias| 2.592 C over seasons with >= 300 lake-nights: ['JJA', 'SON']",
+   "id": "seasonalBias",
+   "status": "SCORED",
+   "value": 0.0,
+   "weight": 10
+  },
+  {
+   "derivation": "UNKNOWN",
+   "evidence": "UNKNOWN: the Brain publishes no uncertainty band (WaterTemperatureBrain.swift has no band field; the app shows 'Estimate' with no range, Sector_Ops #51 WT-NOW-4 decision). The C2 band coverage from the T1 rows is reported as context only, never scored.",
+   "id": "bandCalibration",
+   "status": "UNKNOWN",
+   "weight": 10
+  },
+  {
+   "derivation": "MEASURED",
+   "evidence": "7 held-back lakes checked",
+   "id": "validationBreadth",
+   "status": "SCORED",
+   "value": 2.0,
+   "weight": 10
+  },
+  {
+   "derivation": "RECORDED",
+   "evidence": "RECORDED, not live: Sector_Engine #319 (merged, site check of 2026-12-16): 24 verified own-sensor lakes, of which up to 16 had a reading 0.3-3.3 h old at the check; 8 verified lakes had no valid reading in 7 days. The customer copy switch was off, so customers saw none of them. Live /lakes/*/states/waterTemp not read.",
+   "id": "observedCoverage",
+   "status": "SCORED",
+   "value": 1.0,
+   "weight": 10
+  },
+  {
+   "derivation": "UNKNOWN",
+   "evidence": "UNKNOWN: two records disagree and the live node was not read. docs/brains/WATER_TEMP_SAT_1_PREREGISTRATION_DRAFT.md (2026-12-15): 'Pulse's water-temp-central runs the Brain for the five pilot lakes only ... published states ... all dated 2026-10-13'. Sector_Ops brain-readiness-gates-2026-12-16.json: 'Publisher published 66 this cycle' for water-temp and 'Pulse water-temp-central: 2 ok, 0 failed'. tools/ops/hybrid-stage/water-temp.json lists 648 watchdog lakes. Resolving this needs a read of the published states.",
+   "id": "freshValueCoverage",
+   "status": "UNKNOWN",
+   "weight": 10
+  },
+  {
+   "derivation": "UNKNOWN",
+   "evidence": "UNKNOWN: WT-SAT-1 scores from 2026-12-24 and reports 2027-05-07. No satellite value is validated today.",
+   "id": "satelliteCoverage",
+   "status": "UNKNOWN",
+   "weight": 5
+  }
+ ],
+ "exclusionsSha256": "a48df0380cc4cad39b3e1009b02a050c202daca346a0cc79934422acac2a8c68",
+ "factsSha256": "ef3b73bee6c90b84b0178e875f5657bfd19003e1bbd5e5b25d24525df2b29946",
+ "generatedAt": "2026-12-18T06:09:29Z",
+ "heldBack": {
+  "allNightsRmseC": 6.043,
+  "equalLakePooledRmseC": 5.535,
+  "lakeNights": 1375,
+  "lakes": 7,
+  "lakesRmseLe2C": 2,
+  "medianLakeRmseC": 2.119,
+  "seasonBiasModelMinusObsC": {
+   "DJF": {
+    "biasC": -1.935,
+    "n": 142
+   },
+   "JJA": {
+    "biasC": 2.592,
+    "n": 577
+   },
+   "MAM": {
+    "biasC": -1.155,
+    "n": 220
+   },
+   "SON": {
+    "biasC": 2.492,
+    "n": 436
+   }
+  },
+  "shareLakesRmseLe2C": 0.286
+ },
+ "inSample": {
+  "allNightsRmseC": 1.431,
+  "equalLakePooledRmseC": 1.495,
+  "lakeNights": 1746,
+  "lakes": 6,
+  "lakesRmseLe2C": 6,
+  "medianLakeRmseC": 1.607,
+  "seasonBiasModelMinusObsC": {
+   "DJF": {
+    "biasC": -0.587,
+    "n": 345
+   },
+   "JJA": {
+    "biasC": -0.387,
+    "n": 551
+   },
+   "MAM": {
+    "biasC": -0.341,
+    "n": 444
+   },
+   "SON": {
+    "biasC": -0.466,
+    "n": 406
+   }
+  },
+  "shareLakesRmseLe2C": 1.0
+ },
+ "inputs": {
+  "cache/forc-Blue_Mesa_Reservoir_CO.json.gz": "1c18d2f844c97ef3be4706c45de1ce60ae7d74e49147a6fd8b9e626e1a8af4cf",
+  "cache/forc-Cheat_Lake_WV.json.gz": "4ca2d9d95ad309873e936aac9e1431f3cec69c20a74db0a557285b5e1e8fd3e3",
+  "cache/forc-Clarks_Hill___J_S__Thurmond_GA.json.gz": "db6b51338cae7408df968f5be177b1bc764cd5a9aca9b9e1ec844d394b4f6fde",
+  "cache/forc-Deep_Creek_Lake_MD.json.gz": "a689a0b68fe3e2102ec6752ed76cee122a0d26a396162e992746779bb0d5f696",
+  "cache/forc-Detroit_Lake_OR.json.gz": "dc2cb5c9d0ac76c27f7c43fe7983c36bb85fc4b685abfe3af4b74d4d20e08722",
+  "cache/forc-Hoover_Reservoir_OH.json.gz": "ea6013a046d336a480cba923cf50b7c07973e74a5a55ab2be619e353a6fff483",
+  "cache/forc-Indian_Lake_OH.json.gz": "51bac9f3e414bd256b15ebc85a05ec62f589af16508371d8659b78b8611a16f6",
+  "cache/forc-Lake_Darling_ND.json.gz": "c6ecd968d27425c745a1250ee5d6cca0da09fc0e5a8d65b720045e34bf90abde",
+  "cache/forc-Lake_Gogebic_MI.json.gz": "5d62cfa65b76f25e3ca6fa8f5b3720462cc87ad7feba2abf84a28086bd8ea852",
+  "cache/forc-Lake_Marion_SC.json.gz": "f9d8a1a2f813a5cfd241f4ff22b4672bedf077fb9ab80f2bf7684f06953cda49",
+  "cache/forc-Lake_Murray__SC__SC.json.gz": "a528f550c3f3f6b845b7c24025de7e0f56d7662d3b51bb49e5147eb80971cec3",
+  "cache/forc-Lake_Taneycomo_MO.json.gz": "7f5a7aeb54180c028e8ba25eb2ff30362da72c19ab04a2fb815d68f14fd4d19b",
+  "cache/forc-Malheur_Lake_OR.json.gz": "1125a03e78b335a82461fbee1b351ec9ecb248eb84f8962973c4b2c62de363e6",
+  "cache/forc-Milford_Lake_KS.json.gz": "89cb0f64e22eec58c8c1362d51cf7a367b3409afe2d738a92ad2f6616963f90f",
+  "cache/forc-Spirit_Lake_IA.json.gz": "25dcb94c16177987cd86c90ddb83e4e737210a887d17f76edd2bd62885d60678",
+  "cache/forc-Spruce_Run_Reservoir_NJ.json.gz": "1e59a1f98742ef8f8db57bb052c8fb54ea0d687ab9a09d47e586b34bad8c4010",
+  "cache/forc-Upper_Klamath_Lake_OR.json.gz": "d8fefc54508fe1b1543f0c3e4a56e4bd077fdee44ed5d9ae781c91b20177d8d5",
+  "cache/forc-West_Okoboji_IA.json.gz": "15cb3a5d9ebb1f3dcc62d1192bf612cf1829300a945e749a75f40cbec05b1c52",
+  "cache/iv-01396790.json.gz": "6135b26816776fe3d1a297c7a9d34027d30aee3d065642dffdabc15722c4df05",
+  "cache/iv-02168500.json.gz": "ded0ba45811a3d2c81202464942e583ac36102a349195c1b7bf2b5525e637848",
+  "cache/iv-02171000.json.gz": "32a5756604d2976a364b1bb78b9fb94be09b82bf06ef382e7d0d27a8268afae5",
+  "cache/iv-02193900.json.gz": "504cdfad05fb841dce9ba4c0b6a0019dcb053810ce2c94f91f8d827f06ba77d4",
+  "cache/iv-03071590.json.gz": "b0ba7b823090e0253ffe5a283527dd41ab872e14d646462e1881221d345fd00d",
+  "cache/iv-03075871.json.gz": "1716d6fbd21750f7be319b21b1352c1b1ab97f57c7f52147956ec08ad86dad7d",
+  "cache/iv-03228400.json.gz": "6d1ea488c1231add2bf4cb04afadc76a487e808ee37c906dbdd2bc62a5374640",
+  "cache/iv-03260500.json.gz": "763c9d9aca8606abefea238feaaa4ad1711d830ca1dd54fe453b810ada7be424",
+  "cache/iv-04035995.json.gz": "d697a7dcbbe6fa419911979051c13bc54ed821bbbb2ba4a1c31f6ae763083e77",
+  "cache/iv-05115500.json.gz": "69d3e192d97654d0548f66d1c512c53077d6f23c8fcb3fd182fe8ee66ffc4aa1",
+  "cache/iv-06604000.json.gz": "42ce992977a7e9edfa1b7c161ec3038d262234b182e9050df39c17d89256dd55",
+  "cache/iv-06604200.json.gz": "99bf0b7e7fb45836b96c1c4c14510a54e4b3cfbbd9acb61eb899ffae083e360b",
+  "cache/iv-07053600.json.gz": "ffee1a2b52810f4933db9ecaa65a71cf5347479f9b33c39d8c4c8f7e9165e9f3",
+  "cache/iv-382742107095301.json.gz": "71e292fb0156f97da8340eed2eaa5d1f3495de766522c27900b84245701f9847",
+  "cache/iv-382748107070301.json.gz": "f5cad09b32079be4e9b97e0eb911aa696122da4c0d720ea32eadf40ed8c4ab64",
+  "cache/iv-382808107083201.json.gz": "4693f23f2a066ceed451493ff2d3821d2c85c36fa70cbf94ca2c8e05d6e1316b",
+  "cache/iv-382828107055801.json.gz": "11151cc5969792018aa3c5d7659f6f826bdcdecf506ed77a2635b75ca72de8fe",
+  "cache/iv-382830107060601.json.gz": "a4712db6ae1a35973fef8ae39c90557dd761832f4c25e71d47a2589d9529d4d0",
+  "cache/iv-382835107062601.json.gz": "1447ed9b6ba9448d51dc3ccea0476023d6517129e8ee54b2f0148728276223e6",
+  "cache/iv-382847107120401.json.gz": "2d7bb2f7d09230dcc0b197802681a38f309ac3b72e3b0c1bc26d2e8fa08021eb",
+  "cache/iv-382852107054801.json.gz": "c458226673ef58d495f9bb6cef39cccd1a11baa0c88b47029f7b744d236587df",
+  "cache/iv-382901107052901.json.gz": "f49aedbc95aec9737a11757d9137614ae7551da647e983463f7ba7d9bb18b6e5",
+  "cache/iv-391259097001800.json.gz": "643e4653aaa874b2566c1f9b199e49bac1dc7a2f2b7d51d4df59f51df00cd787",
+  "cache/iv-403859074555201.json.gz": "f0c81cd8855bd6a7fb45a963bb46e27406d5687bb7232c04696fa2835fcec8c7",
+  "cache/iv-421935121551200.json.gz": "3e5989f4011817b01a2da0ff5994f65407b66831d308174fc62cc8e9456c93f1",
+  "cache/iv-422042121513100.json.gz": "e1d18f7c8b6758c2f0a7c6549faf9498e2434f5b7ce8bdd14281abacc4312a84",
+  "cache/iv-422305121553800.json.gz": "ca56442d7cf40f0028571620e1e23942ed70ed1f9073408a6b61a14d50ec7d52",
+  "cache/iv-422305121553803.json.gz": "ba92b70f2dfa119b4d9783268b8c770c0ffbde207c060949acd5db5e78be603c",
+  "cache/iv-422444121580400.json.gz": "b84d580f42049200afd3f1caaa30153cab118b635001d4da595a271a47a1ea95",
+  "cache/iv-422622122004000.json.gz": "c456d9d44f088b4c94476217eb8f1b283c2c03c6939f177bd5bcf1f1e5871c07",
+  "cache/iv-422622122004003.json.gz": "717031d1fff38aae2c7cbbb3cbdb67f480a96954fa12752482a04797d0083fe6",
+  "cache/iv-422719121571400.json.gz": "7c168474dce8218fe8fb7befe27223f2adee84fd85a4e5f57a5c917839629c2d",
+  "cache/iv-431824118503600.json.gz": "d5200b193be481f2037b20a3b5ef2fdb9b00b70339940d9aabe043a779df35cf",
+  "cache/iv-432004118453400.json.gz": "6ac3131e82b161523467e0a502088ffc06386af6c4e7e239b3635ac9ce394d2b",
+  "cache/iv-432126118474400.json.gz": "15492c1f0559bd96e1a358a4bb0f6e544e3a9a92a5518a8046496ada53aed3c3",
+  "cache/iv-444306122144600.json.gz": "80aa2cb93fd6a7ce69f9499d656c1dc6b5f7b57d35efbaa59dd31849cfa5f988"
+ },
+ "lakes": {
+  "Clarks Hill / J.S. Thurmond|GA": {
+   "biasC": -0.02,
+   "first": "2025-11-01",
+   "last": "2026-10-25",
+   "maeC": 0.77,
+   "n": 321,
+   "rmseC": 0.976,
+   "seriesDescription": [
+    ""
+   ],
+   "set": "IN_SAMPLE",
+   "sites": [
+    "02193900"
+   ]
+  },
+  "Deep Creek Lake|MD": {
+   "biasC": -1.491,
+   "first": "2025-11-01",
+   "last": "2026-10-25",
+   "maeC": 1.568,
+   "n": 356,
+   "rmseC": 1.75,
+   "seriesDescription": [
+    "[Measured at 2456.30 ft]"
+   ],
+   "set": "IN_SAMPLE",
+   "sites": [
+    "03075871"
+   ]
+  },
+  "Detroit Lake|OR": {
+   "biasC": -1.311,
+   "first": "2026-04-18",
+   "last": "2026-10-25",
+   "maeC": 1.511,
+   "n": 191,
+   "rmseC": 1.831,
+   "seriesDescription": [
+    "[1 Meter Below The Surface]"
+   ],
+   "set": "IN_SAMPLE",
+   "sites": [
+    "444306122144600"
+   ]
+  },
+  "Hoover Reservoir|OH": {
+   "biasC": -0.618,
+   "first": "2025-11-01",
+   "last": "2026-10-25",
+   "maeC": 1.135,
+   "n": 358,
+   "rmseC": 1.465,
+   "seriesDescription": [
+    "[Water temperature 2 ft below s]"
+   ],
+   "set": "IN_SAMPLE",
+   "sites": [
+    "03228400"
+   ]
+  },
+  "Indian Lake|OH": {
+   "biasC": -0.317,
+   "first": "2026-07-04",
+   "last": "2026-10-25",
+   "maeC": 1.317,
+   "n": 114,
+   "rmseC": 1.738,
+   "seriesDescription": [
+    ""
+   ],
+   "set": "HELD_BACK",
+   "sites": [
+    "03260500"
+   ]
+  },
+  "Lake Darling|ND": {
+   "biasC": -1.033,
+   "first": "2025-11-01",
+   "last": "2026-10-09",
+   "maeC": 2.029,
+   "n": 343,
+   "rmseC": 2.502,
+   "seriesDescription": [
+    "[(2)]"
+   ],
+   "set": "HELD_BACK",
+   "sites": [
+    "05115500"
+   ]
+  },
+  "Lake Gogebic|MI": {
+   "biasC": 0.041,
+   "first": "2026-07-04",
+   "last": "2026-10-23",
+   "maeC": 1.663,
+   "n": 110,
+   "rmseC": 2.097,
+   "seriesDescription": [
+    ""
+   ],
+   "set": "HELD_BACK",
+   "sites": [
+    "04035995"
+   ]
+  },
+  "Lake Marion|SC": {
+   "biasC": 0.502,
+   "first": "2025-11-01",
+   "last": "2026-10-25",
+   "maeC": 0.674,
+   "n": 359,
+   "rmseC": 0.847,
+   "seriesDescription": [
+    "Bottom"
+   ],
+   "set": "IN_SAMPLE",
+   "sites": [
+    "02171000"
+   ]
+  },
+  "Lake Taneycomo|MO": {
+   "biasC": 10.612,
+   "first": "2025-11-01",
+   "last": "2026-10-25",
+   "maeC": 11.836,
+   "n": 241,
+   "rmseC": 13.599,
+   "seriesDescription": [
+    ""
+   ],
+   "set": "HELD_BACK",
+   "sites": [
+    "07053600"
+   ]
+  },
+  "Malheur Lake|OR": {
+   "biasC": 0.527,
+   "first": "2026-05-19",
+   "last": "2026-09-14",
+   "maeC": 2.414,
+   "n": 118,
+   "rmseC": 2.836,
+   "seriesDescription": [
+    "",
+    "",
+    ""
+   ],
+   "set": "HELD_BACK",
+   "sites": [
+    "431824118503600",
+    "432004118453400",
+    "432126118474400"
+   ]
+  },
+  "Milford Lake|KS": {
+   "biasC": 0.336,
+   "first": "2025-11-01",
+   "last": "2026-10-25",
+   "maeC": 1.696,
+   "n": 205,
+   "rmseC": 2.119,
+   "seriesDescription": [
+    "Shallow"
+   ],
+   "set": "HELD_BACK",
+   "sites": [
+    "391259097001800"
+   ]
+  },
+  "Spruce Run Reservoir|NJ": {
+   "biasC": -1.021,
+   "first": "2025-11-01",
+   "last": "2026-10-25",
+   "maeC": 1.539,
+   "n": 244,
+   "rmseC": 1.818,
+   "seriesDescription": [
+    "",
+    "[2 meters below water surface]"
+   ],
+   "set": "HELD_BACK",
+   "sites": [
+    "01396790",
+    "403859074555201"
+   ]
+  },
+  "Upper Klamath Lake|OR": {
+   "biasC": 0.453,
+   "first": "2026-04-30",
+   "last": "2026-10-07",
+   "maeC": 1.555,
+   "n": 161,
+   "rmseC": 1.781,
+   "seriesDescription": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "set": "IN_SAMPLE",
+   "sites": [
+    "421935121551200",
+    "422042121513100",
+    "422305121553800",
+    "422305121553803",
+    "422444121580400",
+    "422622122004000",
+    "422622122004003",
+    "422719121571400"
+   ]
+  }
+ },
+ "leftOut": [
+  {
+   "filesOpened": false,
+   "lake": "Assawompset Pond|MA",
+   "reason": "wtSat1Scored"
+  },
+  {
+   "filesOpened": true,
+   "lake": "Blue Mesa Reservoir|CO",
+   "n": 0,
+   "reason": "BELOW_MINIMUM (0 < 60 nights)"
+  },
+  {
+   "filesOpened": false,
+   "lake": "Calcasieu Lake|LA",
+   "reason": "wtSat1Scored"
+  },
+  {
+   "filesOpened": true,
+   "lake": "Cheat Lake|WV",
+   "n": 0,
+   "reason": "BELOW_MINIMUM (0 < 60 nights)"
+  },
+  {
+   "filesOpened": false,
+   "lake": "Cheney Reservoir|KS",
+   "reason": "wtSat1Scored"
+  },
+  {
+   "filesOpened": false,
+   "lake": "Falls Lake|NC",
+   "reason": "wtSat1Scored"
+  },
+  {
+   "filesOpened": false,
+   "lake": "Lake Champlain|VT",
+   "reason": "wtSat1Scored"
+  },
+  {
+   "filesOpened": false,
+   "lake": "Lake Mattamuskeet|NC",
+   "reason": "wtSat1Training"
+  },
+  {
+   "filesOpened": true,
+   "lake": "Lake Murray (SC)|SC",
+   "n": 0,
+   "reason": "BELOW_MINIMUM (0 < 60 nights)"
+  },
+  {
+   "filesOpened": false,
+   "lake": "Lake Russell (R.B. Russell)|GA",
+   "reason": "wtSat1Training"
+  },
+  {
+   "filesOpened": true,
+   "lake": "Spirit Lake|IA",
+   "n": 0,
+   "reason": "BELOW_MINIMUM (0 < 60 nights)"
+  },
+  {
+   "filesOpened": false,
+   "lake": "Storm Lake|IA",
+   "reason": "wtSat1Scored"
+  },
+  {
+   "filesOpened": false,
+   "lake": "Walker Lake|NV",
+   "reason": "wtSat1Scored"
+  },
+  {
+   "filesOpened": false,
+   "lake": "West Grand Lake|ME",
+   "reason": "wtSat1Training"
+  },
+  {
+   "filesOpened": true,
+   "lake": "West Okoboji|IA",
+   "n": 0,
+   "reason": "BELOW_MINIMUM (0 < 60 nights)"
+  }
+ ],
+ "protocol": {
+  "path": "WT-SCORE-V2-DRYRUN-1.protocol.md",
+  "sha256": "816cbaa02ff4ba5e6bd4a036287065c01ec5ae7133b537a3cdbff5352845db68"
+ },
+ "rubric": {
+  "path": "water-temp-score-v2.json",
+  "scoreVersion": "water-temp-score-v2",
+  "sha256": "9b17fb8a22f09bdf78fd4a94da0fd804869dbdbb59fe59e54fe64b9c6eb6eb32"
+ },
+ "runnerSha256": "9b324bcbd82c4b2e178647946a0577a0778aba1746bb02142ed940bfba18cf9f",
+ "score": {
+  "basis": "CANDIDATE_DRY_RUN",
+  "completenessPct": 75,
+  "gatesFired": [
+   {
+    "cap": 5.0,
+    "gate": "breadth",
+    "why": "7 lakes checked < 10"
+   }
+  ],
+  "scale": 10,
+  "scoreVersion": "water-temp-score-v2",
+  "uncapped": 2.5,
+  "value": 2.5
+ },
+ "separationStatement": "Candidate, non-authoritative dry run of a DRAFT rubric (SC-10). The authoritative Water Temp score is water-temp-level-ladder-v1 = 3.0 (FROZEN) and is unchanged. Nothing here is published.",
+ "window": [
+  "2025-11-01",
+  "2026-10-25"
+ ]
+}
