@@ -13,9 +13,11 @@ This module changes no production behaviour. `ownership.path_allowed` stays the 
 """
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import re
+import subprocess
 
 from .keys import BRAINS
 from .ownership import PLATFORM_WRITER, path_allowed
@@ -259,3 +261,71 @@ def deployed_execution_order(deployed_ids) -> list:
         anchor = next((i for i, x in enumerate(ordered) if x in ("biological-state", "sector-intelligence")), len(ordered))
         ordered.insert(anchor, d)
     return ordered
+
+
+# ------------------------------------------------------------------------------------------------------------------------------- refresh the mirror (developer tool)
+FAMILY_COLUMNS = ("id", "pattern", "domain", "scope", "status", "writer")          # plus the optional targetWriter (absent in Cortex = none registered)
+BRAIN_COLUMNS = ("id", "name", "deployedAs", "authorizedInputs")
+CORTEX_SOURCES = ("firebase-data-contracts.json", "brain-architecture.json")
+
+
+def _cortex_git(data_dir: str, *args: str) -> str:
+    r = subprocess.run(["git", "-C", data_dir, *args], capture_output=True, text=True)
+    if r.returncode:
+        raise SystemExit(f"{data_dir} is not readable as a Cortex git checkout, so the mirror could not record which Cortex commit it came from: {r.stderr.strip()}")
+    return r.stdout.strip()
+
+
+def build_mirror(data_dir: str) -> dict:
+    """The mirror document Cortex's `projects/sector/shared/data` directory implies. Reads Cortex, writes nothing. Refuses sources with uncommitted changes (the recorded
+    commit would be false) and sources without the expected columns."""
+    missing = [n for n in CORTEX_SOURCES if not os.path.isfile(os.path.join(data_dir, n))]
+    if missing:
+        raise SystemExit(f"{data_dir} has no {' or '.join(missing)}; pass the Cortex checkout's projects/sector/shared/data directory")
+    if _cortex_git(data_dir, "status", "--porcelain", "--", *CORTEX_SOURCES, ":(top)VERSION"):
+        raise SystemExit(f"{data_dir}: the Cortex registry files or VERSION have uncommitted changes; sync only from a committed Cortex version")
+    contracts, arch = (json.load(open(os.path.join(data_dir, n), encoding="utf-8")) for n in CORTEX_SOURCES)
+    version = open(os.path.join(_cortex_git(data_dir, "rev-parse", "--show-toplevel"), "VERSION"), encoding="utf-8").read().strip()
+    try:
+        families = [{**{c: f[c] for c in FAMILY_COLUMNS}, "targetWriter": f.get("targetWriter")} for f in contracts["families"]]
+        brains = [{c: b[c] for c in BRAIN_COLUMNS} for b in arch["brains"]]
+        legacy, as_of = arch["legacyIdentities"], contracts["asOf"]
+    except KeyError as e:
+        raise SystemExit(f"{data_dir}: the Cortex registry has no {e} column; its schema changed, so update the mirror code first")
+    if not families or not brains:
+        raise SystemExit(f"{data_dir}: the Cortex registry lists no families or no Brains")
+    for rows in (families, brains, legacy):                                            # mirror_changes compares rows by id, so a repeated id would hide a change
+        if len({x["id"] for x in rows}) != len(rows):
+            raise SystemExit(f"{data_dir}: the Cortex registry repeats an id; fix it in Cortex before syncing")
+    old = mirror()
+    return {"schema": old["schema"], "note": old["note"], "cortexVersionAtSync": f"{version} ({_cortex_git(data_dir, 'rev-parse', '--short=7', 'HEAD')})",
+            "registryAsOf": as_of, "families": families, "targetBrains": brains, "legacyIdentities": legacy}
+
+
+def mirror_changes(old: dict, new: dict) -> list:
+    """One line per added, removed or changed row, so whoever runs the sync sees an ownership change before committing it."""
+    out = []
+    for key in ("families", "targetBrains", "legacyIdentities"):
+        a, b = ({r["id"]: r for r in d[key]} for d in (old, new))
+        out += [f"{key}: + {i}" for i in b if i not in a] + [f"{key}: - {i}" for i in a if i not in b]
+        out += [f"{key}: ~ {i}.{c}: {a[i].get(c)!r} -> {b[i].get(c)!r}" for i in b if i in a for c in sorted(a[i].keys() | b[i].keys()) if a[i].get(c) != b[i].get(c)]
+    return out
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="python3 -m sector_brain_platform.data_ownership", description="Refresh the Engine's mirror of the Cortex data-ownership registry.")
+    ap.add_argument("--sync", metavar="DATA_DIR", required=True, help="the Cortex checkout's projects/sector/shared/data directory (only read)")
+    new = build_mirror(ap.parse_args(argv).sync)
+    old, path = mirror(), os.path.join(HERE, "data_ownership.json")
+    if new == old:
+        print(f"data_ownership.json already matches Cortex {new['cortexVersionAtSync']}; nothing written")
+        return 0
+    with open(path + ".tmp", "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(new, indent=1, ensure_ascii=False) + "\n")
+    os.replace(path + ".tmp", path)
+    print("\n".join([f"data_ownership.json: Cortex {old['cortexVersionAtSync']} -> {new['cortexVersionAtSync']}", *(mirror_changes(old, new) or ["no row changed (the version, date or row order did)"])]))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

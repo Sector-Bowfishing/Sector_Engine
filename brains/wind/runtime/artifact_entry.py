@@ -68,7 +68,7 @@ def build(store, cfg, *, now: dt.datetime, run_summary: dict | None, execution_i
     kr, mref, msha = lineage_triple(release)
     ctx = A.BuildContext(generated_at=_iso(now), execution_id=execution_id, code_version=code_version, evidence_sha256=ev_sha,
                          knowledge_release=kr, manifest_ref=mref, manifest_sha256=msha)
-    return rep, A.build_artifacts(writer.patches, ctx)
+    return rep, A.build_artifacts(writer.patches, ctx, removals=rep.get("pointRemovals") or ())     # typed deletes: lake batches only
 
 
 def main(argv=None) -> int:

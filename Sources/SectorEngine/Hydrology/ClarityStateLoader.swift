@@ -312,14 +312,10 @@ public enum ClarityStateLoader {
     }
 
     static func usgsSeries(site: String, name: String?, pass: Date?, now: Date) async -> FlowSeries? {
-        var pts: [(Date, Double)] = []
-        if let u = URL(string: "https://waterservices.usgs.gov/nwis/iv/?format=json&sites=\(site)&parameterCd=00060&period=PT13H"),
-           let r = try? await HTTP.get(u), r.isSuccess { pts += TributaryFlowService.parseUSGS(r.body) }
+        var pts = await USGSDischarge.points(site: site, window: .last13Hours)
         if let pass, now.timeIntervalSince(pass) > 12 * 3600 {
-            let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]
-            let a = f.string(from: pass.addingTimeInterval(-3 * 3600)), b = f.string(from: pass.addingTimeInterval(3 * 3600))
-            if let u = URL(string: "https://waterservices.usgs.gov/nwis/iv/?format=json&sites=\(site)&parameterCd=00060&startDT=\(a)&endDT=\(b)"),
-               let r = try? await HTTP.get(u), r.isSuccess { pts += TributaryFlowService.parseUSGS(r.body) }
+            pts += await USGSDischarge.points(site: site, window: .between(pass.addingTimeInterval(-3 * 3600),
+                                                                          pass.addingTimeInterval(3 * 3600)))
         }
         guard !pts.isEmpty else { return nil }
         return FlowSeries(provenance: .measuredUSGS, source: "USGS \(site)" + (name.map { " \($0)" } ?? ""),

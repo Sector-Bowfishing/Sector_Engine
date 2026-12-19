@@ -101,3 +101,7 @@ CARDINALS = ("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW",
 
 def cardinal(deg: float | None) -> str | None:
     return None if deg is None else CARDINALS[int((deg % 360) / 22.5 + 0.5) % 16]
+
+
+# Point lakes only (lake_batches.py): the surface and exposure are withheld because hours are missing from the wind history.
+SHORT_HISTORY_FLAG = "surfaceWithheldShortWindHistory"
