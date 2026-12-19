@@ -1,4 +1,9 @@
-# Wind on schedule, every lake it can cover, with a customer copy: plan (DRAFT, revised 2026-12-18)
+# Wind on schedule, every lake it can cover, with a customer copy: plan (DRAFT, revision 3, 2026-12-19 UTC)
+
+> **Revision 3.** Two decisions are now made (Owner approval, Sector_Ops #51 comment 7860536067): the Google backup ceiling is
+> **$5 a month**, and "observed" wind means **station and buoy readings only**. The commands Michael runs are in
+> `WIND_OWNER_BATCH_2026-12-19.md`, which replaces the §7 commands L3 and L4 of revision 2 (both were wrong, see §7).
+> Still open: Michael's yes to start the 7-day shadow (P4).
 
 Status: **draft for Michael.** Revision 2 follows Michael's direction of 2026-12-17 (chat, relayed in the Engine session):
 **every Brain runs on the Mac mini through Pulse; Google Cloud is the backup only.** Revision 1 (2026-12-17) restored the
@@ -62,9 +67,10 @@ The route is the one Water Clarity and Lake took: a 7-day shadow on Pulse, then 
 | P3 | Rehearsal seal on a scratch copy of the archive (live NOAA ingest, nothing handed off) | agent | **Not run:** the permission system declined the local run in this session. The first shadow cycle serves as the rehearsal |
 | P4 | Start the 7-day window: update the Pulse checkout to main, restart the Pulse service at a quiet minute, turn on `wind-shadow`, name the window start (the first full hour after the first good seal), write it to `job-data/wind-shadow/window-start` (`YYYY-MM-DDTHH:00:00Z`; re-seals begin only then) and post it on #51 | **[OK]** Michael (protocol owner step 1). No login | ready after P2 merges |
 | P5 | Watch the window. Daily: the seal count, re-seal records, Mac mini sleep log. Day 8: `wind_pulse_shadow.py report --artifacts …/seals --store local:…/archive --reseals …/reseals --start <window start> --pmset-log <file>` and post the verdict | agent | — |
-| P6 | Cutover, after a PASS: `tools/ops/hybrid_stage.py apply --brain wind --approval-ref <Michael's #51 comment> --blockers-cleared --write` in a PR (runner primary `pulse`, CENTRAL, watchdog), the Wind knowledge-release approval record, then the routine Orchestrator and Publisher deploy | agent prepares, **[OK]** Michael (owner approvals listed in the stage file) | — |
+| P6 | Cutover, after a PASS: `tools/ops/hybrid_stage.py apply --brain wind --approval-ref <Michael's #51 comment> --blockers-cleared --write` in a PR (runner primary `pulse`, CENTRAL, watchdog), the Wind knowledge-release approval record, then the routine Orchestrator and Publisher deploy | agent prepares, **[OK]** Michael (owner approvals listed in the stage file) | Wind release already approved (comment 7093921466). The PR must also set `freshness.dueAfterHours` 0.75 for `wind` in `control_manifest.json`: with only `staleAfterHours` 1.5, the hourly Orchestrator grants Wind every second cycle, so it would run every 2 h, not hourly. Replaces draft #177 |
 | P7 | Move the shadow archive to `wind-central`'s data folder (`job-data/wind-shadow/archive` → `job-data/wind-central/archive`), re-run the continuity check, turn on `wind-central` in Pulse | agent, after P6 | — |
-| P8 | Switch Wind on in the execution control (§7 L3) | **[LOGIN]** Michael | after P6–P7 |
+| P8 | Switch Wind on in the execution control (owner batch step 6), with `maxStartsPerCycle` raised (last recorded value 2; Lake and an hourly Wind would fill both). **Never before P6 is deployed:** the watchdog trips `CONTROL_OUTSIDE_POLICY` for an enabled Brain missing from `watchdog-policy.json`, which halts every Brain | **[LOGIN]** Michael | after P6–P7 |
+| P8b | First-publish baseline acknowledgement (cutover plan M6): the Publisher refuses the first Wind artifact as `BASELINE_UNRECONCILED` until Michael reviews the diff and types ACK. Script to be adapted from the reviewed Water Temp one (comment 6890543318) | agent prepares, **[LOGIN]** Michael | not written |
 | P9 | **Confirm it publishes real values:** the first CENTRAL Wind publish, then the 4 live lakes' states read back (speed, direction, time, `source`), readiness box 2 ("runs clean") and box 3 ("real values") on `tools/ops/brain_readiness.py`. Posted on #51 | agent (read-only) | — |
 
 Order matters: the shadow protocol requires Wind to stay **off** in the execution control and the cloud job to stay paused for
@@ -76,7 +82,7 @@ the whole window. Turning Wind on earlier voids the window (`WIND_PULSE_SHADOW_P
 |---|---|---|
 | G1 | Keep the backup **off**: `runner-policy.json` failover stays `enabled: false`; the `wind-hourly` Cloud Scheduler stays PAUSED (§7 L2 confirms it) | — |
 | G2 | Code the self-stop, **default off**: a cloud-only monthly run cap for failover in `runner-policy.json` (for example `failover.monthlyRunCap.wind`), enforced where the lease is granted (`runner_lease.py`), so the cloud stops taking Wind's lease once the month's cap is reached. Tests, review, merge | agent (PR) |
-| G3 | Arm the backup if Michael wants it: redeploy `wind-hourly` from main (§7 L4), then a policy PR setting failover on for `wind` with his `approvalRef`, then the routine Orchestrator deploy | **[LOGIN]** + **[OK]** Michael |
+| G3 | **Not ready (found 2026-12-19):** `wind-hourly` as deployed by `brains/wind/deploy/deploy-job.sh` sets `SECTOR_WIND_BRAIN_RTDB_URL` and writes the database directly, around the Publisher. Once Wind is CENTRAL, the backup must first be changed to seal an artifact and hand it off like Pulse does (agent PR), with G2. Then: redeploy it (the script needs `MICHAEL_APPROVED_WIND_DEPLOY=yes` and adds IAM bindings), then a policy PR setting failover on for `wind` with his `approvalRef`, then the routine Orchestrator deploy | **[LOGIN]** + **[OK]** Michael |
 | G4 | Second guard: a Google Cloud budget alert at the ceiling on the project | **[LOGIN]** Michael (billing) |
 
 **Cost estimate (Google backup only; the Mac mini costs nothing per run).** Basis:
@@ -91,15 +97,15 @@ the whole window. Turning Wind on earlier voids the window (`WIND_PULSE_SHADOW_P
 | More lakes turned on (Phase B) | same count | per-run cost rises with the batches turned on; see the batch PR's estimate |
 
 At today's 4 lakes the worst case is under $5, so the cap only binds once more lake batches are on. The free tier is probably
-used up by the `sector-engine` service, so the estimate assumes incremental billing. **Proposed ceiling: $5 a month, with the
-backup stopping itself at the ceiling (G2 + G4). Michael has NOT confirmed this figure**; it stays in the decisions list (§8).
+used up by the `sector-engine` service, so the estimate assumes incremental billing. **Ceiling: $5 a month, approved by Michael
+(Sector_Ops #51 comment 7860536067), with the backup stopping itself at the ceiling (G2 + G4, not built yet).**
 
 ## 5. Phase B: every lake it can cover (code only; each batch off)
 
 | # | Step | Who | Gate |
 |---|---|---|---|
 | B1 | Coverage record per directory lake: fetch table (70 today) and point forcing (4 today) | agent | read-only |
-| B2 | Code: a wind **state** from NBM and RTMA at one point per lake, grouped in named batches (batch 1: the 70 profiled lakes with fetch QA PASS; then FLAGGED; then the rest of the directory by region), **every batch off**, tests proving today's output is unchanged | agent (PR) | written 2026-12-18; PR listed in the #51 report |
+| B2 | **Merged** (Sector_Engine #338, e462de39; every batch off). Code: a wind **state** from NBM and RTMA at one point per lake, grouped in named batches (batch 1: the 70 profiled lakes with fetch QA PASS; then FLAGGED; then the rest of the directory by region), **every batch off**, tests proving today's output is unchanged | agent (PR) | written 2026-12-18; PR listed in the #51 report |
 | B3 | Fetch tables (bank exposure) for directory lakes with a HIGH or MEDIUM shoreline, by the frozen 9-ray method and the national QA | agent (research, then PR) | — |
 | B4 | Turn on one batch at a time, each checked against the practical bar (`docs/brains/scoring/drafts/WIND_PRACTICAL_BAR_DRAFT_2026-12-17.md`) | **[OK]** Michael per batch | output change |
 | B5 | Per-batch cost on the Google backup (§4) before each batch | agent | spend → **[OK]** above the ceiling |
@@ -108,7 +114,7 @@ backup stopping itself at the ceiling (G2 + G4). Michael has NOT confirmed this 
 
 | # | Step | Who | Gate |
 |---|---|---|---|
-| C1 | **Decide what counts as "observed" wind** (IO-14). Recommendation (not a decision): **station and buoy readings only** (ASOS/METAR, NDBC, with the observation time and distance); every forecast, including RTMA analysis and Open-Meteo, stays `ESTIMATE` | **[OK]** Michael | defines "observed" for Wind |
+| C1 | **DECIDED** (Michael, comment 7860536067): what counts as "observed" wind (IO-14) is **station and buoy readings only** (ASOS/METAR, NDBC, with the observation time and distance); every forecast, including RTMA analysis and Open-Meteo, stays `ESTIMATE` | **[OK]** Michael | defines "observed" for Wind |
 | C2 | Publisher planner and writer behind `PUBLISHER_CUSTOMER_WIND`, default off, and a read-only Engine reader | agent (PR) | merge with the switch off |
 | C3 | Database rules for `customer/lakes/{k}/wind` | **[LOGIN]** Michael (Firebase) | rules |
 | C4 | Arm the Google backup (G3) or record the exception (CG-3.1-28), then the Publisher switch on | **[LOGIN]**/**[OK]** Michael | customer-visible |
@@ -123,8 +129,8 @@ on #51. None of these is taken by an agent.
 |---|---|---|---|---|
 | L1 | any time (read-only) | — | `python3 tools/ops/execution_control.py show > wind-control-$(date -u +%Y%m%dT%H%MZ).json` (this file is also L3's rollback target) | none needed |
 | L2 | any time (read-only) | — | `gcloud scheduler jobs describe wind-hourly --project sector-9393c --location us-central1 --format 'value(state)'` (expect `PAUSED`) | if it says `ENABLED`: `gcloud scheduler jobs pause wind-hourly --project sector-9393c --location us-central1` |
-| L3 | after P6–P7 (shadow PASS and cutover deployed) | the L1 file | `python3 tools/ops/execution_control.py brain --brain wind --enable-brain --changed-by michael --reason "Wind on Pulse after the 7-day shadow PASS" --approval-ref "<your #51 comment>"` (add `--dry-run` first to see the diff) | `python3 tools/ops/execution_control.py brain --brain wind --disable --changed-by michael --reason "rollback Wind"` |
-| L4 | only if you want the Google backup armed (G3) | `gcloud run jobs describe wind-hourly --project sector-9393c --region us-central1 --format 'value(spec.template.spec.template.spec.containers[0].image)' > wind-hourly-image-before.txt` | from a main checkout: `bash brains/wind/deploy/deploy-job.sh` (it creates no scheduler and pauses one it finds ENABLED) | `gcloud run jobs update wind-hourly --project sector-9393c --region us-central1 --image "$(cat wind-hourly-image-before.txt)"`, and the failover policy PR reverted |
+| L3 | after P6–P7 | — | **Replaced by owner batch step 6.** The revision 2 command ignored `--approval-ref` (the `brain` command keeps the existing one) and left out the first publish (P8b) | owner batch step 6 |
+| L4 | **do not run** | — | **Withdrawn:** it omitted `MICHAEL_APPROVED_WIND_DEPLOY=yes` (the script refuses without it), and it deploys the direct database writer and adds IAM bindings. See G3 | — |
 | L5 | with L4 | the project's budget list: `gcloud billing budgets list --billing-account <account>` | a budget at the confirmed ceiling with an alert at 100% (G4) | delete that budget |
 | L6 | Phase C only | the current rules file in Sector_Ops | the rules deploy for `customer/lakes/{k}/wind` | redeploy the recorded rules |
 
@@ -133,11 +139,11 @@ batch, C1, C5.
 
 ## 8. Decisions list
 
-1. The Google backup ceiling: **$5 a month proposed, not confirmed.**
+1. The Google backup ceiling: **$5 a month. DECIDED** (comment 7860536067).
 2. Whether to arm the Google backup at all before Phase C (after Phase C it is required, or an exception).
-3. P4: start the 7-day shadow window.
+3. **P4: start the 7-day shadow window. OPEN; the next step for Wind.**
 4. Each Phase B batch.
-5. C1: what counts as observed wind (recommendation: stations and buoys only).
+5. C1: observed wind = stations and buoys only. **DECIDED** (comment 7860536067).
 6. Adopting the practical Wind bar (draft) and admitting the 30-day reliability measurement (3.3 → 3.9). **Not approved.**
 
 ## 9. What this plan does not change

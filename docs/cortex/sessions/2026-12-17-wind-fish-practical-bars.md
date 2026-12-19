@@ -104,3 +104,19 @@ customer-visible flip, deciding what counts as observed wind.
 | Fish | Protocol (sha256 f46ada87…ab5e, commit 3c64e8d8) registered on #51 (comment 7830625959) before any record was read. List v1 frozen: 94 records, 114 rejected, 198 searches; only common carp meets the minimum. Hashes posted on #51 (comment 7831332988) before any comparison; manifest item `fish-spawn-list-1-v1`; closeout check 0 findings; research-check 187 (all pre-existing). Not scored |
 | Merged | Sector_Engine #337 (0b87ec7a) and Sector-Pulse #32 (151d4f6c) under standing approval 3 (review clean, CI green, job off, nothing customer-visible). The Pulse checkout serving the live service was returned to `main` at 0e549d4 (not updated; that is plan P4) |
 | Report | Sector_Ops #51 comment 7831400001; ops-check 0 findings; data-check: nothing new from the shadow wrapper |
+
+## 11. Continuation, 2026-12-19 UTC: owner answers and the two owner batches
+
+Request: check Sector_Ops #51 for Michael's 12-18 answers; prepare (not run) the Wind switch-on and #339 redeploy batches
+(request comment 7860550143).
+
+| Item | Result |
+|---|---|
+| Decisions recorded | $5 a month Google backup ceiling; "observed" wind = station and buoy readings only (Owner approval comment 7860536067). Plan revision 3 updated |
+| Still unanswered | May the 7-day Wind shadow start on the Mac mini (plan P4)? Not answered on #51 |
+| Owner batch | `docs/architecture/production/WIND_OWNER_BATCH_2026-12-19.md` (Wind only: another session had posted the #339 batch first, comment 7860620934). Independent command review: 7 findings, all fixed, not re-reviewed after the fixes; the main one was a rollback that would have halted every Brain (`LEASE_OUTSIDE_POLICY` on a pre-cutover Orchestrator). Nothing run, deployed, resumed or switched on. Syntax-checked; the switch command dry-run locally; Pulse read calls tested; no Google login, so nothing tested live |
+| Memory | `deploy-job.sh` sets `--memory 1Gi`; the workflow's rollback restores image, env, label and service account, not memory. Cause: the publication step (Engine #353) |
+| Found | (1) Enabling Wind before the cutover is deployed trips `CONTROL_OUTSIDE_POLICY` and halts every Brain. (2) Wind would run every 2 h as configured (`staleAfterHours` 1.5, no `dueAfterHours`). (3) `maxStartsPerCycle` was last recorded as 2. (4) The cloud `wind-hourly` job is the direct database writer, so the Google backup is not usable after the cutover without a code change. (5) The first-publish acknowledgement was missing from the plan |
+| My errors corrected | Plan and #51 report login steps L3 and L4; batch sizes (48–99, not 55–99); three abbreviated hash endings in the Fish closeout (the full hashes were right) |
+| Not run | A scratch-copy run of the Wind cutover (`hybrid_stage.py apply --write`) was declined by the permission system and not retried. The earlier diff-only preview ran |
+| Report | Wind batch posted on Sector_Ops #51: https://github.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-7860723380 |
