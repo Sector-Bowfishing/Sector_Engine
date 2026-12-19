@@ -13,7 +13,7 @@ import water_temp_score_v2_dryrun as R  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 DRAFTS = os.path.join(ROOT, "docs", "brains", "scoring", "drafts")
-RUBRIC = os.path.join(DRAFTS, "water-temp-score-v2.json")
+RUBRIC = os.path.join(ROOT, "docs", "brains", "scoring", "water-temp-score-v2.json")
 EXCL = os.path.join(DRAFTS, "WT-SCORE-V2-DRYRUN-1.exclusions.json")
 
 
@@ -133,7 +133,7 @@ def test_step_and_coverage_ladders():
     assert R.coverage_ladder(None) is None
 
 
-def test_main_is_write_once_and_refuses_an_adopted_rubric(t1, facts, tmp_path):
+def test_main_is_write_once_and_refuses_another_rubric(t1, facts, tmp_path):
     out = tmp_path / "out"
     f = tmp_path / "facts.json"
     f.write_text(json.dumps(facts))
@@ -143,26 +143,47 @@ def test_main_is_write_once_and_refuses_an_adopted_rubric(t1, facts, tmp_path):
     assert R.main(args) == 0
     res = json.load(open(out / "result.json"))
     assert res["protocol"]["sha256"] == R.sha256(str(proto)) and res["rubric"]["scoreVersion"] == "water-temp-score-v2"
+    assert res["rubric"]["status"] == "ADOPTED" and res["rubric"]["revision"] == 2 and res["authoritative"] is False
+    assert res["score"]["basis"] == "CANDIDATE_DRY_RUN"
     assert (out / "lakes.csv").exists() and (out / "pairs.csv.gz").exists()
     assert "Cheney Reservoir|KS" in [x["lake"] for x in res["leftOut"]]
     assert R.main(args) == 3                                                   # write-once
-    adopted = tmp_path / "adopted.json"
+    other = tmp_path / "other.json"
     rub = _rubric()
-    rub["adopted"] = True
-    adopted.write_text(json.dumps(rub))
-    assert R.main(["--t1", t1, "--rubric", str(adopted), "--exclusions", EXCL, "--facts", str(f), "--protocol", str(proto), "--out", str(tmp_path / "out2")]) == 4
+    rub["scoreVersion"] = "wind-score-v9"
+    other.write_text(json.dumps(rub))
+    assert R.main(["--t1", t1, "--rubric", str(other), "--exclusions", EXCL, "--facts", str(f), "--protocol", str(proto), "--out", str(tmp_path / "out2")]) == 4
 
 
-def test_draft_rubric_is_well_formed_and_not_loaded_anywhere():
+def test_adopted_rubric_is_well_formed_recorded_and_not_published():
     rub = _rubric()
-    assert rub["status"] == "DRAFT" and rub["adopted"] is False and rub["adoption"]["approvedBy"] is None
+    assert rub["status"] == "ADOPTED" and rub["adopted"] is True and rub["adoption"]["approvedBy"] == "Michael Cather (owner)"
+    assert "7860639501" in rub["adoption"]["approval"] and rub["adoption"]["revision"] == 2
+    assert rub["publication"]["status"] == "NOT_PUBLISHED"
+    assert os.path.exists(os.path.join(ROOT, rub["adoption"]["approvalRecord"]))
     assert sum(d["weight"] for d in rub["dimensions"]) == 100
     assert all(d.get("why") and d.get("class") in ("PRED", "VAL", "COV") for d in rub["dimensions"])
-    assert not os.path.exists(os.path.join(ROOT, "docs", "brains", "scoring", "water-temp-score-v2.json"))
+    assert rub["rules"]["seasonMinimumNightsPerLake"] == 20 and rub["rules"]["seasonMinimumLakes"] == 5 and "seasonMinimumLakeNights" not in rub["rules"]
+    assert not os.path.exists(os.path.join(DRAFTS, "water-temp-score-v2.json"))                 # one copy only
     frozen = json.load(open(os.path.join(ROOT, "docs", "brains", "scoring", "frozen-scores.json")))
     assert frozen["water-temp"]["scoreVersion"] == "water-temp-level-ladder-v1" and frozen["water-temp"]["value"] == 3.0
     for p in ("jobs/brain-scores/score_brains.py", "jobs/brain_platform/sector_brain_platform/scoring.py"):
         assert "water-temp-score-v2" not in open(os.path.join(ROOT, p), encoding="utf-8").read()
+
+
+def test_seasonal_bias_is_the_median_over_lakes_not_the_pooled_bias(t1, facts):
+    """Revision 2: one lake with a +10 C bias cannot zero the dimension; the pooled bias is reported beside it."""
+    cache = os.path.join(t1, "cache")
+    _cached(os.path.join(cache, "iv-990000.json.gz"), _iv("990000", 90, offset_c=-10.0))      # obs 10 C colder -> model - obs = +10
+    res = R.evaluate(t1, _rubric(), json.load(open(EXCL)), facts, ("2025-11-01", "2026-10-25"))
+    by_lake = res["heldBack"]["seasonBiasByLakeC"]
+    pooled = res["heldBack"]["seasonBiasModelMinusObsC"]
+    odd, med = by_lake["DJF"]["perLakeBiasC"]["Fake Lake 0|ZZ"], by_lake["DJF"]["medianLakeBiasC"]
+    assert by_lake["DJF"]["lakes"] == 12 and odd - med > 8.0                                     # the odd lake sits ~10 C above the rest
+    assert abs(pooled["DJF"]["biasC"] - med) > 0.5 and pooled["DJF"]["biasC"] > med                # the pooled bias is pulled toward it; the median is not
+    dims = {d["id"]: d for d in res["dimensions"]}
+    assert dims["seasonalBias"]["status"] == "SCORED" and "revision 2" in dims["seasonalBias"]["evidence"]
+    assert "MAM" not in [s for s, v in by_lake.items() if v["lakes"] >= 5]                       # no spring nights in the fixture
 
 
 def test_out_of_range_night_is_dropped_and_counted():

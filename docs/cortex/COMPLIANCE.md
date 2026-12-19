@@ -227,3 +227,12 @@ Rows evaluated for `water-temp` only; nothing adopted, the authoritative score i
 - RS-18 (pre-registration before data read): PASS. #51 comment 7831985711 (06:09Z) with every hash; commit `dcbb060b` precedes the run.
 - RS-30 (method change after inspecting results): PASS. The seasonalBias revision is recorded as proposed, not applied.
 - RS-45 (run ledger): PARTIAL. Write-once result with posted hashes instead of the shared ledger (CG-3.2-4).
+
+## 2026-12-18 addendum (later the same day): Water Temp score v2 ADOPTED, not published (approvals/water-temp-score-v2-2026-12-18.1.md)
+
+- SC-02 (versioned rubric, comparability stated): PASS. `water-temp-score-v2` ADOPTED revision 2 with `adoption.comparable: false`; the level ladder's 3.0 stays the published value with its own version id.
+- SC-04 (only the shared scorer computes a score): PASS. No scorer change; the runner writes `authoritative: false` candidates only (tested).
+- SC-08 (frozen-score record never deleted): PASS. `frozen-scores.json` unchanged; the v1 block and its history are intact; `score_baseline.py --check` OK after `--update` recorded the new rubric file's hash (every value unchanged).
+- SC-16 (gating rule in the Engine): PASS for v2 (its gates are in the rubric file); FAIL unchanged for v1 (CG-3.1-23), now moot once publication moves to v2.
+- Gates (PROJECT.md §7, release.md): PASS. Adoption under an Owner approval recorded on #51 (comment 7860639501) and in `docs/cortex/approvals/`; publication explicitly not approved and not done.
+

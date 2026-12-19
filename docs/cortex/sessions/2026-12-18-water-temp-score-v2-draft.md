@@ -77,9 +77,10 @@ WT-SAT-1 (reports 2027-05-07) feeds `satelliteCoverage`; its 15 lakes join v2 th
 ### Approvals (gated)
 | # | Action | Target, effect, rollback, risk | Granted / pending |
 |---|---|---|---|
-| 1 | Rubric change, re-baseline, score publication under v2 | `frozen-scores.json`, `scoring.py`, `score_brains.py`, baseline fixture, orchestrator image; rollback = redeploy previous image; risk = Engine score mean moves | **pending (Michael)** |
+| 1 | Adopt `water-temp-score-v2` (revision 2), publish no value | rubric moved to `docs/brains/scoring/` as ADOPTED; `SCORING.md`, operating contract, baseline fixture (`--update`, hash of the new file only; every score value unchanged); rollback = revert the commit; risk = none to the published score | **GRANTED**: Michael, chat 2026-12-18, #51 comment 7860639501; record `approvals/water-temp-score-v2-2026-12-18.1.md` |
+| 1b | Publish a value under v2 (scorer change, `frozen-scores.json`, re-baseline of the value, deploy) | as before | **pending (Michael)**, not asked yet |
 | 2 | Credentialed production read of `/scores/water-temp` and lake states | read-only | pending |
-| 3 | Mark the PR ready and merge | drafts, research tool, records only; no score/rubric/validation/live change | covered by the 2026-12-17 standing item **only after a clean independent review**; left as a draft PR for Michael's decision because it carries the proposal |
+| 3 | Mark the PR ready and merge | now carries the rubric adoption (a rubric change) | **granted as part of the adoption approval** (the approval record names landing #340 after a clean review and green CI); not covered by the standing items alone |
 
 ## 6a. Cleanup (worktrees and local data)
 Closeout: `/Volumes/DevSSD/Research/SectorResearch/water-temperature/closeouts/2026-12-18-score-v2-dryrun.md` (research-check --closeout: 0). Manifest item `score-v2-dryrun-2026-12-18` ACTIVE, task `WT-SCORE-V2-DRYRUN-1` DONE. Worktree `~/Desktop/Development/Worktrees/Sector_Engine/water-temp-score-v2-2026-12-17` KEEP_ACTIVE (open PR), registered; other sessions' 8 worktrees untouched. Nothing deleted; the scratch virtualenv under the session scratchpad is disposable.
@@ -90,7 +91,10 @@ Executed and observed: the registered dry run on the frozen T1 cache; every test
 ## 8. Cortex gaps
 CG-3.2-3: a rubric dry run must say how to treat lakes that another open protocol has sealed; CG-3.2-4: the scoring standard has no rule for a DRAFT rubric's dry run (write-once file vs the RS-45 ledger). Both appended to `CORTEX_GAPS.md`. CG-3.1-23, CG-2.8-1, CG-2.8-6 unchanged and cited.
 
-## 9. Next step
-Michael's answer in chat (or on #51) to decision 1; until then the PR stays a draft and nothing moves.
+## 8a. Adoption (2026-12-18, after Michael's answer)
+Michael, chat: "Yes, adopt v2 with the revision, publish no value yet" (recorded #51 comment 7860639501). Changes: `git mv` of the rubric to `docs/brains/scoring/water-temp-score-v2.json`, status ADOPTED, `adoption` filled, `publication.status` NOT_PUBLISHED, revision 2 (`seasonRule`: per-lake season bias with ≥ 20 nights, season graded with ≥ 5 lakes, median over lakes; `seasonMinimumLakeNights` removed; the two thresholds are a reversible choice under standing item 6, stated here); runner computes revision 2 (pooled bias still reported, never scored), accepts the adopted rubric, records `rubric.status`/`revision` and `authoritative: false`, refuses any other rubric; tests updated (+1 revision-2 test); `SCORING.md` and the Water Temp operating contract state the adopted, unpublished rubric; approval record written; `score_baseline.py --update` run in the same commit (the new file's hash; `water-temp=3.0` and every other value unchanged, checked). `frozen-scores.json`, `scoring.py`, `score_brains.py`: untouched. The dry-run result files are unchanged (revision 1; a revision-2 value needs a new registered run).
 
-Operating-contract §19 line: score before 3.0 (FROZEN) → after 3.0 (FROZEN); no publication change.
+## 9. Next step
+Register (RS-18, #51) and run the first evidence run under the adopted rubric with the shared ledger (RS-45), on the same T1 cache plus any sensor lake not sealed, so a revision-2 candidate exists before WT-SAT-1 reports; publication under v2 stays a separate approval.
+
+Operating-contract §19 line: score before 3.0 (FROZEN, v1) → after 3.0 (FROZEN, v1); rubric adopted v2 (unpublished); no publication change.

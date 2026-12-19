@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""WT-SCORE-V2-DRYRUN-1: run already-downloaded night sensor data through the DRAFT rubric `water-temp-score-v2` (read-only).
+"""WT-SCORE-V2-DRYRUN-1: run already-downloaded night sensor data through the rubric `water-temp-score-v2` (read-only).
+
+The rubric was DRAFT at the registered dry run and is ADOPTED (not published) since 2026-12-18; this runner writes a candidate evidence
+file only, never a score block (SC-04), whatever the rubric's status.
 
 What it does
   * reads the frozen T1 cache (`research/band-usgs-2026-11-01/cache/`: USGS IV 00010 bodies and Open-Meteo archive forcing, fetched
@@ -258,15 +261,23 @@ def evaluate(t1: str, rubric: dict, exclusions: dict, facts: dict, window: tuple
             return {"lakes": 0}
         rm = [v["rmseC"] for v in group.values()]
         allpairs = [p for v in group.values() for p in v["pairs"]]
-        seasons = {}
+        seasons, seasons_lake = {}, {}
+        min_nights = int(rules.get("seasonMinimumNightsPerLake", 20))
         for s in ("DJF", "MAM", "JJA", "SON"):
             e = [m - o for d, o, m in allpairs if SEASON[int(d[5:7])] == s]
-            seasons[s] = {"n": len(e), "biasC": round(sum(e) / len(e), 3) if e else None}
+            seasons[s] = {"n": len(e), "biasC": round(sum(e) / len(e), 3) if e else None}          # pooled: reported, never scored (rev. 2)
+            per_lake = {}
+            for k, v in group.items():
+                el = [m - o for d, o, m in v["pairs"] if SEASON[int(d[5:7])] == s]
+                if len(el) >= min_nights:
+                    per_lake[k] = round(sum(el) / len(el), 3)
+            seasons_lake[s] = {"lakes": len(per_lake), "perLakeBiasC": per_lake,
+                               "medianLakeBiasC": round(statistics.median(per_lake.values()), 3) if per_lake else None}
         return {"lakes": len(group), "lakeNights": len(allpairs), "medianLakeRmseC": round(statistics.median(rm), 3),
                 "equalLakePooledRmseC": round(math.sqrt(sum(x * x for x in rm) / len(rm)), 3),
                 "allNightsRmseC": round(math.sqrt(sum((m - o) ** 2 for _, o, m in allpairs) / len(allpairs)), 3),
                 "shareLakesRmseLe2C": round(sum(x <= 2.0 for x in rm) / len(rm), 3),
-                "lakesRmseLe2C": sum(x <= 2.0 for x in rm), "seasonBiasModelMinusObsC": seasons}
+                "lakesRmseLe2C": sum(x <= 2.0 for x in rm), "seasonBiasModelMinusObsC": seasons, "seasonBiasByLakeC": seasons_lake}
 
     held_pool, in_pool = pool(held), pool(insample)
 
@@ -291,11 +302,13 @@ def evaluate(t1: str, rubric: dict, exclusions: dict, facts: dict, window: tuple
         f"median per-lake RMSE {acc} C over {n_checked} held-back lakes" if n_checked else "no held-back lake reached the minimum")
     add("fitForPurposeShare", held_pool["shareLakesRmseLe2C"] * 10 if n_checked else None, "MEASURED",
         f"{held_pool.get('lakesRmseLe2C')} of {n_checked} held-back lakes with RMSE <= 2.0 C" if n_checked else "no held-back lake")
-    seasons_ok = {s: v for s, v in held_pool.get("seasonBiasModelMinusObsC", {}).items() if v["n"] >= int(rules["seasonMinimumLakeNights"])} if n_checked else {}
-    max_bias = max(abs(v["biasC"]) for v in seasons_ok.values()) if seasons_ok else None
+    min_lakes = int(rules.get("seasonMinimumLakes", 5))
+    seasons_ok = {s: v for s, v in held_pool.get("seasonBiasByLakeC", {}).items() if v["lakes"] >= min_lakes} if n_checked else {}
+    max_bias = max(abs(v["medianLakeBiasC"]) for v in seasons_ok.values()) if seasons_ok else None
     add("seasonalBias", step_ladder(max_bias, dims_cfg["seasonalBias"]["scale"]["steps"]), "MEASURED",
-        f"largest |season bias| {max_bias} C over seasons with >= {rules['seasonMinimumLakeNights']} lake-nights: {sorted(seasons_ok)}" if seasons_ok
-        else "no season reached the minimum lake-nights")
+        f"largest |median over lakes of the per-lake season bias| {max_bias} C over seasons with >= {min_lakes} lakes of >= "
+        f"{rules.get('seasonMinimumNightsPerLake', 20)} nights: {sorted(seasons_ok)} (rubric revision 2)" if seasons_ok
+        else "no season had enough qualifying lakes")
     add("bandCalibration", None, "UNKNOWN", facts.get("bandCalibrationNote", "the Brain publishes no uncertainty band to grade"))
     add("validationBreadth", breadth_ladder(n_checked, dims_cfg["validationBreadth"]["scale"]["steps"]), "MEASURED", f"{n_checked} held-back lakes checked")
     directory = facts["directoryLakeCount"]
@@ -346,22 +359,25 @@ def main(argv=None) -> int:
         print(f"REFUSED: {result_path} exists (write-once; a re-run needs a new protocol id)", file=sys.stderr)
         return 3
     rubric = json.load(open(a.rubric, encoding="utf-8"))
-    if rubric.get("status") != "DRAFT" or rubric.get("adopted") is not False:
-        print("REFUSED: this runner only evaluates a DRAFT, unadopted rubric", file=sys.stderr)
+    if rubric.get("brainId") != "water-temp" or rubric.get("scoreVersion") != "water-temp-score-v2":
+        print("REFUSED: this runner evaluates the water-temp-score-v2 rubric only", file=sys.stderr)
         return 4
     exclusions = json.load(open(a.exclusions, encoding="utf-8"))
     facts = json.load(open(a.facts, encoding="utf-8"))
     res = evaluate(a.t1, rubric, exclusions, facts, tuple(a.window))
     pairs = res.pop("_pairs")
     res["protocol"] = {"path": os.path.basename(a.protocol), "sha256": sha256(a.protocol)}
-    res["rubric"] = {"path": os.path.basename(a.rubric), "sha256": sha256(a.rubric), "scoreVersion": rubric["scoreVersion"]}
+    res["rubric"] = {"path": os.path.basename(a.rubric), "sha256": sha256(a.rubric), "scoreVersion": rubric["scoreVersion"],
+                     "status": rubric.get("status"), "revision": (rubric.get("adoption") or {}).get("revision", 1)}
+    res["authoritative"] = False
     res["exclusionsSha256"] = sha256(a.exclusions)
     res["factsSha256"] = sha256(a.facts)
     res["runnerSha256"] = sha256(os.path.abspath(__file__))
     res["window"] = list(a.window)
     res["generatedAt"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    res["separationStatement"] = ("Candidate, non-authoritative dry run of a DRAFT rubric (SC-10). The authoritative Water Temp score is "
-                                  "water-temp-level-ladder-v1 = 3.0 (FROZEN) and is unchanged. Nothing here is published.")
+    res["separationStatement"] = ("Candidate, non-authoritative evidence run (SC-10); this runner never writes a score block (SC-04). The published "
+                                  "Water Temp score is what frozen-scores.json / the platform scorer publish (water-temp-level-ladder-v1 = 3.0, FROZEN) "
+                                  "and is unchanged by this run. Nothing here is published.")
     with open(os.path.join(a.out, "lakes.csv"), "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["lake", "set", "n", "rmseC", "biasC", "maeC", "first", "last", "sites"])

@@ -1,7 +1,10 @@
 # Water Temp score v2: the live score, the level ladder as the Engine records it, a bigger-picture rubric (DRAFT, 2026-12-18)
 
 Standards: Rehtac Cortex 3.2.0 @ 12f9635 (pin a785035; Cortex HEAD differs from the pin, reported and not acted on), pack sector/engine.
-Status: **proposal for Michael. It replaces nothing and changes no rubric, score, validation status, switch or customer-visible setting.**
+Status: **ADOPTED on 2026-12-18 with revision 2 (Michael, chat: "Yes, adopt v2 with the revision, publish no value yet"; Sector_Ops #51 comment 7860639501;
+record `docs/cortex/approvals/water-temp-score-v2-2026-12-18.1.md`). The rubric now lives at `docs/brains/scoring/water-temp-score-v2.json`. No value
+is published under it: the published score stays 3.0 FROZEN under v1.** The text below is the proposal as Michael read it; the drafts/ paths it
+names for the rubric are historical.
 The authoritative Water Temp score stays `water-temp-level-ladder-v1` = 3.0 (FROZEN, 2026-10-11). Every other number below is a
 **candidate, non-authoritative** value (SC-10) or a recorded fact with its source. Request: Michael, chat 2026-12-17 (research and
 drafting only; Mac mini). Companion files in this folder: `water-temp-score-v2.json` (the rubric, DRAFT, adopted: false),
