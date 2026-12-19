@@ -83,16 +83,17 @@ Engine deploy, so this no longer needs a Cloud Shell login. Both are empty by de
 
 | Switch | Off (the code default) | On | Customers see it? |
 |---|---|---|---|
-| `ENGINE_USGS_FLOW_API`, `ENGINE_USGS_SITE_API` | `legacy` | `shadow`: also asks the new USGS service, and compares in the log | No. `v1`, which customers would see, is refused here |
+| `ENGINE_USGS_FLOW_API`, `ENGINE_USGS_SITE_API` | `legacy` | `shadow`: also asks the new USGS service, and compares in the log | Not directly: the new answer is never served. But it adds requests on the same USGS key as the live level and flow reads, so turn it off if USGS answers 429. `v1`, which customers would see, is refused here |
 | `SECTOR_WIND_FORECAST_MODEL` | `best_match` | `ncep_nbm_conus`: nights 2 to 7 of the outlook use NBM wind (WS-3) | **Yes** |
 
-- **The inputs approve nothing.** Each use needs an Owner approval comment (Sector_Ops #51 or #53) that names the switch and the value. The
-  workflow checks only that a link of the right form was given; whoever starts the run reads the comment.
+- **The inputs approve nothing.** Turning a switch on needs an Owner approval comment (Sector_Ops #51 or #53) that names the switch and the value. The
+  workflow checks only that a link of the right form was given; whoever starts the run reads the comment. Turning a switch off needs no link.
 - **Example:** `switches` = `ENGINE_USGS_FLOW_API=shadow,ENGINE_USGS_SITE_API=shadow`.
 - **Refused:** any other name or value, and a commit whose `deploy.sh` is older than this.
-- **Left-over switches.** A rollback moves traffic, not the service's settings, so a switch from a rolled-back deploy stays behind. Every
-  `IMAGE=` deploy therefore compares the candidate with the serving revision and does not promote a switch nobody asked for. The message
-  says how to clear it. Only these names are read; no other variable is printed.
+- **Left-over switches.** A rollback moves traffic, not the service's settings, so a switch from a rolled-back deploy stays behind. The
+  workflow therefore compares the service's settings with the serving revision before it deploys any commit, and `deploy.sh` (from this change
+  on) checks the candidate again before promoting it. A switch nobody asked for stops the deploy, and the message says how to clear it.
+  Only these names are read; no other variable is printed. **Not covered:** the Cloud Shell `--source` path, which has no such check.
 - **To undo a switch:** deploy again with its off value, or roll back to the previous revision.
 
 ## 2. `deploy-orchestrator.yml`: the `brain-orchestrator` Cloud Run job

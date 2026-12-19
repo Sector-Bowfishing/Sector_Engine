@@ -7,8 +7,11 @@ Standard library only; never calls gcloud itself.
   python3 tools/deploy/engine_switches.py verify --switches "K=V,K=V" --serving serving.json --candidate candidate.json
         exit 1 unless every switch below on the candidate revision is the requested value, or the serving revision's when not requested.
         The files are `gcloud run revisions describe <revision> --format=json`. Only the switches below are read or printed.
+  python3 tools/deploy/engine_switches.py preview --switches "K=V,K=V" --serving serving.json --service service.json
+        the same test BEFORE a deploy, on what the candidate would get: the service's template (`gcloud run services describe`) plus the
+        request. The workflow runs its own copy, so it also covers an older commit whose deploy.sh has no `verify`.
 
-Why `verify` exists: a rollback moves traffic, not the service's template. A switch set by a deploy that was rolled back stays in the
+Why `verify` and `preview` exist: a rollback moves traffic, not the service's template. A switch set by a deploy that was rolled back stays in the
 template, so the NEXT deploy would turn it on without anyone asking.
 """
 from __future__ import annotations
@@ -53,9 +56,10 @@ def canonical(switches: dict[str, str]) -> str:
 
 
 def check_approval(switches: dict[str, str], approval: str) -> None:
-    """The format only: whoever starts the run must have read the comment and checked that it covers these switches."""
-    if switches and not APPROVAL.fullmatch(approval.strip()):
-        raise Refused("switches need the link of the Owner approval comment on Sector_Ops #51 or #53 that covers them")
+    """The format only: whoever starts the run must have read the comment and checked that it covers these switches.
+    Turning switches off needs none: it is the way back (as in conditions_tiles_flag.py)."""
+    if any(v != SWITCHES[k][0] for k, v in switches.items()) and not APPROVAL.fullmatch(approval.strip()):
+        raise Refused("turning a switch on needs the link of the Owner approval comment on Sector_Ops #51 or #53 that covers them")
 
 
 def of_revision(describe: dict) -> dict[str, str]:
@@ -81,14 +85,21 @@ def verify(requested: dict[str, str], serving: dict[str, str], candidate: dict[s
     for name, (off, *_) in SWITCHES.items():                   # unset and the explicit off value behave the same in the Engine
         want, got = requested.get(name) or serving.get(name) or off, candidate.get(name) or off
         if got != want:
-            problems.append(f"{name}: the candidate has {got}, expected {want}"
-                            + ("" if name in requested else f" (left over from an earlier deploy; to clear it, deploy with switches {name}={want})"))
+            why = ""
+            if name not in requested:
+                why = (f" (left over from an earlier deploy; to clear it, deploy with switches {name}={off})" if want == off
+                       else " (the live value is not in the service's settings, so this deploy would change it unasked)")
+            problems.append(f"{name}: the new revision has {got}, expected {want}{why}")
     return problems
 
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
+    w = sub.add_parser("preview")
+    w.add_argument("--switches", default="")
+    w.add_argument("--serving", required=True)
+    w.add_argument("--service", required=True)
     c = sub.add_parser("check")
     c.add_argument("--switches", default="")
     c.add_argument("--approval", help="when given (also empty), switches need a valid approval link")
@@ -105,12 +116,17 @@ def main(argv: list[str] | None = None) -> int:
             print(canonical(requested))
             return 0
         docs = []
-        for path in (a.serving, a.candidate):
+        for path in (a.serving, a.candidate if a.cmd == "verify" else a.service):
             try:
                 with open(path, encoding="utf-8") as f:
-                    docs.append(of_revision(json.load(f)))
+                    doc = json.load(f)
             except (OSError, ValueError):
-                raise Refused("could not read a revision description") from None
+                raise Refused("could not read a revision or service description") from None
+            if docs and a.cmd == "preview":                    # the service: its template, then the request on top
+                template = (doc.get("spec") or {}).get("template") if isinstance(doc, dict) else None
+                docs.append({**of_revision(template), **requested})
+            else:
+                docs.append(of_revision(doc))
         problems = verify(requested, *docs)
         if problems:
             raise Refused("; ".join(problems))

@@ -115,7 +115,7 @@ def test_image_mode_refuses_a_commit_not_on_main(repo):
 def test_rollback_path_is_unchanged(repo):
     r, _, tmp = repo
     full = {**os.environ, "PATH": f"{tmp / 'bin'}:{os.environ['PATH']}", "FAKE_LOG": str(tmp / "rb.log"), "FAKE_STATE": str(tmp / "state"),
-            "SKIP_LINUX_SMOKE": "1"}
+            "SKIP_LINUX_SMOKE": "1", "ENGINE_SWITCHES": "junk"}              # switches never stand in the way of a rollback
     q = subprocess.run(["bash", str(r / "deploy.sh"), "--rollback", "sector-engine-00001-old"], cwd=r, env=full, capture_output=True, text=True)
     assert q.returncode == 0
     assert any("update-traffic sector-engine" in c and "--to-revisions sector-engine-00001-old=100" in c for c in (tmp / "rb.log").read_text().splitlines())

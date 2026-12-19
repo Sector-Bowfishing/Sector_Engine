@@ -47,7 +47,7 @@ on:
         type: string
         default: ""
       switches_approval:
-        description: "Required with switches: link of the Owner approval comment on Sector_Ops #51 or #53 that covers them"
+        description: "Required to turn a switch on: link of the Owner approval comment on Sector_Ops #51 or #53 that covers them"
         required: false
         type: string
         default: ""
@@ -227,6 +227,20 @@ jobs:
           echo "revision=$rev" >> "$GITHUB_OUTPUT"
           echo "serving before deploy: $rev"
 
+      - id: switches
+        name: No switch would go live unasked (this workflow's own check, also for a commit whose deploy.sh has none)
+        env:
+          PROJECT_ID: ${{ steps.auth.outputs.project_id }}
+          PREV: ${{ steps.prev.outputs.revision }}
+          SWITCHES: ${{ inputs.switches }}
+          WORKFLOW_SHA: ${{ github.sha }}
+        run: |
+          git show "$WORKFLOW_SHA:tools/deploy/engine_switches.py" > "$RUNNER_TEMP/engine_switches.py"
+          gcloud run revisions describe "$PREV" --project "$PROJECT_ID" --region "$REGION" --format=json > "$RUNNER_TEMP/serving.json"
+          gcloud run services describe "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --format=json > "$RUNNER_TEMP/service.json"
+          python3 "$RUNNER_TEMP/engine_switches.py" preview --switches "$SWITCHES" --serving "$RUNNER_TEMP/serving.json" --service "$RUNNER_TEMP/service.json" \
+            || { echo "::error::not deployed: switches refused (reason above)"; exit 1; }
+
       - id: deploy
         name: deploy.sh IMAGE mode (candidate, smoke, promote, prod re-check)
         env:
@@ -284,7 +298,7 @@ jobs:
           SWITCHES_APPROVAL: ${{ inputs.switches_approval }}
         run: |
           switches="none"
-          [[ -n "$SWITCHES" ]] && switches="\`$SWITCHES\` (approval: $SWITCHES_APPROVAL)"
+          [[ -n "${SWITCHES// /}" ]] && switches="\`$SWITCHES\` (approval: ${SWITCHES_APPROVAL:-none given})"
           {
             echo "### deploy-engine \`${SHA:0:12}\`"
             echo
