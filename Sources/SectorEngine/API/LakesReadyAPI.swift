@@ -14,7 +14,7 @@
 //  evaluated by the readers against that in-memory snapshot. Reading each directory lake's three copies would be ~1,900
 //  reads per request. The subtree also carries the `generationBinding` copies (customer lane too); they are not parsed.
 //  The snapshot reader serves only `customer/lakes/{k}/{clarity|waterTemp|level}` and refuses any other path. The server
-//  keeps the parsed snapshot for 60 s (`LakesReadySnapshotCache`); a failed read is not kept.
+//  keeps the parsed snapshot for 60 s (`LakesReadySnapshotCache`); a failed or damaged read is kept 5 s.
 //
 //  Per lake (#158): `directoryId` (the app's "Name|ST", equal to `lakeId`) next to `brainKey` (the RTDB lake key); each
 //  ready layer's lake-wide value from the same copy that made it ready (clarity `valueFt`, water temp `valueF`); and

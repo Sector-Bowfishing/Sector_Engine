@@ -21,6 +21,14 @@ The 200 body is unchanged, and the response `version` stays 1.
 ## Clients (read, not run)
 Any status other than 200 and 404 already means "failed, use the saved list": iOS `ConditionsGateway.swift` (`feat/brain-tiles`), Android `ReadyLakes.kt`, web `lakeDock.ts`. None needs a change.
 
+## Side effects to know
+- During a long read failure, a list saved by iOS `Michael-Master`, Android or the website has no age limit, so a withdrawn lake or old value can stay until reads work again. Any network failure already does this. iOS `feat/brain-tiles` stops after 24 h.
+- `ops/setup_alerting.py` alerts on more than 10 server errors in 5 minutes. A lasting read failure, silent before, can now raise that alert. Its runbook suggests a rollback; for this route, check the reader's access first.
+- `rtdb-claim` with a missing key or token counts as "no reader", so it still answers 200 with an empty list.
+
+## Review
+Round 1 (5f39d5f5): NOT CLEAN. The engineering status digest was stale (CI red); four low notes on cache wording, alerting, the no-reader case and indentation. All are fixed or recorded above.
+
 ## Not done
 - The iOS session's other request, the score breakdown using the old water temp and level. It changes what the score is built from, so it is Michael's decision.
 - Whether the route is switched on in production was not checked: this session cannot reach the Engine.

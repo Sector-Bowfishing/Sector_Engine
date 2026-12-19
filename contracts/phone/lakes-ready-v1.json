@@ -97,7 +97,7 @@
   "gates": {
     "SECTOR_LAKES_READY_OUTPUT": "1 routes the endpoint. Unset (the default): no route, 404.",
     "SECTOR_BRAIN_OUTPUT_READER": "rtdb gives the Engine its read-only customer-lane reader. Unset (the default): 200 with lakes: [].",
-    "reads": "One read of customer/lakes per minute at most (the parsed snapshot is cached 60 s; a failed read is kept 5 s and answers 503); statuses and freshness are evaluated on every request.",
+    "reads": "At most one read of customer/lakes per minute per Engine instance while reads succeed (the parsed snapshot is cached 60 s), and one per 5 s while they fail (a failed read is kept 5 s and answers 503); statuses and freshness are evaluated on every request.",
     "wind": "Behind SECTOR_LAKES_READY_OUTPUT like the rest of the endpoint; no separate switch. Each point's forecast is fetched at most every 30 minutes and only when a request needs it; all due points go in one multi-location Open-Meteo request (up to 100 points per request). A failed fetch is retried after 60 s, and meanwhile the last good forecast is served for up to 3 hours. A request waits at most 4 s for wind, then answers without it.",
     "extent": "The Lake Registry index (default https://storage.googleapis.com/sector-lake-registry/registry/lakes.v1.json, public read; SECTOR_LAKE_REGISTRY_INDEX_URL overrides) is fetched at most once per 30 minutes; a failed fetch is retried after 60 s, the last good index is served meanwhile, and with none extent is absent: never a lake dropped."
   },

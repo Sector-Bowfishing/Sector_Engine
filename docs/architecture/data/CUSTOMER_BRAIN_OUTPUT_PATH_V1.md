@@ -161,7 +161,7 @@ answers for any coordinate, so the Engine serves the list from the same CUSTOMER
 - **Route:** `GET /lakes/ready`, registered only where `SECTOR_LAKES_READY_OUTPUT=1`. Off by default: no route, `404`, as
   `/lake/level`.
 - **Reads:** one read of `customer/lakes` through the configured `BrainOutputReader` (`SECTOR_BRAIN_OUTPUT_READER`; none by default,
-  5 s bound for the subtree), parsed once and cached 60 s; a failed read is not cached. The subtree also carries the
+  5 s bound for the subtree), parsed once and cached 60 s; a failed or damaged read is kept 5 s. The subtree also carries the
   `generationBinding` copies (customer lane), which are not parsed. Each directory lake's `clarity`, `waterTemp` and `level` copies are then evaluated by their own readers (§2, §8) against
   that snapshot, which refuses every path other than `customer/lakes/{k}/{clarity|waterTemp|level}`. Never `/lakes/*/states` or
   `/brains/*`. One subtree read replaces ~1,900 per-copy reads per request; freshness is still checked on every request.

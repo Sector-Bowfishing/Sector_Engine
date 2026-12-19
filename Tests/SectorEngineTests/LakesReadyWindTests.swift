@@ -114,9 +114,9 @@ final class LakesReadyWindTests: XCTestCase {
 
     func testWindIsAddedToListedLakesOnlyAndNeverListsOne() async throws {
         let got = await LakesReadyAPI.answer(config: LakesReadyAPITests.on,
-                                               reader: LakesReadyAPITests.Recording(["customer/lakes": LakesReadyAPITests.subtree]),
-                                               extents: LakesReadyAPITests.extents, wind: Self.goldenWind,
-                                               levelEligibility: LakesReadyAPITests.levelOn, now: Self.now)
+                                             reader: LakesReadyAPITests.Recording(["customer/lakes": LakesReadyAPITests.subtree]),
+                                             extents: LakesReadyAPITests.extents, wind: Self.goldenWind,
+                                             levelEligibility: LakesReadyAPITests.levelOn, now: Self.now)
         let out = try XCTUnwrap(got.response)
         XCTAssertEqual(out.lakes.map(\.lakeId), ["Berlin Lake|OH", "Canyon Lake|TX", "Flathead Lake|MT"],
                        "Guntersville has wind but no ready copy: not listed")
@@ -162,10 +162,10 @@ final class LakesReadyWindTests: XCTestCase {
         let extents = LakeRegistryExtentCache(url: URL(string: "https://example.invalid/x")!,
                                               fetch: { _ in Data(LakesReadyAPITests.registryIndex.utf8) })
         return await LakesReadyAPI.answer(config: config,
-                                            cache: LakesReadySnapshotCache(reader: LakesReadyAPITests.Recording(
-                                                ["customer/lakes": LakesReadyAPITests.subtree])),
-                                            extents: extents, winds: winds, windBudget: budget,
-                                            levelEligibility: LakesReadyAPITests.levelOn, now: Self.now).response
+                                          cache: LakesReadySnapshotCache(reader: LakesReadyAPITests.Recording(
+                                              ["customer/lakes": LakesReadyAPITests.subtree])),
+                                          extents: extents, winds: winds, windBudget: budget,
+                                          levelEligibility: LakesReadyAPITests.levelOn, now: Self.now).response
     }
 
     func testServerFormFetchesEveryListedLakeInOneRequest() async throws {
