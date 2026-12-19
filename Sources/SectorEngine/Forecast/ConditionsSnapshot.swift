@@ -190,7 +190,8 @@ actor ConditionsSnapshotProvider {
                                       mrms: await mrms,
                                       fetchedAt: Date())
             // Clarity's own gauge (ClarityGauge), read after everything above:
-            // only gauged arms pay for it (one USGS call). Kept out of the
+            // only gauged arms pay for it (one USGS call; up to three with
+            // `ENGINE_USGS_SITE_API=v1`, inside the same 3 s). Kept out of the
             // `async let` group — nesting it with the nearest-discharge lookup
             // in one child task aborted the Linux runtime ("freed pointer was
             // not the last allocation", revs 00041-00042).

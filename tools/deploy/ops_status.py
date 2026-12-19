@@ -39,6 +39,19 @@ DRY_RUN_ARG = "--dry-run"
 # exactly RemoteConfigStore.refreshLogLine: outcome, status, then optional parameters and the tile flag; nothing else is printed
 RC_LINE = re.compile(r"\[remote-config\] refresh outcome=[a-z-]{1,20} status=(?:\d{3}|none)(?: parameters=\d{1,4})?"
                      r"(?: conditions_tiles_v1=(?:present|absent))?(?=\s|$)")
+# why an execution failed (report only): fixed shapes, each rebuilt from its captured parts; the surrounding text is never printed
+FAIL_SHAPES = (
+    (re.compile(r"[Mm]emory limit of (\d{1,6}) ?(MiB|GiB|Mi|Gi)\w* exceeded with (\d{1,6}) ?(MiB|GiB|Mi|Gi)"), "memory limit of {0} {1} exceeded with {2} {3} used"),
+    (re.compile(r"terminated on signal:? ?(\d{1,2})\b"), "container terminated on signal {0}"),
+    (re.compile(r"\bexit(?:ed with)?(?: status| code)[:( ]+([1-9]\d{0,2})\b"), "container exit code {0}"),
+    (re.compile(r"\b(?:maximum|configured) timeout\b"), "timeout"),
+)
+BRAIN_FAILED = re.compile(r"^✗ ([a-z0-9-]{1,40}) \[([A-Z_]{1,30})\]")
+EXC_FRAME = re.compile(r'File "[^"\n]*?([A-Za-z0-9_]{1,60}\.py)", line (\d{1,6}), in ([A-Za-z0-9_<>]{1,60})')
+EXC_CLASS = re.compile(r"(?:[A-Za-z_][A-Za-z0-9_]*\.)*([A-Z][A-Za-z]{0,58}(?:Error|Exception|Timeout|Disconnected|Exit|Interrupt|Iteration))(?=:|$)")
+TRACEBACK = "Traceback (most recent call last):"
+PROFILE_PHASE = re.compile(r"^\[cycle-profile\] phase (\{.*\})\s*$")
+PROFILE_NUMBERS = ("seconds", "selfPeakMiB", "childPeakMiB", "rssMiB", "cgroupPeakMiB")
 SCHEDULE_MINUTE = int(os.environ.get("OPS_STATUS_SCHEDULE_MINUTE", "50"))   # brain-orchestrator runs `50 * * * *` UTC
 
 
@@ -150,12 +163,134 @@ def remote_config_lines(entries: list[dict]) -> list[str]:
     return out
 
 
+def _shapes(text: str, shapes) -> list[str]:
+    return [fmt.format(*m.groups()) for rx, fmt in shapes for m in [rx.search(text)] if m]
+
+
+def status_reasons(messages: list[str]) -> list[str]:
+    """Why Cloud Run says an execution failed: only FAIL_SHAPES, rebuilt from their captured parts."""
+    return list(dict.fromkeys(r for m in messages for r in _shapes(str(m or ""), FAIL_SHAPES)))
+
+
+def _last_exception(lines: list[str]) -> str | None:
+    """Class and code line of the last traceback. The class is the FIRST unindented line after the frames or nothing: a message's own lines and
+    later log lines are never searched."""
+    if TRACEBACK not in lines:
+        return None
+    frame = cls = None
+    for line in lines[len(lines) - lines[::-1].index(TRACEBACK):]:
+        if line[:1] in (" ", "\t", ""):
+            frame = EXC_FRAME.search(line) or frame
+            continue
+        cls = EXC_CLASS.match(line)
+        break
+    return (f"exception {cls.group(1) if cls else '(class not recognised)'}" + (f" at {frame.group(1)}:{frame.group(2)} in {frame.group(3)}" if frame else "")
+            + " (last one logged; it may have been handled)")
+
+
+def log_reasons(entries: list[tuple[str, bool]]) -> list[str]:
+    """What the log says went wrong, from (text, written by the platform) pairs, oldest first. A memory or signal kill counts only from the
+    platform's own entries. After a failed Brain's line come the rest of THAT Brain's output lines (orchestrate.py prints its tail), so the
+    cycle's own lines are ignored until the next phase mark."""
+    out: list[str] = []
+    own: list[str] = []
+    in_tail = False
+    for text, platform in entries:
+        if platform:
+            out += _shapes(text, FAIL_SHAPES[:2])
+            continue
+        b = BRAIN_FAILED.match(text)
+        if b:
+            in_tail = True
+            out.append(f"Brain {b.group(1)} [{b.group(2)}] failed")
+        elif text.startswith("[cycle-profile] phase "):
+            in_tail = False
+        elif not in_tail:
+            own += text.splitlines()
+    exc = _last_exception(own)
+    return list(dict.fromkeys(out + ([exc] if exc else [])))
+
+
+def profile_rows(texts: list[str]) -> list[str]:
+    """[cycle-profile] phase lines -> 'phase key=number ...'; the phase name's shape is checked and only the known numeric fields are kept."""
+    out = []
+    for t in texts:
+        m = PROFILE_PHASE.match(str(t or ""))
+        if not m:
+            continue
+        try:
+            row = json.loads(m.group(1))
+        except (ValueError, RecursionError):
+            continue
+        if not (isinstance(row.get("phase"), str) and re.fullmatch(r"[A-Za-z0-9]{1,40}", row["phase"])):
+            continue
+        nums = [f"{k}={row[k]:g}" for k in PROFILE_NUMBERS if type(row.get(k)) in (int, float) and 0 <= row[k] < 1e9]
+        out.append(" ".join([row["phase"], *nums]))
+    return out
+
+
 # ---- reads ---------------------------------------------------------------------------------------------------------------------------
 
 def read_executions(fetch, n: int) -> list[dict]:
     url = f"https://run.googleapis.com/v2/projects/{PROJECT}/locations/{REGION}/jobs/{JOB}/executions?pageSize={int(n)}"
     doc = _get_json(fetch, url) or {}
     return [classify(e) for e in doc.get("executions") or []]
+
+
+def read_condition_messages(fetch, name: str) -> list[str]:
+    """The execution's and its tasks' own status messages. Raw: callers print status_reasons() of them, never the text."""
+    base = f"https://run.googleapis.com/v2/projects/{PROJECT}/locations/{REGION}/jobs/{JOB}/executions/{name}"
+    docs = [_get_json(fetch, base) or {}]
+    try:
+        docs += (_get_json(fetch, f"{base}/tasks?pageSize=5") or {}).get("tasks") or []
+    except Unreadable:
+        pass                                                   # the execution's own conditions still count
+    msgs = [c.get("message") for d in docs for c in d.get("conditions") or [] if c.get("state") == "CONDITION_FAILED"]
+    for d in docs:
+        last = d.get("lastAttemptResult") or {}
+        msgs.append((last.get("status") or {}).get("message"))
+        if last.get("exitCode"):
+            msgs.append(f"exit code {last['exitCode']}")
+    return [str(m) for m in msgs if m]
+
+
+def read_execution_log(fetch, row: dict) -> list[tuple[str, bool]]:
+    """The execution's log lines that can explain a failure, oldest first, each with "the platform wrote it". Raw: callers print log_reasons() / profile_rows() of them."""
+    body = {"resourceNames": [f"projects/{PROJECT}"], "orderBy": "timestamp desc", "pageSize": 100,
+            "filter": f'resource.type="cloud_run_job" AND resource.labels.job_name="{JOB}" '
+                      f'AND labels."run.googleapis.com/execution_name"="{row["name"]}" AND timestamp>="{row["created"]}" '
+                      'AND (textPayload:"[cycle-profile] phase" OR textPayload:"emory limit" OR textPayload:"terminated on signal" '
+                      f'OR textPayload:"{TRACEBACK}" OR textPayload:"✗ " OR textPayload=~"^ *File .*, line [0-9]+, in " '
+                      'OR textPayload=~"^([A-Za-z_][A-Za-z0-9_]*[.])*[A-Z][A-Za-z]*(Error|Exception|Timeout|Disconnected|Exit|Interrupt|Iteration)(:|$)")'}
+    doc = _get_json(fetch, "https://logging.googleapis.com/v2/entries:list", body) or {}
+    return [(str(e.get("textPayload") or ""), str(e.get("logName", "")).endswith("run.googleapis.com%2Fvarlog%2Fsystem"))
+            for e in reversed(doc.get("entries") or [])]
+
+
+def explain(fetch, row: dict, out) -> None:
+    """Report only: why a failed execution failed, and how far each explained execution got (its per-phase time and memory)."""
+    if not re.fullmatch(r"[a-z0-9-]{1,80}", row["name"]) or _ts(row["created"]) is None:
+        return
+    reasons, notes = [], []
+    if row["failed"]:
+        try:
+            reasons += status_reasons(read_condition_messages(fetch, row["name"]))
+        except Unreadable as e:
+            notes.append(f"status not readable ({e})")
+    phases: list[str] = []
+    try:
+        entries = read_execution_log(fetch, row)
+        phases = profile_rows([t for t, platform in entries if not platform])
+        if row["failed"]:
+            reasons += [r for r in log_reasons(entries) if r not in reasons]
+    except Unreadable as e:
+        notes.append(f"log not readable ({e})")
+    if row["failed"]:
+        out(f"{row['name']} ({row['kind']}) failed: {'; '.join(reasons + notes) or 'no recognised reason in its status or the log lines read'}")
+    else:
+        out(f"{row['name']} ({row['kind']}) succeeded, for comparison{': ' + '; '.join(notes) if notes else ''}")
+    for p in phases:
+        out(f"  {p}")
 
 
 def read_latch(fetch) -> str:
@@ -263,6 +398,16 @@ def main(argv=None, fetch=None, now=None, out=print) -> int:
             out("[remote-config] log, newest first (last 3 days):" if lines else "[remote-config] log: no line in the last 3 days")
             for line in lines:
                 out(f"  {line}")
+    failed = [r for r in rows[: a.executions] if r["done"] and r["failed"]]
+    if failed:                                                  # nothing extra is read while every listed cycle succeeded
+        good = next((r for r in rows[: a.executions] if r["done"] and r["succeeded"] and not r["failed"]), None)
+        for r in failed[:3] + ([good] if good else []):
+            try:
+                explain(fetch, r, out)
+            except Exception as e:                              # noqa: BLE001 - an explanation must never stop the report, or the gate run after it
+                out(f"{r['name']}: explanation failed ({type(e).__name__})")
+        if len(failed) > 3:
+            out(f"{len(failed) - 3} older failed executions listed above are not explained")
     return 0
 
 

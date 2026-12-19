@@ -73,6 +73,13 @@ QUERY_SAFE = ",:$"
 CWMS_LOCATION_PAGES, CWMS_TS_PAGES, RISE_LOCATION_PAGES, OGC_PAGES = 50, 10, 399, 20
 WATERSERVICES_EMPTY = b"No sites found matching all criteria"
 
+
+def waterservices_empty(status: int, body: bytes) -> bool:
+    """WaterServices' "nothing here": HTTP 404 with no body at all (Content-Length: 0; all 120 of census run 1's 404s, and the Mac mini's
+    check of 2026-12-18, Sector_Engine #334). The documented text is accepted too. A 404 with any other body is an error."""
+    return status == 404 and (body == b"" or WATERSERVICES_EMPTY in body)
+
+
 # The five hand-written REVIEWED pilots (brains/lake/runtime/LakeBrain/LakeSourceBindings.swift `handWritten`); a test keeps the ids
 # equal to that file. TVA pilots read the TVA host (never queried here) and its operating-guide history.
 PILOTS = {
@@ -459,7 +466,9 @@ class Fetcher:
             r["disallowed"].append(parts.path)
         return ok
 
-    def get(self, url: str, params: dict | None = None, accept: str | None = None, cache: bool = True) -> tuple[int, bytes]:
+    def get(self, url: str, params: dict | None = None, accept: str | None = None, cache: bool = True, valid=None) -> tuple[int, bytes]:
+        """`valid(body) -> bool`: what a 200 must look like. A 200 that fails it (a maintenance page, an empty body) raises and is never
+        cached, so it is a provider failure, not an answer."""
         if self.now() < self.not_before:
             raise Refused(f"no request may be sent before {self.rules['notBefore']} ({self.rules['notBeforeReason']})")
         if params:
@@ -482,6 +491,10 @@ class Fetcher:
         self.last_fetched_at = self.wall()
         if 300 <= status < 400:
             raise Refused(f"redirect {status} from {url} (redirects are never followed)")
+        if status == 200 and valid is not None and not valid(body):
+            self.log[-1]["invalid"] = True   # the request just logged by _raw: not an answer (lake_gauge_census_by_state.data_answers)
+            raise RuntimeError(f"HTTP 200 from {urllib.parse.urlsplit(url).hostname} is not the expected format ({len(body)} bytes, "
+                               f"sha256 {sha256_bytes(body)})")
         if cache and self.cache and status == 200:
             self._cache_store(key, url, body)
         return status, body
@@ -524,6 +537,12 @@ def parse_rdb(text: str) -> list[dict]:
         return []
     head = lines[0].split("\t")
     return [dict(zip(head, l.split("\t"))) for l in lines[2:]]
+
+
+def is_usgs_site_rdb(body: bytes) -> bool:
+    """A WaterServices site answer: its first line that is not a comment names the site columns (with or without site rows)."""
+    head = next((l for l in body.decode("utf-8", "replace").splitlines() if l and not l.startswith("#")), "").split("\t")
+    return "agency_cd" in head and "site_no" in head
 
 
 def parse_usgs_site_catalog(text: str, params: set[str]) -> list[dict]:
@@ -898,11 +917,11 @@ class Census:
         if self.usgs_api in ("auto", "waterservices"):
             status, body = self.f.get(USGS_SITE, {"format": "rdb", "bBox": f"{w:.6f},{s:.6f},{e:.6f},{n:.6f}",
                                                   "parameterCd": ",".join(sorted(self.params)), "siteStatus": "all",
-                                                  "seriesCatalogOutput": "true"})
+                                                  "seriesCatalogOutput": "true"}, valid=is_usgs_site_rdb)
             if status == 200:
                 rows = parse_usgs_site_catalog(body.decode("utf-8", "replace"), self.params)
-            elif status == 404 and WATERSERVICES_EMPTY in body:
-                rows = []  # the well-formed "no sites found" answer
+            elif waterservices_empty(status, body):
+                rows = []
             else:
                 self.errors.append({"lakeId": lake["lakeId"], "stage": "usgs-site", "error": f"HTTP {status}"})
                 if self.usgs_api == "waterservices":
@@ -995,6 +1014,8 @@ class Census:
                 st, body = self.f.get(USGS_IV, {"format": "json", "sites": ",".join(sorted({c["station"] for c in chunk})),
                                                 "parameterCd": ",".join(sorted({c["series"] for c in chunk})), "period": "PT12H",
                                                 "siteStatus": "all"}, cache=False)
+                if waterservices_empty(st, body):
+                    continue   # none of these sites has a reading in the last 12 h: the catalog end dates stand
                 if st != 200:
                     raise RuntimeError(f"HTTP {st}")
                 stamps = parse_iv_timestamps(body.decode())
@@ -1015,7 +1036,8 @@ class Census:
         need = sorted({s for s in sites if s and s not in self._usgs_coords})
         for i in range(0, len(need), 100):
             try:
-                st, body = self.f.get(USGS_SITE, {"format": "rdb", "sites": ",".join(need[i:i + 100]), "siteStatus": "all"})
+                st, body = self.f.get(USGS_SITE, {"format": "rdb", "sites": ",".join(need[i:i + 100]), "siteStatus": "all"},
+                                      valid=is_usgs_site_rdb)
                 if st != 200:
                     raise RuntimeError(f"HTTP {st}")
                 self._usgs_coords.update(parse_usgs_basic_sites(body.decode("utf-8", "replace")))
@@ -1834,7 +1856,7 @@ def _emit(folder: str, name: str, text: str, poster=None):
     path = os.path.join(folder, name)
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(text)
-    print(f"--- post on Sector_Ops #51 as a research record (no Owner header, never edit): {path}\n{text}---")
+    print(f"--- post on Sector_Ops #51 as a research record (no Owner header, never edit): {path}\n{text}---", flush=True)  # a log file is block-buffered: unflushed, nobody could post it
     if poster:
         poster(text)
     return path

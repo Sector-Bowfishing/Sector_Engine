@@ -23,13 +23,15 @@ Publishes (Cloud Storage BUCKET, or OUT_DIR locally):
 The first run backfills the hourly record (BACKFILL_HOURS, default 720 = 30 days).
 
 usage: python hourly.py [--hour YYYY-MM-DDTHH]
-env:   BUCKET or OUT_DIR; LAKE_SLUG (Guntersville_AL); BACKFILL_HOURS
+env:   BUCKET or OUT_DIR; LAKE_SLUG (Guntersville_AL); BACKFILL_HOURS;
+       HYDROLOGY_USGS_API (legacy | v1 | shadow) and USGS_API_KEY: see usgs_flow.py
 """
 import os, sys, json, tempfile, argparse, datetime as dt, urllib.request, time, concurrent.futures as cf
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import catchment_rain as C
+import usgs_flow
 
 SLUG = os.environ.get("LAKE_SLUG", "Guntersville_AL")
 BACKFILL_HOURS = int(os.environ.get("BACKFILL_HOURS", "720"))
@@ -87,13 +89,7 @@ def hourly_rain(weights, t, tmp):
 
 
 def usgs_latest(site):
-    d = get_json(f"https://waterservices.usgs.gov/nwis/iv/?format=json&sites={site}&parameterCd=00060&period=PT3H")
-    try:
-        v = d["value"]["timeSeries"][0]["values"][0]["value"][-1]
-        cfs = float(v["value"])
-        return {"cfs": cfs, "at": v["dateTime"], "site": site} if cfs >= 0 else None   # -999999 = no value
-    except Exception:
-        return None
+    return usgs_flow.latest(site, get_json)
 
 
 def nwm_latest(reach):

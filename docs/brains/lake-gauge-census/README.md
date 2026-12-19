@@ -1,6 +1,22 @@
-# Lake gauge census (LGC-2026-12-01.1)
+# Lake gauge census (run 1: LGC-2026-12-01.1; run 2: LGC-2026-12-18.1; run 3: LGC-2026-12-19.1)
 
-Status: tool and pre-registered rules only. Under `.6` only the positive controls ran (2026-12-01, controls-run-1). **Census run 1 spent its request budget after 152 of 648 lakes; run 2 has not run.** No binding, accepted list, `LakeSourceBindingsGenerated.swift`,
+> **Run 3 is the current registration: USGS only** (Owner approval, Sector_Ops #51 comment 7858644796, item 3). Not run yet.
+> Rules: [`LGC-2026-12-19.1.rules.json`](LGC-2026-12-19.1.rules.json), sha256 `b5b495b0f81355f53173efc9246f5d6f3db1e1b00fbbf8defe748efae3bc2c54`,
+> run by `tools/research/lake_gauge_census_by_state.py` on the Mac mini ([request](MINI_REQUEST_RUN3.md)). They are run 2's rules with CWMS disabled by rule
+> (`ROBOTS_DISALLOWED`, its host never contacted); `changesFromRun2` lists every difference. It looks for gauges for lakes without one. It cannot
+> supply the Lake operator-truth v3b test, which stays pinned to run 2's rules and refuses to run.
+
+> **Run 2 is finished without searching any lake** (2026-12-18, Sector_Ops #51 comment 7841412935). Its controls step failed three times: `cwms-data.usace.army.mil`'s
+> robots.txt disallows `/cwms-data/catalog/`, so neither CWMS control could be found. Both USGS controls were. This rules id cannot be used again; run 3 (above)
+> replaces it. USGS only rules out a v3b PASS or FAIL (its draft, section 1, case E).
+>
+> Run 2's rules: [`LGC-2026-12-18.1.rules.json`](LGC-2026-12-18.1.rules.json), sha256 `62afe76ae11cf2ed93c18b97c4c547330055592b48405d4c5005f20962148ffc`, run by
+> `tools/research/lake_gauge_census_by_state.py` on the Mac mini ([request](MINI_REQUEST_RUN2.md)). Every lake, one state at a time, each
+> with its own 3,000-request budget, in one process and one ledger attempt. Everything that decides a verdict is run 1's, word for word;
+> `changesFromRun1` in the rules lists what differs. The USGS OGC API is never contacted, so the OGC fallback below does not apply to run 2.
+> The rest of this page describes run 1 and the shared method.
+
+Status: tool and pre-registered rules only. Under `.6` only the positive controls ran (2026-12-01, controls-run-1). **Census run 1 spent its request budget after 152 of 648 lakes; run 2 stopped at its controls step and searched no lake.** No binding, accepted list, `LakeSourceBindingsGenerated.swift`,
 knowledge release, score or rubric changes here.
 
 ## Why
@@ -107,7 +123,7 @@ queried; no request before 2026-12-01T12:00Z (in the fetcher, so every subcomman
 the lake incomplete**, never "no candidate": `PROVIDER_FAILED`, `PROVIDER_DISABLED` (failed positive control), `USGS_BOX_TOO_LARGE`,
 `USGS_TSMETA_UNAVAILABLE`, `CWMS_OFFICE_UNAVAILABLE`, `CWMS_LOCATIONS_TRUNCATED`, `CWMS_TS_UNAVAILABLE`, `CWMS_TS_TRUNCATED`,
 `RISE_CATALOG_UNAVAILABLE` / `_PARTIAL` / `_TRUNCATED`, `RISE_DETAIL_UNAVAILABLE`, `RISE_ITEM_UNAVAILABLE`, `GEOMETRY_UNAVAILABLE`,
-`USGS_OGC_TRUNCATED`, `USGS_SITE_ERROR` (a WaterServices 404 counts as empty only with its well-formed "No sites found" body),
+`USGS_OGC_TRUNCATED`, `USGS_SITE_ERROR` (a WaterServices 404 counts as empty only with no body, which is the real answer, or with the "No sites found" text),
 `USGS_SITE_NO_COORDINATES`, `CWMS_LOCATION_NO_COORDINATES`, `RISE_LOCATION_NO_COORDINATES`. A failed or partial RISE
 listing is never cached (retried, at most 3 failures). BINDING counts keep `noCandidate` (complete discovery, nothing found) apart
 from `incomplete` and `notDiscovered` (budget). Writes only to `--out`.

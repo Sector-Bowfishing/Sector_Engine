@@ -181,7 +181,7 @@
         "ops (Conditions sources panel, Sector_Ops #53)"
       ],
       "measuredBytes": null,
-      "problem": "not yet live: nothing writes it until the owner turns CONDITIONS_SOURCES_PROJECTION on; not yet a Cortex registry family (CG-3.1-17)",
+      "problem": "not yet live: nothing writes it until the owner turns CONDITIONS_SOURCES_PROJECTION on; registered in Cortex 3.2.0 (CG-3.1-17, resolved)",
       "targetOwner": "orchestrator",
       "targetPath": "/control/conditionsSourcesV1",
       "migrationNeeded": false,

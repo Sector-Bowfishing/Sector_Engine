@@ -11,7 +11,8 @@ import v3b_reachability as V  # noqa: E402
 
 DRAFT = os.path.join(HERE, "PREREGISTRATION_v3b.DRAFT.md")
 ROWS = {"A.": "A_censusTiers", "B.": "B_valueSeriesOnly", "C.": "C_valueSeriesOnlyPlusOriginEvidence", "D.": "D_asCAndRevResolvedByEvidence",
-        "C, if no": "C_noExceptionProven", "D, if no": "D_noExceptionProven"}
+        "C, if no": "C_noExceptionProven", "D, if no": "D_noExceptionProven",
+        "E.": "E_usgsCandidatesOnly", "E, and no": "E_noCwmsCatalogAtAll"}
 
 
 def draft():
@@ -34,6 +35,9 @@ def test_the_draft_matches_the_script_on_the_inputs_it_was_made_from():
         assert cells[4].startswith("Yes") == got["v1Possible"], key
     c, d = rep[ROWS["C, if no"]], rep[ROWS["D, if no"]]
     assert f"Case C allows {c['independentAgency']} if" in flat and f"at most {rep[ROWS['C.']]['independentAgency']} if all can" in flat and f"from {c['lakes']} lakes to {d['lakes']}" in flat
+    e, none = rep[ROWS["E."]], rep[ROWS["E, and no"]]
+    assert f"at most {e['independentAgency']} lakes can have cross-agency truth ({none['independentAgency']} if" in flat
+    assert e["independentAgency"] < V.V1_MIN_SCORED and f"against the {V.V1_MIN_SCORED} that V1 needs" in flat
     reviewed = {t["lakeId"] for t in V.LGC.load_targets()["lakes"] if t["reviewed"]}
     assert f"({sum(v is not None and k in reviewed for k, v in corroborated().items())} reviewed lakes)" in flat
 
