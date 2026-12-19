@@ -245,7 +245,7 @@ def test_a_newer_publication_that_lands_while_this_one_is_prepared_is_not_overwr
             assert r.live.publish(newer).result is LiveResult.PUBLISHED
         return real(*a, **kw)
     monkeypatch.setattr(target, name, meanwhile)
-    assert r.live.publish(stale).result is LiveResult.PRECONDITION_FAILED
+    assert r.live.publish(stale).result is LiveResult.LOCK_BUSY
     assert r.rtdb.get(f"lakes/{LAKE_A}/states/wind")["windMS"] == 3.0
 
 
@@ -273,9 +273,8 @@ def test_a_run_judged_on_an_old_baseline_waits_instead_of_publishing(monkeypatch
     out = r.live.publish(stale)
     speed = r.rtdb.get(f"lakes/{LAKE_A}/states/wind")["windMS"]
     assert seen["n"] > read and speed == sections[0]["mutations"][0]["value"]["windMS"]        # the newer run's data stands
-    assert out.result in (LiveResult.LOCK_BUSY, LiveResult.PRECONDITION_FAILED) and r.rtdb.get(PUB)["artifactId"] == newer.artifact_id
-    if out.result is LiveResult.LOCK_BUSY:
-        assert len(r.history.records("wind")) == records + 1                                  # only the newer run's: the request waits, nothing halts
+    assert out.result is LiveResult.LOCK_BUSY and r.rtdb.get(PUB)["artifactId"] == newer.artifact_id
+    assert len(r.history.records("wind")) == records + 1 and not r.store.get(LK.lock_key("wind")).count(b"HELD")     # only the newer run's record; the lock is free
     later(r, 3600)
     assert r.live.publish(r.ref(bundle(n=4, minutes=90, sections=[lake_section(speed=5.0), registry_section(status="SHADOW"), source_section()]))).result is LiveResult.PUBLISHED
 
@@ -296,6 +295,54 @@ def test_a_run_overtaken_by_another_publishing_the_same_artifact_waits(monkeypat
     calls = r.rtdb.calls
     assert r.live.publish(ref).result is LiveResult.LOCK_BUSY and r.rtdb.calls == calls + 1    # published once
     assert r.live.publish(ref).result is LiveResult.SKIP
+
+
+def test_a_run_judged_between_two_head_moves_of_a_newer_run_waits(monkeypatch):
+    """The newer run moved one section's head before this run was evaluated and the other one after its head reads."""
+    r = Rig()
+    r.publish_first(bundle(n=1))
+    later(r)
+    stale = r.ref(bundle(n=2, minutes=30, sections=[lake_section(speed=3.0), registry_section(status="BLOCKED"), source_section()]))
+    newer, real, out = r.ref(bundle(n=3, minutes=60, sections=LAKE_AND_REGISTRY)), r.history.advance_head, {}
+    acquire, release = LK.acquire, LK.release
+
+    class Hold(Exception):
+        pass
+
+    def advance(brain, schema, *a):
+        if schema == "wind-registry-v1" and not out:
+            def after_the_newer_run(*x):                                                      # this run gets the lock only once the newer one is done
+                LK.acquire = acquire
+                real(brain, schema, *a)
+                release(r.store, "wind", holder["publishId"], "t")
+                return acquire(*x)
+            holder = json.loads(r.store.get(LK.lock_key("wind")))
+            LK.acquire = after_the_newer_run
+            out["stale"] = r.live.publish(stale)
+            raise Hold
+        return real(brain, schema, *a)
+    monkeypatch.setattr(r.history, "advance_head", advance)
+    try:
+        with pytest.raises(Hold):
+            r.live.publish(newer)
+    finally:
+        LK.acquire = acquire
+    assert out["stale"].result is LiveResult.LOCK_BUSY and r.rtdb.get("brains/wind/status") == "SHADOW" and r.rtdb.get(PUB)["artifactId"] == newer.artifact_id
+
+
+@pytest.mark.parametrize("ids", ["ab", "ba"])
+def test_the_rollback_target_of_a_record_is_the_last_of_two_publications_in_one_second(ids):
+    r = Rig()
+    r.publish_first(bundle(n=1))
+    later(r)
+    names = iter([c * 8 for c in ids])
+    r.live._shadow._new_id = lambda: next(names)
+    r.live.publish(r.ref(changed(2, 30, 9.0)))
+    last = r.live.publish(r.ref(bundle(n=3, minutes=31, sections=[lake_section(speed=9.0), registry_section(status="SHADOW"), source_section()])))
+    r.live._shadow._new_id = lambda: "c" * 8
+    later(r)
+    out = r.live.publish(r.ref(bundle(n=4, minutes=32, sections=[lake_section(speed=7.0), registry_section(status="SHADOW"), source_section()])))
+    assert out.result is LiveResult.PUBLISHED and out.record["previousPublishId"] == last.publish_id
 
 
 def test_a_new_section_is_still_compared_with_what_its_acknowledgement_saw():

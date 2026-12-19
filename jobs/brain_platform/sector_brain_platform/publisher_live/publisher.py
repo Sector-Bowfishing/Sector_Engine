@@ -134,11 +134,9 @@ class LivePublisher:
         pub_key = plan.publication_key
         changed = [s for s in rec["sections"] if s["result"] == "SHADOW"]
         all_heads = {(s["artifactSchema"], s["scope"]): self.history.head(brain, s["artifactSchema"], s["scope"]) for s in rec["sections"]}
-        for s in rec["sections"]:
-            h = all_heads[(s["artifactSchema"], s["scope"])]
-            if (h["publishId"] if h and h.get("live") else None) != s.get("previousPublishId"):
-                # another run published since the evaluation: what is changed, unchanged or older was judged on an old baseline. No record, so the request waits for the next pass
-                return LivePublishResult(LiveResult.LOCK_BUSY, rec, detail=f"{s['artifactSchema']}/{s['scope']}: another run published while this one was prepared; it is judged again next time")
+        moved = self._moved(rec["sections"], all_heads)
+        if moved:
+            return LivePublishResult(LiveResult.LOCK_BUSY, rec, detail=moved)
         heads = {(s["artifactSchema"], s["scope"]): all_heads[(s["artifactSchema"], s["scope"])] for s in changed}
         store = self.history.store
         for (schema, scope), h in heads.items():
@@ -163,7 +161,17 @@ class LivePublisher:
                         "fingerprintAlgorithm": rec["fingerprintAlgorithm"], "generatedAt": rec["generatedAt"], "evaluatedAt": rec["evaluatedAt"], "live": True}
                     for k, s in ((( x["artifactSchema"], x["scope"]), x) for x in changed)}
         return self._commit(brain=brain, updates=updates, pub_key=pub_key, rec_full={**live_rec, "pathSha256": rec.get("pathSha256"), "headGenerations": {f"{k[0]}/{k[1]}": g for k, g in gens.items()}},
-                            pointers=pointers, gens=gens, expected_prev=expected_prev, new_artifact_id=rec["artifactId"], now=now, result_ok=LiveResult.PUBLISHED, mode=out.mode)
+                            pointers=pointers, gens=gens, expected_prev=expected_prev, new_artifact_id=rec["artifactId"], now=now, result_ok=LiveResult.PUBLISHED, mode=out.mode, judged=rec["sections"])
+
+    @staticmethod
+    def _moved(sections, heads):
+        """Why this artifact must be judged again, or None: another run published since the evaluation, so what is changed, unchanged or older was judged on an old baseline.
+        Answered LOCK_BUSY, with no record: the request waits for the next pass."""
+        for s in sections:
+            h = heads[(s["artifactSchema"], s["scope"])]
+            if (h["publishId"] if h and h.get("live") else None) != s.get("previousPublishId"):
+                return f"{s['artifactSchema']}/{s['scope']}: another run published while this one was prepared; it is judged again next time"
+        return None
 
     def _expected_previous(self, brain, changed, all_heads):
         """The artifactId live `publication` must currently show: the newest live head's artifact, or (first live publish of the changed sections) what the baseline
@@ -202,7 +210,7 @@ class LivePublisher:
                 BL.acknowledge(self.history.store, ref.brain_id, s["artifactSchema"], s["scope"], diff=diff, approval_ref=approval_ref, now=now, live_artifact_id=live_id)
         return diff
 
-    def _commit(self, *, brain, updates, pub_key, rec_full, pointers, gens, expected_prev, new_artifact_id, now, result_ok, mode) -> LivePublishResult:
+    def _commit(self, *, brain, updates, pub_key, rec_full, pointers, gens, expected_prev, new_artifact_id, now, result_ok, mode, judged=()) -> LivePublishResult:
         store = self.history.store
         publish_id = rec_full["publishId"]
         try:
@@ -210,6 +218,9 @@ class LivePublisher:
         except LK.LockBusy as e:
             return LivePublishResult(LiveResult.LOCK_BUSY, rec_full, detail=str(e))
         try:
+            moved = self._moved(judged, {(s["artifactSchema"], s["scope"]): self.history.head(brain, s["artifactSchema"], s["scope"]) for s in judged})     # again, now that no run can move them
+            if moved:
+                return LivePublishResult(LiveResult.LOCK_BUSY, rec_full, detail=moved)
             live_pub = self.rtdb.get(pub_key)
             lp = live_pub if isinstance(live_pub, dict) else {}
             pending = lp.get("pending") if isinstance(lp.get("pending"), dict) else None
