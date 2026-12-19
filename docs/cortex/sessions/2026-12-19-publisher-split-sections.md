@@ -36,8 +36,8 @@ One small read for each unchanged section and one more for every section under t
 - An artifact that leaves out the last published section is still refused, and the watchdog then halts every Brain. The Wind, Clarity, Fish and flat builders leave a section out when it has nothing to write.
 - If the Publisher's clock goes back by more than the gap between two publications, a rarely changing section can stay "newest" and later publications are refused. Before, only a Brain whose
   changed sections included that one was affected.
-- Already on main: if a head write fails with a storage error after a verified publish, nothing is quarantined and a later publish can skip a section wrongly, or
-  an older artifact can replace the newer section. In a few such cases the old check happened to refuse; now it publishes.
+- Already on main: if a head write fails with a storage error after a verified publish, nothing is quarantined and a later publish can skip a section wrongly.
+  New here: after such a failure an older artifact can also replace the newer section, where the old check refused. It takes a storage error and an out-of-order artifact.
 - If two artifacts are published in the same second and the second was generated earlier, the next one can still be refused.
 
 ## Review
@@ -48,3 +48,5 @@ Round 2 (ca174578): NOT CLEAN, two medium, two low. An overlapping run that chan
 
 Round 3 (a84b9023): the code had nothing blocking; one sentence here was false ("nothing halts") and is corrected. The check under the lock and the test of the rollback order were added from its
 low findings.
+
+Round 4 (bf52064f): CLEAN. Its note on the head-write limit was applied here.
