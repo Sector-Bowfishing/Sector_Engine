@@ -12,7 +12,7 @@ sys.path.insert(0, HERE)
 import freeze_v3b as F  # noqa: E402
 
 L, S, V = F.LGC, F.CBS, F.V3B
-RULES, DIGEST = S.load_rules_file(S.RULES)
+RULES, DIGEST = S.load_rules_file(F.CENSUS_RULES)
 AT = dt.datetime(2026, 12, 20, tzinfo=dt.timezone.utc)
 READ = "2026-12-18T15:00:00+00:00"
 VALUE = {"provider": "cwms", "station": "LRX", "series": "Test-Lake.Elev.Inst.1Hour.0.OBS", "role": "primary", "offsetFt": 0.0}
@@ -423,7 +423,7 @@ def test_a_missing_state_makes_the_lookup_locate_candidates_and_that_states_lake
         lookup(Services(registry=500), {"lakes": [t, far, near]}, census({t["lakeId"]: [c]}, ["MO"]), tmp_path / "x")
 
 
-def fake_census(folder, lakes, rules_id=S.RULES_ID, states=("KS",)):
+def fake_census(folder, lakes, rules_id=F.CENSUS_RULES_ID, states=("KS",)):
     for st in states:
         d = folder / "states" / st / "attempt-1"
         d.mkdir(parents=True)

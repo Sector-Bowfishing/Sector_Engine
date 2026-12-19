@@ -21,7 +21,7 @@ def test_real_census_output_is_judged_without_a_missing_field(tmp_path):
         t.update(reviewed=bool(t["bound"]), contractDatum=None, corroboratedBy=None, secondSource=None)
     census = F.load_census(str(out), B.rules()["rulesId"], frame["lakes"])
     assert census["notDone"] == [] and len(census["lakes"]) == len(frame["lakes"])
-    rules, _ = F.CBS.load_rules_file(F.CBS.RULES)
+    rules, _ = F.CBS.load_rules_file(F.CENSUS_RULES)
     meta = {"gauges": {}, "stations": {}, "unlocated": []}
     judge = F.Judge(rules, frame, census, meta, T.NOW, assume_known=True)
     rows = [(t, c) for t in frame["lakes"] if t["bound"] for c in judge.candidates(t)]

@@ -43,6 +43,10 @@ import lake_gauge_census_by_state as CBS  # noqa: E402
 import v3b_reachability as V3B  # noqa: E402
 
 PROTOCOL = "lake-operator-truth-v3b"
+# v3b needs a census that may read the CWMS catalog (draft section 1, case E). Run 3 (USGS only) is the current registration but cannot supply it,
+# so v3b stays on run 2's rules, which have no finished census: every step refuses until a CWMS-enabled census is registered and named here.
+CENSUS_RULES_ID = "LGC-2026-12-18.1"
+CENSUS_RULES = os.path.join(os.path.dirname(CBS.RULES), f"{CENSUS_RULES_ID}.rules.json")
 PROCEDURE = os.path.join(HERE, "ORIGIN_EVIDENCE_PROCEDURE_v3b.md")
 DRAFT = os.path.join(HERE, "PREREGISTRATION_v3b.DRAFT.md")
 HADS = "https://hads.ncep.noaa.gov/compressed_defs/all_dcp_defs.txt"
@@ -122,7 +126,7 @@ def check_at(at: dt.datetime, census: dict, now: dt.datetime, earliest: dt.datet
 
 
 # ------------------------------------------------------------------------------------------------------------------ inputs
-def load_census(folder: str, rules_id: str = CBS.RULES_ID, lakes: list[dict] | None = None, digest: str | None = None) -> dict:
+def load_census(folder: str, rules_id: str = CENSUS_RULES_ID, lakes: list[dict] | None = None, digest: str | None = None) -> dict:
     """The rows of the DONE states, each checked against the sha256 its state.done.json recorded. The census must be finished.
     `lakes`: the directory, whose states decide which states are missing."""
     combined = os.path.join(folder, "combined.summary.json")
@@ -633,7 +637,7 @@ def same_inputs(doc: dict, now: dict, name: str):
         refuse(f"{name} was made from other inputs ({', '.join(diff)}): run the steps again from `metadata`, on one commit")
 
 
-def main(argv=None, transport=None, sleep=None, rules_file: str = CBS.RULES, now: dt.datetime | None = None) -> int:
+def main(argv=None, transport=None, sleep=None, rules_file: str = CENSUS_RULES, now: dt.datetime | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     for cmd, names in (("metadata", ()), ("worklists", ("metadata", "at")), ("freeze", ("metadata", "worklists", "evidence", "relays", "log", "at"))):

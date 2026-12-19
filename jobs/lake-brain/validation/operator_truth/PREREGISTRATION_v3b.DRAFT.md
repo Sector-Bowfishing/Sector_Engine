@@ -177,8 +177,9 @@ Lake research folder only. The runner proposes no status change by itself. No bi
 
 1. ~~Michael answers section 10.~~ Done 2026-12-17.
 2. ~~Commit the evidence search procedure (section 5).~~ Done. Census run 2 is registered as `LGC-2026-12-18.1`
-   (`docs/brains/lake-gauge-census/`). It stopped at its controls step on 2026-12-18 and searched no lake (section 1, case E). Next: Michael's decision on
-   the CWMS catalog, then a new census registration. The scripts below are pinned to run 2's id and need the matching change.
+   (`docs/brains/lake-gauge-census/`). It stopped at its controls step on 2026-12-18 and searched no lake (section 1, case E). Michael's decision
+   (2026-12-19, #51 comment 7858644796, item 3): USGS only, so census run 3 (`LGC-2026-12-19.1`) reads no CWMS and **cannot supply v3b**. The scripts below
+   stay pinned to run 2's id and refuse to run. v3b waits for USACE's permission to read the catalog, then a census registration that may use it.
 3. ~~Write the freeze script.~~ Done, before run 2 started: `freeze_v3b.py`. Its `metadata` step looks up the bound gauges' coordinates and datum
    (metadata only; the census records them only for bound gauges it rediscovers), `worklists` writes the two lists of section 5's procedure, and
    `freeze` applies section 4. Where section 4 leaves a case open, the choice made is listed in the script's `OPEN_CASES`, which every frozen
