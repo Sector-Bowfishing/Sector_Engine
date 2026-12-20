@@ -1,0 +1,48 @@
+{
+ "schema": "wind-hardest-hit-v1",
+ "researchOnly": true,
+ "addendumSha256": "76df32096c4d63537e65f1a1277d9d81d30e52a8d7f8b2f40f11ce09afa44a7c",
+ "development": {
+  "0": {
+   "lakes": 299,
+   "right": 0.9302,
+   "badlyWrong": 0.01029,
+   "shareLakesRight80": 1.0,
+   "worstLakeRight": 0.8651,
+   "meetsBar": false
+  },
+  "12": {
+   "lakes": 299,
+   "right": 0.929,
+   "badlyWrong": 0.01048,
+   "shareLakesRight80": 1.0,
+   "worstLakeRight": 0.8644,
+   "meetsBar": false
+  },
+  "21": {
+   "lakes": 299,
+   "right": 0.9231,
+   "badlyWrong": 0.01147,
+   "shareLakesRight80": 1.0,
+   "worstLakeRight": 0.8577,
+   "meetsBar": false
+  }
+ },
+ "chosenDeg": 0,
+ "heldOut": {
+  "lakes": 285,
+  "right": 0.9305,
+  "badlyWrong": 0.00999,
+  "shareLakesRight80": 1.0,
+  "worstLakeRight": 0.866,
+  "meetsBar": false
+ },
+ "stressDoubledDirectionErrorHeldOut": {
+  "lakes": 285,
+  "right": 0.8355,
+  "badlyWrong": 0.03881,
+  "shareLakesRight80": 0.8737,
+  "worstLakeRight": 0.7178,
+  "meetsBar": false
+ }
+}
