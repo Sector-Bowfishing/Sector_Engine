@@ -1,4 +1,4 @@
-# Wind: real-water check of "hardest hit" and "out of the wind" — Session Record (BLOCKED, not scored)
+# Wind: real-water check of "hardest hit" and "out of the wind" — Session Record
 
 ```text
 Standards: Rehtac Cortex 3.2.0 @ 12f9635 (clean), pack sector/engine
@@ -6,19 +6,15 @@ Branch: research/wind-real-water-2026-12-19 (from research/wind-shelter-robustne
 ```
 - **Request (Michael, chat):** check both answers against past public shore and buoy wind and wave records; plan and pass marks before any data; Wind H2
   sealed; no USGS requests; no sector-brain Firebase reads; nothing live changed; result on Sector_Ops #51.
-- **Status: no result.** No wind or wave value from the new records has been read.
-- **Done:** plan (sha256 68acd209…2a34), tool, 18 synthetic tests, two source registrations, commit f7194f16. Protocol WIND-RW-2026-12-19 anchored on #51
-  (comment 7874404791) before the fetch. A separate agent reviewed the plan and tool twice (7 must-fix groups, then 1); all fixed. The last fixes
-  (Test 3 reference, redirect rule) are tested but had no third review.
-- **Metadata seen before the plan:** the NDBC station list and file index already held in `water-temperature/`. An online lookup of the same was declined
-  before the plan existed.
-- **Blocker:** GSHHG returned 404 at `/mgg/shorelines/data/gshhg/latest/gshhg-shp-2.3.7.zip` on `www.ngdc.noaa.gov`. The ledger has the fetch as
-  ABORTED_BEFORE_RESULT, which may be retried. Cause of the declined lookups: `.claude/settings.json` denies `Bash(curl:*)`. Not changed.
-- **Lookup (Michael, chat: "Allow the lookup"), done in the built-in browser:** `www.ngdc.noaa.gov/mgg/shorelines/` now redirects to NOAA archive accession
-  **0304143** on `www.ncei.noaa.gov` (the plan allows a redirect to a `noaa.gov` host). The landing, accession, details and download pages all returned
-  503; the landing page was tried again after 15 minutes. The file's address there is still unknown.
-- **To resume:** correct `SHORE` in `tools/research/wind_real_water.py` (the plan names the file, version and host, not the path, so its sha256 is unchanged), or put the zip in
-  `wind-brain/research/real-water-2026-12-19/raw/`; run `fetch`, then `score`. Then: result report, manifest entry, closeout, post on #51.
-- **Local data:** that `raw/` folder holds `station_table.txt` and `stdmet_index.html` only (RECONSTRUCTABLE, www.ndbc.noaa.gov). Not yet in the manifest.
-- **Worktree:** this branch's worktree is registered ACTIVE and kept for the resume.
+- **Outcome (WIND-RW2-2026-12-19, one counted run):** hardest hit FAIL, out of the wind INCONCLUSIVE, shore wind PASS. Report:
+  `docs/brains/wind/real-water-2026-12-19/REPORT.md`. WIND-VAL-001 stays open; GAPS not edited.
+- **Two plans:** WIND-RW-2026-12-19 (`PLAN.md`, anchor comment 7874404791) was never scored. Its fetch stopped when NOAA's shoreline file returned 404; NOAA's
+  archive (accession 0304143) returned 503. Michael chose the University of Hawaii copy ("Use the Hawaii copy"), so `PLAN-2.md` has a new id. Anchor 7877970640,
+  start 7878046674, result hash 7878049327.
+- **Reviews:** one agent reviewed plan 1 twice and another reviewed plan 2 twice before anchoring (1 must-fix: a stuck wind sensor could crash the counted run; fixed). A small
+  change after that (a reading with a direction wins over one without) was its suggestion; it is tested, not re-reviewed. A third agent recomputed the result
+  from raw files: same outcomes.
+- **Declined lookups:** two before plan 2 and one before plan 1. `.claude/settings.json` denies `Bash(curl:*)`. Not changed; the lookups were done in the built-in browser.
+- **Local data:** `wind-brain/research/real-water-2026-12-19/` (raw files RECONSTRUCTABLE), in the Wind manifest.
+- **Worktree:** this branch's worktree is kept; the branch has no PR and is not merged.
 - **Not changed:** runtime, physics, score, rubric, GAPS, switches, releases, live settings.
