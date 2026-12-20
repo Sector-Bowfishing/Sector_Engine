@@ -19,4 +19,7 @@ Branch: research/wind-real-water-2026-12-19 (from research/wind-shelter-robustne
 - **Worktree:** this branch's worktree is kept; the branch has no PR and is not merged.
 - **Follow-up (Michael, chat: "Look for records"):** `NEAR-BANK-RECORDS.md` beside the report. Descriptions only; no data file opened. Dryad's file service answered 401
   (login needed) for the Tahoe description files; not worked around.
+- **Follow-up (Michael, chat: "Write the Tahoe plan"):** `docs/brains/wind/tahoe-2026-12-19/PLAN.md`, protocol WIND-TAHOE-2026-12-19. Written and reviewed by a separate
+  agent (8 must-fix wording items, all applied). **Not anchored on #51, nothing downloaded, no scoring tool yet.** Feasibility script:
+  `tools/research/wind_tahoe_feasibility.py` (random numbers only). Next: Michael downloads 8 Dryad files; then the description files fill the plan's blanks.
 - **Not changed:** runtime, physics, score, rubric, GAPS, switches, releases, live settings.
