@@ -17,4 +17,11 @@ Branch: research/wind-real-water-2026-12-19 (from research/wind-shelter-robustne
 - **Declined lookups:** two before plan 2 and one before plan 1. `.claude/settings.json` denies `Bash(curl:*)`. Not changed; the lookups were done in the built-in browser.
 - **Local data:** `wind-brain/research/real-water-2026-12-19/` (raw files RECONSTRUCTABLE), in the Wind manifest.
 - **Worktree:** this branch's worktree is kept; the branch has no PR and is not merged.
+- **Follow-up (Michael, chat: "Look for records"):** `NEAR-BANK-RECORDS.md` beside the report. Descriptions only; no data file opened. Dryad's file service answered 401
+  (login needed) for the Tahoe description files; not worked around.
+- **Follow-up (Michael, chat: "Write the Tahoe plan"):** `docs/brains/wind/tahoe-2026-12-19/PLAN.md`, protocol WIND-TAHOE-2026-12-19. Written and reviewed by a separate
+  agent (8 must-fix wording items, all applied). **Not anchored on #51, nothing downloaded, no scoring tool yet.** Feasibility script:
+  `tools/research/wind_tahoe_feasibility.py` (random numbers only). Next: Michael downloads 8 Dryad files; then the description files fill the plan's blanks.
+- **Redirected (Michael, chat, 2026-12-20: not lake by lake; make Wind useful for bowfishing):** re-analysis of saved W1/W1b files, plan pushed first (8c9509ea): `docs/brains/wind/outlook-nights-2026-12-20/`.
+  NBM for tomorrow night PASS, "could get windy" note PASS. The Tahoe test is on hold: Dryad blocks downloads on new accounts for up to 3 weeks. WS-3 (the NBM switch) still needs a comment headed "Owner approval".
 - **Not changed:** runtime, physics, score, rubric, GAPS, switches, releases, live settings.
