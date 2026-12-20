@@ -17,4 +17,6 @@ Branch: research/wind-real-water-2026-12-19 (from research/wind-shelter-robustne
 - **Declined lookups:** two before plan 2 and one before plan 1. `.claude/settings.json` denies `Bash(curl:*)`. Not changed; the lookups were done in the built-in browser.
 - **Local data:** `wind-brain/research/real-water-2026-12-19/` (raw files RECONSTRUCTABLE), in the Wind manifest.
 - **Worktree:** this branch's worktree is kept; the branch has no PR and is not merged.
+- **Follow-up (Michael, chat: "Look for records"):** `NEAR-BANK-RECORDS.md` beside the report. Descriptions only; no data file opened. Dryad's file service answered 401
+  (login needed) for the Tahoe description files; not worked around.
 - **Not changed:** runtime, physics, score, rubric, GAPS, switches, releases, live settings.
