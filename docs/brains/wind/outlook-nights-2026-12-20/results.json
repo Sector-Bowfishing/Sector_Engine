@@ -1,0 +1,193 @@
+{
+ "stations": 144,
+ "checkA": "PASS",
+ "checkB": "PASS",
+ "leads": {
+  "d1": {
+   "nights": 44982,
+   "rightRangeToday": 0.4584055844560046,
+   "rightRangeNbm": 0.6664443555199858,
+   "gain": 0.20803877106398114,
+   "windyNights": 6542,
+   "caughtToday": 0.635432589422195,
+   "caughtNbm": 0.4763069397737695,
+   "caughtNbmOrNote": 0.7150718434729441,
+   "noteCatchesOfMissed": 0.45592527729130183,
+   "noteShare": 0.0894357743097239,
+   "windyWhenNeither": 0.050196585339580976,
+   "windyWhenNote": 0.3882674620929655,
+   "windyWhenNbmOnly": 0.6187648456057007,
+   "windyWhenBoth": 0.8699296010727455,
+   "range95": {
+    "gain": [
+     0.17944219922725052,
+     0.23628467606133122
+    ],
+    "noteCatchesOfMissed": [
+     0.4187284685248982,
+     0.49044785468211716
+    ],
+    "windyWhenNote": [
+     0.3546317680266872,
+     0.4179615485909929
+    ]
+   },
+   "notePass": true
+  },
+  "d3": {
+   "nights": 44982,
+   "rightRangeToday": 0.437619492241341,
+   "rightRangeNbm": 0.6185807656395892,
+   "gain": 0.1809612733982482,
+   "windyNights": 6542,
+   "caughtToday": 0.5301131152552736,
+   "caughtNbm": 0.3732803424029349,
+   "caughtNbmOrNote": 0.6167838581473556,
+   "noteCatchesOfMissed": 0.38853658536585367,
+   "noteShare": 0.0928149037392735,
+   "windyWhenNeither": 0.06648809208083595,
+   "windyWhenNote": 0.3815568862275449,
+   "windyWhenNbmOnly": 0.6678445229681979,
+   "windyWhenBoth": 0.8325932504440497,
+   "range95": {
+    "gain": [
+     0.1463183421516755,
+     0.21627565982404692
+    ],
+    "noteCatchesOfMissed": [
+     0.3383313180169287,
+     0.4362086776859504
+    ],
+    "windyWhenNote": [
+     0.34558349451966475,
+     0.42743589743589744
+    ]
+   },
+   "notePass": true
+  },
+  "d4": {
+   "nights": 44982,
+   "rightRangeToday": 0.41765595126939664,
+   "rightRangeNbm": 0.5935707616379885,
+   "gain": 0.17591481036859188,
+   "windyNights": 6542,
+   "caughtToday": 0.5131458269642312,
+   "caughtNbm": 0.32558850504432896,
+   "caughtNbmOrNote": 0.5912564964842556,
+   "noteCatchesOfMissed": 0.39392565729827744,
+   "noteShare": 0.10259659419323285,
+   "windyWhenNeither": 0.0712193043200341,
+   "windyWhenNote": 0.37659804983748646,
+   "windyWhenNbmOnly": 0.6285362853628537,
+   "windyWhenBoth": 0.8062749003984063,
+   "range95": {
+    "gain": [
+     0.14398145051613048,
+     0.2089886633508088
+    ],
+    "noteCatchesOfMissed": [
+     0.3483173667403586,
+     0.43914555389965226
+    ],
+    "windyWhenNote": [
+     0.3422018348623853,
+     0.414825521371051
+    ]
+   },
+   "notePass": true
+  },
+  "d5": {
+   "nights": 44982,
+   "rightRangeToday": 0.40647370059134763,
+   "rightRangeNbm": 0.5666711128896003,
+   "gain": 0.16019741229825263,
+   "windyNights": 6542,
+   "caughtToday": 0.44451238153469885,
+   "caughtNbm": 0.24839498624273923,
+   "caughtNbmOrNote": 0.5206358911647814,
+   "noteCatchesOfMissed": 0.3622127313402481,
+   "noteShare": 0.10384153661464586,
+   "windyWhenNeither": 0.08230539079313422,
+   "windyWhenNote": 0.3812888032541212,
+   "windyWhenNbmOnly": 0.6417525773195877,
+   "windyWhenBoth": 0.7864619678995115,
+   "range95": {
+    "gain": [
+     0.1285926385534159,
+     0.1889353747552074
+    ],
+    "noteCatchesOfMissed": [
+     0.31771758436944936,
+     0.40869758153982694
+    ],
+    "windyWhenNote": [
+     0.3493338972298583,
+     0.4194135030688793
+    ]
+   },
+   "notePass": true
+  },
+  "d6": {
+   "nights": 44982,
+   "rightRangeToday": 0.3820639366857854,
+   "rightRangeNbm": 0.5399937752878929,
+   "gain": 0.15792983860210752,
+   "windyNights": 6542,
+   "caughtToday": 0.4011005808621217,
+   "caughtNbm": 0.1809844084377866,
+   "caughtNbmOrNote": 0.4657597065117701,
+   "noteCatchesOfMissed": 0.3477043673012318,
+   "noteShare": 0.11511271175136721,
+   "windyWhenNeither": 0.09159525119899363,
+   "windyWhenNote": 0.35979142526071844,
+   "windyWhenNbmOnly": 0.6477794793261868,
+   "windyWhenBoth": 0.7655935613682092,
+   "range95": {
+    "gain": [
+     0.13144313059384596,
+     0.18530394121576485
+    ],
+    "noteCatchesOfMissed": [
+     0.30535638970898354,
+     0.3901592486729277
+    ],
+    "windyWhenNote": [
+     0.32618357487922706,
+     0.3932742650020137
+    ]
+   },
+   "notePass": true
+  },
+  "d7": {
+   "nights": 44982,
+   "rightRangeToday": 0.36728024543150595,
+   "rightRangeNbm": 0.5129829709661643,
+   "gain": 0.1457027255346583,
+   "windyNights": 6542,
+   "caughtToday": 0.37098746560684803,
+   "caughtNbm": 0.12717823295628247,
+   "caughtNbmOrNote": 0.4206664628553959,
+   "noteCatchesOfMissed": 0.3362521891418564,
+   "noteShare": 0.12665066026410565,
+   "windyWhenNeither": 0.09948028767914326,
+   "windyWhenNote": 0.33701948393891523,
+   "windyWhenNbmOnly": 0.6592292089249493,
+   "windyWhenBoth": 0.7305475504322767,
+   "range95": {
+    "gain": [
+     0.11864556042359262,
+     0.17768974875251686
+    ],
+    "noteCatchesOfMissed": [
+     0.2970036219953902,
+     0.3776435045317221
+    ],
+    "windyWhenNote": [
+     0.30773683195060775,
+     0.36601992658626115
+    ]
+   },
+   "notePass": true
+  }
+ }
+}

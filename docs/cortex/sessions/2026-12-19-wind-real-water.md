@@ -22,4 +22,6 @@ Branch: research/wind-real-water-2026-12-19 (from research/wind-shelter-robustne
 - **Follow-up (Michael, chat: "Write the Tahoe plan"):** `docs/brains/wind/tahoe-2026-12-19/PLAN.md`, protocol WIND-TAHOE-2026-12-19. Written and reviewed by a separate
   agent (8 must-fix wording items, all applied). **Not anchored on #51, nothing downloaded, no scoring tool yet.** Feasibility script:
   `tools/research/wind_tahoe_feasibility.py` (random numbers only). Next: Michael downloads 8 Dryad files; then the description files fill the plan's blanks.
+- **Redirected (Michael, chat, 2026-12-20: not lake by lake; make Wind useful for bowfishing):** re-analysis of saved W1/W1b files, plan pushed first (8c9509ea): `docs/brains/wind/outlook-nights-2026-12-20/`.
+  NBM for tomorrow night PASS, "could get windy" note PASS. The Tahoe test is on hold: Dryad blocks downloads on new accounts for up to 3 weeks. WS-3 (the NBM switch) still needs a comment headed "Owner approval".
 - **Not changed:** runtime, physics, score, rubric, GAPS, switches, releases, live settings.
