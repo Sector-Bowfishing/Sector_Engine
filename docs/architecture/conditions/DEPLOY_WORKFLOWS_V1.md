@@ -176,7 +176,8 @@ Why: cloud sessions have no Google login, so every read-only production check wa
   one trust binding covers both.
 - **What it prints** (`tools/deploy/ops_status.py`; GET requests only, plus the Logging `entries:list` query): the last N
   `brain-orchestrator` executions (name, real or dry-run, created, completed, succeeded, failed, running), the watchdog latch state, the
-  scheduler state and schedule, the Engine's serving revision and its commit label, optionally the latest `[remote-config]` lines (only text
+  scheduler state and schedule, the Engine's serving revision and its commit label, how many `brain-publisher` runs exited 0 or failed in
+  the last 24 h (from Cloud Run's own log lines, because the status account can't list that job's executions; report only, the gate ignores it), optionally the latest `[remote-config]` lines (only text
   that matches `RemoteConfigStore.refreshLogLine` exactly: outcome, status, parameter count, tile flag present/absent) and optionally the execution control. Never an email, a body or a token; an HTTP
   error prints its status code only.
 - **The gate** passes only when the newest **real** completed cycle (no `--dry-run` argument **and** created at the :50 schedule minute; any other run is `manual` and never counts) succeeded (succeeded ≥ 1, failed 0, cancelled
@@ -210,7 +211,7 @@ need nothing more; the items marked *unverified* are listed on Sector_Ops #53.
 | **S** ops-status (read-only) | `roles/run.viewer` | the `brain-orchestrator` Cloud Run **job** | listing its executions |
 | S | `roles/run.viewer` | the `sector-engine` Cloud Run **service** | the serving revision and its commit label |
 | S | `roles/cloudscheduler.viewer` | project | the scheduler state (scheduler roles have no per-job scope) |
-| S | `roles/logging.viewer` | project | the `[remote-config]` line (no narrower Logging role; the workflow prints only the matching line) |
+| S | `roles/logging.viewer` | project | the `[remote-config]` line, why a failed cycle failed, and how `brain-publisher` runs ended (no narrower Logging role; the workflow prints only recognised shapes) |
 | S | `roles/storage.objectViewer` with an IAM condition on the one object `exports/orchestrator/watchdog/halt.json` | the private artifact **bucket** | the watchdog latch |
 | S, optional | `roles/firebasedatabase.viewer` | project | the execution control. Project-wide read of every RTDB instance, so it is optional; the gate does not need it |
 
