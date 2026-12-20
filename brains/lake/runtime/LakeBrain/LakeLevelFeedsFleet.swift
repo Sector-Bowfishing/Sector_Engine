@@ -296,16 +296,18 @@ final class LakeFleetClients: @unchecked Sendable {
         if !Self.usgsElevationParams.contains(param) && offsetFt == 0 { return nil }
         let src = "usgs:\(site):\(param):\(stat)"
         let client = waterData
+        let explain = usgsMode == .shadow
         return await LakeUSGSRouting.run(usgsMode, governor: shadowGovernor,
             legacy: { await usgsDailyLegacy(site: site, param: param, stat: stat, offsetFt: offsetFt, since: since, now: now,
                                              timeZone: timeZone, src: src, singleSeries: singleSeries) },
             v1: { await client.daily(site: site, param: param, stat: stat, offsetFt: offsetFt, since: since, now: now,
-                                     timeZone: timeZone, src: src, singleSeries: singleSeries) },
+                                     timeZone: timeZone, src: src, singleSeries: singleSeries, explain: explain) },
             adopt: { $0.levels },
             compare: { l, o in
                 guard let o else { return LakeUSGSShadow.line(site: site, param: param, kind: "daily", .timeout(legacyN: l?.count ?? 0)) }
-                return LakeUSGSShadow.line(site: site, param: param, kind: "daily",
-                                           LakeUSGSShadow.compareDaily(legacy: l, ogc: o.levels, ogcFailure: o.failure), dropped: o.droppedStatistics)
+                let verdict = LakeUSGSShadow.compareDaily(legacy: l, ogc: o.levels, ogcFailure: o.failure)
+                return LakeUSGSShadow.line(site: site, param: param, kind: "daily", verdict, dropped: o.droppedStatistics,
+                                           series: LakeUSGSShadow.describeDaily(o.evidence, verdict: verdict, legacy: l))
             },
             log: shadowLog)
     }

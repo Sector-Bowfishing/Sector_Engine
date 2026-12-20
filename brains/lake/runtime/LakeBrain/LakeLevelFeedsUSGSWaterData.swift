@@ -337,13 +337,16 @@ struct LakeUSGSV1Read: Sendable {
     }
 }
 
-/// The series behind one live v1 answer. It explains a disagreement; it never changes which series is read or what is compared.
+/// The series behind one live or daily v1 answer. It explains a disagreement; it never changes which series is read or what is compared.
 struct LakeUSGSSeriesEvidence: Equatable, Sendable {
     struct Series: Equatable, Sendable {
         var id: String
         /// nil when the metadata was not read (one series needs none).
         var meta: LakeUSGSWaterDataClient.SeriesMeta?
+        /// Daily history: each value at 00:00 UTC of its date, with the binding's offset applied (as the legacy levels are).
         var observations: [LevelObservation]
+        /// The statistic the readings carry (daily history only); the log line prints it when the metadata gives none.
+        var statistic: String?
     }
     var series: [Series] = []
     /// Why there is nothing to show, or what else the site serves (an answer with no readings).
@@ -360,6 +363,8 @@ struct LakeUSGSV1Daily: Sendable {
     var levels: [DailyLevel]?
     var failure: LakeUSGSReadFailure?
     var droppedStatistics: [String: String] = [:]
+    /// Shadow only (`daily(explain: true)`): the series of the answer, refused and unread ones included. Not for `iv` histories.
+    var evidence: LakeUSGSSeriesEvidence?
 
     static func failed(_ f: LakeUSGSReadFailure) -> LakeUSGSV1Daily { LakeUSGSV1Daily(levels: nil, failure: f) }
 }
@@ -831,8 +836,9 @@ struct LakeUSGSWaterDataClient: Sendable {
     /// Daily values. `stat` "dv": every statistic is requested (as legacy did without `statCd`), each one selected on its own, and
     /// merged with the legacy precedence; an ambiguous statistic is dropped and the others kept. A statistic code takes only that
     /// statistic and is refused when the API serves no daily series of it (D3).
+    /// `explain` (shadow only) also returns the series the answer was made of; it makes no extra request and changes no answer.
     func daily(site: String, param: String, stat: String, offsetFt: Double, since: String?, now: Date, timeZone: TimeZone,
-               src: String, singleSeries: Bool) async -> LakeUSGSV1Daily {
+               src: String, singleSeries: Bool, explain: Bool = false) async -> LakeUSGSV1Daily {
         if stat == "iv" {
             return await ivDaily(site: site, param: param, offsetFt: offsetFt, since: since, now: now, timeZone: timeZone, src: src,
                                  singleSeries: singleSeries)
@@ -850,16 +856,24 @@ struct LakeUSGSWaterDataClient: Sendable {
         var byStat: [String: [String: Double]] = [:]
         var dropped: [String: String] = [:]
         var firstDrop: ReadFailure?
+        var metadata: [SeriesMeta] = []
+        func answer(_ levels: [DailyLevel]?, _ failure: ReadFailure?) -> LakeUSGSV1Daily {
+            LakeUSGSV1Daily(levels: levels, failure: failure, droppedStatistics: dropped,
+                            evidence: explain ? Self.dailyEvidence(rows, site: site, parameter: param, metadata: metadata, offsetFt: offsetFt) : nil)
+        }
         for s in stats {
             let ofStat = rows.filter { ($0.statistic ?? "") == s }
             if ofStat.isEmpty { continue }
-            switch await select(ofStat, site: site, parameter: param, pick: singleSeries ? .single : .primary, label: "\(param)/\(s)", timeout: 120) {
+            let selected = await selectWithMetadata(ofStat, site: site, parameter: param, pick: singleSeries ? .single : .primary,
+                                                    label: "\(param)/\(s)", timeout: 120)
+            metadata += selected.metadata
+            switch selected.picked {
             case .failure(let f):
                 // A named statistic, or the gage-height reader (one series per answer, as legacy): the whole read is refused.
-                if stat != "dv" || singleSeries { return .failed(f) }
+                if stat != "dv" || singleSeries { return answer(nil, f) }
                 // Only an ambiguous statistic is dropped. A failed or unreadable metadata read (429, unreachable, 5xx) says nothing
                 // about the statistic, so the whole read is refused with that failure rather than answering with fewer statistics.
-                guard Self.droppable(f) else { return LakeUSGSV1Daily(levels: nil, failure: f, droppedStatistics: dropped) }
+                guard Self.droppable(f) else { return answer(nil, f) }
                 dropped[s] = f.code.rawValue
                 if firstDrop == nil { firstDrop = f }
             case .success(let picked):
@@ -867,7 +881,7 @@ struct LakeUSGSWaterDataClient: Sendable {
             }
         }
         if stat == "dv", byStat.isEmpty, let f = firstDrop {
-            return LakeUSGSV1Daily(levels: nil, failure: f, droppedStatistics: dropped)
+            return answer(nil, f)
         }
         if stat != "dv" && (byStat[stat] ?? [:]).isEmpty {
             // Empty: a statistic the API does not serve is refused, never substituted; a full-history pull that is empty is refused too.
@@ -881,9 +895,26 @@ struct LakeUSGSWaterDataClient: Sendable {
         }
         var merged: [String: Double] = [:]
         for s in stats { for (d, x) in byStat[s] ?? [:] where merged[d] == nil { merged[d] = x } }
-        return LakeUSGSV1Daily(levels: LakeDailyHistory.dedupe(merged.map { DailyLevel(date: $0.key, ft: $0.value + offsetFt, sourceId: src) }),
-                               failure: nil, droppedStatistics: dropped)
+        return answer(LakeDailyHistory.dedupe(merged.map { DailyLevel(date: $0.key, ft: $0.value + offsetFt, sourceId: src) }), nil)
     }
+
+    /// The rows of `parameter` at `site`, split by series and statistic, every statistic included.
+    static func dailyEvidence(_ rows: [Row], site: String, parameter: String, metadata: [SeriesMeta], offsetFt: Double) -> LakeUSGSSeriesEvidence {
+        struct Key: Hashable { var id: String; var statistic: String }
+        let mine = rows.filter { $0.parameter == parameter && ($0.location.isEmpty || $0.location == locationId(site)) }
+        let groups = Dictionary(grouping: mine) { Key(id: $0.seriesId, statistic: $0.statistic ?? "") }
+        return LakeUSGSSeriesEvidence(series: groups.keys.sorted { ($0.statistic, $0.id) < ($1.statistic, $1.id) }.map { k in
+            let obs = (groups[k] ?? []).compactMap { r -> LevelObservation? in
+                guard let v = r.value, let at = day(String(r.time.prefix(10))) else { return nil }
+                return LevelObservation(at: at, ft: v + offsetFt)
+            }
+            return LakeUSGSSeriesEvidence.Series(id: k.id, meta: metadata.first { $0.id == k.id }, observations: LakeLevelSeries.merge(obs),
+                                                 statistic: k.statistic.isEmpty ? nil : k.statistic)
+        })
+    }
+
+    /// 00:00 UTC of a `yyyy-MM-dd` date.
+    static func day(_ date: String) -> Date? { parseTime("\(date)T00:00:00Z") }
 
     /// A `dv` statistic whose selection failed this way is dropped and the others kept; any other failure refuses the read.
     /// `severalSeries` cannot reach this today: only a `.single` pick returns it, and a `.single` (gage-height) `dv` read refuses
@@ -987,11 +1018,11 @@ enum LakeUSGSShadow {
         if !qualifiers.isEmpty { s += " ogcQualifiers=" + qualifiers.sorted { $0.key < $1.key }.map { "\(token($0.key)):\($0.value)" }.joined(separator: ",") }
         if !dropped.isEmpty { s += " ogcDroppedStats=" + dropped.sorted { $0.key < $1.key }.map { "\(token($0.key)):\(token($0.value))" }.joined(separator: ",") }
         if let d = v.detail { s += " ogcWhy=" + quoted(d) }
-        if let series { s += " ogcSeries=" + quoted(series, limit: 1200) }
+        if let series { s += " ogcSeries=" + quoted(series, limit: 4000) }
         return s
     }
 
-    /// What a live disagreement was made of, or nil when there is nothing to explain. `legacyExplained=n/m`: how many of legacy's `m`
+    /// What a disagreement was made of, or nil when there is nothing to explain. `legacyExplained=n/m`: how many of legacy's `m`
     /// readings (at times v1 also has) equal a reading of SOME v1 series. Legacy merges a site's series and v1 reads one of them, so
     /// `m/m` while no single series matches means legacy mixed them; less than `m/m` means either that the two
     /// services hold different values or that legacy joined a series v1 did not return; the line cannot tell those two apart.
@@ -1019,13 +1050,19 @@ enum LakeUSGSShadow {
             if let m = s.meta {
                 p += " primary=\(token(m.primary ?? "none")) sub=\(token(m.sublocation ?? "none")) begin=\(token(m.begin ?? ""))"
                 if let end = m.end { p += " end=\(token(end))" }
-                if let stat = m.statistic { p += " stat=\(token(stat))" }
             }
+            if let stat = s.meta?.statistic ?? s.statistic { p += " stat=\(token(stat))" }
             parts.append(p)
         }
         if !seen.isEmpty { parts.insert("legacyExplained=\(explained.count)/\(seen.count)", at: 0) }
         if let n = e.note { parts.append(n) }
         return parts.isEmpty ? nil : parts.joined(separator: "; ")
+    }
+
+    /// The same for a daily history: dates stand for times. `last=` is then the last date, at 00:00 UTC.
+    static func describeDaily(_ e: LakeUSGSSeriesEvidence?, verdict: Verdict, legacy: [DailyLevel]?) -> String? {
+        let obs = (legacy ?? []).compactMap { l in LakeUSGSWaterDataClient.day(l.date).map { LevelObservation(at: $0, ft: l.ft) } }
+        return describe(e, verdict: verdict, legacy: FeedResult(observations: obs, error: nil))
     }
 
     /// Live series: same latest timestamp or OGC newer by ≤ 2 h; the value at legacy's latest timestamp within `tolerance`; ≥ 99 % of
