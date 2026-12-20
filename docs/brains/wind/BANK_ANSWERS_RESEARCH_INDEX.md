@@ -16,8 +16,10 @@ measured waves. Study 3 is the only check on real water, and neither bank answer
 
 Plans were committed before results. Keep those commits: land these files with a merge commit, never a squash.
 
-**Studies 4 and 5 overlap.** Where they differ on Tahoe, study 5 and the plan are fuller: they cover how little short chop a bottom sensor feels, which study 4 does not.
+**Studies 4 and 5 overlap.** They also disagree on Tahoe: study 4 says it might check "out of the wind" and names no licence; study 5 and the plan say it can't check
+that, and call the data public domain. Follow study 5 and the plan on the first point, because they account for how little short chop a bottom sensor feels. Confirm the licence at download.
 The plan's own limit stands: unless the Tahoe file is already corrected for depth, it can disprove "hardest hit" but not prove it.
 
 **Not a bank answer, but the newest Wind result:** [outlook-nights](outlook-nights-2026-12-20/REPORT.md) compares wind sources for the next 7 nights at airports.
-It supports NBM for nights 2 to 7 and a "could get windy" note. Neither is live: the NBM switch needs an owner approval, and the note is not built.
+It supports NBM for nights 2 to 7 (two days ahead was not in the data) and a "could get windy" note. Treat both passes as
+**exploratory**: git does not prove the pass marks were fixed before the result was seen ([why](../../cortex/sessions/2026-12-20-wind-outlook-landing.md)). Neither is live: the NBM switch needs an owner approval, and the note is not built.
