@@ -177,7 +177,8 @@ Why: cloud sessions have no Google login, so every read-only production check wa
 - **What it prints** (`tools/deploy/ops_status.py`; GET requests only, plus the Logging `entries:list` query): the last N
   `brain-orchestrator` executions (name, real or dry-run, created, completed, succeeded, failed, running), the watchdog latch state, the
   scheduler state and schedule, the Engine's serving revision and its commit label, how many `brain-publisher` runs exited 0 or failed in
-  the last 24 h (from Cloud Run's own log lines, because the status account can't list that job's executions; report only, the gate ignores it), optionally the latest `[remote-config]` lines (only text
+  the last 24 h (from Cloud Run's own log lines, because the status account can't list that job's executions; report only, the gate ignores it), a `WARNING:` line when three or more
+  real cycles succeeded since the last `brain-publisher` run (new Brain results may have stopped; the gate ignores this too), optionally the latest `[remote-config]` lines (only text
   that matches `RemoteConfigStore.refreshLogLine` exactly: outcome, status, parameter count, tile flag present/absent) and optionally the execution control. Never an email, a body or a token; an HTTP
   error prints its status code only.
 - **The gate** passes only when the newest **real** completed cycle (no `--dry-run` argument **and** created at the :50 schedule minute; any other run is `manual` and never counts) succeeded (succeeded ≥ 1, failed 0, cancelled
