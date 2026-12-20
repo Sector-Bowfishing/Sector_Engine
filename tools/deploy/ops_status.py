@@ -50,6 +50,8 @@ FAIL_SHAPES = (
 # how one container run ended, in Cloud Run's own job log (run.googleapis.com/varlog/system)
 EXIT_LINE = re.compile(r"\bContainer called exit\((\d{1,3})\)")
 PUBLISHER_HOURS = 24
+QUIET_CYCLES = 3                                               # successful hourly cycles with no Publisher run before the report warns
+REPORT_EXECUTIONS = 10                                         # read at least this many, whatever number is listed, so the count above works
 LOG_PAGES = 3                                                  # bounded: the report runs before the gate in the same step
 BRAIN_FAILED = re.compile(r"^✗ ([a-z0-9-]{1,40}) \[([A-Z_]{1,30})\]")
 EXC_FRAME = re.compile(r'File "[^"\n]*?([A-Za-z0-9_]{1,60}\.py)", line (\d{1,6}), in ([A-Za-z0-9_<>]{1,60})')
@@ -272,6 +274,21 @@ def publisher_lines(ends: list[tuple[str, str, list[str] | None]], complete: boo
             *([f"  {len(failed) - 5} older failed runs not listed"] if len(failed) > 5 else [])]
 
 
+def quiet_warning(rows: list[dict], ends: list[tuple[str, str, list[str] | None]], complete: bool, now: dt.datetime) -> list[str]:
+    """One WARNING line when QUIET_CYCLES or more real cycles succeeded and none started the Publisher. Every cycle can succeed while no Brain
+    runs, so nothing else in the report shows this. A log that was not read to its end and showed no run proves nothing: no warning."""
+    if not ends and not complete:
+        return []
+    last = _ts(ends[0][1]) if ends else now - dt.timedelta(hours=PUBLISHER_HOURS)
+    cycles = [r for r in rows if r["kind"] == "real" and r["done"] and r["succeeded"] >= 1 and not r["failed"] and not r["cancelled"]
+              and _ts(r["created"]) > last]
+    if len(cycles) < QUIET_CYCLES:
+        return []
+    since = f"since {str(ends[0][1])[:19]}Z" if ends else f"in the last {PUBLISHER_HOURS} h"
+    return [f"WARNING: no {PUBLISHER_JOB} run {since}, but at least {len(cycles)} real cycles succeeded in that time. New Brain results may not be going live. "
+            "Check that the Brains are still running (Pulse on the Mac mini), then the Orchestrator's log"]
+
+
 # ---- reads ---------------------------------------------------------------------------------------------------------------------------
 
 def read_executions(fetch, n: int) -> list[dict]:
@@ -365,7 +382,7 @@ def read_remote_config_log(fetch) -> list[str]:
     return remote_config_lines((_get_json(fetch, "https://logging.googleapis.com/v2/entries:list", body) or {}).get("entries"))
 
 
-def read_publisher(fetch, now: dt.datetime) -> list[str]:
+def read_publisher(fetch, now: dt.datetime, rows: list[dict]) -> list[str]:
     """From the log, not the job's executions: the status account may read every log but only brain-orchestrator's executions."""
     since = (now - dt.timedelta(hours=PUBLISHER_HOURS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     body = {"resourceNames": [f"projects/{PROJECT}"], "orderBy": "timestamp desc", "pageSize": 200,
@@ -379,7 +396,8 @@ def read_publisher(fetch, now: dt.datetime) -> list[str]:
         token = doc.get("nextPageToken")
         if not token:
             break
-    return publisher_lines(job_ends(entries), complete=not token)
+    ends = job_ends(entries)
+    return publisher_lines(ends, complete=not token) + quiet_warning(rows, ends, not token, now)
 
 
 def read_control(fetch) -> str:
@@ -416,7 +434,7 @@ def main(argv=None, fetch=None, now=None, out=print) -> int:
     now = now or dt.datetime.now(dt.timezone.utc)
 
     try:
-        rows = read_executions(fetch, max(a.executions, 10) if a.cmd == "gate" else a.executions)
+        rows = read_executions(fetch, max(a.executions, REPORT_EXECUTIONS))
         exec_err = None
     except Unreadable as e:
         rows, exec_err = [], str(e)
@@ -447,7 +465,7 @@ def main(argv=None, fetch=None, now=None, out=print) -> int:
     out(f"scheduler {JOB}: {_try('scheduler', lambda: read_scheduler(fetch))}")
     out(f"Engine serving revision: {_try('engine', lambda: read_engine(fetch))}")
     try:
-        first, *more = read_publisher(fetch, now)
+        first, *more = read_publisher(fetch, now, rows)
     except Unreadable as e:
         first, more = f"log not readable ({e})", []
     except Exception as e:                                      # noqa: BLE001 - an extra line must never stop the report, or the gate run after it

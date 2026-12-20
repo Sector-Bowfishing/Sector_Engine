@@ -258,7 +258,7 @@ def end(name, at, text="Container called exit(0)."):
     return {"timestamp": at, "textPayload": text, "labels": {"run.googleapis.com/execution_name": name}}
 
 
-def publisher(*pages):
+def publisher(*pages, cycles=(), args=()):
     """The report's Publisher part for these log pages (each a whole answer)."""
     class Paged(Fake):
         def __call__(self, url, body=None):
@@ -266,8 +266,8 @@ def publisher(*pages):
                 return super().__call__(url, body)
             self.calls.append((url, body))
             return pages[min(sum("entries:list" in u for u, _ in self.calls), len(pages)) - 1]
-    fake = Paged(routes([ex("real1", "2026-11-10T05:50:00Z")]))
-    code, text = run(["report"], fake)
+    fake = Paged(routes(list(cycles) or [ex("real1", "2026-11-10T05:50:00Z")]))
+    code, text = run(["report", *args], fake)
     assert code == 0 and "execution control: not read" in text                              # the report always goes on
     return text[text.index("brain-publisher: "):text.index("execution control")].rstrip().split("\n"), fake
 
@@ -336,3 +336,39 @@ def test_the_gate_never_reads_the_publisher_log():
     fake = Fake(routes([ex("real1", "2026-11-10T05:50:00Z")]))
     code, text = run(["gate"], fake)
     assert code == 0 and "brain-publisher" not in text and not any("entries:list" in u for u, _ in fake.calls)
+
+
+def hourly(*hours, **kw):
+    return [ex(f"c{h}", f"2026-11-10T0{h}:50:00Z", **kw) for h in sorted(hours, reverse=True)]
+
+
+def test_report_warns_when_successful_cycles_stop_starting_the_publisher():
+    seen = page(end("p1", "2026-11-10T02:01:49Z"))                                           # started by the 01:50 cycle, which is not counted
+    lines, fake = publisher(seen, cycles=hourly(1, 2, 3, 4, 5, 6))
+    assert lines[-1].startswith("WARNING: no brain-publisher run since 2026-11-10T02:01:49Z, but at least 5 real cycles succeeded") and len(lines) == 2
+    assert any("pageSize=10" in u for u, _ in fake.calls)
+    lines, _ = publisher(seen, cycles=hourly(1, 2, 3, 4, 5, 6), args=["--executions", "1"])  # a short list does not switch the warning off
+    assert "at least 5 real cycles" in lines[-1]
+    assert publisher(seen, cycles=hourly(2, 3, 4))[0][-1].startswith("WARNING")              # exactly QUIET_CYCLES
+    assert len(publisher(seen, cycles=hourly(1, 2, 3))[0]) == 1                              # one fewer
+
+
+def test_only_real_successful_cycles_count_towards_the_publisher_warning():
+    seen = page(end("p1", "2026-11-10T02:01:49Z"))
+    for other in (hourly(4, dry=True), hourly(4, ok=False), hourly(4, done=False), hourly(4, args=False), [ex("m", "2026-11-10T04:37:00Z")],
+                  [{**ex("c", "2026-11-10T04:50:00Z"), "cancelledCount": 1}]):
+        assert not any("WARNING" in line for line in publisher(seen, cycles=hourly(2, 3) + other)[0])
+
+
+def test_a_failed_or_unclear_publisher_run_still_counts_as_started():
+    for text in ("Container called exit(1).", "Container failed to start"):
+        assert not any("WARNING" in line for line in publisher(page(end("p1", "2026-11-10T06:56:00Z", text)), cycles=hourly(2, 3, 4, 5, 6))[0])
+
+
+def test_no_publisher_run_at_all_warns_only_when_the_log_was_read_to_its_end():
+    cycles = hourly(3, 4, 5, 6)
+    assert publisher(page(), cycles=cycles)[0][-1].startswith("WARNING: no brain-publisher run in the last 24 h, but at least 4 real cycles")
+    old = [ex(f"o{h}", f"2026-11-09T0{h}:50:00Z") for h in (3, 4, 5, 6)]                      # before the 24 h that were read
+    assert not any("WARNING" in line for line in publisher(page(), cycles=old)[0])
+    for answer in (page(token="more"), (403, b"")):
+        assert not any("WARNING" in line for line in publisher(answer, cycles=cycles)[0])
