@@ -21,5 +21,5 @@ that, and call the data public domain. Follow study 5 and the plan on the first 
 The plan's own limit stands: unless the Tahoe file is already corrected for depth, it can disprove "hardest hit" but not prove it.
 
 **Not a bank answer, but the newest Wind result:** [outlook-nights](outlook-nights-2026-12-20/REPORT.md) compares wind sources for the next 7 nights at airports.
-It supports NBM for nights 2 to 7 (two days ahead was not in the data) and a "could get windy" note. Treat both passes as
-**exploratory**: git does not prove the pass marks were fixed before the result was seen ([why](../../cortex/sessions/2026-12-20-wind-outlook-landing.md)). Neither is live: the NBM switch needs an owner approval, and the note is not built.
+It supports NBM for nights 2 to 7 (two days ahead was not in the data) and a "could get windy" note. Both passes are a **re-check of
+saved data, not a fresh test**. The Mac mini helper reports that its log shows the plan was pushed before the run ([details and corrections](../../cortex/sessions/2026-12-20-wind-outlook-landing.md)). Neither is live: the NBM switch needs an owner approval, and the note is not built.
