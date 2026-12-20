@@ -9,7 +9,7 @@ Geometry and formulas come unchanged from wind_shelter_robustness and wind_pound
 """
 from __future__ import annotations
 
-import argparse, gzip, hashlib, io, json, math, os, re, struct, sys, time, urllib.error, urllib.parse, urllib.request, zipfile, zlib
+import argparse, gzip, hashlib, http.client, io, json, math, os, re, struct, sys, time, urllib.error, urllib.parse, urllib.request, zipfile, zlib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import numpy as np
@@ -112,7 +112,7 @@ def reading_step(x):
 def parse(text, year, factor):
     """One yearly NDBC file -> wind dir, wind speed at ~10 m, wave height and wave reading step, each on the NH hourly grid."""
     if not 2015 <= year <= 2025: raise ValueError("year outside the plan")
-    wd, ws, hs, st = (np.full(NH, np.nan) for _ in range(4)); gw, gh = np.full(NH, 1e9), np.full(NH, 1e9); L = text.splitlines(); vals = {}
+    wd, ws, hs, st = (np.full(NH, np.nan) for _ in range(4)); gw, gh, gm = np.full(NH, 1e9), np.full(NH, 1e9), np.zeros(NH, int); L = text.splitlines(); vals = {}
     if not L: return wd, ws, hs, st
     c = {n: i for i, n in enumerate(L[0].lstrip("#").split())}; y, mo = c.get("YY", c.get("YYYY", 0)), c["MM"]; mi = c.get("mm")
     for l in L[1:]:
@@ -125,12 +125,12 @@ def parse(text, year, factor):
         if t.year != year: continue
         m = (t - T0).total_seconds() / 60; k = int(math.floor(m / 60 + .5)); off = abs(m - 60 * k)
         if not 0 <= k < NH: continue
-        if d <= 360 and s < 90 and off <= 10 and off < gw[k]: gw[k], wd[k], ws[k] = off, d % 360, s * factor
+        o = off + 100 * (d > 360)                                         # a reading with a direction wins over one without
+        if s < 90 and off <= 10 and o < gw[k]: gw[k], wd[k], ws[k] = o, d % 360 if d <= 360 else np.nan, s * factor
         if h <= 4 and off <= 30:
             vals.setdefault(t.month, []).append(h)
-            if off < gh[k]: gh[k], hs[k] = off, h
-    for mth, x in vals.items():
-        a = int((datetime(year, mth, 1, tzinfo=timezone.utc) - T0).total_seconds() // 3600); b = int((datetime(year + mth // 12, mth % 12 + 1, 1, tzinfo=timezone.utc) - T0).total_seconds() // 3600); st[a:b] = reading_step(x)
+            if off < gh[k]: gh[k], hs[k], gm[k] = off, h, t.month
+    for mth, x in vals.items(): st[gm == mth] = reading_step(x)          # the month the reading was taken in, also when it rounds into the next
     return wd, ws, hs, st
 
 
@@ -192,7 +192,7 @@ def boot(per, rng, n=2000):
     for _ in range(n):
         c = np.bincount(rng.integers(0, len(ids), len(ids)), minlength=len(ids)); w = c[ab[:, 0]] * c[ab[:, 1]]
         if (w * cnt).sum() > 0: out.append((w * tot).sum() / (w * cnt).sum())
-    return [round(float(q), 4) for q in np.percentile(out, (2.5, 97.5))]
+    return [float(q) for q in np.percentile(out, (2.5, 97.5))]
 
 
 def pair_rows(S):
@@ -213,6 +213,11 @@ def pair_rows(S):
     return out
 
 
+def rounded(x):
+    if isinstance(x, float): return round(x, 4)
+    return {k: rounded(v) for k, v in x.items()} if isinstance(x, dict) else [rounded(v) for v in x] if isinstance(x, list) else x
+
+
 def verdict1(s):
     if not s["enoughData"]: return "INCONCLUSIVE"
     mid = (s["rightAtLeast"] + s["rightAtMost"]) / 2; gain = mid - s["baseline"] >= .05
@@ -231,16 +236,16 @@ def t1(P, keep, rng):
             if q.sum() >= 20 and len(np.unique(day(p["h"][q]))) >= 5: u.append((*(float(p[k][q].mean()) for k in ("least", "most", "base", "bad")), int(q.sum()), o))
         if u:
             units += [(p["a"].body, *x) for x in u]; x = np.array([x[:4] for x in u]).mean(0)
-            per.append({"pair": f"{p['a'].id}-{p['b'].id}", "body": p["a"].body, "km": round(p["a"].dist(p["b"]), 1), "units": len(u), "hours": sum(y[4] for y in u), "rightAtLeast": round(float(x[0]), 4),
-                        "rightAtMost": round(float(x[1]), 4), "baseline": round(float(x[2]), 4), "badlyWrong": round(float(x[3]), 4), "_u": [(y[0] + y[1]) / 2 for y in u]})
+            per.append({"pair": f"{p['a'].id}-{p['b'].id}", "body": p["a"].body, "km": round(p["a"].dist(p["b"]), 1), "units": len(u), "hours": sum(y[4] for y in u), "rightAtLeast": float(x[0]),
+                        "rightAtMost": float(x[1]), "baseline": float(x[2]), "badlyWrong": float(x[3]), "_u": [(y[0] + y[1]) / 2 for y in u]})
     if not units: return {"units": 0, "pairs": 0, "enoughData": False, "outcome": "INCONCLUSIVE"}
-    R = np.array([x[1:5] for x in units], float).mean(0); share = lambda k: round(float(np.mean([p[k] >= .8 for p in per])), 4)
+    R = np.array([x[1:5] for x in units], float).mean(0); share = lambda k: float(np.mean([p[k] >= .8 - 1e-9 for p in per]))
     s = {"units": len(units), "pairs": len(per), "hours": sum(x[5] for x in units), "bodies": sorted({x[0] for x in units}), "quadrants": len({((x[6] + 1) % 8) // 2 for x in units}),
-         "rightAtLeast": round(float(R[0]), 4), "rightAtMost": round(float(R[1]), 4), "range95": boot(per, rng), "baseline": round(float(R[2]), 4), "badlyWrong": round(float(R[3]), 4),
+         "rightAtLeast": float(R[0]), "rightAtMost": float(R[1]), "range95": boot(per, rng), "baseline": float(R[2]), "badlyWrong": float(R[3]),
          "sharePairsAtLeast80": share("rightAtLeast"), "sharePairsAtMost80": share("rightAtMost")}
     for p in per: p.pop("_u")
     s["enoughData"] = s["units"] >= 40 and len(s["bodies"]) >= 2 and s["quadrants"] >= 3
-    return {**s, "outcome": verdict1(s), "perPair": per}
+    return rounded({**s, "outcome": verdict1(s), "perPair": per})           # the marks are judged before rounding
 
 
 def t2(S, formula, extra=0.0, used=False, cond=None):
@@ -253,29 +258,31 @@ def t2(S, formula, extra=0.0, used=False, cond=None):
         h = HOURS[m]; h = h[formula(v[h], far[bins(d[h])]) < IN3]
         if len(h) < 50: continue
         lo, up = s.hs[h] - s.step[h] / 2, s.hs[h] + s.step[h] / 2; dates |= set(day(h).tolist()); e = 1e-9
-        rows.append({"site": s.id, "body": s.body, "callHours": len(h), "right": round(float((up <= IN3 + e).mean()), 4), "wrong": round(float((lo >= IN3 - e).mean()), 4),
-                     "badlyWrong": round(float((lo >= IN6 - e).mean()), 4), "medianWaveM": round(float(np.median(s.hs[h])), 3), "readingStepM": round(float(np.median(s.step[h])), 3)})
+        rows.append({"site": s.id, "body": s.body, "callHours": len(h), "right": float((up <= IN3 + e).mean()), "wrong": float((lo >= IN3 - e).mean()),
+                     "badlyWrong": float((lo >= IN6 - e).mean()), "medianWaveM": round(float(np.median(s.hs[h])), 3), "readingStepM": round(float(np.median(s.step[h])), 3)})
     if not rows: return {"sites": 0, "enoughData": False, "outcome": "INCONCLUSIVE"}
     r, w, b = (float(np.mean([x[k] for x in rows])) for k in ("right", "wrong", "badlyWrong")); n = sum(x["callHours"] for x in rows); bodies = sorted({x["body"] for x in rows})
     enough = len(rows) >= 5 and len(bodies) >= 2 and n >= 500 and len(dates) >= 50; share = float(np.mean([x["right"] >= .9 for x in rows])); most = float(np.mean([1 - x["wrong"] >= .9 for x in rows]))
-    return {"sites": len(rows), "bodies": bodies, "callHours": n, "dates": len(dates), "rightAtLeast": round(r, 4), "rightAtMost": round(1 - w, 4), "cantTell": round(1 - w - r, 4), "badlyWrong": round(b, 4),
+    return rounded({"sites": len(rows), "bodies": bodies, "callHours": n, "dates": len(dates), "rightAtLeast": round(r, 4), "rightAtMost": round(1 - w, 4), "cantTell": round(1 - w - r, 4), "badlyWrong": round(b, 4),
             "shareSitesAtLeast90": round(share, 4), "shareSitesAtMost90": round(most, 4), "enoughData": enough, "perSite": rows,
-            "outcome": "INCONCLUSIVE" if not enough else "PASS" if r >= .95 and b <= .005 and share >= .9 else "FAIL" if 1 - w < .95 or b > .005 or most < .9 else "CAN'T TELL"}
+            "outcome": "INCONCLUSIVE" if not enough else "PASS" if r >= .95 and b <= .005 and share >= .9 else "FAIL" if 1 - w < .95 or b > .005 or most < .9 else "CAN'T TELL"})
 
 
 def t3(S):
-    rows = []
+    rows, dead = [], []
     for s in S:
         o = [r for r in S if r is not s and r.body == s.body and s.dist(r) <= 40 and (np.isfinite(r.ws) & np.isfinite(r.wd) & np.isfinite(s.ws) & ~r.used & ~s.used).sum() >= 1000]
         if not o or not np.isfinite(s.ws).any(): continue
         r = max(o, key=lambda r: (r.N.mean(), r.id)); m = np.isfinite(s.ws) & np.isfinite(r.ws) & np.isfinite(r.wd) & (r.ws >= 8 * MPH) & ~s.used & ~r.used; k = bins(r.wd)
         m &= r.N[k] >= 3000; sh, op = m & (spread(s.N)[k] < 500), m & (spread(s.N, f=np.minimum)[k] >= 3000)
         if sh.sum() < 50 or op.sum() < 50: continue
-        q = lambda x: float(np.median(s.ws[x] / r.ws[x])); rows.append({"station": s.id, "reference": r.id, "body": s.body, "shelteredHours": int(sh.sum()), "openHours": int(op.sum()), "ratioSheltered": round(q(sh), 3), "ratioOpen": round(q(op), 3), "agrees": q(sh) <= .9 * q(op)})
-    if not rows: return {"stations": 0, "enoughData": False, "outcome": "INCONCLUSIVE"}
+        q = lambda x: float(np.median(s.ws[x] / r.ws[x]))
+        if q(op) < .05: dead.append(s.id); continue                       # reads about zero in open wind: a stuck sensor, not shelter
+        rows.append({"station": s.id, "reference": r.id, "body": s.body, "shelteredHours": int(sh.sum()), "openHours": int(op.sum()), "ratioSheltered": q(sh), "ratioOpen": q(op), "agrees": q(sh) <= .9 * q(op)})
+    if not rows: return {"stations": 0, "stuckSensors": dead, "enoughData": False, "outcome": "INCONCLUSIVE"}
     a = float(np.mean([x["agrees"] for x in rows])); enough = len(rows) >= 10 and len({x["body"] for x in rows}) >= 2
-    return {"stations": len(rows), "bodies": sorted({x["body"] for x in rows}), "shareAgree": round(a, 4), "medianShelteredOverOpen": round(float(np.median([x["ratioSheltered"] / x["ratioOpen"] for x in rows])), 3),
-            "enoughData": enough, "outcome": "INCONCLUSIVE" if not enough else "PASS" if a >= .8 else "FAIL", "perStation": rows}
+    return rounded({"stations": len(rows), "stuckSensors": dead, "bodies": sorted({x["body"] for x in rows}), "shareAgree": a, "medianShelteredOverOpen": round(float(np.median([x["ratioSheltered"] / x["ratioOpen"] for x in rows])), 3),
+            "enoughData": enough, "outcome": "INCONCLUSIVE" if not enough else "PASS" if a >= .8 else "FAIL", "perStation": rows})
 
 
 def same_site(S):
@@ -331,7 +338,7 @@ def get(url):
             if e.code == 404: return None
             err = e
         except PermissionError: raise
-        except (OSError, EOFError) as e: err = e
+        except (OSError, EOFError, http.client.HTTPException) as e: err = e
         time.sleep(15 * (k + 1))
     raise RuntimeError(f"{url}: {err}")
 

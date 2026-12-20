@@ -1,9 +1,10 @@
 # Wind: do "hardest hit" and "out of the wind" hold on real water? Pre-declared plan
 
 Protocol id **WIND-RW2-2026-12-19**. Replaces WIND-RW-2026-12-19 (`PLAN.md`, sha256 68acd209…2a34, anchored on Sector_Ops #51, never scored).
-**The only change is where the shoreline file comes from**, plus the ids and file names that follow from it: NOAA's copy returned 404, its new archive
-returned 503, and Michael chose the authors' copy at the University of Hawaii (chat, 2026-12-19). Same data set and version. Every rule, pass mark, station
-and year is unchanged. The first plan's fetch stopped at that 404, having saved only NDBC's station table and file index.
+**The main change is where the shoreline file comes from**, plus the ids, file names, redirect hosts and "files seen" line that follow from it: NOAA's copy returned 404, its new archive
+returned 503, and Michael chose the authors' copy at the University of Hawaii (chat, 2026-12-19). Same data set and version. Every pass mark, station
+and year is unchanged. A second independent review, before any data, added three details marked **(new)** below.
+The first plan's fetch stopped at that 404, having saved only NDBC's station table and file index.
 
 Written 2026-12-19, before any wind or wave value was read for it. Research only: changes no score, rubric,
 bar, switch, knowledge release or output. Gap: WIND-VAL-001. Follows `../pounded-banks-2026-12-19/REPORT.md`.
@@ -38,7 +39,8 @@ bar, switch, knowledge release or output. Gap: WIND-VAL-001. Follows `../pounded
 - **Open water upwind (fetch):** the method of the earlier studies, unchanged (120 bearings, first land, 30 km cap, mean of 9 rays). A site that plots
   on land moves to the nearest water within 1 km, or is dropped.
 - **Hourly values:** wind nearest the hour within 10 min; waves nearest within 30 min. Buoy wind x 1.19 to stand for 10 m (3 m mast, 1/7 power law);
-  fixed stations x 1. Waves over 4 m are treated as errors.
+  fixed stations x 1. Waves over 4 m are treated as errors. **(new)** When no reading within 10 min has a
+  direction, a speed without one (calm) is kept, for Test 3.
 - **Wind at a site:** its own, else the nearest station in the same water body within 40 km, never from a `USED` station-year.
 - **Reading step:** per station and month, the coarsest of 0.1, 0.05, 0.02 and 0.01 m that at least 99% of wave readings are multiples of. A reading stands
   for anything within half a step of it.
@@ -77,7 +79,10 @@ bar, switch, knowledge release or output. Gap: WIND-VAL-001. Follows `../pounded
 - **Sheltered hours:** the station has under 500 m of water upwind at every bearing within 21 degrees. **Open hours:** 3 km or more at every one. At least 50 hours of
   each. Direction is the reference's.
 - A station agrees if its median sheltered ratio is at most 0.9 times its median open ratio. **PASS:** at least 80% of stations agree, with at least 10
-  stations in 2 water bodies. **FAIL:** fewer agree. Fewer stations: INCONCLUSIVE.
+  stations in 2 water bodies. **FAIL:** fewer agree. Fewer stations: INCONCLUSIVE. **(new)** A station whose median open ratio is under 0.05 has a stuck
+  sensor: it is left out and listed.
+
+**(new)** All marks are judged on unrounded values.
 
 ## Reported, with no pass mark
 - **Test 1:** open-water ratio 1.25 to 2, and 4 or more; pairs that flip with wind direction (each spot called in at least 10% of hours); hours where the rule

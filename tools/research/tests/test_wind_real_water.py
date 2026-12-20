@@ -61,7 +61,7 @@ def test_parse_takes_nearest_wind_and_wave_and_drops_missing():
     assert wd[k + 1] == 280 and ws[k + 1] == pytest.approx(7.14) and hs[k + 1] == .30
     assert np.isnan(wd[k + 2]) and hs[k + 2] == .10
     assert np.isnan(wd[k + 3]) and hs[k + 3] == .20                   # wind 25 min off the hour is refused, waves within 30 min are kept
-    assert np.isnan(hs[k + 4]) and np.isnan(hs[k]) and step[k] == .1 and np.isnan(step[k - 1]) and np.isnan(step[k + 24 * 31])
+    assert np.isnan(hs[k + 4]) and np.isnan(hs[k]) and step[k + 1] == .1 and np.isnan(step[k - 1]) and np.isnan(step[k + 24 * 31])
 
 
 def test_reading_step_ignores_a_few_odd_values():
@@ -212,3 +212,25 @@ def test_same_site_and_wanted():
     r = R.same_site(two_sites()); assert r["sites"] == 2 and r["right"] > .6 and r["badlyWrong"] < .05
     idx = 'href="44062h2014.txt.gz" href="44062h2015.txt.gz" href="44062h2025.txt.gz" href="tplm2h2020.txt.gz" href="tplm2h2021.txt.gz"'
     assert R.wanted(idx, {"44062": 0, "tplm2": 0}) == ["44062h2015", "44062h2025", "tplm2h2021"]
+
+
+def test_rounding_never_helps_a_mark():
+    s = {"enoughData": True, "rightAtLeast": .9, "rightAtMost": .9, "baseline": .5, "badlyWrong": .00504, "sharePairsAtLeast80": 1.0, "sharePairsAtMost80": 1.0, "range95": [.8, .95]}
+    assert R.verdict1(s) == "BELOW BAR, BUT SUPPORTED" and R.verdict1({**s, "badlyWrong": .005}) == "PASS"
+    assert R.rounded({"a": [{"b": .123456}], "c": 3, "d": True, "e": None}) == {"a": [{"b": .1235}], "c": 3, "d": True, "e": None}
+
+
+def test_stuck_sensor_is_left_out_not_counted_as_shelter():
+    wd = np.where(np.arange(R.NH) % 2 == 0, 270.0, 90.0); ref = np.full(R.NH, 6.0); nan = np.full(R.NH, np.nan)
+    near = R.Station("near1", 38.0, -76.5, "Chesapeake Bay", west_open(5000, 100), wd, ref * 0, nan, nan)
+    good = R.Station("good1", 38.0, -76.4, "Chesapeake Bay", west_open(5000, 100), wd, np.where(wd == 270, 6.0, 3.0), nan, nan)
+    far = R.Station("open1", 38.05, -76.45, "Chesapeake Bay", west_open(20000, 20000), wd, ref, nan, nan)
+    r = R.t3([near, good, far])
+    assert r["stuckSensors"] == ["near1"] and [x["station"] for x in r["perStation"]] == ["good1"] and r["perStation"][0]["agrees"]
+
+
+def test_calm_speed_is_kept_and_step_follows_the_readings_month():
+    h = "#YY  MM DD hh mm WDIR WSPD GST  WVHT   DPD\n#yr  mo dy hr mn degT m/s  m/s     m   sec\n"
+    wd, ws, hs, st = R.parse(h + "2020 01 31 22 00 999 0.0 0.0 0.20 2.0\n2020 01 31 20 00 999 1.0 0.0 0.20 2.0\n2020 01 31 20 08 90 2.0 0.0 0.20 2.0\n2020 01 31 23 50 100 4.0 5.0 0.30 2.0", 2020, 1.0)
+    k = int((R.datetime(2020, 2, 1, tzinfo=R.timezone.utc) - R.T0).total_seconds() // 3600)
+    assert ws[k - 4] == 2 and wd[k - 4] == 90 and ws[k - 2] == 0 and np.isnan(wd[k - 2]) and hs[k] == .3 and st[k] == .1
