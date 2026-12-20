@@ -19,14 +19,20 @@ Columbus, Marion and Livingston. The `[usgs-shadow]` line did not name the daily
 ## What changed
 `LAKE_USGS_API=shadow` only: a `kind=daily` line with `verdict=disagree` also carries `ogcSeries="..."` (fields in `LAKE_BRAIN_PROVIDERS.md` section 8), as live lines have since
 2026-12-19. It covers every series of every statistic the answer held, including dropped and refused ones. No extra request: the rows and the metadata are the ones the read
-already fetched. The length limit of `ogcSeries` went from 1,200 to 4,000 characters, because a daily answer can hold several series of several statistics.
+already fetched. The length limit of `ogcSeries` went from 1,200 to 4,000 characters, because a daily answer can hold several series of several statistics; live lines share the new limit, and a longer text is still cut without a mark.
 
 ## Next
 1. Mac mini: rebuild the comparison from main and run it. At Monona and Murray, note the 8-character id of the `stat=00003` series whose `same=n/m` has `n` = `m` = `legacyN`.
-   If none does, legacy mixed series or statistics, and the lake needs a decision rather than a name.
+   If none does, or more than one does, post the whole line. It can mean mixed series or statistics, a revised value, a date v1 lacks, or a series v1 did not return; the line
+   cannot tell which.
 2. Engine session: name those two series for daily history, as `livePins` does for live readings, with a test each.
 3. Both before about 2027-01-02: the 7 clean days must end before 2027-01-11.
 
 ## Limits
 - Not covered: history built from instantaneous readings (`stat` `iv`), an empty daily answer, and a read that missed its deadline.
 - A match over about 22 days shows which series legacy serves today, not that it is the better sensor.
+- The list is built inside the timed v1 read. For the usual read of about 22 days that is negligible; on a full-history read that was already close to its 20 s deadline it could turn
+  the line into `ogc-timeout`. Not measured.
+
+## Review
+Round 1 (58077a1f): no code defect; 1 MEDIUM (step 1 read more into a missing match than the line can show), fixed, and 3 LOW, recorded above.
