@@ -1,0 +1,2053 @@
+{
+ "schema": "wind-real-water-v1",
+ "researchOnly": true,
+ "protocol": "WIND-RW2-2026-12-19",
+ "planSha256": "424b2803da66d3936347793eb44cc68b0f7fb66c6bfa1fe142e8146e58aab623",
+ "manifestSha256": "4a318b888a9d57e9e6a10ade987cd36a0e81ec6b03400119d5ca6946ce894349",
+ "missingFiles": [],
+ "offMap": [
+  "44061",
+  "44068",
+  "agcm4",
+  "chcm2",
+  "thro1",
+  "wasd2"
+ ],
+ "unreadable": [],
+ "movedToWaterM": {
+  "45203": 451,
+  "apam2": 100,
+  "cbrw3": 900,
+  "clsm4": 500,
+  "cmpo1": 601,
+  "cxlm2": 150,
+  "frel1": 150,
+  "gbww3": 751,
+  "hhlo1": 802,
+  "lwtv2": 50,
+  "mrho1": 702,
+  "ncdv2": 200,
+  "nwcl1": 551,
+  "tcbm2": 350
+ },
+ "stations": [
+  {
+   "id": "44022",
+   "body": "Long Island Sound",
+   "waveHours": 0,
+   "windHours": 37148,
+   "meanFetchM": 7040,
+   "minFetchM": 1671,
+   "maxFetchM": 27802
+  },
+  {
+   "id": "44039",
+   "body": "Long Island Sound",
+   "waveHours": 45193,
+   "windHours": 40259,
+   "meanFetchM": 21214,
+   "minFetchM": 12649,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "44040",
+   "body": "Long Island Sound",
+   "waveHours": 19700,
+   "windHours": 15257,
+   "meanFetchM": 10710,
+   "minFetchM": 4709,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "44041",
+   "body": "Chesapeake Bay",
+   "waveHours": 25672,
+   "windHours": 45388,
+   "meanFetchM": 3220,
+   "minFetchM": 362,
+   "maxFetchM": 12242
+  },
+  {
+   "id": "44042",
+   "body": "Chesapeake Bay",
+   "waveHours": 55530,
+   "windHours": 75909,
+   "meanFetchM": 13557,
+   "minFetchM": 1138,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "44043",
+   "body": "Chesapeake Bay",
+   "waveHours": 22351,
+   "windHours": 26712,
+   "meanFetchM": 12590,
+   "minFetchM": 4550,
+   "maxFetchM": 24340
+  },
+  {
+   "id": "44057",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 14746,
+   "meanFetchM": 4644,
+   "minFetchM": 931,
+   "maxFetchM": 14836
+  },
+  {
+   "id": "44058",
+   "body": "Chesapeake Bay",
+   "waveHours": 62377,
+   "windHours": 76554,
+   "meanFetchM": 19624,
+   "minFetchM": 4323,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "44062",
+   "body": "Chesapeake Bay",
+   "waveHours": 59473,
+   "windHours": 79436,
+   "meanFetchM": 15544,
+   "minFetchM": 7953,
+   "maxFetchM": 29469
+  },
+  {
+   "id": "44063",
+   "body": "Chesapeake Bay",
+   "waveHours": 48157,
+   "windHours": 65709,
+   "meanFetchM": 7761,
+   "minFetchM": 1622,
+   "maxFetchM": 28978
+  },
+  {
+   "id": "44080",
+   "body": "Chesapeake Bay",
+   "waveHours": 3277,
+   "windHours": 3762,
+   "meanFetchM": 4024,
+   "minFetchM": 1299,
+   "maxFetchM": 18056
+  },
+  {
+   "id": "45014",
+   "body": "Green Bay",
+   "waveHours": 12009,
+   "windHours": 26990,
+   "meanFetchM": 15907,
+   "minFetchM": 5962,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "45163",
+   "body": "Saginaw Bay",
+   "waveHours": 33746,
+   "windHours": 36187,
+   "meanFetchM": 22540,
+   "minFetchM": 7839,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "45165",
+   "body": "western Lake Erie",
+   "waveHours": 39306,
+   "windHours": 38605,
+   "meanFetchM": 16892,
+   "minFetchM": 2645,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "45166",
+   "body": "Lake Champlain",
+   "waveHours": 12930,
+   "windHours": 8858,
+   "meanFetchM": 7436,
+   "minFetchM": 2221,
+   "maxFetchM": 17343
+  },
+  {
+   "id": "45178",
+   "body": "Lake Champlain",
+   "waveHours": 2174,
+   "windHours": 15599,
+   "meanFetchM": 9878,
+   "minFetchM": 3902,
+   "maxFetchM": 27113
+  },
+  {
+   "id": "45184",
+   "body": "Green Bay",
+   "waveHours": 0,
+   "windHours": 82,
+   "meanFetchM": 7412,
+   "minFetchM": 1375,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "45185",
+   "body": "Green Bay",
+   "waveHours": 0,
+   "windHours": 57,
+   "meanFetchM": 8931,
+   "minFetchM": 3604,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "45188",
+   "body": "Lake Champlain",
+   "waveHours": 0,
+   "windHours": 3599,
+   "meanFetchM": 4385,
+   "minFetchM": 1811,
+   "maxFetchM": 13370
+  },
+  {
+   "id": "45195",
+   "body": "Lake Champlain",
+   "waveHours": 4144,
+   "windHours": 0,
+   "meanFetchM": 10575,
+   "minFetchM": 5129,
+   "maxFetchM": 24343
+  },
+  {
+   "id": "45200",
+   "body": "western Lake Erie",
+   "waveHours": 3265,
+   "windHours": 9371,
+   "meanFetchM": 12576,
+   "minFetchM": 2633,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "45201",
+   "body": "western Lake Erie",
+   "waveHours": 12961,
+   "windHours": 12756,
+   "meanFetchM": 15268,
+   "minFetchM": 3662,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "45202",
+   "body": "western Lake Erie",
+   "waveHours": 12273,
+   "windHours": 12086,
+   "meanFetchM": 10278,
+   "minFetchM": 486,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "45203",
+   "body": "western Lake Erie",
+   "waveHours": 17294,
+   "windHours": 17059,
+   "meanFetchM": 11156,
+   "minFetchM": 18,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "45221",
+   "body": "Lake Champlain",
+   "waveHours": 0,
+   "windHours": 734,
+   "meanFetchM": 6848,
+   "minFetchM": 2473,
+   "maxFetchM": 24475
+  },
+  {
+   "id": "apam2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 42951,
+   "meanFetchM": 2216,
+   "minFetchM": 18,
+   "maxFetchM": 16158
+  },
+  {
+   "id": "bcfm2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 220,
+   "meanFetchM": 5081,
+   "minFetchM": 586,
+   "maxFetchM": 27912
+  },
+  {
+   "id": "bism2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 42647,
+   "meanFetchM": 5344,
+   "minFetchM": 54,
+   "maxFetchM": 28419
+  },
+  {
+   "id": "bltm2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 43044,
+   "meanFetchM": 1038,
+   "minFetchM": 54,
+   "maxFetchM": 8023
+  },
+  {
+   "id": "brhc3",
+   "body": "Long Island Sound",
+   "waveHours": 0,
+   "windHours": 42343,
+   "meanFetchM": 1392,
+   "minFetchM": 158,
+   "maxFetchM": 14142
+  },
+  {
+   "id": "camm2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 42286,
+   "meanFetchM": 1601,
+   "minFetchM": 81,
+   "maxFetchM": 4656
+  },
+  {
+   "id": "cbcm2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 4130,
+   "meanFetchM": 4175,
+   "minFetchM": 763,
+   "maxFetchM": 22901
+  },
+  {
+   "id": "cbrw3",
+   "body": "Green Bay",
+   "waveHours": 0,
+   "windHours": 32214,
+   "meanFetchM": 9758,
+   "minFetchM": 11,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "clsm4",
+   "body": "Lake St. Clair",
+   "waveHours": 0,
+   "windHours": 43541,
+   "meanFetchM": 10156,
+   "minFetchM": 33,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "cmpo1",
+   "body": "western Lake Erie",
+   "waveHours": 0,
+   "windHours": 0,
+   "meanFetchM": 10415,
+   "minFetchM": 2,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "covm2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 42652,
+   "meanFetchM": 11811,
+   "minFetchM": 1494,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "cpvm2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 0,
+   "meanFetchM": 10876,
+   "minFetchM": 2052,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "cxlm2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 6162,
+   "meanFetchM": 630,
+   "minFetchM": 13,
+   "maxFetchM": 2271
+  },
+  {
+   "id": "fptm4",
+   "body": "Green Bay",
+   "waveHours": 0,
+   "windHours": 34676,
+   "meanFetchM": 11714,
+   "minFetchM": 926,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "frel1",
+   "body": "Lake Pontchartrain",
+   "waveHours": 0,
+   "windHours": 5226,
+   "meanFetchM": 9364,
+   "minFetchM": 9,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "fskm2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 42438,
+   "meanFetchM": 4394,
+   "minFetchM": 1002,
+   "maxFetchM": 22439
+  },
+  {
+   "id": "fsnm2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 25901,
+   "meanFetchM": 4200,
+   "minFetchM": 1181,
+   "maxFetchM": 19845
+  },
+  {
+   "id": "gbww3",
+   "body": "Green Bay",
+   "waveHours": 0,
+   "windHours": 41778,
+   "meanFetchM": 6033,
+   "minFetchM": 13,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "gslm4",
+   "body": "Saginaw Bay",
+   "waveHours": 0,
+   "windHours": 39526,
+   "meanFetchM": 22749,
+   "minFetchM": 6858,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "hhlo1",
+   "body": "western Lake Erie",
+   "waveHours": 0,
+   "windHours": 43482,
+   "meanFetchM": 11542,
+   "minFetchM": 25,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "kptn6",
+   "body": "Long Island Sound",
+   "waveHours": 0,
+   "windHours": 43044,
+   "meanFetchM": 2181,
+   "minFetchM": 31,
+   "maxFetchM": 6002
+  },
+  {
+   "id": "lwtv2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 42626,
+   "meanFetchM": 4383,
+   "minFetchM": 7,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "mnmm4",
+   "body": "Green Bay",
+   "waveHours": 0,
+   "windHours": 43276,
+   "meanFetchM": 14522,
+   "minFetchM": 863,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "mrho1",
+   "body": "western Lake Erie",
+   "waveHours": 0,
+   "windHours": 43275,
+   "meanFetchM": 9020,
+   "minFetchM": 31,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "ncdv2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 42878,
+   "meanFetchM": 2964,
+   "minFetchM": 4,
+   "maxFetchM": 25891
+  },
+  {
+   "id": "npdw3",
+   "body": "Green Bay",
+   "waveHours": 0,
+   "windHours": 42140,
+   "meanFetchM": 16543,
+   "minFetchM": 490,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "nwcl1",
+   "body": "Lake Pontchartrain",
+   "waveHours": 0,
+   "windHours": 42999,
+   "meanFetchM": 5031,
+   "minFetchM": 5,
+   "maxFetchM": 29970
+  },
+  {
+   "id": "nwhc3",
+   "body": "Long Island Sound",
+   "waveHours": 0,
+   "windHours": 43062,
+   "meanFetchM": 3636,
+   "minFetchM": 126,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "pptm2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 40458,
+   "meanFetchM": 7666,
+   "minFetchM": 95,
+   "maxFetchM": 27276
+  },
+  {
+   "id": "rplv2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 41979,
+   "meanFetchM": 20837,
+   "minFetchM": 5870,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "sbio1",
+   "body": "western Lake Erie",
+   "waveHours": 0,
+   "windHours": 36586,
+   "meanFetchM": 17112,
+   "minFetchM": 901,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "sblm4",
+   "body": "Saginaw Bay",
+   "waveHours": 0,
+   "windHours": 41365,
+   "meanFetchM": 22169,
+   "minFetchM": 16935,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "slim2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 43019,
+   "meanFetchM": 2010,
+   "minFetchM": 119,
+   "maxFetchM": 11650
+  },
+  {
+   "id": "tcbm2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 43028,
+   "meanFetchM": 7373,
+   "minFetchM": 3,
+   "maxFetchM": 22630
+  },
+  {
+   "id": "thlo1",
+   "body": "western Lake Erie",
+   "waveHours": 0,
+   "windHours": 30381,
+   "meanFetchM": 22986,
+   "minFetchM": 14384,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "tplm2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 41284,
+   "meanFetchM": 11306,
+   "minFetchM": 2709,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "twco1",
+   "body": "western Lake Erie",
+   "waveHours": 0,
+   "windHours": 27003,
+   "meanFetchM": 16725,
+   "minFetchM": 2603,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "ykrv2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 22381,
+   "meanFetchM": 15012,
+   "minFetchM": 2580,
+   "maxFetchM": 30000
+  },
+  {
+   "id": "yktv2",
+   "body": "Chesapeake Bay",
+   "waveHours": 0,
+   "windHours": 42848,
+   "meanFetchM": 4103,
+   "minFetchM": 573,
+   "maxFetchM": 25451
+  }
+ ],
+ "hardestHit": {
+  "units": 44,
+  "pairs": 8,
+  "hours": 48385,
+  "bodies": [
+   "Chesapeake Bay",
+   "western Lake Erie"
+  ],
+  "quadrants": 4,
+  "rightAtLeast": 0.7883,
+  "rightAtMost": 0.8127,
+  "range95": [
+   0.6959,
+   0.9025
+  ],
+  "baseline": 0.7665,
+  "badlyWrong": 0.0346,
+  "sharePairsAtLeast80": 0.375,
+  "sharePairsAtMost80": 0.5,
+  "enoughData": true,
+  "outcome": "FAIL",
+  "perPair": [
+   {
+    "pair": "44042-44058",
+    "body": "Chesapeake Bay",
+    "km": 52.3,
+    "units": 7,
+    "hours": 12688,
+    "rightAtLeast": 0.7477,
+    "rightAtMost": 0.7704,
+    "baseline": 0.6721,
+    "badlyWrong": 0.0593
+   },
+   {
+    "pair": "44042-44062",
+    "body": "Chesapeake Bay",
+    "km": 58.6,
+    "units": 7,
+    "hours": 14838,
+    "rightAtLeast": 0.6626,
+    "rightAtMost": 0.6871,
+    "baseline": 0.6732,
+    "badlyWrong": 0.0803
+   },
+   {
+    "pair": "44043-44063",
+    "body": "Chesapeake Bay",
+    "km": 21.6,
+    "units": 7,
+    "hours": 4403,
+    "rightAtLeast": 0.753,
+    "rightAtMost": 0.7887,
+    "baseline": 0.7709,
+    "badlyWrong": 0.0212
+   },
+   {
+    "pair": "44062-44063",
+    "body": "Chesapeake Bay",
+    "km": 45.3,
+    "units": 6,
+    "hours": 12030,
+    "rightAtLeast": 0.8781,
+    "rightAtMost": 0.8958,
+    "baseline": 0.887,
+    "badlyWrong": 0.0165
+   },
+   {
+    "pair": "44063-44080",
+    "body": "Chesapeake Bay",
+    "km": 29.7,
+    "units": 4,
+    "hours": 730,
+    "rightAtLeast": 0.9374,
+    "rightAtMost": 0.9544,
+    "baseline": 0.9459,
+    "badlyWrong": 0.0
+   },
+   {
+    "pair": "45165-45201",
+    "body": "western Lake Erie",
+    "km": 41.7,
+    "units": 1,
+    "hours": 36,
+    "rightAtLeast": 0.7778,
+    "rightAtMost": 0.8611,
+    "baseline": 0.8194,
+    "badlyWrong": 0.0
+   },
+   {
+    "pair": "45200-45201",
+    "body": "western Lake Erie",
+    "km": 50.8,
+    "units": 5,
+    "hours": 744,
+    "rightAtLeast": 0.7568,
+    "rightAtMost": 0.7887,
+    "baseline": 0.7981,
+    "badlyWrong": 0.018
+   },
+   {
+    "pair": "45201-45203",
+    "body": "western Lake Erie",
+    "km": 32.2,
+    "units": 7,
+    "hours": 2916,
+    "rightAtLeast": 0.8519,
+    "rightAtMost": 0.8628,
+    "baseline": 0.7141,
+    "badlyWrong": 0.0298
+   }
+  ]
+ },
+ "hardestHitReported": {
+  "ratio1.25to2": {
+   "units": 39,
+   "pairs": 8,
+   "hours": 26317,
+   "bodies": [
+    "Chesapeake Bay",
+    "western Lake Erie"
+   ],
+   "quadrants": 4,
+   "rightAtLeast": 0.6391,
+   "rightAtMost": 0.6682,
+   "range95": [
+    0.5697,
+    0.742
+   ],
+   "baseline": 0.6029,
+   "badlyWrong": 0.0753,
+   "sharePairsAtLeast80": 0.0,
+   "sharePairsAtMost80": 0.0,
+   "enoughData": false,
+   "outcome": "INCONCLUSIVE",
+   "perPair": [
+    {
+     "pair": "44042-44058",
+     "body": "Chesapeake Bay",
+     "km": 52.3,
+     "units": 6,
+     "hours": 7815,
+     "rightAtLeast": 0.6419,
+     "rightAtMost": 0.6691,
+     "baseline": 0.5217,
+     "badlyWrong": 0.087
+    },
+    {
+     "pair": "44042-44062",
+     "body": "Chesapeake Bay",
+     "km": 58.6,
+     "units": 7,
+     "hours": 8914,
+     "rightAtLeast": 0.557,
+     "rightAtMost": 0.5823,
+     "baseline": 0.5884,
+     "badlyWrong": 0.1161
+    },
+    {
+     "pair": "44043-44063",
+     "body": "Chesapeake Bay",
+     "km": 21.6,
+     "units": 4,
+     "hours": 2180,
+     "rightAtLeast": 0.7301,
+     "rightAtMost": 0.7603,
+     "baseline": 0.7429,
+     "badlyWrong": 0.0211
+    },
+    {
+     "pair": "44062-44063",
+     "body": "Chesapeake Bay",
+     "km": 45.3,
+     "units": 4,
+     "hours": 5153,
+     "rightAtLeast": 0.7322,
+     "rightAtMost": 0.7517,
+     "baseline": 0.8375,
+     "badlyWrong": 0.0735
+    },
+    {
+     "pair": "44063-44080",
+     "body": "Chesapeake Bay",
+     "km": 29.7,
+     "units": 5,
+     "hours": 601,
+     "rightAtLeast": 0.679,
+     "rightAtMost": 0.7115,
+     "baseline": 0.6529,
+     "badlyWrong": 0.0712
+    },
+    {
+     "pair": "45165-45201",
+     "body": "western Lake Erie",
+     "km": 41.7,
+     "units": 3,
+     "hours": 134,
+     "rightAtLeast": 0.6613,
+     "rightAtMost": 0.6857,
+     "baseline": 0.311,
+     "badlyWrong": 0.0078
+    },
+    {
+     "pair": "45200-45201",
+     "body": "western Lake Erie",
+     "km": 50.8,
+     "units": 6,
+     "hours": 456,
+     "rightAtLeast": 0.5406,
+     "rightAtMost": 0.5889,
+     "baseline": 0.7499,
+     "badlyWrong": 0.0956
+    },
+    {
+     "pair": "45201-45203",
+     "body": "western Lake Erie",
+     "km": 32.2,
+     "units": 4,
+     "hours": 1064,
+     "rightAtLeast": 0.6757,
+     "rightAtMost": 0.6928,
+     "baseline": 0.3119,
+     "badlyWrong": 0.0675
+    }
+   ]
+  },
+  "ratio4plus": {
+   "units": 30,
+   "pairs": 8,
+   "hours": 27824,
+   "bodies": [
+    "Chesapeake Bay",
+    "western Lake Erie"
+   ],
+   "quadrants": 4,
+   "rightAtLeast": 0.8369,
+   "rightAtMost": 0.8573,
+   "range95": [
+    0.7097,
+    0.9342
+   ],
+   "baseline": 0.8198,
+   "badlyWrong": 0.0202,
+   "sharePairsAtLeast80": 0.75,
+   "sharePairsAtMost80": 0.75,
+   "enoughData": false,
+   "outcome": "INCONCLUSIVE",
+   "perPair": [
+    {
+     "pair": "44042-44058",
+     "body": "Chesapeake Bay",
+     "km": 52.3,
+     "units": 2,
+     "hours": 7472,
+     "rightAtLeast": 0.9253,
+     "rightAtMost": 0.931,
+     "baseline": 0.9281,
+     "badlyWrong": 0.0134
+    },
+    {
+     "pair": "44042-44062",
+     "body": "Chesapeake Bay",
+     "km": 58.6,
+     "units": 3,
+     "hours": 7757,
+     "rightAtLeast": 0.8535,
+     "rightAtMost": 0.8684,
+     "baseline": 0.8609,
+     "badlyWrong": 0.0256
+    },
+    {
+     "pair": "44043-44063",
+     "body": "Chesapeake Bay",
+     "km": 21.6,
+     "units": 6,
+     "hours": 1366,
+     "rightAtLeast": 0.7533,
+     "rightAtMost": 0.7853,
+     "baseline": 0.7693,
+     "badlyWrong": 0.0257
+    },
+    {
+     "pair": "44062-44063",
+     "body": "Chesapeake Bay",
+     "km": 45.3,
+     "units": 6,
+     "hours": 8165,
+     "rightAtLeast": 0.8787,
+     "rightAtMost": 0.8972,
+     "baseline": 0.888,
+     "badlyWrong": 0.0171
+    },
+    {
+     "pair": "44063-44080",
+     "body": "Chesapeake Bay",
+     "km": 29.7,
+     "units": 3,
+     "hours": 435,
+     "rightAtLeast": 0.9699,
+     "rightAtMost": 0.9838,
+     "baseline": 0.9769,
+     "badlyWrong": 0.0
+    },
+    {
+     "pair": "45165-45201",
+     "body": "western Lake Erie",
+     "km": 41.7,
+     "units": 1,
+     "hours": 22,
+     "rightAtLeast": 0.8182,
+     "rightAtMost": 0.8636,
+     "baseline": 0.8409,
+     "badlyWrong": 0.0
+    },
+    {
+     "pair": "45200-45201",
+     "body": "western Lake Erie",
+     "km": 50.8,
+     "units": 2,
+     "hours": 148,
+     "rightAtLeast": 0.5742,
+     "rightAtMost": 0.6163,
+     "baseline": 0.6464,
+     "badlyWrong": 0.0481
+    },
+    {
+     "pair": "45201-45203",
+     "body": "western Lake Erie",
+     "km": 32.2,
+     "units": 7,
+     "hours": 2459,
+     "rightAtLeast": 0.8609,
+     "rightAtMost": 0.8726,
+     "baseline": 0.7351,
+     "badlyWrong": 0.0211
+    }
+   ]
+  },
+  "flippingPairs": {
+   "units": 27,
+   "pairs": 5,
+   "hours": 31222,
+   "bodies": [
+    "Chesapeake Bay",
+    "western Lake Erie"
+   ],
+   "quadrants": 4,
+   "rightAtLeast": 0.7554,
+   "rightAtMost": 0.7795,
+   "range95": [
+    0.6748,
+    0.8561
+   ],
+   "baseline": 0.7121,
+   "badlyWrong": 0.0472,
+   "sharePairsAtLeast80": 0.2,
+   "sharePairsAtMost80": 0.4,
+   "enoughData": false,
+   "outcome": "INCONCLUSIVE",
+   "perPair": [
+    {
+     "pair": "44042-44058",
+     "body": "Chesapeake Bay",
+     "km": 52.3,
+     "units": 7,
+     "hours": 12688,
+     "rightAtLeast": 0.7477,
+     "rightAtMost": 0.7704,
+     "baseline": 0.6721,
+     "badlyWrong": 0.0593
+    },
+    {
+     "pair": "44042-44062",
+     "body": "Chesapeake Bay",
+     "km": 58.6,
+     "units": 7,
+     "hours": 14838,
+     "rightAtLeast": 0.6626,
+     "rightAtMost": 0.6871,
+     "baseline": 0.6732,
+     "badlyWrong": 0.0803
+    },
+    {
+     "pair": "45165-45201",
+     "body": "western Lake Erie",
+     "km": 41.7,
+     "units": 1,
+     "hours": 36,
+     "rightAtLeast": 0.7778,
+     "rightAtMost": 0.8611,
+     "baseline": 0.8194,
+     "badlyWrong": 0.0
+    },
+    {
+     "pair": "45200-45201",
+     "body": "western Lake Erie",
+     "km": 50.8,
+     "units": 5,
+     "hours": 744,
+     "rightAtLeast": 0.7568,
+     "rightAtMost": 0.7887,
+     "baseline": 0.7981,
+     "badlyWrong": 0.018
+    },
+    {
+     "pair": "45201-45203",
+     "body": "western Lake Erie",
+     "km": 32.2,
+     "units": 7,
+     "hours": 2916,
+     "rightAtLeast": 0.8519,
+     "rightAtMost": 0.8628,
+     "baseline": 0.7141,
+     "badlyWrong": 0.0298
+    }
+   ]
+  },
+  "directionDecides": {
+   "units": 10,
+   "pairs": 4,
+   "hours": 6773,
+   "bodies": [
+    "Chesapeake Bay",
+    "western Lake Erie"
+   ],
+   "quadrants": 4,
+   "rightAtLeast": 0.5682,
+   "rightAtMost": 0.6009,
+   "range95": [
+    0.4366,
+    0.7174
+   ],
+   "baseline": 0.4154,
+   "badlyWrong": 0.1013,
+   "sharePairsAtLeast80": 0.0,
+   "sharePairsAtMost80": 0.0,
+   "enoughData": false,
+   "outcome": "INCONCLUSIVE",
+   "perPair": [
+    {
+     "pair": "44042-44058",
+     "body": "Chesapeake Bay",
+     "km": 52.3,
+     "units": 2,
+     "hours": 1655,
+     "rightAtLeast": 0.6299,
+     "rightAtMost": 0.6743,
+     "baseline": 0.3479,
+     "badlyWrong": 0.0974
+    },
+    {
+     "pair": "44042-44062",
+     "body": "Chesapeake Bay",
+     "km": 58.6,
+     "units": 4,
+     "hours": 4350,
+     "rightAtLeast": 0.4712,
+     "rightAtMost": 0.5051,
+     "baseline": 0.5119,
+     "badlyWrong": 0.1357
+    },
+    {
+     "pair": "45200-45201",
+     "body": "western Lake Erie",
+     "km": 50.8,
+     "units": 1,
+     "hours": 142,
+     "rightAtLeast": 0.4155,
+     "rightAtMost": 0.4577,
+     "baseline": 0.5634,
+     "badlyWrong": 0.0493
+    },
+    {
+     "pair": "45201-45203",
+     "body": "western Lake Erie",
+     "km": 32.2,
+     "units": 3,
+     "hours": 626,
+     "rightAtLeast": 0.7074,
+     "rightAtMost": 0.7275,
+     "baseline": 0.2826,
+     "badlyWrong": 0.0753
+    }
+   ]
+  },
+  "night": {
+   "units": 42,
+   "pairs": 7,
+   "hours": 18969,
+   "bodies": [
+    "Chesapeake Bay",
+    "western Lake Erie"
+   ],
+   "quadrants": 4,
+   "rightAtLeast": 0.8019,
+   "rightAtMost": 0.8238,
+   "range95": [
+    0.7113,
+    0.9176
+   ],
+   "baseline": 0.7722,
+   "badlyWrong": 0.0337,
+   "sharePairsAtLeast80": 0.4286,
+   "sharePairsAtMost80": 0.7143,
+   "enoughData": true,
+   "outcome": "FAIL",
+   "perPair": [
+    {
+     "pair": "44042-44058",
+     "body": "Chesapeake Bay",
+     "km": 52.3,
+     "units": 6,
+     "hours": 4723,
+     "rightAtLeast": 0.7282,
+     "rightAtMost": 0.7539,
+     "baseline": 0.6283,
+     "badlyWrong": 0.0674
+    },
+    {
+     "pair": "44042-44062",
+     "body": "Chesapeake Bay",
+     "km": 58.6,
+     "units": 7,
+     "hours": 5595,
+     "rightAtLeast": 0.6901,
+     "rightAtMost": 0.7119,
+     "baseline": 0.661,
+     "badlyWrong": 0.0688
+    },
+    {
+     "pair": "44043-44063",
+     "body": "Chesapeake Bay",
+     "km": 21.6,
+     "units": 7,
+     "hours": 1751,
+     "rightAtLeast": 0.7902,
+     "rightAtMost": 0.8241,
+     "baseline": 0.8071,
+     "badlyWrong": 0.0195
+    },
+    {
+     "pair": "44062-44063",
+     "body": "Chesapeake Bay",
+     "km": 45.3,
+     "units": 6,
+     "hours": 5190,
+     "rightAtLeast": 0.9101,
+     "rightAtMost": 0.9251,
+     "baseline": 0.9176,
+     "badlyWrong": 0.0107
+    },
+    {
+     "pair": "44063-44080",
+     "body": "Chesapeake Bay",
+     "km": 29.7,
+     "units": 4,
+     "hours": 261,
+     "rightAtLeast": 0.9489,
+     "rightAtMost": 0.9598,
+     "baseline": 0.9544,
+     "badlyWrong": 0.0
+    },
+    {
+     "pair": "45200-45201",
+     "body": "western Lake Erie",
+     "km": 50.8,
+     "units": 5,
+     "hours": 284,
+     "rightAtLeast": 0.7966,
+     "rightAtMost": 0.8278,
+     "baseline": 0.7843,
+     "badlyWrong": 0.0047
+    },
+    {
+     "pair": "45201-45203",
+     "body": "western Lake Erie",
+     "km": 32.2,
+     "units": 7,
+     "hours": 1165,
+     "rightAtLeast": 0.8157,
+     "rightAtMost": 0.8278,
+     "baseline": 0.7343,
+     "badlyWrong": 0.0434
+    }
+   ]
+  },
+  "steadyWind": {
+   "units": 44,
+   "pairs": 8,
+   "hours": 25799,
+   "bodies": [
+    "Chesapeake Bay",
+    "western Lake Erie"
+   ],
+   "quadrants": 4,
+   "rightAtLeast": 0.8198,
+   "rightAtMost": 0.8404,
+   "range95": [
+    0.7151,
+    0.9251
+   ],
+   "baseline": 0.7816,
+   "badlyWrong": 0.0255,
+   "sharePairsAtLeast80": 0.625,
+   "sharePairsAtMost80": 0.75,
+   "enoughData": true,
+   "outcome": "FAIL",
+   "perPair": [
+    {
+     "pair": "44042-44058",
+     "body": "Chesapeake Bay",
+     "km": 52.3,
+     "units": 7,
+     "hours": 7171,
+     "rightAtLeast": 0.7634,
+     "rightAtMost": 0.7833,
+     "baseline": 0.6755,
+     "badlyWrong": 0.0582
+    },
+    {
+     "pair": "44042-44062",
+     "body": "Chesapeake Bay",
+     "km": 58.6,
+     "units": 7,
+     "hours": 8109,
+     "rightAtLeast": 0.6847,
+     "rightAtMost": 0.7048,
+     "baseline": 0.6886,
+     "badlyWrong": 0.0658
+    },
+    {
+     "pair": "44043-44063",
+     "body": "Chesapeake Bay",
+     "km": 21.6,
+     "units": 7,
+     "hours": 2206,
+     "rightAtLeast": 0.7995,
+     "rightAtMost": 0.8261,
+     "baseline": 0.8128,
+     "badlyWrong": 0.0123
+    },
+    {
+     "pair": "44062-44063",
+     "body": "Chesapeake Bay",
+     "km": 45.3,
+     "units": 6,
+     "hours": 6057,
+     "rightAtLeast": 0.9115,
+     "rightAtMost": 0.925,
+     "baseline": 0.9183,
+     "badlyWrong": 0.0095
+    },
+    {
+     "pair": "44063-44080",
+     "body": "Chesapeake Bay",
+     "km": 29.7,
+     "units": 4,
+     "hours": 366,
+     "rightAtLeast": 0.935,
+     "rightAtMost": 0.9607,
+     "baseline": 0.9479,
+     "badlyWrong": 0.0
+    },
+    {
+     "pair": "45165-45201",
+     "body": "western Lake Erie",
+     "km": 41.7,
+     "units": 1,
+     "hours": 27,
+     "rightAtLeast": 0.8148,
+     "rightAtMost": 0.8889,
+     "baseline": 0.8519,
+     "badlyWrong": 0.0
+    },
+    {
+     "pair": "45200-45201",
+     "body": "western Lake Erie",
+     "km": 50.8,
+     "units": 5,
+     "hours": 404,
+     "rightAtLeast": 0.8011,
+     "rightAtMost": 0.8301,
+     "baseline": 0.8247,
+     "badlyWrong": 0.0068
+    },
+    {
+     "pair": "45201-45203",
+     "body": "western Lake Erie",
+     "km": 32.2,
+     "units": 7,
+     "hours": 1459,
+     "rightAtLeast": 0.9016,
+     "rightAtMost": 0.9068,
+     "baseline": 0.6967,
+     "badlyWrong": 0.0112
+    }
+   ]
+  },
+  "withoutChesapeake": {
+   "units": 13,
+   "pairs": 3,
+   "hours": 3696,
+   "bodies": [
+    "western Lake Erie"
+   ],
+   "quadrants": 4,
+   "rightAtLeast": 0.8097,
+   "rightAtMost": 0.8342,
+   "range95": [
+    0.7728,
+    0.8574
+   ],
+   "baseline": 0.7545,
+   "badlyWrong": 0.023,
+   "sharePairsAtLeast80": 0.3333,
+   "sharePairsAtMost80": 0.6667,
+   "enoughData": false,
+   "outcome": "INCONCLUSIVE",
+   "perPair": [
+    {
+     "pair": "45165-45201",
+     "body": "western Lake Erie",
+     "km": 41.7,
+     "units": 1,
+     "hours": 36,
+     "rightAtLeast": 0.7778,
+     "rightAtMost": 0.8611,
+     "baseline": 0.8194,
+     "badlyWrong": 0.0
+    },
+    {
+     "pair": "45200-45201",
+     "body": "western Lake Erie",
+     "km": 50.8,
+     "units": 5,
+     "hours": 744,
+     "rightAtLeast": 0.7568,
+     "rightAtMost": 0.7887,
+     "baseline": 0.7981,
+     "badlyWrong": 0.018
+    },
+    {
+     "pair": "45201-45203",
+     "body": "western Lake Erie",
+     "km": 32.2,
+     "units": 7,
+     "hours": 2916,
+     "rightAtLeast": 0.8519,
+     "rightAtMost": 0.8628,
+     "baseline": 0.7141,
+     "badlyWrong": 0.0298
+    }
+   ]
+  },
+  "shelteredFetchUnder5km": {
+   "units": 31,
+   "pairs": 7,
+   "hours": 35233,
+   "bodies": [
+    "Chesapeake Bay",
+    "western Lake Erie"
+   ],
+   "quadrants": 4,
+   "rightAtLeast": 0.8243,
+   "rightAtMost": 0.8453,
+   "range95": [
+    0.6858,
+    0.9077
+   ],
+   "baseline": 0.8268,
+   "badlyWrong": 0.0243,
+   "sharePairsAtLeast80": 0.5714,
+   "sharePairsAtMost80": 0.5714,
+   "enoughData": false,
+   "outcome": "INCONCLUSIVE",
+   "perPair": [
+    {
+     "pair": "44042-44058",
+     "body": "Chesapeake Bay",
+     "km": 52.3,
+     "units": 4,
+     "hours": 9040,
+     "rightAtLeast": 0.7695,
+     "rightAtMost": 0.7886,
+     "baseline": 0.7033,
+     "badlyWrong": 0.0552
+    },
+    {
+     "pair": "44042-44062",
+     "body": "Chesapeake Bay",
+     "km": 58.6,
+     "units": 3,
+     "hours": 7757,
+     "rightAtLeast": 0.8535,
+     "rightAtMost": 0.8684,
+     "baseline": 0.8609,
+     "badlyWrong": 0.0256
+    },
+    {
+     "pair": "44043-44063",
+     "body": "Chesapeake Bay",
+     "km": 21.6,
+     "units": 6,
+     "hours": 4052,
+     "rightAtLeast": 0.7584,
+     "rightAtMost": 0.7949,
+     "baseline": 0.7767,
+     "badlyWrong": 0.0233
+    },
+    {
+     "pair": "44062-44063",
+     "body": "Chesapeake Bay",
+     "km": 45.3,
+     "units": 6,
+     "hours": 11202,
+     "rightAtLeast": 0.8812,
+     "rightAtMost": 0.8989,
+     "baseline": 0.89,
+     "badlyWrong": 0.017
+    },
+    {
+     "pair": "44063-44080",
+     "body": "Chesapeake Bay",
+     "km": 29.7,
+     "units": 3,
+     "hours": 558,
+     "rightAtLeast": 0.9546,
+     "rightAtMost": 0.9659,
+     "baseline": 0.9603,
+     "badlyWrong": 0.0
+    },
+    {
+     "pair": "45200-45201",
+     "body": "western Lake Erie",
+     "km": 50.8,
+     "units": 3,
+     "hours": 314,
+     "rightAtLeast": 0.638,
+     "rightAtMost": 0.6751,
+     "baseline": 0.702,
+     "badlyWrong": 0.0446
+    },
+    {
+     "pair": "45201-45203",
+     "body": "western Lake Erie",
+     "km": 32.2,
+     "units": 6,
+     "hours": 2310,
+     "rightAtLeast": 0.8831,
+     "rightAtMost": 0.8934,
+     "baseline": 0.8748,
+     "badlyWrong": 0.0135
+    }
+   ]
+  },
+  "stationYearsSeenBefore": {
+   "units": 36,
+   "pairs": 6,
+   "hours": 13894,
+   "bodies": [
+    "western Lake Erie"
+   ],
+   "quadrants": 4,
+   "rightAtLeast": 0.8232,
+   "rightAtMost": 0.8462,
+   "range95": [
+    0.7317,
+    0.9351
+   ],
+   "baseline": 0.7059,
+   "badlyWrong": 0.0184,
+   "sharePairsAtLeast80": 0.5,
+   "sharePairsAtMost80": 0.8333,
+   "enoughData": false,
+   "outcome": "INCONCLUSIVE",
+   "perPair": [
+    {
+     "pair": "45165-45200",
+     "body": "western Lake Erie",
+     "km": 9.1,
+     "units": 2,
+     "hours": 393,
+     "rightAtLeast": 0.9276,
+     "rightAtMost": 0.9426,
+     "baseline": 0.9351,
+     "badlyWrong": 0.0075
+    },
+    {
+     "pair": "45165-45201",
+     "body": "western Lake Erie",
+     "km": 41.7,
+     "units": 6,
+     "hours": 1324,
+     "rightAtLeast": 0.7113,
+     "rightAtMost": 0.752,
+     "baseline": 0.5991,
+     "badlyWrong": 0.0214
+    },
+    {
+     "pair": "45165-45202",
+     "body": "western Lake Erie",
+     "km": 33.0,
+     "units": 7,
+     "hours": 3692,
+     "rightAtLeast": 0.8933,
+     "rightAtMost": 0.9074,
+     "baseline": 0.9003,
+     "badlyWrong": 0.0035
+    },
+    {
+     "pair": "45200-45202",
+     "body": "western Lake Erie",
+     "km": 41.6,
+     "units": 8,
+     "hours": 1487,
+     "rightAtLeast": 0.7867,
+     "rightAtMost": 0.811,
+     "baseline": 0.6207,
+     "badlyWrong": 0.0261
+    },
+    {
+     "pair": "45201-45202",
+     "body": "western Lake Erie",
+     "km": 15.4,
+     "units": 7,
+     "hours": 4591,
+     "rightAtLeast": 0.8893,
+     "rightAtMost": 0.904,
+     "baseline": 0.809,
+     "badlyWrong": 0.0052
+    },
+    {
+     "pair": "45202-45203",
+     "body": "western Lake Erie",
+     "km": 38.9,
+     "units": 6,
+     "hours": 2407,
+     "rightAtLeast": 0.7901,
+     "rightAtMost": 0.8164,
+     "baseline": 0.5026,
+     "badlyWrong": 0.0413
+    }
+   ]
+  }
+ },
+ "hoursDroppedWindDisagrees": 27498,
+ "sameSite": {
+  "sites": 14,
+  "right": 0.447,
+  "badlyWrong": 0.2317,
+  "perSite": [
+   {
+    "site": "44039",
+    "body": "Long Island Sound",
+    "callHours": 6531,
+    "right": 0.3854,
+    "badlyWrong": 0.26
+   },
+   {
+    "site": "44040",
+    "body": "Long Island Sound",
+    "callHours": 2422,
+    "right": 0.4443,
+    "badlyWrong": 0.2312
+   },
+   {
+    "site": "44041",
+    "body": "Chesapeake Bay",
+    "callHours": 2365,
+    "right": 0.3911,
+    "badlyWrong": 0.3078
+   },
+   {
+    "site": "44042",
+    "body": "Chesapeake Bay",
+    "callHours": 6790,
+    "right": 0.323,
+    "badlyWrong": 0.3171
+   },
+   {
+    "site": "44043",
+    "body": "Chesapeake Bay",
+    "callHours": 3376,
+    "right": 0.3937,
+    "badlyWrong": 0.2873
+   },
+   {
+    "site": "44058",
+    "body": "Chesapeake Bay",
+    "callHours": 8942,
+    "right": 0.4473,
+    "badlyWrong": 0.244
+   },
+   {
+    "site": "44062",
+    "body": "Chesapeake Bay",
+    "callHours": 10538,
+    "right": 0.3264,
+    "badlyWrong": 0.3467
+   },
+   {
+    "site": "44063",
+    "body": "Chesapeake Bay",
+    "callHours": 9336,
+    "right": 0.4394,
+    "badlyWrong": 0.2049
+   },
+   {
+    "site": "44080",
+    "body": "Chesapeake Bay",
+    "callHours": 499,
+    "right": 0.4729,
+    "badlyWrong": 0.1503
+   },
+   {
+    "site": "45163",
+    "body": "Saginaw Bay",
+    "callHours": 3692,
+    "right": 0.403,
+    "badlyWrong": 0.2833
+   },
+   {
+    "site": "45165",
+    "body": "western Lake Erie",
+    "callHours": 3443,
+    "right": 0.6442,
+    "badlyWrong": 0.0964
+   },
+   {
+    "site": "45200",
+    "body": "western Lake Erie",
+    "callHours": 630,
+    "right": 0.6873,
+    "badlyWrong": 0.0873
+   },
+   {
+    "site": "45201",
+    "body": "western Lake Erie",
+    "callHours": 1533,
+    "right": 0.4305,
+    "badlyWrong": 0.2485
+   },
+   {
+    "site": "45203",
+    "body": "western Lake Erie",
+    "callHours": 4194,
+    "right": 0.4692,
+    "badlyWrong": 0.1786
+   }
+  ]
+ },
+ "outOfTheWind": {
+  "sites": 2,
+  "bodies": [
+   "Chesapeake Bay",
+   "western Lake Erie"
+  ],
+  "callHours": 4277,
+  "dates": 677,
+  "rightAtLeast": 0.3866,
+  "rightAtMost": 0.4827,
+  "cantTell": 0.0961,
+  "badlyWrong": 0.1948,
+  "shareSitesAtLeast90": 0.0,
+  "shareSitesAtMost90": 0.0,
+  "enoughData": false,
+  "perSite": [
+   {
+    "site": "44041",
+    "body": "Chesapeake Bay",
+    "callHours": 938,
+    "right": 0.4456,
+    "wrong": 0.4232,
+    "badlyWrong": 0.064,
+    "medianWaveM": 0.08,
+    "readingStepM": 0.01
+   },
+   {
+    "site": "45203",
+    "body": "western Lake Erie",
+    "callHours": 3339,
+    "right": 0.3276,
+    "wrong": 0.6113,
+    "badlyWrong": 0.3255,
+    "medianWaveM": 0.11,
+    "readingStepM": 0.01
+   }
+  ],
+  "outcome": "INCONCLUSIVE"
+ },
+ "outOfTheWindReported": {
+  "brainFormula": {
+   "sites": 2,
+   "bodies": [
+    "Chesapeake Bay",
+    "western Lake Erie"
+   ],
+   "callHours": 4751,
+   "dates": 716,
+   "rightAtLeast": 0.3695,
+   "rightAtMost": 0.4618,
+   "cantTell": 0.0923,
+   "badlyWrong": 0.2061,
+   "shareSitesAtLeast90": 0.0,
+   "shareSitesAtMost90": 0.0,
+   "enoughData": false,
+   "perSite": [
+    {
+     "site": "44041",
+     "body": "Chesapeake Bay",
+     "callHours": 1311,
+     "right": 0.415,
+     "wrong": 0.4607,
+     "badlyWrong": 0.0809,
+     "medianWaveM": 0.08,
+     "readingStepM": 0.01
+    },
+    {
+     "site": "45203",
+     "body": "western Lake Erie",
+     "callHours": 3440,
+     "right": 0.3241,
+     "wrong": 0.6157,
+     "badlyWrong": 0.3314,
+     "medianWaveM": 0.11,
+     "readingStepM": 0.01
+    }
+   ],
+   "outcome": "INCONCLUSIVE"
+  },
+  "fetchPlus200m": {
+   "sites": 2,
+   "bodies": [
+    "Chesapeake Bay",
+    "western Lake Erie"
+   ],
+   "callHours": 3317,
+   "dates": 632,
+   "rightAtLeast": 0.4221,
+   "rightAtMost": 0.5202,
+   "cantTell": 0.0982,
+   "badlyWrong": 0.1838,
+   "shareSitesAtLeast90": 0.0,
+   "shareSitesAtMost90": 0.0,
+   "enoughData": false,
+   "perSite": [
+    {
+     "site": "44041",
+     "body": "Chesapeake Bay",
+     "callHours": 741,
+     "right": 0.4494,
+     "wrong": 0.4184,
+     "badlyWrong": 0.0648,
+     "medianWaveM": 0.08,
+     "readingStepM": 0.01
+    },
+    {
+     "site": "45203",
+     "body": "western Lake Erie",
+     "callHours": 2576,
+     "right": 0.3948,
+     "wrong": 0.5411,
+     "badlyWrong": 0.3028,
+     "medianWaveM": 0.09,
+     "readingStepM": 0.01
+    }
+   ],
+   "outcome": "INCONCLUSIVE"
+  },
+  "night": {
+   "sites": 2,
+   "bodies": [
+    "Chesapeake Bay",
+    "western Lake Erie"
+   ],
+   "callHours": 1748,
+   "dates": 421,
+   "rightAtLeast": 0.5174,
+   "rightAtMost": 0.5812,
+   "cantTell": 0.0639,
+   "badlyWrong": 0.1904,
+   "shareSitesAtLeast90": 0.0,
+   "shareSitesAtMost90": 0.0,
+   "enoughData": false,
+   "perSite": [
+    {
+     "site": "44041",
+     "body": "Chesapeake Bay",
+     "callHours": 209,
+     "right": 0.5981,
+     "wrong": 0.3158,
+     "badlyWrong": 0.0526,
+     "medianWaveM": 0.07,
+     "readingStepM": 0.01
+    },
+    {
+     "site": "45203",
+     "body": "western Lake Erie",
+     "callHours": 1539,
+     "right": 0.4366,
+     "wrong": 0.5218,
+     "badlyWrong": 0.3281,
+     "medianWaveM": 0.09,
+     "readingStepM": 0.01
+    }
+   ],
+   "outcome": "INCONCLUSIVE"
+  },
+  "steadyWind": {
+   "sites": 2,
+   "bodies": [
+    "Chesapeake Bay",
+    "western Lake Erie"
+   ],
+   "callHours": 1713,
+   "dates": 378,
+   "rightAtLeast": 0.3975,
+   "rightAtMost": 0.4984,
+   "cantTell": 0.1009,
+   "badlyWrong": 0.1604,
+   "shareSitesAtLeast90": 0.0,
+   "shareSitesAtMost90": 0.0,
+   "enoughData": false,
+   "perSite": [
+    {
+     "site": "44041",
+     "body": "Chesapeake Bay",
+     "callHours": 259,
+     "right": 0.4015,
+     "wrong": 0.4633,
+     "badlyWrong": 0.0656,
+     "medianWaveM": 0.08,
+     "readingStepM": 0.01
+    },
+    {
+     "site": "45203",
+     "body": "western Lake Erie",
+     "callHours": 1454,
+     "right": 0.3934,
+     "wrong": 0.5399,
+     "badlyWrong": 0.2552,
+     "medianWaveM": 0.09,
+     "readingStepM": 0.01
+    }
+   ],
+   "outcome": "INCONCLUSIVE"
+  },
+  "stationYearsSeenBefore": {
+   "sites": 1,
+   "bodies": [
+    "western Lake Erie"
+   ],
+   "callHours": 656,
+   "dates": 210,
+   "rightAtLeast": 0.2698,
+   "rightAtMost": 0.3552,
+   "cantTell": 0.0854,
+   "badlyWrong": 0.1631,
+   "shareSitesAtLeast90": 0.0,
+   "shareSitesAtMost90": 0.0,
+   "enoughData": false,
+   "perSite": [
+    {
+     "site": "45202",
+     "body": "western Lake Erie",
+     "callHours": 656,
+     "right": 0.2698,
+     "wrong": 0.6448,
+     "badlyWrong": 0.1631,
+     "medianWaveM": 0.1,
+     "readingStepM": 0.01
+    }
+   ],
+   "outcome": "INCONCLUSIVE"
+  }
+ },
+ "shoreWind": {
+  "stations": 15,
+  "stuckSensors": [],
+  "bodies": [
+   "Chesapeake Bay",
+   "Green Bay",
+   "Lake Pontchartrain",
+   "Long Island Sound",
+   "western Lake Erie"
+  ],
+  "shareAgree": 0.9333,
+  "medianShelteredOverOpen": 0.65,
+  "enoughData": true,
+  "outcome": "PASS",
+  "perStation": [
+   {
+    "station": "44041",
+    "reference": "ykrv2",
+    "body": "Chesapeake Bay",
+    "shelteredHours": 875,
+    "openHours": 920,
+    "ratioSheltered": 0.4868,
+    "ratioOpen": 0.7751,
+    "agrees": true
+   },
+   {
+    "station": "45203",
+    "reference": "sbio1",
+    "body": "western Lake Erie",
+    "shelteredHours": 4647,
+    "openHours": 2522,
+    "ratioSheltered": 0.821,
+    "ratioOpen": 1.19,
+    "agrees": true
+   },
+   {
+    "station": "apam2",
+    "reference": "44043",
+    "body": "Chesapeake Bay",
+    "shelteredHours": 1175,
+    "openHours": 268,
+    "ratioSheltered": 0.2641,
+    "ratioOpen": 0.5271,
+    "agrees": true
+   },
+   {
+    "station": "bism2",
+    "reference": "44042",
+    "body": "Chesapeake Bay",
+    "shelteredHours": 3364,
+    "openHours": 2297,
+    "ratioSheltered": 0.6192,
+    "ratioOpen": 0.8188,
+    "agrees": true
+   },
+   {
+    "station": "camm2",
+    "reference": "44062",
+    "body": "Chesapeake Bay",
+    "shelteredHours": 12757,
+    "openHours": 1477,
+    "ratioSheltered": 0.4255,
+    "ratioOpen": 0.4669,
+    "agrees": false
+   },
+   {
+    "station": "cbrw3",
+    "reference": "npdw3",
+    "body": "Green Bay",
+    "shelteredHours": 4939,
+    "openHours": 5681,
+    "ratioSheltered": 0.6136,
+    "ratioOpen": 0.8871,
+    "agrees": true
+   },
+   {
+    "station": "hhlo1",
+    "reference": "sbio1",
+    "body": "western Lake Erie",
+    "shelteredHours": 13072,
+    "openHours": 5811,
+    "ratioSheltered": 0.65,
+    "ratioOpen": 1.0,
+    "agrees": true
+   },
+   {
+    "station": "kptn6",
+    "reference": "44040",
+    "body": "Long Island Sound",
+    "shelteredHours": 707,
+    "openHours": 365,
+    "ratioSheltered": 0.3859,
+    "ratioOpen": 0.8637,
+    "agrees": true
+   },
+   {
+    "station": "lwtv2",
+    "reference": "44042",
+    "body": "Chesapeake Bay",
+    "shelteredHours": 4220,
+    "openHours": 1557,
+    "ratioSheltered": 0.5324,
+    "ratioOpen": 0.6645,
+    "agrees": true
+   },
+   {
+    "station": "mrho1",
+    "reference": "sbio1",
+    "body": "western Lake Erie",
+    "shelteredHours": 9941,
+    "openHours": 7478,
+    "ratioSheltered": 0.377,
+    "ratioOpen": 0.8476,
+    "agrees": true
+   },
+   {
+    "station": "nwcl1",
+    "reference": "frel1",
+    "body": "Lake Pontchartrain",
+    "shelteredHours": 356,
+    "openHours": 289,
+    "ratioSheltered": 0.3315,
+    "ratioOpen": 1.2075,
+    "agrees": true
+   },
+   {
+    "station": "nwhc3",
+    "reference": "44039",
+    "body": "Long Island Sound",
+    "shelteredHours": 3777,
+    "openHours": 1170,
+    "ratioSheltered": 0.4337,
+    "ratioOpen": 0.5836,
+    "agrees": true
+   },
+   {
+    "station": "pptm2",
+    "reference": "44042",
+    "body": "Chesapeake Bay",
+    "shelteredHours": 1220,
+    "openHours": 15774,
+    "ratioSheltered": 0.4549,
+    "ratioOpen": 0.7125,
+    "agrees": true
+   },
+   {
+    "station": "slim2",
+    "reference": "44062",
+    "body": "Chesapeake Bay",
+    "shelteredHours": 11141,
+    "openHours": 4891,
+    "ratioSheltered": 0.4202,
+    "ratioOpen": 0.5806,
+    "agrees": true
+   },
+   {
+    "station": "tcbm2",
+    "reference": "44043",
+    "body": "Chesapeake Bay",
+    "shelteredHours": 2032,
+    "openHours": 2550,
+    "ratioSheltered": 0.3379,
+    "ratioOpen": 0.7254,
+    "agrees": true
+   }
+  ]
+ }
+}
