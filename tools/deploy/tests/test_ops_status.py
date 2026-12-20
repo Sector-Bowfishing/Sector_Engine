@@ -153,7 +153,9 @@ def test_report_without_rtdb_does_not_touch_the_database():
     fake = Fake(routes([ex("real1", "2026-11-10T05:50:00Z")]))
     code, text = run(["report"], fake)
     assert code == 0 and "execution control: not read" in text
-    assert not any("firebaseio.com" in url or "entries:list" in url for url, _ in fake.calls)
+    assert not any("firebaseio.com" in url for url, _ in fake.calls)
+    logs = [body["filter"] for url, body in fake.calls if "entries:list" in url]         # only the Publisher's own platform log
+    assert len(logs) == 1 and 'job_name="brain-publisher"' in logs[0] and "varlog%2Fsystem" in logs[0] and 'timestamp>="2026-11-09T07:00:00Z"' in logs[0]
 
 
 def test_missing_token_refuses(monkeypatch):
@@ -250,3 +252,123 @@ def test_unreadable_reasons_never_break_the_report_and_the_gate_reads_none():
     assert run(["gate"], fake)[0] == 1
     assert not any("entries:list" in u or "/executions/bad1" in u for u, _ in fake.calls)
     assert "no recognised reason" in run(["report"], Fake(failed_routes({}, [])))[1]
+
+
+def end(name, at, text="Container called exit(0)."):
+    return {"timestamp": at, "textPayload": text, "labels": {"run.googleapis.com/execution_name": name}}
+
+
+def publisher(*pages, cycles=(), args=()):
+    """The report's Publisher part for these log pages (each a whole answer)."""
+    class Paged(Fake):
+        def __call__(self, url, body=None):
+            if "entries:list" not in url:
+                return super().__call__(url, body)
+            self.calls.append((url, body))
+            return pages[min(sum("entries:list" in u for u, _ in self.calls), len(pages)) - 1]
+    fake = Paged(routes(list(cycles) or [ex("real1", "2026-11-10T05:50:00Z")]))
+    code, text = run(["report", *args], fake)
+    assert code == 0 and "execution control: not read" in text                              # the report always goes on
+    return text[text.index("brain-publisher: "):text.index("execution control")].rstrip().split("\n"), fake
+
+
+def page(*entries, token=None):
+    return 200, json.dumps({"entries": list(entries), **({"nextPageToken": token} if token else {})}).encode()
+
+
+def test_publisher_job_name_matches_the_orchestrator():
+    with open(os.path.join(ROOT, "jobs", "brain-orchestrator", "orchestrate.py"), encoding="utf-8") as fh:
+        assert f'PUBLISHER_JOB = "{S.PUBLISHER_JOB}"' in fh.read()
+
+
+def test_report_names_failed_publisher_runs_and_the_streak():
+    lines, fake = publisher(page(end("p4", "2026-11-10T06:56:00.123456789Z", "Container called exit(1)."),
+                                 end("p3", "2026-11-10T05:56:01Z", "Container terminated on signal 9."),
+                                 end("p3", "2026-11-10T05:56:00Z", "Memory limit of 1024 MiB exceeded with 1031 MiB used. Consider a@b.com"),
+                                 end("p2", "2026-11-10T04:56:00Z"), end("p1", "2026-11-10T03:56:00Z", "Container called exit(1).")))
+    assert lines == ["brain-publisher: 4 runs in the last 24 h of its log: 1 exited 0, 3 failed, 0 unclear; the newest 2 failed in a row (2026-11-10T06:56:00Z)."
+                     " Exit 0 does not prove that anything was published",
+                     "  p4 failed at 2026-11-10T06:56:00Z: exit code 1",
+                     "  p3 failed at 2026-11-10T05:56:01Z: container terminated on signal 9; memory limit of 1024 MiB exceeded with 1031 MiB used",
+                     "  p1 failed at 2026-11-10T03:56:00Z: exit code 1"]
+    body = next(b for u, b in fake.calls if "entries:list" in u)
+    assert body["orderBy"] == "timestamp desc" and 'resource.type="cloud_run_job"' in body["filter"]
+
+
+def test_only_five_failed_publisher_runs_are_listed():
+    lines, _ = publisher(page(*(end(f"p{i}", f"2026-11-10T0{i}:00:00Z", "Container called exit(1).") for i in range(7))))
+    assert len(lines) == 7 and lines[1].startswith("  p6 ") and lines[-1] == "  2 older failed runs not listed"
+
+
+def test_a_failure_line_is_never_undone_by_an_exit_0():
+    bad, good = end("p1", "2026-11-10T06:56:00Z", "Terminating task because it has reached the maximum timeout of 1200 seconds."), end("p1", "2026-11-10T06:57:00Z")
+    for order in ((bad, good), (good, bad)):
+        lines = publisher(page(*order))[0]
+        assert "0 exited 0, 1 failed" in lines[0] and lines[1].endswith(": timeout")
+
+
+def test_a_newer_unrecognised_run_is_not_hidden_by_an_older_exit_0():
+    for text in ("Container failed to start", "Container called exit(-1)."):
+        line = publisher(page(end("p2", "2026-11-10T06:56:00Z", text), end("p1", "2026-11-10T05:56:00Z")))[0][0]
+        assert "1 exited 0, 0 failed, 1 unclear; the newest has no end this check recognises" in line
+    line = publisher(page(end("p1", "2026-11-10T05:56:00Z")))[0][0]
+    assert "the newest exited 0" in line and "succeeded" not in line
+
+
+def test_an_empty_unreadable_or_odd_publisher_log_is_never_a_success():
+    for answer in (page(), page(end("a@b.com", "2026-11-10T06:56:00Z"), end("p1", "bad time"), {})):
+        assert publisher(answer)[0] == ["brain-publisher: no run found in the last 24 h of its log (this does not prove that none ran)"]
+    assert publisher((403, b""))[0] == ["brain-publisher: log not readable (HTTP 403)"]
+    for doc in ([1], {"entries": 4}, {"entries": [None]}, {"entries": [{"labels": "x"}]}):
+        assert publisher((200, json.dumps(doc).encode()))[0][0].startswith("brain-publisher: log not understood (")
+
+
+def test_publisher_log_pages_are_followed_and_a_cut_is_said():
+    lines, fake = publisher(page(token="t1"), page(end("p1", "2026-11-10T06:56:00Z")))
+    assert "the newest exited 0 (2026-11-10T06:56:00Z)" in lines[0]
+    assert [b.get("pageToken") for u, b in fake.calls if "entries:list" in u] == [None, "t1"]
+    lines, fake = publisher(page(token="more"))
+    assert "does not prove" in lines[0] and "not read to its end" in lines[0]
+    assert sum("entries:list" in u for u, _ in fake.calls) == S.LOG_PAGES
+
+
+def test_the_gate_never_reads_the_publisher_log():
+    fake = Fake(routes([ex("real1", "2026-11-10T05:50:00Z")]))
+    code, text = run(["gate"], fake)
+    assert code == 0 and "brain-publisher" not in text and not any("entries:list" in u for u, _ in fake.calls)
+
+
+def hourly(*hours, **kw):
+    return [ex(f"c{h}", f"2026-11-10T0{h}:50:00Z", **kw) for h in sorted(hours, reverse=True)]
+
+
+def test_report_warns_when_successful_cycles_stop_starting_the_publisher():
+    seen = page(end("p1", "2026-11-10T02:01:49Z"))                                           # started by the 01:50 cycle, which is not counted
+    lines, fake = publisher(seen, cycles=hourly(1, 2, 3, 4, 5, 6))
+    assert lines[-1].startswith("WARNING: no brain-publisher run since 2026-11-10T02:01:49Z, but at least 5 real cycles succeeded") and len(lines) == 2
+    assert any("pageSize=10" in u for u, _ in fake.calls)
+    lines, _ = publisher(seen, cycles=hourly(1, 2, 3, 4, 5, 6), args=["--executions", "1"])  # a short list does not switch the warning off
+    assert "at least 5 real cycles" in lines[-1]
+    assert publisher(seen, cycles=hourly(2, 3, 4))[0][-1].startswith("WARNING")              # exactly QUIET_CYCLES
+    assert len(publisher(seen, cycles=hourly(1, 2, 3))[0]) == 1                              # one fewer
+
+
+def test_only_real_successful_cycles_count_towards_the_publisher_warning():
+    seen = page(end("p1", "2026-11-10T02:01:49Z"))
+    for other in (hourly(4, dry=True), hourly(4, ok=False), hourly(4, done=False), hourly(4, args=False), [ex("m", "2026-11-10T04:37:00Z")],
+                  [{**ex("c", "2026-11-10T04:50:00Z"), "cancelledCount": 1}]):
+        assert not any("WARNING" in line for line in publisher(seen, cycles=hourly(2, 3) + other)[0])
+
+
+def test_a_failed_or_unclear_publisher_run_still_counts_as_started():
+    for text in ("Container called exit(1).", "Container failed to start"):
+        assert not any("WARNING" in line for line in publisher(page(end("p1", "2026-11-10T06:56:00Z", text)), cycles=hourly(2, 3, 4, 5, 6))[0])
+
+
+def test_no_publisher_run_at_all_warns_only_when_the_log_was_read_to_its_end():
+    cycles = hourly(3, 4, 5, 6)
+    assert publisher(page(), cycles=cycles)[0][-1].startswith("WARNING: no brain-publisher run in the last 24 h, but at least 4 real cycles")
+    old = [ex(f"o{h}", f"2026-11-09T0{h}:50:00Z") for h in (3, 4, 5, 6)]                      # before the 24 h that were read
+    assert not any("WARNING" in line for line in publisher(page(), cycles=old)[0])
+    for answer in (page(token="more"), (403, b"")):
+        assert not any("WARNING" in line for line in publisher(answer, cycles=cycles)[0])

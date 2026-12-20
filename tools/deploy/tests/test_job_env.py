@@ -19,12 +19,19 @@ def describe(env=LIVE_ENV, extra=None, image="us-central1-docker.pkg.dev/p/r/bra
     entries = [{"name": k, "value": v} for k, v in env.items()] + (extra or [])
     return {"metadata": {"labels": {"commit": "aaaaaaaaaaaa"}},
             "spec": {"template": {"spec": {"template": {"spec": {"serviceAccountName": "sa", "containers": [
-                {"image": image, "env": entries, "args": ["--publish-health"]}]}}}}}}
+                {"image": image, "env": entries, "args": ["--publish-health"], "resources": {"limits": {"cpu": "1", "memory": "2Gi"}}}]}}}}}}
 
 
 def test_snapshot():
     s = J.snapshot(describe())
     assert s["env"] == LIVE_ENV and s["commit"] == "aaaaaaaaaaaa" and s["args"] == ["--publish-health"] and s["image"].endswith("a" * 64)
+    assert s["memory"] == "2Gi"
+
+
+def test_snapshot_without_a_memory_limit_records_an_empty_one():
+    d = describe()
+    del d["spec"]["template"]["spec"]["template"]["spec"]["containers"][0]["resources"]
+    assert J.snapshot(d)["memory"] == ""
 
 
 def test_carry_changes_only_the_projection_and_deployment_version():

@@ -1,6 +1,7 @@
 # Lake gauge census (run 1: LGC-2026-12-01.1; run 2: LGC-2026-12-18.1; run 3: LGC-2026-12-19.1)
 
-> **Run 3 is the current registration: USGS only** (Owner approval, Sector_Ops #51 comment 7858644796, item 3). Not run yet.
+> **Run 3 is the current registration: USGS only** (Owner approval, Sector_Ops #51 comment 7858644796, item 3). **Finished 2026-12-19**
+> (Sector_Ops #51 comment 7865395734): 17 strong and 8 by-hand lakes. [What they add](../LAKE_BRAIN_BATCH3_DESK_REVIEW_2026-12-19.md).
 > Rules: [`LGC-2026-12-19.1.rules.json`](LGC-2026-12-19.1.rules.json), sha256 `b5b495b0f81355f53173efc9246f5d6f3db1e1b00fbbf8defe748efae3bc2c54`,
 > run by `tools/research/lake_gauge_census_by_state.py` on the Mac mini ([request](MINI_REQUEST_RUN3.md)). They are run 2's rules with CWMS disabled by rule
 > (`ROBOTS_DISALLOWED`, its host never contacted); `changesFromRun2` lists every difference. It looks for gauges for lakes without one. It cannot

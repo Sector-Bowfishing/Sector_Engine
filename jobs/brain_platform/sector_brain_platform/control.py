@@ -121,7 +121,12 @@ def brain_summary(brain_id: str, reg: dict | None, health: dict | None, validati
     # VERSION / FINGERPRINT verdicts need the Brain plan and the processed input fingerprints, which only the orchestrator has: mirrored from
     # /control/orchestratorV1/brains/{id}/freshness when present, otherwise UNKNOWN (never "fresh" by default).
     policy = OT.effective_policy(manifest_brain, reg) if manifest_brain is not None else OT.effective_policy(None, reg)
-    fresh = OT.verdict(policy, last_successful_run=reg.get("lastSuccessfulRun") or (health or {}).get("lastSuccess"), now=now)
+    # The newest of the registry's own lastSuccessfulRun and the Publisher's live record: an unchanged registry section is not republished, so its
+    # lastSuccessfulRun stands still while the Brain's lake states keep publishing (Sector_Ops #51, 2026-12-19: Water Clarity read 456 h old).
+    last, basis = OT.newest_success(reg, health)
+    fresh = OT.verdict(policy, last_successful_run=last or (health or {}).get("lastSuccess"), now=now)
+    if basis == "PUBLICATION" and policy.get("model") == "TIME":
+        fresh["lastSuccessBasis"] = basis
     ofr = (orchestrator_brain or {}).get("freshness") or {}
     if policy.get("model") in ("VERSION", "FINGERPRINT") and ofr.get("verdict") in OT.VERDICTS:
         fresh = {**fresh, **{k: ofr.get(k) for k in ("verdict", "stale", "reason")}, "mirroredFrom": f"/control/orchestratorV1/brains/{brain_id}/freshness"}

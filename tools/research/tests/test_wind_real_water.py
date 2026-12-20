@@ -4,8 +4,9 @@ import os
 import struct
 import sys
 
-import numpy as np
 import pytest
+
+np = pytest.importorskip("numpy")  # the foundation CI job installs only pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import wind_real_water as R  # noqa: E402
