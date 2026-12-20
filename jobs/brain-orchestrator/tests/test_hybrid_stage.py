@@ -237,3 +237,119 @@ def test_sector_intelligence_is_applied_ahead_of_wind_and_water_temp_only_on_its
     c2 = {**c, "brains": {**c["brains"], "sector-intelligence": {k: v for k, v in c["brains"]["sector-intelligence"].items() if k != "orderReviewRef"}}}
     assert any("CUTOVER_ORDER" in p for p in HS.verify(r, w, c2, "sector-intelligence"))
     assert RL.primary(RL.load_policy(), "sector-intelligence") == "pulse" and RL.primary(RL.load_policy(), "water-clarity") == "pulse"
+
+
+# ------------------------------------------------------------------------------------ Wind's run cadence (hourly on Pulse, Sector_Ops #51 comment 7860536067)
+def _wind_files(tmp_path, monkeypatch):
+    """Copies of the committed files without Wind, so these tests read the same before and after Wind's flip."""
+    r, w, c = committed()
+    for d in (r["primary"], r["approvals"], w["brains"], c["brains"]):
+        d.pop("wind", None)
+    manifest = json.loads(HS._text(HS.MANIFEST))
+    manifest["brains"]["wind"]["freshness"].pop("dueAfterHours", None)
+    for attr, name, text in (("RUNNER_POLICY", "runner.json", HS._render(r)), ("WATCHDOG_POLICY", "watchdog.json", HS._render(w)),
+                             ("CUTOVER", "cutover.json", HS._render(c)), ("MANIFEST", "manifest.json", HS._render(manifest))):
+        (tmp_path / name).write_text(text)
+        monkeypatch.setattr(HS, attr, str(tmp_path / name))
+    return manifest
+
+
+def _grants_in_a_day(monkeypatch, manifest, policy):
+    import orchestrate as OR
+    store = MemoryObjectStore()
+    monkeypatch.setattr(OR, "build_publication_store", lambda *a: store)
+    monkeypatch.setattr(RL, "load_policy", lambda *a: policy)
+    args = type("A", (), {"artifact_store_dir": "x", "artifact_bucket": None, "dry_run": False, "no_execute": False})()
+    cool, n = OR.regrant_cooldown_minutes(manifest, "wind"), 0
+    for h in range(24):                                                              # the real hourly tick (:50), a few minutes early or late
+        ok, _, _ = OR.grant_to_primary(args, "wind", dt.datetime(2026, 12, 28, h, 50 + (h % 3) * 4 - 4, tzinfo=dt.timezone.utc), cool)
+        n += ok
+    return n
+
+
+def test_apply_makes_wind_hourly_and_without_it_wind_would_run_every_second_hour(tmp_path, monkeypatch, capsys):
+    before = _wind_files(tmp_path, monkeypatch)
+    argv = ["apply", "--brain", "wind", "--approval-ref", "owner-approval-2026-12-27/test", "--blockers-cleared"]
+    files = {p.name: p.read_text() for p in tmp_path.iterdir()}
+    assert HS.main(argv) == 0 and "dueAfterHours" in capsys.readouterr().out
+    assert {p.name: p.read_text() for p in tmp_path.iterdir()} == files              # diff only
+    assert HS.main(argv + ["--write"]) == 0
+    after = json.loads((tmp_path / "manifest.json").read_text())
+    assert after["brains"]["wind"]["freshness"] == {"staleAfterHours": 1.5, "dueAfterHours": 0.75}
+    after["brains"]["wind"]["freshness"].pop("dueAfterHours")
+    assert after == before                                                           # nothing else in the manifest moved
+    policy = json.loads((tmp_path / "runner.json").read_text())
+    assert _grants_in_a_day(monkeypatch, before, policy) == 12
+    assert _grants_in_a_day(monkeypatch, json.loads((tmp_path / "manifest.json").read_text()), policy) == 24
+
+
+def test_check_refuses_an_applied_wind_with_a_placeholder_approval_open_blockers_or_the_old_cadence(tmp_path, monkeypatch, capsys):
+    _wind_files(tmp_path, monkeypatch)
+    old_manifest, real = (tmp_path / "manifest.json").read_text(), HS.fragments
+    argv = ["apply", "--brain", "wind", "--blockers-cleared", "--write", "--approval-ref"]
+    clean = {p.name: p.read_text() for p in tmp_path.iterdir()}
+    assert HS.main(argv + ["owner-approval-PENDING/sector-ops-51-wind"]) == 0
+    monkeypatch.setattr(HS, "fragments", lambda *a: {b: dict(f, blockers=["still open"] if b == "wind" else []) for b, f in real(*a).items()})
+    assert HS.main(["check"]) == 1
+    out = capsys.readouterr().out
+    assert "placeholder" in out and "still lists 1 blockers" in out
+    for name, text in clean.items():
+        (tmp_path / name).write_text(text)
+    assert HS.main(argv + ["owner-approval-2026-12-27/test"]) == 0
+    monkeypatch.setattr(HS, "fragments", lambda *a: {b: dict(f, blockers=[]) for b, f in real(*a).items()})
+    capsys.readouterr()
+    assert HS.main(["check"]) == 0 and "wind: LIVE (applied), OK" in capsys.readouterr().out
+    (tmp_path / "manifest.json").write_text(old_manifest)
+    assert HS.main(["check"]) == 1 and "dueAfterHours differs" in capsys.readouterr().out
+
+
+def test_the_cadence_edit_keeps_the_hand_formatted_manifest_and_touches_one_line():
+    doc = json.loads(HS._text(HS.MANIFEST))
+    base = HS._text(HS.MANIFEST)
+    if "dueAfterHours" in doc["brains"]["wind"]["freshness"]:                        # after Wind's flip there is nothing left to set
+        assert HS.with_cadence(HS.fragments()["wind"], base) == base
+        return
+    out = HS.with_cadence(HS.fragments()["wind"], base)
+    a, b = base.splitlines(), out.splitlines()
+    assert len(a) == len(b) and len([1 for x, y in zip(a, b) if x != y]) == 1
+    assert HS.with_cadence(HS.fragments()["wind"], out) == out                       # idempotent
+    assert HS.with_cadence(HS.fragments()["lake-brain"], base) == base               # no cadence in the fragment: untouched
+
+
+@pytest.mark.parametrize("bad", [{}, {"dueAfterHours": 0}, {"dueAfterHours": True}, {"dueAfterHours": "1"}, {"dueAfterHours": 1, "staleAfterHours": 9}, None, []])
+def test_a_fragment_may_set_only_a_positive_run_cadence(tmp_path, bad):
+    f = json.load(open(os.path.join(HS.STAGE_DIR, "wind.json")))
+    (tmp_path / "wind.json").write_text(json.dumps(dict(f, freshness=bad)))
+    with pytest.raises(HS.StageError):
+        HS.load_fragment(str(tmp_path / "wind.json"))
+
+
+def test_a_cadence_the_staleness_rule_would_not_allow_is_refused():
+    base = HS._text(HS.MANIFEST)
+    f = HS.fragments()["wind"]
+    with pytest.raises(HS.StageError, match="must be below"):
+        HS.with_cadence(dict(f, freshness={"dueAfterHours": 1.5}), base)
+    with pytest.raises(HS.StageError, match="no freshness.staleAfterHours"):
+        HS.with_cadence(dict(f, brainId="nope"), base)
+
+
+@pytest.mark.parametrize("ref", ["TODO", "owner-approval-PENDING/x", "check-only", "owner-approval-2026-12-27", "<approvalRef>"])
+def test_only_a_dated_owner_approval_is_accepted_for_a_live_brain(ref):
+    f = dict(HS.fragments()["lake-brain"])
+    r, w, c = committed()
+    r["approvals"]["lake-brain"] = w["brains"]["lake-brain"]["approvalRef"] = c["brains"]["lake-brain"]["approvalRef"] = ref
+    assert any("placeholder" in p for p in HS.live_problems(f, r, w, c))
+
+
+def test_the_cadence_edit_refuses_a_layout_it_would_get_wrong():
+    """An earlier "wind" object takes the textual edit; the re-parse must notice and refuse instead of writing the wrong place."""
+    text = json.dumps({"decoy": {"wind": {"freshness": {"staleAfterHours": 9}}}, "brains": {"wind": {"freshness": {"staleAfterHours": 1.5}}}})
+    with pytest.raises(HS.StageError, match="edit it by hand"):
+        HS.with_cadence(HS.fragments()["wind"], text)
+
+
+def test_check_reports_a_staged_cadence_that_could_not_be_applied(tmp_path, monkeypatch, capsys):
+    manifest = _wind_files(tmp_path, monkeypatch)
+    del manifest["brains"]["wind"]["freshness"]
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    assert HS.main(["check"]) == 1 and "wind: control_manifest" in capsys.readouterr().out

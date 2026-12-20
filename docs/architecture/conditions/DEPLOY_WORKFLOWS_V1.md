@@ -19,7 +19,7 @@ key file and run nothing on a personal machine. Shared rules:
 
 ## 1. `deploy-engine.yml`: the `sector-engine` Cloud Run service
 
-Inputs: `sha`, `confirm=DEPLOY`, and `keep_current_identity` (boolean, default false; emergency only).
+Inputs: `sha`, `confirm=DEPLOY`, `keep_current_identity` (boolean, default false; emergency only), and `switches` with `switches_approval` (§1a).
 
 **Runtime identity (owner decision 2026-11-08).** The Engine runs as its own runtime service account, `sector-engine-runtime`, read from
 `GCP_SA_ENGINE_RUNTIME` (secret or variable; never printed). Its grants are in Sector_Ops `docs/deploy/WIF_DEPLOY_IAM_V1.md` step 4E-R:
@@ -40,7 +40,7 @@ setting is missing, both jobs **stop before anything is built or deployed**, so 
       - promotion to 100 %;
       - the prod re-check, which rolls back automatically if it fails;
       - `--update-secrets USGS_API_KEY=usgs-api-key:latest`;
-      - the existing env is kept, and the sizing and probes are identical.
+      - the existing env is kept (only the switches of §1a can be changed), and the sizing and probes are identical.
    4. Checks that the serving revision is labeled with this commit and, after promotion, that its `spec.serviceAccountName` is the runtime
       account (a mismatch fails the job, which rolls back). Then it runs
       `python3 tools/conditions_golden/capture.py --base <service url> check --live`, the phone contract at all 17 probe points.
@@ -76,6 +76,28 @@ grants.
 | `--allow-unauthenticated` is not passed | That flag sets the service IAM policy, which `run.developer` cannot do. The service is already public, and the candidate and prod smoke tests are unauthenticated, so they prove it is still public. |
 | A detached HEAD is accepted when it is on `origin/main` | `actions/checkout` of an exact sha is detached. A commit not on main is still refused unless `ALLOW_BRANCH_DEPLOY=1`. |
 
+### 1a. Engine switches (since 2026-12-19)
+
+Some Engine features are turned on by an environment variable on the service. The inputs `switches` and `switches_approval` set them in an
+Engine deploy, so this no longer needs a Cloud Shell login. Both are empty by default, and then nothing changes.
+
+| Switch | Off (the code default) | On | Customers see it? |
+|---|---|---|---|
+| `ENGINE_USGS_FLOW_API`, `ENGINE_USGS_SITE_API` | `legacy` | `shadow`: also asks the new USGS service, and compares in the log | Not directly: the new answer is never served. But it adds requests on the same USGS key as the live level and flow reads, so turn it off if USGS answers 429. `v1`, which customers would see, is refused here |
+| `SECTOR_WIND_FORECAST_MODEL` | `best_match` | `ncep_nbm_conus`: nights 2 to 7 of the outlook use NBM wind (WS-3) | **Yes** |
+
+- **The inputs approve nothing.** Turning a switch on needs an Owner approval comment (Sector_Ops #51 or #53) that names the switch and the value. The
+  workflow checks only that a link of the right form was given; whoever starts the run reads the comment. Turning a switch off needs no link,
+  but if customers would see the change, the owner's rules for customer-visible changes still apply.
+- **Example:** `switches` = `ENGINE_USGS_FLOW_API=shadow,ENGINE_USGS_SITE_API=shadow`.
+- **Refused:** any other name or value, and a commit whose `deploy.sh` is older than this.
+- **Left-over switches.** A rollback moves traffic, not the service's settings, so a switch from a rolled-back deploy stays behind. The
+  workflow therefore compares the service's settings with the serving revision before it deploys any commit, and `deploy.sh` (from this change
+  on) checks the candidate again before promoting it. A switch nobody asked for stops the deploy, and the message says how to clear it.
+  Clear it with a commit that has this tool first; an older commit can't set switches and can be deployed after that.
+  Only these names are read; no other variable is printed. **Not covered:** the Cloud Shell `--source` path, which has no such check.
+- **To undo a switch:** deploy again with its off value, or roll back to the previous revision.
+
 ## 2. `deploy-orchestrator.yml`: the `brain-orchestrator` Cloud Run job
 
 Inputs: `sha` (a commit, or `current` to keep the job's current image), `projection` (`0` or `1`) and `confirm=DEPLOY`.
@@ -85,7 +107,7 @@ Inputs: `sha` (a commit, or `current` to keep the job's current image), `project
 2. **deploy** (WIF, `GCP_SA_ORCHESTRATOR_DEPLOY`):
    1. **Preflight.** It reads the scheduler state. If the scheduler is **not PAUSED** (for example ENABLED), the run **stops before any
       change** and reports this. `deploy-job.sh` always leaves the scheduler PAUSED and resuming it is owner-only, so a running scheduler is
-      never paused silently. The preflight then records the job's current image, env, `commit` label and arguments (`tools/deploy/job_env.py snapshot`).
+      never paused silently. The preflight then records the job's current image, env, `commit` label, arguments and memory limit (`tools/deploy/job_env.py snapshot`).
       A job whose env holds a secret reference is refused, because an env-vars file cannot carry it.
    2. For a commit, it pushes `<GCP_AR_REPO>/brain-orchestrator/brain-orchestrator:<sha>`.
    3. It runs `SKIP_IAM=1 SKIP_SCHEDULER_DEFINITION=1 CARRY_ENV=1 CONDITIONS_SOURCES_PROJECTION=<0|1> deploy-job.sh` with
@@ -93,13 +115,14 @@ Inputs: `sha` (a commit, or `current` to keep the job's current image), `project
       preflight and the stale-score guard still run.
    4. **Verify.** The job must now have exactly the carried env (everything as before, except `CONDITIONS_SOURCES_PROJECTION`, and
       `DEPLOYMENT_VERSION=brain-orchestrator@<sha12>` when a new image was deployed), the intended image, unchanged arguments, the same
-      service account, and the intended `commit` label. CPU, memory, task timeout and retries are set by `deploy-job.sh` exactly as on the
-      Cloud Shell path (1 vCPU / 512 Mi / 30 m / 0 retries); they are not carried forward.
+      service account, the intended `commit` label, and the same memory limit as before (carried since 2026-12-19; a deploy of an older
+      commit still sets 1 Gi, and the run warns about it). CPU, task timeout and retries are set by `deploy-job.sh` exactly as on the
+      Cloud Shell path (1 vCPU / 30 m / 0 retries); they are not carried forward. A Cloud Shell deploy without `CARRY_ENV=1` sets 1 Gi.
    5. **Dry cycle.** It runs `gcloud run jobs execute brain-orchestrator --args=--dry-run --wait` and requires `succeededCount >= 1` with no
       failed or cancelled task. A dry cycle writes nothing and starts nothing. gcloud's progress output is filtered before it is printed,
       because its console link carries the project number.
    6. **Rollback:** on any failure or cancellation after the preflight record, it runs `gcloud run jobs update` with the previous image, the
-      previous env (`--env-vars-file`, the whole env) and the previous `commit` label, then re-checks it, and fails the job. A job state that
+      previous env (`--env-vars-file`, the whole env), the previous `commit` label and the previous memory limit (whatever commit was deployed), then re-checks it, and fails the job. A job state that
       cannot be read counts as changed, so it restores instead of skipping.
    7. **The projection node is a MANUAL check** (it is in the step summary). The deployer has no database role, and a dry cycle writes
       nothing. `/control/conditionsSourcesV1` appears only after the owner resumes the scheduler and a real cycle runs. Read it the way the
@@ -112,7 +135,7 @@ New `deploy-job.sh` switches. Each is off unless set, and the default path is un
 |---|---|
 | `SKIP_IAM=1` | No service-account creation and no `add-iam-policy-binding` (project, bucket, Brain jobs, own job). The bindings must already exist. |
 | `SKIP_SCHEDULER_DEFINITION=1` | The scheduler is not created, updated or paused; its state is only read. The existing end check still fails unless it is PAUSED. |
-| `CARRY_ENV=1` | Reads the job's current env with `describe` and writes it back through `--env-vars-file`, changing only `CONDITIONS_SOURCES_PROJECTION` (and `DEPLOYMENT_VERSION` for a new image, because it names the deployed commit). Without it, `--set-env-vars` resets `RUNNER_LEASES`, `PUBLICATION_HANDOFF` and the rest to the script defaults, which would break the live hybrid Water Clarity setup. It refuses the other switch variables when set (they would be ignored), and it refuses an unset projection. |
+| `CARRY_ENV=1` | Reads the job's current env with `describe` and writes it back through `--env-vars-file`, keeping the current memory limit and changing only `CONDITIONS_SOURCES_PROJECTION` (and `DEPLOYMENT_VERSION` for a new image, because it names the deployed commit). Without it, `--set-env-vars` resets `RUNNER_LEASES`, `PUBLICATION_HANDOFF` and the rest to the script defaults, which would break the live hybrid Water Clarity setup. It refuses the other switch variables when set (they would be ignored), and it refuses an unset projection. |
 | `IMAGE=<ref>@sha256:<digest>` | Deploys a prebuilt image. `IMAGE=<ref>:<tag>` builds the staged context with local Docker, pushes it and deploys it by digest (for a Cloud Shell use without Cloud Build). |
 | `CARRY_IMAGE=1` | Together with `CARRY_ENV=1`, redeploys the job's current image and keeps its `commit` label: an env-only change. |
 
@@ -203,7 +226,9 @@ need nothing more; the items marked *unverified* are listed on Sector_Ops #53.
 |---|---|
 | `tools/deploy/tests/test_conditions_tiles_flag.py` | the exact preset string; TileFlags parse mirror (fail-safe cases) and the Swift enum pin; serve refusals; strict validation; single-parameter edit; read-back detection; ETag/If-Match and `validate_only` against a fake Remote Config; idempotence; dry run |
 | `tools/deploy/tests/test_job_env.py` | snapshot, carry-forward (only the projection changes), env-file round trip, secret refusal, restore and compare |
+| `tools/deploy/tests/test_orchestrator_rollback_memory.py` | the workflow's own rollback and verify shell against a fake `gcloud`: the memory limit is restored with the image and env, also for a commit that does not record it; a limit that did not come back fails |
 | `tools/deploy/tests/test_deploy_sh_image_mode.py` | `deploy.sh` `IMAGE=` flags against a fake `gcloud` in a throwaway repository: same flow, digest only, commit must be on main, default and rollback paths unchanged; `RUNTIME_SA` passed as `--service-account`, a candidate with another identity not promoted, the email never printed, refused on the `--source` path |
+| `tools/deploy/tests/test_engine_switches.py` (and the switch cases in `test_deploy_sh_image_mode.py`) | the allowed names and values match the Swift code; refusals; the approval link; a requested, missing or left-over switch against a fake `gcloud`; the workflow passes the inputs only as environment variables |
 | `ConditionsTilesFoundationTests.testRemoteConfigRefreshLogLine` (Swift) | the `[remote-config]` line: outcome, status and counts only |
 | `tools/deploy/tests/test_ops_status.py` | execution classification (real, dry-run, unknown), the gate (latch, failed, stale, dry-run only, unknown args, newer failure), `[remote-config]` filtering, read-only calls, no identity in the output, the RTDB read only when asked, and the pinned latch key and control node |
 | `jobs/brain-orchestrator/tests/test_deploy_switches_wif.py` | the whole `deploy-job.sh` against a fake `gcloud`/`docker`: no IAM or scheduler writes, the env carried exactly, prebuilt, build and carried image, refusals, a non-PAUSED scheduler fails, the default path unchanged |

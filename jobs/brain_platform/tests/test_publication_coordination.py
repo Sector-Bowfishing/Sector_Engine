@@ -260,14 +260,106 @@ def test_reconcile_memory_does_not_grow_with_the_number_of_stored_artifacts():
     assert peak < 15_000_000, f"peak {peak} bytes for 60 MB of stored artifacts"
 
 
-@pytest.mark.parametrize("bad", [7, True, ["executionId"], "executionId", [1], "abc"])
-def test_a_non_object_lineage_is_handled_exactly_where_matching_reaches_it(bad):
+NEW_RUN = "55555555-5555-4555-8555-555555555555"
+
+
+def put_bad(r, aid, lineage_changes=None, drop=()):
+    """Store one malformed artifact at the canonical location of `aid` (it sorts before the good one, so matching always reaches it first)."""
+    from sector_brain_platform.publisher.canonical import canonical_bytes
+    doc = wind_artifact(n=9)
+    doc["lineage"].update({"artifactId": aid, **(lineage_changes or {})})
+    for f in drop:
+        del doc["lineage"][f]
+    r.store.put(artifact_location("wind", aid), canonical_bytes(doc))
+
+
+AID = "00000000-0000-4000-8000-000000000000"
+
+
+@pytest.mark.parametrize("doc", [{"lineage": 7}, {"lineage": True}, {"lineage": ["executionId"]}, {"lineage": "executionId"}, ["lineage"], 7, None])
+def test_an_artifact_with_no_readable_lineage_is_passed_over_and_stops_nothing(doc):
     r, co, _ = scripted_stack()
+    r.store.put(artifact_location("wind", AID), json.dumps(doc).encode())
     lin = json.loads(r.store.get(write(r, n=1).location))["lineage"]
-    r.store.put("artifacts/wind/zzz/artifact.json", json.dumps({"lineage": bad}).encode())
-    assert len(co.reconcile([ex(lin["executionId"])])["collected"]) == 1                        # the good artifact sorts first: the bad one is never reached
-    with pytest.raises(AttributeError):
-        co.reconcile([ex("55555555-5555-4555-8555-555555555555")])
+    out = co.reconcile([ex(NEW_RUN, start=T0 + dt.timedelta(days=3)), ex(lin["executionId"])])
+    assert out["missing"] == [{"brainId": "wind", "runId": NEW_RUN}]                             # recorded as a run with no artifact, never as published
+    assert len(out["collected"]) == 1 and co.ledger.get(out["collected"][0])["artifact"]["state"] == "COLLECTED"
+
+
+@pytest.mark.parametrize("changes, drop", [
+    ({"artifactId": "not-an-id"}, ()),                                                          # malformed id
+    ({"artifactId": "11111111-1111-4111-8111-111111111111"}, ()),                               # stored somewhere other than its own location
+    ({"artifactSchema": "Not A Schema"}, ()),
+    ({}, ("artifactId",)),
+    ({}, ("artifactSchema",)),
+])
+def test_one_artifact_with_an_invalid_reference_is_recorded_and_the_rest_still_publish(changes, drop):
+    r, co, sc = scripted_stack(LiveResult.PUBLISHED)
+    put_bad(r, AID, {"executionId": NEW_RUN, **changes}, drop)
+    lin = json.loads(r.store.get(write(r, n=1).location))["lineage"]
+    runs = [ex(NEW_RUN), ex(lin["executionId"])]
+    out = co.reconcile(runs)
+    for key in out["collected"]:
+        co.evaluate_shadow(key)
+        co.request_publication(key)
+    bad, = co.ledger.for_run("wind", NEW_RUN)
+    assert bad["artifact"]["state"] == "INVALID" and bad["artifact"]["problems"] == ["ARTIFACT_REF_INVALID"]
+    assert bad["publication"]["outcome"] == "NOT_REQUESTED" and bad["publication"]["reason"] == "ARTIFACT_REFERENCE_INVALID"
+    good, = co.ledger.for_run("wind", lin["executionId"])
+    assert good["publication"]["outcome"] == "PUBLISHED" and sc.calls == 1                       # only the good artifact ever reached the Publisher
+    assert {"runId": NEW_RUN, "artifactId": bad["artifact"]["artifactId"], "reason": "ARTIFACT_REFERENCE_INVALID"} in co.summary()["brains"]["wind"]["problems"]
+    assert co.reconcile(runs)["alreadyKnown"] == 2                                               # settled: not looked at again next cycle
+
+
+def raw(changes=None, drop=(), **top):
+    doc = wind_artifact(n=9)
+    doc["lineage"].update({"artifactId": AID, "executionId": NEW_RUN, **(changes or {})})
+    for f in drop:
+        del doc["lineage"][f]
+    return json.dumps({**doc, **top}, sort_keys=True, separators=(",", ":")).encode()
+
+
+BAD_DOCUMENTS = {
+    "no generatedAt": raw(drop=("generatedAt",)), "null generatedAt": raw({"generatedAt": None}), "int generatedAt": raw({"generatedAt": 7}), "list generatedAt": raw({"generatedAt": ["x"]}),
+    "list executionId": raw({"executionId": ["x"]}), "object executionId": raw({"executionId": {"a": 1}}), "int executionId": raw({"executionId": 7}), "no executionId": raw(drop=("executionId",)),
+    "malformed executionId": raw({"executionId": "run-1"}), "NaN": raw(pad=float("nan")), "lone surrogate": raw(pad="\ud800"), "deeply nested": b'{"lineage":' + b"[" * 200_000 + b"]" * 200_000 + b"}",
+    "not JSON": b"{", "not UTF-8": b"\xff\xfe\xfa", "empty": b"", "list lineage": b'{"lineage":["x"]}', "malformed id": raw({"artifactId": "nope"}), "no schema": raw(drop=("artifactSchema",)),
+    "object id": raw({"artifactId": {"a.b/c": 1}}), "NaN id": raw({"artifactId": float("nan")}), "nested id": raw({"artifactId": [[[["x"]]]]}), "long id": raw({"artifactId": "x" * 5000}),
+}
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+@pytest.mark.parametrize("name", list(BAD_DOCUMENTS))
+def test_the_whole_stage_survives_one_malformed_artifact_on_every_cycle(name, dry_run, tmp_path):
+    """Through run_stage, over the same persisted ledger, with a new good artifact each cycle: every good run is collected whatever sits beside it."""
+    from sector_brain_platform import DryRunStore
+    from sector_brain_platform.publication_stage import run_stage
+    r, _, _ = scripted_stack()
+    shadow, _, _ = make(store=r.store)
+    r.store.put(artifact_location("wind", AID), BAD_DOCUMENTS[name])
+    runs, ledger = [ex(NEW_RUN)], str(tmp_path / "ledger.json")
+    for n in (1, 2, 3):
+        good = json.loads(r.store.get(write(r, n=n, minutes=n).location))["lineage"]["executionId"]
+        runs.append(ex(good))
+        out = run_stage(store=r.store, ledger_path=ledger, executions=runs, shadow=shadow, clock=clock, dry_run=dry_run)
+        json.dumps(out, sort_keys=True)                                                         # --emit-publication-state writes exactly this
+        assert out["summary"]["brains"]["wind"]["produced"] >= n and good in out["outputChanged"]
+        assert out["summary"]["brains"]["wind"]["published"] == 0
+        # the Orchestrator writes the summary outside the stage's own try, so it must always be writable
+        DryRunStore(brain_id="brain-platform").update({"control/orchestrator": {"publication": {"summary": out["summary"]}}})
+
+
+@pytest.mark.parametrize("bad", [7, ["x"], {"a": 1}, None, "nope"])
+def test_a_malformed_artifact_never_hides_another_run_that_produced_nothing(bad):
+    """Both runs share a time window: the bad artifact belongs to one of them and must not stand in for the other, in any cycle."""
+    r, co, _ = scripted_stack()
+    other = "66666666-6666-4666-8666-666666666666"
+    r.store.put(artifact_location("wind", AID), raw({"artifactId": bad}))
+    for cycle in range(3):
+        out = co.reconcile([ex(NEW_RUN), ex(other)])
+        assert [m["runId"] for m in out["missing"]] == [other] and len(out["collected"]) == (1 if cycle == 0 else 0)
+    rec, = co.ledger.for_run("wind", other)
+    assert rec["artifact"]["state"] == "MISSING" and co.summary()["brains"]["wind"]["missingArtifacts"] == 1
 
 
 def test_shadowing_a_backlog_keeps_no_plans_so_memory_stays_flat():

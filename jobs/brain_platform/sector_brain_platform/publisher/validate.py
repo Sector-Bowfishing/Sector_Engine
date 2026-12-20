@@ -35,6 +35,14 @@ def parse_time(s) -> dt.datetime | None:
         return None
 
 
+_EPOCH = dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc)
+
+
+def head_order(head: dict) -> tuple:
+    """Sort key for baseline heads, newest last. evaluatedAt has whole seconds and publish ids are random, so within one second the artifacts' generation times decide."""
+    return head.get("evaluatedAt", ""), parse_time(head.get("generatedAt")) or _EPOCH, head["publishId"]
+
+
 def _one(code, detail, path=None):
     raise Rejected([Violation(code, detail, path)])
 
