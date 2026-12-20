@@ -19,5 +19,11 @@ The report prints one `WARNING:` line when at least three real cycles succeeded 
 - It can't see Pulse, so it can't say why. It points at Pulse first because that was the cause this time.
 - It can be wrong when no Brain had anything new to publish for three hours, or when automatic work is paused on purpose.
 - No warning is not proof of health: it is silent when the executions or the Publisher's log can't be read (the report says so on their own lines), or when that log was cut off before any run was found.
+- It misses a partial stop. Any Publisher run resets the count, so one Brain can stop while another keeps publishing, or one stuck request can keep starting the Publisher every hour.
+- It can show briefly while the Publisher run that ends a quiet spell has started but not logged yet. Eight or more recent manual or dry runs can push the real cycles off the list and hide it.
 - The deploy gate does not use it. Whether a quiet Publisher should block a deploy is a separate decision.
 - Tested with made-up answers. The workflow can't run from a branch, so the first real run is from main.
+
+## Review
+A separate agent reviewed bfbcecfe: CLEAN, two low findings and two nits. The partial-stop, brief false alarm and manual-run limits above come from it. Left as is: an error in the new check would
+also replace the Publisher's own summary line with "log not understood", which needs a timestamp Google does not send.
