@@ -40,7 +40,7 @@ def test_window_cannot_reach_h2():
     assert R.T1.year == 2026 and R.T1.month == 1 and max(R.BUOY_YEARS) == max(R.FIXED_YEARS) == 2025
     with pytest.raises(ValueError):
         R.parse("", 2026, 1)
-    assert R.HOSTS == {"www.ndbc.noaa.gov", "www.ngdc.noaa.gov"}
+    assert R.HOSTS == {"www.ndbc.noaa.gov", "www.soest.hawaii.edu"}
     for u in ("https://waterservices.usgs.gov/nwis/iv", "http://www.ndbc.noaa.gov/x"):
         with pytest.raises(PermissionError):
             R.get(u)

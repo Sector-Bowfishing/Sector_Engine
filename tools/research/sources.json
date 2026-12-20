@@ -121,11 +121,11 @@
    "registeredBy": "reviewed in repository"
   },
   {
-   "id": "noaa-gshhg",
+   "id": "soest-gshhg",
    "hosts": [
-    "www.ngdc.noaa.gov"
+    "www.soest.hawaii.edu"
    ],
-   "license": "LGPL (GSHHG shoreline database, Wessel and Smith)",
+   "license": "LGPL (GSHHG shoreline database, Wessel and Smith; the authors' copy at the University of Hawaii)",
    "purpose": "full-resolution shoreline for open-water distance at buoys and shore stations",
    "rationale": "real-water check of Wind's bank answers (WIND-VAL-001); the Sector lake outlines do not cover bays and sounds",
    "adapter": "file",

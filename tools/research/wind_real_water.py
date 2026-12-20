@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Do "hardest hit" and "out of the wind" hold on real water? (research only; public NDBC files and NOAA shoreline, no key, no database)
+"""Do "hardest hit" and "out of the wind" hold on real water? (research only; public NDBC files and the GSHHG shoreline, no key, no database)
 
-Plan and pass marks: docs/brains/wind/real-water-2026-12-19/PLAN.md (protocol WIND-RW-2026-12-19; its sha256 is checked first).
+Plan and pass marks: docs/brains/wind/real-water-2026-12-19/PLAN-2.md (protocol WIND-RW2-2026-12-19; its sha256 is checked first).
 Geometry and formulas come unchanged from wind_shelter_robustness and wind_pounded_banks.
   python3 tools/research/wind_real_water.py anchor --plan-sha256 S              # opens the run ledger, prints the text for Sector_Ops #51
   python3 tools/research/wind_real_water.py fetch  --plan-sha256 S --data DIR   # downloads only; computes nothing
@@ -17,10 +17,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wind_shelter_robustness as W
 from wind_pounded_banks import small_lake                                  # Ozeren and Wren 2009, the approved small-lake formula
 
-PROTOCOL, RESULT_STEPS = "WIND-RW-2026-12-19", frozenset({"score"})
-PLAN = os.path.join(W.ROOT, "docs/brains/wind/real-water-2026-12-19/PLAN.md")
-NDBC, SHORE = "https://www.ndbc.noaa.gov", "https://www.ngdc.noaa.gov/mgg/shorelines/data/gshhg/latest/gshhg-shp-2.3.7.zip"
-HOSTS, CAP_BYTES, GAP_S = {"www.ndbc.noaa.gov", "www.ngdc.noaa.gov"}, 1_500_000_000, 0.5
+PROTOCOL, RESULT_STEPS = "WIND-RW2-2026-12-19", frozenset({"score"})
+PLAN = os.path.join(W.ROOT, "docs/brains/wind/real-water-2026-12-19/PLAN-2.md")
+NDBC, SHORE = "https://www.ndbc.noaa.gov", "https://www.soest.hawaii.edu/pwessel/gshhg/gshhg-shp-2.3.7.zip"
+HOSTS, CAP_BYTES, GAP_S = {"www.ndbc.noaa.gov", "www.soest.hawaii.edu"}, 1_500_000_000, 0.5
 BUOY_YEARS, FIXED_YEARS = range(2015, 2026), range(2021, 2026)
 T0, T1 = datetime(2015, 1, 1, tzinfo=timezone.utc), datetime(2026, 1, 1, tzinfo=timezone.utc)   # H2 starts 2026-10-07: unreachable
 NH = int((T1 - T0).total_seconds() // 3600)
