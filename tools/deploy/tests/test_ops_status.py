@@ -282,25 +282,42 @@ def test_publisher_job_name_matches_the_orchestrator():
 
 
 def test_report_names_failed_publisher_runs_and_the_streak():
-    lines, _ = publisher(page(end("p4", "2026-11-10T06:56:00.5Z", "Container called exit(1)."),
-                              end("p3", "2026-11-10T05:56:00Z", "Container terminated on signal 9."),
-                              end("p2", "2026-11-10T04:56:00Z"), end("p1", "2026-11-10T03:56:00Z", "Container called exit(1).")))
-    assert lines == ["brain-publisher: 4 finished in the last 24 h, 3 failed; the newest 2 failed in a row (2026-11-10T06:56:00Z)",
-                     "  p4 failed at 2026-11-10T06:56:00Z: exit code 1", "  p3 failed at 2026-11-10T05:56:00Z: container terminated on signal 9",
+    lines, fake = publisher(page(end("p4", "2026-11-10T06:56:00.123456789Z", "Container called exit(1)."),
+                                 end("p3", "2026-11-10T05:56:01Z", "Container terminated on signal 9."),
+                                 end("p3", "2026-11-10T05:56:00Z", "Memory limit of 1024 MiB exceeded with 1031 MiB used. Consider a@b.com"),
+                                 end("p2", "2026-11-10T04:56:00Z"), end("p1", "2026-11-10T03:56:00Z", "Container called exit(1).")))
+    assert lines == ["brain-publisher: 4 runs in the last 24 h of its log: 1 exited 0, 3 failed, 0 unclear; the newest 2 failed in a row (2026-11-10T06:56:00Z)."
+                     " Exit 0 does not prove that anything was published",
+                     "  p4 failed at 2026-11-10T06:56:00Z: exit code 1",
+                     "  p3 failed at 2026-11-10T05:56:01Z: container terminated on signal 9; memory limit of 1024 MiB exceeded with 1031 MiB used",
                      "  p1 failed at 2026-11-10T03:56:00Z: exit code 1"]
-    assert publisher(page(end("p1", "2026-11-10T06:56:00Z")))[0] == ["brain-publisher: 1 finished in the last 24 h, 0 failed; the newest succeeded (2026-11-10T06:56:00Z)"]
+    body = next(b for u, b in fake.calls if "entries:list" in u)
+    assert body["orderBy"] == "timestamp desc" and 'resource.type="cloud_run_job"' in body["filter"]
 
 
-def test_a_retry_that_succeeded_is_a_success_in_any_order():
-    bad, good = end("p1", "2026-11-10T06:56:00Z", "Container called exit(1)."), end("p1", "2026-11-10T06:57:00.123456Z")
+def test_only_five_failed_publisher_runs_are_listed():
+    lines, _ = publisher(page(*(end(f"p{i}", f"2026-11-10T0{i}:00:00Z", "Container called exit(1).") for i in range(7))))
+    assert len(lines) == 7 and lines[1].startswith("  p6 ") and lines[-1] == "  2 older failed runs not listed"
+
+
+def test_a_failure_line_is_never_undone_by_an_exit_0():
+    bad, good = end("p1", "2026-11-10T06:56:00Z", "Terminating task because it has reached the maximum timeout of 1200 seconds."), end("p1", "2026-11-10T06:57:00Z")
     for order in ((bad, good), (good, bad)):
-        assert "1 finished in the last 24 h, 0 failed" in publisher(page(*order))[0][0]
+        lines = publisher(page(*order))[0]
+        assert "0 exited 0, 1 failed" in lines[0] and lines[1].endswith(": timeout")
+
+
+def test_a_newer_unrecognised_run_is_not_hidden_by_an_older_exit_0():
+    for text in ("Container failed to start", "Container called exit(-1)."):
+        line = publisher(page(end("p2", "2026-11-10T06:56:00Z", text), end("p1", "2026-11-10T05:56:00Z")))[0][0]
+        assert "1 exited 0, 0 failed, 1 unclear; the newest has no end this check recognises" in line
+    line = publisher(page(end("p1", "2026-11-10T05:56:00Z")))[0][0]
+    assert "the newest exited 0" in line and "succeeded" not in line
 
 
 def test_an_empty_unreadable_or_odd_publisher_log_is_never_a_success():
-    odd = [end("p1", "2026-11-10T06:56:00Z", "new wording user@example.com"), end("a@b.com", "2026-11-10T06:56:00Z"), end("p1", "bad time"), {}]
-    for answer in (page(), page(*odd)):
-        assert publisher(answer)[0] == ["brain-publisher: no finished run found in the last 24 h of its log (this does not prove that none ran)"]
+    for answer in (page(), page(end("a@b.com", "2026-11-10T06:56:00Z"), end("p1", "bad time"), {})):
+        assert publisher(answer)[0] == ["brain-publisher: no run found in the last 24 h of its log (this does not prove that none ran)"]
     assert publisher((403, b""))[0] == ["brain-publisher: log not readable (HTTP 403)"]
     for doc in ([1], {"entries": 4}, {"entries": [None]}, {"entries": [{"labels": "x"}]}):
         assert publisher((200, json.dumps(doc).encode()))[0][0].startswith("brain-publisher: log not understood (")
@@ -308,7 +325,7 @@ def test_an_empty_unreadable_or_odd_publisher_log_is_never_a_success():
 
 def test_publisher_log_pages_are_followed_and_a_cut_is_said():
     lines, fake = publisher(page(token="t1"), page(end("p1", "2026-11-10T06:56:00Z")))
-    assert lines[0].endswith("the newest succeeded (2026-11-10T06:56:00Z)")
+    assert "the newest exited 0 (2026-11-10T06:56:00Z)" in lines[0]
     assert [b.get("pageToken") for u, b in fake.calls if "entries:list" in u] == [None, "t1"]
     lines, fake = publisher(page(token="more"))
     assert "does not prove" in lines[0] and "not read to its end" in lines[0]

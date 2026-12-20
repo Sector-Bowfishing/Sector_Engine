@@ -50,7 +50,7 @@ FAIL_SHAPES = (
 # how one container run ended, in Cloud Run's own job log (run.googleapis.com/varlog/system)
 EXIT_LINE = re.compile(r"\bContainer called exit\((\d{1,3})\)")
 PUBLISHER_HOURS = 24
-LOG_PAGES = 5
+LOG_PAGES = 3                                                  # bounded: the report runs before the gate in the same step
 BRAIN_FAILED = re.compile(r"^✗ ([a-z0-9-]{1,40}) \[([A-Z_]{1,30})\]")
 EXC_FRAME = re.compile(r'File "[^"\n]*?([A-Za-z0-9_]{1,60}\.py)", line (\d{1,6}), in ([A-Za-z0-9_<>]{1,60})')
 EXC_CLASS = re.compile(r"(?:[A-Za-z_][A-Za-z0-9_]*\.)*([A-Z][A-Za-z]{0,58}(?:Error|Exception|Timeout|Disconnected|Exit|Interrupt|Iteration))(?=:|$)")
@@ -234,32 +234,41 @@ def profile_rows(texts: list[str]) -> list[str]:
     return out
 
 
-def job_ends(entries: list[dict]) -> list[tuple[str, str, str]]:
-    """Platform log entries of one job -> (execution, time, "" or why it failed), newest first. The newest recognised entry of an execution
-    decides it, so a retry that succeeded is a success. Anything unrecognised is left out, never counted as a success."""
-    ends: dict[str, tuple[str, str]] = {}
+def job_ends(entries: list[dict]) -> list[tuple[str, str, list[str] | None]]:
+    """Platform log entries of one job -> (execution, time of its newest entry, reasons), newest first. reasons: [] = only exit 0 seen; a list
+    = every failure seen (one is enough, whatever follows it: the job has no retries); None = nothing recognised, never read as a success."""
+    seen: dict[str, dict] = {}
     for e in entries:
         name = str((e.get("labels") or {}).get("run.googleapis.com/execution_name") or "")
         at, text = e.get("timestamp"), str(e.get("textPayload") or "")
         if _ts(at) is None or not re.fullmatch(r"[a-z0-9-]{1,80}", name):
             continue
+        row = seen.setdefault(name, {"at": at, "exit0": False, "why": []})
+        if _ts(at) > _ts(row["at"]):
+            row["at"] = at
         m = EXIT_LINE.search(text)
-        why = ("" if int(m.group(1)) == 0 else f"exit code {int(m.group(1))}") if m else next(iter(_shapes(text, FAIL_SHAPES)), None)
-        if why is not None and (name not in ends or _ts(at) > _ts(ends[name][0])):
-            ends[name] = (at, why)
-    return sorted(((n, at, why) for n, (at, why) in ends.items()), key=lambda r: _ts(r[1]), reverse=True)
+        if m and int(m.group(1)) == 0:
+            row["exit0"] = True
+        row["why"] += ([f"exit code {int(m.group(1))}"] if m and int(m.group(1)) else []) + _shapes(text, FAIL_SHAPES)
+    rows = [(n, r["at"], list(dict.fromkeys(r["why"])) if r["why"] else [] if r["exit0"] else None) for n, r in seen.items()]
+    return sorted(rows, key=lambda r: _ts(r[1]), reverse=True)
 
 
-def publisher_lines(ends: list[tuple[str, str, str]], complete: bool) -> list[str]:
-    """The Publisher's failed runs. The watchdog trips on publication records, and a run that fails before it writes one leaves none."""
+def publisher_lines(ends: list[tuple[str, str, list[str] | None]], complete: bool) -> list[str]:
+    """The Publisher's failed runs. A run that fails before it writes a publication record leaves the watchdog nothing to judge. Exit 0 is only
+    that: the job also exits 0 when it held or refused everything."""
     partial = "" if complete else "; the log was not read to its end, so there may be more"
     if not ends:
-        return [f"no finished run found in the last {PUBLISHER_HOURS} h of its log (this does not prove that none ran){partial}"]
+        return [f"no run found in the last {PUBLISHER_HOURS} h of its log (this does not prove that none ran){partial}"]
     failed = [r for r in ends if r[2]]
+    unclear = sum(r[2] is None for r in ends)
+    newest = ends[0][2]
     streak = next((i for i, r in enumerate(ends) if not r[2]), len(ends))
-    last = f"the newest {streak} failed in a row" if streak > 1 else "the newest failed" if streak else "the newest succeeded"
-    return [f"{len(ends)} finished in the last {PUBLISHER_HOURS} h, {len(failed)} failed; {last} ({str(ends[0][1])[:19]}Z){partial}",
-            *(f"  {n} failed at {str(at)[:19]}Z: {why}" for n, at, why in failed[:5]),
+    last = ("the newest has no end this check recognises" if newest is None else f"the newest {streak} failed in a row" if streak > 1
+            else "the newest failed" if streak else "the newest exited 0")
+    return [f"{len(ends)} runs in the last {PUBLISHER_HOURS} h of its log: {len(ends) - len(failed) - unclear} exited 0, {len(failed)} failed, {unclear} unclear; "
+            f"{last} ({str(ends[0][1])[:19]}Z). Exit 0 does not prove that anything was published{partial}",
+            *(f"  {n} failed at {str(at)[:19]}Z: {'; '.join(why)}" for n, at, why in failed[:5]),
             *([f"  {len(failed) - 5} older failed runs not listed"] if len(failed) > 5 else [])]
 
 
