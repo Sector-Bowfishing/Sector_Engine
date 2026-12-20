@@ -30,6 +30,7 @@ import urllib.request
 PROJECT = os.environ.get("OPS_STATUS_PROJECT", "sector-9393c")
 REGION = os.environ.get("OPS_STATUS_REGION", "us-central1")
 JOB = "brain-orchestrator"
+PUBLISHER_JOB = "brain-publisher"                              # orchestrate.PUBLISHER_JOB (pinned by a test)
 SERVICE = "sector-engine"
 BUCKET = os.environ.get("PUBLICATION_ARTIFACT_BUCKET", "sector-9393c-brain-artifacts")
 LATCH_KEY = "exports/orchestrator/watchdog/halt.json"          # sector_brain_platform.cycle_watchdog.LATCH_KEY (pinned by a test)
@@ -46,6 +47,10 @@ FAIL_SHAPES = (
     (re.compile(r"\bexit(?:ed with)?(?: status| code)[:( ]+([1-9]\d{0,2})\b"), "container exit code {0}"),
     (re.compile(r"\b(?:maximum|configured) timeout\b"), "timeout"),
 )
+# how one container run ended, in Cloud Run's own job log (run.googleapis.com/varlog/system)
+EXIT_LINE = re.compile(r"\bContainer called exit\((\d{1,3})\)")
+PUBLISHER_HOURS = 24
+LOG_PAGES = 5
 BRAIN_FAILED = re.compile(r"^✗ ([a-z0-9-]{1,40}) \[([A-Z_]{1,30})\]")
 EXC_FRAME = re.compile(r'File "[^"\n]*?([A-Za-z0-9_]{1,60}\.py)", line (\d{1,6}), in ([A-Za-z0-9_<>]{1,60})')
 EXC_CLASS = re.compile(r"(?:[A-Za-z_][A-Za-z0-9_]*\.)*([A-Z][A-Za-z]{0,58}(?:Error|Exception|Timeout|Disconnected|Exit|Interrupt|Iteration))(?=:|$)")
@@ -229,6 +234,35 @@ def profile_rows(texts: list[str]) -> list[str]:
     return out
 
 
+def job_ends(entries: list[dict]) -> list[tuple[str, str, str]]:
+    """Platform log entries of one job -> (execution, time, "" or why it failed), newest first. The newest recognised entry of an execution
+    decides it, so a retry that succeeded is a success. Anything unrecognised is left out, never counted as a success."""
+    ends: dict[str, tuple[str, str]] = {}
+    for e in entries:
+        name = str((e.get("labels") or {}).get("run.googleapis.com/execution_name") or "")
+        at, text = e.get("timestamp"), str(e.get("textPayload") or "")
+        if _ts(at) is None or not re.fullmatch(r"[a-z0-9-]{1,80}", name):
+            continue
+        m = EXIT_LINE.search(text)
+        why = ("" if int(m.group(1)) == 0 else f"exit code {int(m.group(1))}") if m else next(iter(_shapes(text, FAIL_SHAPES)), None)
+        if why is not None and (name not in ends or _ts(at) > _ts(ends[name][0])):
+            ends[name] = (at, why)
+    return sorted(((n, at, why) for n, (at, why) in ends.items()), key=lambda r: _ts(r[1]), reverse=True)
+
+
+def publisher_lines(ends: list[tuple[str, str, str]], complete: bool) -> list[str]:
+    """The Publisher's failed runs. The watchdog trips on publication records, and a run that fails before it writes one leaves none."""
+    partial = "" if complete else "; the log was not read to its end, so there may be more"
+    if not ends:
+        return [f"no finished run found in the last {PUBLISHER_HOURS} h of its log (this does not prove that none ran){partial}"]
+    failed = [r for r in ends if r[2]]
+    streak = next((i for i, r in enumerate(ends) if not r[2]), len(ends))
+    last = f"the newest {streak} failed in a row" if streak > 1 else "the newest failed" if streak else "the newest succeeded"
+    return [f"{len(ends)} finished in the last {PUBLISHER_HOURS} h, {len(failed)} failed; {last} ({str(ends[0][1])[:19]}Z){partial}",
+            *(f"  {n} failed at {str(at)[:19]}Z: {why}" for n, at, why in failed[:5]),
+            *([f"  {len(failed) - 5} older failed runs not listed"] if len(failed) > 5 else [])]
+
+
 # ---- reads ---------------------------------------------------------------------------------------------------------------------------
 
 def read_executions(fetch, n: int) -> list[dict]:
@@ -322,6 +356,23 @@ def read_remote_config_log(fetch) -> list[str]:
     return remote_config_lines((_get_json(fetch, "https://logging.googleapis.com/v2/entries:list", body) or {}).get("entries"))
 
 
+def read_publisher(fetch, now: dt.datetime) -> list[str]:
+    """From the log, not the job's executions: the status account may read every log but only brain-orchestrator's executions."""
+    since = (now - dt.timedelta(hours=PUBLISHER_HOURS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    body = {"resourceNames": [f"projects/{PROJECT}"], "orderBy": "timestamp desc", "pageSize": 200,
+            "filter": f'resource.type="cloud_run_job" AND resource.labels.job_name="{PUBLISHER_JOB}" '
+                      f'AND logName="projects/{PROJECT}/logs/run.googleapis.com%2Fvarlog%2Fsystem" AND timestamp>="{since}"'}
+    entries: list[dict] = []
+    token = None
+    for _ in range(LOG_PAGES):                                  # Logging may answer an empty page with a token while it is still searching
+        doc = _get_json(fetch, "https://logging.googleapis.com/v2/entries:list", {**body, **({"pageToken": token} if token else {})}) or {}
+        entries += doc.get("entries") or []
+        token = doc.get("nextPageToken")
+        if not token:
+            break
+    return publisher_lines(job_ends(entries), complete=not token)
+
+
 def read_control(fetch) -> str:
     d = _get_json(fetch, f"{RTDB}/{CONTROL_NODE}.json")
     if not isinstance(d, dict):
@@ -386,6 +437,15 @@ def main(argv=None, fetch=None, now=None, out=print) -> int:
 
     out(f"scheduler {JOB}: {_try('scheduler', lambda: read_scheduler(fetch))}")
     out(f"Engine serving revision: {_try('engine', lambda: read_engine(fetch))}")
+    try:
+        first, *more = read_publisher(fetch, now)
+    except Unreadable as e:
+        first, more = f"log not readable ({e})", []
+    except Exception as e:                                      # noqa: BLE001 - an extra line must never stop the report, or the gate run after it
+        first, more = f"log not understood ({type(e).__name__})", []
+    out(f"{PUBLISHER_JOB}: {first}")
+    for line in more:
+        out(line)
     if a.rtdb:
         out(f"execution control: {_try('control', lambda: read_control(fetch))}")
     else:

@@ -153,7 +153,9 @@ def test_report_without_rtdb_does_not_touch_the_database():
     fake = Fake(routes([ex("real1", "2026-11-10T05:50:00Z")]))
     code, text = run(["report"], fake)
     assert code == 0 and "execution control: not read" in text
-    assert not any("firebaseio.com" in url or "entries:list" in url for url, _ in fake.calls)
+    assert not any("firebaseio.com" in url for url, _ in fake.calls)
+    logs = [body["filter"] for url, body in fake.calls if "entries:list" in url]         # only the Publisher's own platform log
+    assert len(logs) == 1 and 'job_name="brain-publisher"' in logs[0] and "varlog%2Fsystem" in logs[0] and 'timestamp>="2026-11-09T07:00:00Z"' in logs[0]
 
 
 def test_missing_token_refuses(monkeypatch):
@@ -250,3 +252,70 @@ def test_unreadable_reasons_never_break_the_report_and_the_gate_reads_none():
     assert run(["gate"], fake)[0] == 1
     assert not any("entries:list" in u or "/executions/bad1" in u for u, _ in fake.calls)
     assert "no recognised reason" in run(["report"], Fake(failed_routes({}, [])))[1]
+
+
+def end(name, at, text="Container called exit(0)."):
+    return {"timestamp": at, "textPayload": text, "labels": {"run.googleapis.com/execution_name": name}}
+
+
+def publisher(*pages):
+    """The report's Publisher part for these log pages (each a whole answer)."""
+    class Paged(Fake):
+        def __call__(self, url, body=None):
+            if "entries:list" not in url:
+                return super().__call__(url, body)
+            self.calls.append((url, body))
+            return pages[min(sum("entries:list" in u for u, _ in self.calls), len(pages)) - 1]
+    fake = Paged(routes([ex("real1", "2026-11-10T05:50:00Z")]))
+    code, text = run(["report"], fake)
+    assert code == 0 and "execution control: not read" in text                              # the report always goes on
+    return text[text.index("brain-publisher: "):text.index("execution control")].rstrip().split("\n"), fake
+
+
+def page(*entries, token=None):
+    return 200, json.dumps({"entries": list(entries), **({"nextPageToken": token} if token else {})}).encode()
+
+
+def test_publisher_job_name_matches_the_orchestrator():
+    with open(os.path.join(ROOT, "jobs", "brain-orchestrator", "orchestrate.py"), encoding="utf-8") as fh:
+        assert f'PUBLISHER_JOB = "{S.PUBLISHER_JOB}"' in fh.read()
+
+
+def test_report_names_failed_publisher_runs_and_the_streak():
+    lines, _ = publisher(page(end("p4", "2026-11-10T06:56:00.5Z", "Container called exit(1)."),
+                              end("p3", "2026-11-10T05:56:00Z", "Container terminated on signal 9."),
+                              end("p2", "2026-11-10T04:56:00Z"), end("p1", "2026-11-10T03:56:00Z", "Container called exit(1).")))
+    assert lines == ["brain-publisher: 4 finished in the last 24 h, 3 failed; the newest 2 failed in a row (2026-11-10T06:56:00Z)",
+                     "  p4 failed at 2026-11-10T06:56:00Z: exit code 1", "  p3 failed at 2026-11-10T05:56:00Z: container terminated on signal 9",
+                     "  p1 failed at 2026-11-10T03:56:00Z: exit code 1"]
+    assert publisher(page(end("p1", "2026-11-10T06:56:00Z")))[0] == ["brain-publisher: 1 finished in the last 24 h, 0 failed; the newest succeeded (2026-11-10T06:56:00Z)"]
+
+
+def test_a_retry_that_succeeded_is_a_success_in_any_order():
+    bad, good = end("p1", "2026-11-10T06:56:00Z", "Container called exit(1)."), end("p1", "2026-11-10T06:57:00.123456Z")
+    for order in ((bad, good), (good, bad)):
+        assert "1 finished in the last 24 h, 0 failed" in publisher(page(*order))[0][0]
+
+
+def test_an_empty_unreadable_or_odd_publisher_log_is_never_a_success():
+    odd = [end("p1", "2026-11-10T06:56:00Z", "new wording user@example.com"), end("a@b.com", "2026-11-10T06:56:00Z"), end("p1", "bad time"), {}]
+    for answer in (page(), page(*odd)):
+        assert publisher(answer)[0] == ["brain-publisher: no finished run found in the last 24 h of its log (this does not prove that none ran)"]
+    assert publisher((403, b""))[0] == ["brain-publisher: log not readable (HTTP 403)"]
+    for doc in ([1], {"entries": 4}, {"entries": [None]}, {"entries": [{"labels": "x"}]}):
+        assert publisher((200, json.dumps(doc).encode()))[0][0].startswith("brain-publisher: log not understood (")
+
+
+def test_publisher_log_pages_are_followed_and_a_cut_is_said():
+    lines, fake = publisher(page(token="t1"), page(end("p1", "2026-11-10T06:56:00Z")))
+    assert lines[0].endswith("the newest succeeded (2026-11-10T06:56:00Z)")
+    assert [b.get("pageToken") for u, b in fake.calls if "entries:list" in u] == [None, "t1"]
+    lines, fake = publisher(page(token="more"))
+    assert "does not prove" in lines[0] and "not read to its end" in lines[0]
+    assert sum("entries:list" in u for u, _ in fake.calls) == S.LOG_PAGES
+
+
+def test_the_gate_never_reads_the_publisher_log():
+    fake = Fake(routes([ex("real1", "2026-11-10T05:50:00Z")]))
+    code, text = run(["gate"], fake)
+    assert code == 0 and "brain-publisher" not in text and not any("entries:list" in u for u, _ in fake.calls)
