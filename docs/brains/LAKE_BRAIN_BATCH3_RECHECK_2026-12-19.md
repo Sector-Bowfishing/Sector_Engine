@@ -1,13 +1,24 @@
 # Lake Brain: batch 3 re-check of 21 lakes (2026-12-19, draft)
 
-**Status: draft for Michael's review. Nothing is accepted, bound or released.** The live Lake job, Pulse, the directory, scores and the customer list did not change.
+**Status: draft. Nothing is accepted, bound or released.** The live Lake job, Pulse, the directory, scores and the customer list did not change.
 It answers "Request for the Mac mini session" in `LAKE_BRAIN_BATCH3_DESK_REVIEW_2026-12-19.md`, under Owner approval 7787510262 (draft PRs of binding candidates).
+
+## Update 2026-12-21: Michael's answers
+Michael answered decisions 1 and 2 on 2026-12-21 (Sector_Ops #51 comment 7904478184). No lake is accepted; that still needs a Lake release he approves.
+- **The five Texas lakes, Lillinonah, Great Salt Lake and Pymatuning may be in batch 3.** No lake waits on that question now. Pymatuning is still held: its gauge needs a new reading.
+- **The 15 ft flag is accepted for Folsom and Oroville.** They have no draft record yet, so the table still has 12 records and lists them as held. Their records need the October research files, which are only on the
+  Mac mini. Folsom must use the public `Rev-USBR-Combined` series, never the confidential one. With both added, the table would have 14 records (308 reviewed lakes if all were accepted).
+- **The four Corps lakes now read the CWMS series the check read,** not Access2Water (Isabella, Lucky Peak, Tygart, Lake Darling). Access2Water is dropped from their level sources, so Isabella and Lucky Peak still have no
+  backup. Tygart's plan still takes one Corps limit (Top of Conservation) from Access2Water.
+- This table was edited without the research files, by running the builder's own functions on the committed records. Before the table is used, run `build_batch3_table.py --check` on the Mac mini.
+
+The rest of this page is the 2026-12-19 report, kept as written except where it says "answered" or "done".
 
 ## Result: 12 pass, 9 held
 
 If Michael accepts all 12, the reviewed set goes from 294 to **306**. Without the seven that wait for his answer it goes to **299**. The 324 step is not reached.
 
-| Passed | Newest level, ft (12-19) | Why | Waits on Michael's "may it be in batch 3?" |
+| Passed | Newest level, ft (12-19) | Why | Waited on Michael's "may it be in batch 3?" (answered yes 2026-12-21) |
 |---|---|---|---|
 | Upper Klamath OR | 4140.99 | All rules, on USGS 11507001 (62615, NAVD88). In full-pool range whether the directory's 4143.0 is read as NAVD88 (−2.2) or as the Reclamation datum (−4.2) | no |
 | Lake Darling ND | 1595.99 | All rules, with the NWS DARN8 backup dropped and the dam series as history | no |
@@ -40,7 +51,7 @@ If Michael accepts all 12, the reviewed set goes from 294 to **306**. Without th
 - 80 of 81 data requests worked; the Savage River companion series returned 404. R1–R5 for 19 lakes are earlier recorded results; only Upper Klamath and Mattamuskeet were run again, because their gauges are new.
 
 ## Three access notes
-- **Four Corps lakes would go live through a service this check did not read.** The draft records for Isabella, Lucky Peak, Tygart and Lake Darling use `a2w` (Access2Water, `water.usace.army.mil`) first, as the
+- **Four Corps lakes would go live through a service this check did not read (done 2026-12-21: they read CWMS).** As first written, the draft records for Isabella, Lucky Peak, Tygart and Lake Darling use `a2w` (Access2Water, `water.usace.army.mil`) first, as the
   batch 2 builder does. The same series ids were read here from the Corps' CWMS service instead. Access2Water was not contacted and its robots.txt is still unchecked. Isabella and Lucky Peak have no backup. Before
   acceptance, either check Access2Water or make the tested `cwms` series the first source.
 - **Corps robots.txt.** It allows `/cwms-data/` and disallows `/cwms-data/timeseries/` (with a final slash). The check used the documented query form `/cwms-data/timeseries?name=…`, which that line does not match. The live job uses the same form. The Corps could have meant both.
@@ -51,6 +62,6 @@ If Michael accepts all 12, the reviewed set goes from 294 to **306**. Without th
 - `jobs/lake-brain/data/proposed/bindings.batch3.draft.v1.json`: 12 draft records (`build_batch3_table.py`). No generator, release or runtime reads it, and there is no `accepted_batch3.json`.
 
 ## Decisions for Michael
-1. May the five Texas lakes, Lillinonah and Great Salt Lake be in batch 3? *Recommend yes.*
-2. Folsom and Oroville: accept the 15 ft flag, since history and live agree within 0.5 ft on the same days? *Recommend yes; it is the same seasonal effect as in November.*
-3. After that: accept the passing lakes. This adds them to the customer Lake level list, so it needs a Lake release he approves.
+1. May the five Texas lakes, Lillinonah and Great Salt Lake be in batch 3? *Recommend yes.* **Answered 2026-12-21: yes, and Pymatuning too.**
+2. Folsom and Oroville: accept the 15 ft flag, since history and live agree within 0.5 ft on the same days? *Recommend yes; it is the same seasonal effect as in November.* **Answered 2026-12-21: yes.**
+3. **Still open.** After that: accept the passing lakes. This adds them to the customer Lake level list, so it needs a Lake release he approves.

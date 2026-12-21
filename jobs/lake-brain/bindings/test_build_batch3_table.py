@@ -1,11 +1,16 @@
 """The batch 3 table is a draft: it matches its check file, it is readable by the generator, and nothing live can pick it up."""
 import csv
+import hashlib
 import importlib.util
 import json
 import os
+import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import build_batch3_table as B3  # noqa: E402
+
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 DATA = os.path.join(REPO, "jobs", "lake-brain", "data")
 GENERATOR = os.path.join(REPO, "scripts", "generate-lake-bindings.py")
@@ -56,6 +61,23 @@ class Batch3Draft(unittest.TestCase):
         used = {(x["provider"], x["station"], x.get("series")) for r in bound for x in r["live"]}
         for k, r in self.recs.items():
             self.assertNotIn((r["live"][0]["provider"], r["live"][0]["station"], r["live"][0]["series"]), used, k)
+
+    def test_owner_has_answered_for_every_lake(self):
+        self.assertEqual({c["awaitingOwner"] for c in self.checks.values()}, {"False"})
+        self.assertEqual(self.doc["counts"]["awaitingOwner"], 0)
+        self.assertFalse(any(r["verification"]["batch3Check"]["awaitingOwner"] for r in self.recs.values()))
+
+    def test_every_live_source_is_one_the_check_could_read(self):
+        """Access2Water was never contacted by the check, so no record may read a level from it."""
+        self.assertEqual([k for k, r in self.recs.items() if any(x["provider"] == "a2w" for x in r["live"])], [])
+        for k, office in B3.CWMS_CHECKED.items():
+            r, top = self.recs[k], self.recs[k]["live"][0]
+            self.assertEqual((top["provider"], top["station"], r["provider"], r["station"], r["series"]), ("cwms", office, "cwms", office, top["series"]), k)
+            self.assertEqual({h["office"] for h in r["history"] if h["kind"] == "cwmsDaily"}, {office}, k)
+
+    def test_the_table_matches_its_check_file(self):
+        sha = hashlib.sha256(open(os.path.join(DATA, "batch3", "checks_2026-12-19.csv"), "rb").read()).hexdigest()
+        self.assertEqual(self.doc["inputs"]["checks_2026-12-19.csv"]["sha256"], sha)
 
     def test_records_have_the_runtime_shape_and_no_confidential_series(self):
         compact = generator().compact

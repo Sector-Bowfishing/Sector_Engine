@@ -48,12 +48,12 @@
    "sha256": "85264530d578dadcf74b5eeb8793f7f02dbd61c6a18a55485d5362c390f11d87"
   },
   "checks_2026-12-19.csv": {
-   "sha256": "8d2331ffb0bacf46e7fe3e9023b89712b5781e8f38c0c0b7db36a578c1f90a60"
+   "sha256": "fa0bf22021a83cd6b757f3ad897f5c0c04d171827e5de9aeabe4412e2034c138"
   }
  },
  "counts": {
   "records": 12,
-  "awaitingOwner": 7,
+  "awaitingOwner": 0,
   "held": {
    "Alamo|AZ": [
     "D1",
@@ -154,7 +154,7 @@
     "batch3Check": {
      "checkedAt": "2026-12-19",
      "outcome": "PASS",
-     "awaitingOwner": true,
+     "awaitingOwner": false,
      "value": 591.9,
      "observedAt": "2026-12-19T10:00Z",
      "median30": 592.18,
@@ -247,7 +247,7 @@
     "batch3Check": {
      "checkedAt": "2026-12-19",
      "outcome": "PASS",
-     "awaitingOwner": true,
+     "awaitingOwner": false,
      "value": 4190.7,
      "observedAt": "2026-12-19T09:45Z",
      "median30": 4190.5,
@@ -275,20 +275,20 @@
    "lakeId": "Isabella|CA",
    "status": "MACHINE_VERIFIED",
    "capability": "DIRECT_OPERATOR_POOL",
-   "provider": "a2w",
+   "provider": "cwms",
    "researchProvider": "a2w",
-   "station": "SPK:Lake Isabella",
+   "station": "SPK",
    "series": "Lake Isabella-Pool.Elev.Inst.1Hour.0.Calc-val",
    "live": [
     {
-     "provider": "a2w",
+     "provider": "cwms",
      "capability": "DIRECT_OPERATOR_POOL",
-     "station": "SPK:Lake Isabella",
+     "station": "SPK",
      "series": "Lake Isabella-Pool.Elev.Inst.1Hour.0.Calc-val",
      "cadenceMin": 60,
      "lagMin": 120,
      "datumOffsetFt": 0.0,
-     "note": "USACE Access2Water SPK:Lake Isabella (research probe)"
+     "note": "USACE CWMS SPK (unit=EN); was Access2Water SPK:Lake Isabella, which the check did not read [2026-12-19 batch 3 re-check (Sector_Ops #51 comment 7866415789)]"
     }
    ],
    "history": [
@@ -438,20 +438,20 @@
    "lakeId": "Lake Darling|ND",
    "status": "MACHINE_VERIFIED",
    "capability": "DIRECT_OPERATOR_POOL",
-   "provider": "a2w",
+   "provider": "cwms",
    "researchProvider": "a2w",
-   "station": "MVP:LakeDarling_Dam",
+   "station": "MVP",
    "series": "LakeDarling_Dam.Elev.Inst.~15Minutes.0.best-NGVD29",
    "live": [
     {
-     "provider": "a2w",
+     "provider": "cwms",
      "capability": "DIRECT_OPERATOR_POOL",
-     "station": "MVP:LakeDarling_Dam",
+     "station": "MVP",
      "series": "LakeDarling_Dam.Elev.Inst.~15Minutes.0.best-NGVD29",
      "cadenceMin": 60,
      "lagMin": 120,
      "datumOffsetFt": 0.0,
-     "note": "USACE Access2Water MVP:LakeDarling_Dam (research probe)"
+     "note": "USACE CWMS MVP (unit=EN); was Access2Water MVP:LakeDarling_Dam, which the check did not read [2026-12-19 batch 3 re-check (Sector_Ops #51 comment 7866415789)]"
     },
     {
      "provider": "cwms",
@@ -715,7 +715,7 @@
     "batch3Check": {
      "checkedAt": "2026-12-19",
      "outcome": "PASS",
-     "awaitingOwner": true,
+     "awaitingOwner": false,
      "value": 196.7,
      "observedAt": "2026-12-19T11:00Z",
      "median30": 196.88,
@@ -792,7 +792,7 @@
     "batch3Check": {
      "checkedAt": "2026-12-19",
      "outcome": "PASS",
-     "awaitingOwner": true,
+     "awaitingOwner": false,
      "value": 235.82,
      "observedAt": "2026-12-19T11:00Z",
      "median30": 235.91,
@@ -869,7 +869,7 @@
     "batch3Check": {
      "checkedAt": "2026-12-19",
      "outcome": "PASS",
-     "awaitingOwner": true,
+     "awaitingOwner": false,
      "value": 487.19,
      "observedAt": "2026-12-19T11:00Z",
      "median30": 487.34,
@@ -946,7 +946,7 @@
     "batch3Check": {
      "checkedAt": "2026-12-19",
      "outcome": "PASS",
-     "awaitingOwner": true,
+     "awaitingOwner": false,
      "value": 517.55,
      "observedAt": "2026-12-19T11:15Z",
      "median30": 517.61,
@@ -974,20 +974,20 @@
    "lakeId": "Lucky Peak Lake|ID",
    "status": "MACHINE_VERIFIED",
    "capability": "DIRECT_OPERATOR_POOL",
-   "provider": "a2w",
+   "provider": "cwms",
    "researchProvider": "a2w",
-   "station": "NWW:LUC",
+   "station": "NWDP",
    "series": "LUC.Elev-Forebay.Inst.~1Day.0.USBR-COMPUTED-REV",
    "live": [
     {
-     "provider": "a2w",
+     "provider": "cwms",
      "capability": "DIRECT_OPERATOR_POOL",
-     "station": "NWW:LUC",
+     "station": "NWDP",
      "series": "LUC.Elev-Forebay.Inst.~1Day.0.USBR-COMPUTED-REV",
      "cadenceMin": 1440,
-     "lagMin": 120,
+     "lagMin": 1440,
      "datumOffsetFt": 0.0,
-     "note": "USACE Access2Water NWW:LUC (research probe)"
+     "note": "USACE CWMS NWDP (unit=EN); was Access2Water NWW:LUC, which the check did not read [2026-12-19 batch 3 re-check (Sector_Ops #51 comment 7866415789)]"
     }
    ],
    "history": [
@@ -1198,7 +1198,7 @@
     "batch3Check": {
      "checkedAt": "2026-12-19",
      "outcome": "PASS",
-     "awaitingOwner": true,
+     "awaitingOwner": false,
      "value": 430.93,
      "observedAt": "2026-12-19T11:15Z",
      "median30": 431.15,
@@ -1226,20 +1226,20 @@
    "lakeId": "Tygart Lake|WV",
    "status": "MACHINE_VERIFIED",
    "capability": "DIRECT_OPERATOR_POOL",
-   "provider": "a2w",
+   "provider": "cwms",
    "researchProvider": "a2w",
-   "station": "LRP:Tygart",
+   "station": "LRP",
    "series": "Tygart-Lake.Elev.Inst.1Hour.0.OBS",
    "live": [
     {
-     "provider": "a2w",
+     "provider": "cwms",
      "capability": "DIRECT_OPERATOR_POOL",
-     "station": "LRP:Tygart",
+     "station": "LRP",
      "series": "Tygart-Lake.Elev.Inst.1Hour.0.OBS",
      "cadenceMin": 60,
      "lagMin": 120,
      "datumOffsetFt": 0.0,
-     "note": "USACE Access2Water LRP:Tygart (research probe)"
+     "note": "USACE CWMS LRP (unit=EN); was Access2Water LRP:Tygart, which the check did not read [2026-12-19 batch 3 re-check (Sector_Ops #51 comment 7866415789)]"
     },
     {
      "provider": "cwms",

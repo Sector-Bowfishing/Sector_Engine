@@ -9,7 +9,8 @@ passing lake in the record shape of bindings.batch2.v1.json, with the check evid
 DRAFT: scripts/generate-lake-bindings.py does not read data/proposed/, there is no accepted_batch3.json, and nothing here is REVIEWED.
 Source: jobs/lake-brain/data/batch3/checks_2026-12-19.csv (21 lakes, PASS / PASS_DRAWDOWN / HOLD). HOLD lakes get no record.
 Same method and research inputs as build_batch2_table.py; lakes without an October research row get one from SERIES below.
-`awaitingOwner`: Michael has not yet said whether the lake may be in batch 3; a "no" means deleting its check row and re-running.
+`awaitingOwner`: Michael has not yet said whether the lake may be in batch 3. He said yes to all eight on 2026-12-21 (Sector_Ops #51
+comment 7904478184), so every row is now False. That puts a lake in the batch; it accepts none of them.
 """
 from __future__ import annotations
 
@@ -64,6 +65,23 @@ FIXES = {
     "Tygart Lake|WV": {"years": 7, "firstYear": 2019, "note": f"7 complete years (2018 has 324 days, under 329); the October row said 8 [{SOURCE}]"},
 }
 
+# Corps lakes whose October row reads Access2Water. The check read the same series from CWMS and never contacted Access2Water, so the record
+# reads CWMS and carries no a2w source. Values are the CWMS office, as in each lake's checked history. Lucky Peak's differs from its a2w district.
+CWMS_CHECKED = {"Isabella|CA": "SPK", "Lucky Peak Lake|ID": "NWDP", "Tygart Lake|WV": "LRP", "Lake Darling|ND": "MVP"}
+
+
+def read_from_cwms(rec: dict) -> None:
+    """Replace the a2w live source of a CWMS_CHECKED lake with the CWMS series that was checked. Other lakes are untouched."""
+    office = CWMS_CHECKED.get(rec["lakeId"])
+    if not office:
+        return
+    old, rest = rec["live"][0], rec["live"][1:]
+    assert old["provider"] == "a2w" and all(r["provider"] != "a2w" for r in rest), rec["lakeId"]
+    daily = old["cadenceMin"] >= 1440
+    rec["live"] = [{**old, "provider": "cwms", "station": office, "lagMin": 1440 if daily else 120,
+                    "note": f"USACE CWMS {office} (unit=EN); was Access2Water {old['station']}, which the check did not read [{SOURCE}]"}] + rest
+    rec.update(provider="cwms", station=office)
+
 
 def synthetic(inp: B.Inputs, lake: str) -> dict:
     """A MACHINE_VERIFIED record for a lake the October builder cannot express; dam, plan and context from the same research inputs."""
@@ -113,6 +131,7 @@ def build() -> dict:
         if fix:
             rec["live"] = [r for r in rec["live"] if (r["provider"], r["station"]) != fix.get("dropLive")]
             rec.update(history=fix.get("history", rec["history"]), historyCompleteYears=fix["years"], historyFirstYear=fix["firstYear"], historyNotes=rec["historyNotes"] + [fix["note"]])
+        read_from_cwms(rec)
         assert not any("confidential" in json.dumps(x).lower() for x in rec["live"] + rec["history"]), lake
         rec["verification"]["batch3Check"] = evidence(c)
         records.append(rec)
