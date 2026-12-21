@@ -3,7 +3,7 @@
 Standards: Rehtac Cortex 3.1.6 @ a785035 (clean), pack sector/engine. Date: 2026-12-16. Host: the Mac mini (`Mac-Mini.local`).
 Branch: `research/lake-operator-truth-v3-2026-12-16` off origin/main `b66fcca3`, in the registered worktree
 `/Volumes/DevSSD/Developer/Projects/Sector_Engine-wt-truth-v3`. The main checkout was on a sibling session's branch, so this session did not use it.
-Draft PR: Sector-Bowfishing/Sector_Engine#324 (DO NOT MERGE; for Michael's review).
+PR: Sector-Bowfishing/Sector_Engine#324 (evidence only; Michael approved the merge on 2026-12-21, see the last entries below).
 
 ## Request and approval
 Chat request (2026-12-16, about 22:24Z): "Same approval. Pull the history from sessions 1–3's tables as they land, and run the v3 discovery-first
