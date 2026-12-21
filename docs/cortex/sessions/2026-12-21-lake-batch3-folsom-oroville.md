@@ -13,3 +13,8 @@ Approval: Owner approval 7904478184 (Sector_Ops #51), item 2, parts 1 and 2. Ste
 ## Not done
 - No acceptance, `accepted_batch3.json`, release, score, Pulse or live change. The PR stays a draft until Michael approves a Lake release.
 - Research files stay in the private research home; closeout `lake-brain/closeouts/2026-12-21-batch3-pymatuning-reading.md`.
+
+## Checks
+- `build_batch3_table.py --check`, the Lake bindings, review, validation and ledger suites and `tools/architecture`: pass.
+- `lake-audit` ran; this draft changes no capability. `research-check` reports older findings only, none from this work.
+- Independent review agent: data, records and tests correct; 5 LOW (wording, one test gap), all fixed. It did not re-read the fixes.

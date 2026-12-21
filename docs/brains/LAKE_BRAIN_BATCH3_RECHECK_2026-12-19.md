@@ -5,7 +5,7 @@ It answers "Request for the Mac mini session" in `LAKE_BRAIN_BATCH3_DESK_REVIEW_
 
 ## Update 2026-12-21: Michael's answers
 Michael answered decisions 1 and 2 on 2026-12-21 (Sector_Ops #51 comment 7904478184). No lake is accepted; that still needs a Lake release he approves.
-- **The five Texas lakes, Lillinonah, Great Salt Lake and Pymatuning may be in batch 3.** No lake waits on that question now. Pymatuning is still held: its gauge needs a new reading.
+- **The five Texas lakes, Lillinonah, Great Salt Lake and Pymatuning may be in batch 3.** No lake waits on that question now. Pymatuning is still held (see below).
 - **The 15 ft flag is accepted for Folsom and Oroville, and both now have a draft record.** The table has **14 records**; accepting all of them would make 308 reviewed lakes. In the check file the rule still says `FLAG`, and a new
   `ownerAccepted` column names the flag he accepted. Folsom reads the public `Rev-USBR-Combined` series, live and history. Its October readings came from the series labelled confidential, so the record leaves them out; only
   R1-R5, which are about the gauge's location, are kept from that row.
@@ -14,7 +14,8 @@ Michael answered decisions 1 and 2 on 2026-12-21 (Sector_Ops #51 comment 7904478
 **An engineering choice made the same day, not one of his answers:** Isabella, Lucky Peak, Tygart and Lake Darling now read the CWMS series the check read, not Access2Water.
 - The cost: Isabella and Lucky Peak have no backup, and Lake Darling's two sources are both CWMS, so one CWMS outage takes out both. Only Tygart has a backup outside CWMS (USGS 03055500).
 - Lucky Peak's daily reading now counts as stale after 96 h, not 74 h: the usual allowance for a daily CWMS series.
-- Tygart's plan still takes one Corps limit (Top of Conservation) from Access2Water.
+- The plans for Tygart, Folsom and Oroville still take one Corps limit (Top of Conservation) from Access2Water.
+- Folsom and Oroville also have one live source each and no backup, like Isabella and Lucky Peak.
 
 `build_batch3_table.py --check` passed on the Mac mini on 2026-12-21, before and after the two lakes were added, with every research input matching its recorded hash. Five of those inputs are read from the branch `docs/lake-brain-research`: point `LAKE_BRAIN_RESEARCH` at that branch's `docs/research/lake-brain/data` and `SECTOR_RESEARCH_ROOT` at the research home.
 
@@ -65,7 +66,7 @@ If Michael accepts all 12, the reviewed set goes from 294 to **306**. Without th
 
 ## Files
 - `jobs/lake-brain/data/batch3/checks_2026-12-19.csv`: every rule and its evidence, 21 rows.
-- `jobs/lake-brain/data/proposed/bindings.batch3.draft.v1.json`: 12 draft records (`build_batch3_table.py`). No generator, release or runtime reads it, and there is no `accepted_batch3.json`.
+- `jobs/lake-brain/data/proposed/bindings.batch3.draft.v1.json`: 14 draft records (12 on 2026-12-19) (`build_batch3_table.py`). No generator, release or runtime reads it, and there is no `accepted_batch3.json`.
 
 ## Decisions for Michael
 1. May the five Texas lakes, Lillinonah and Great Salt Lake be in batch 3? *Recommend yes.* **Answered 2026-12-21: yes, and Pymatuning too.**

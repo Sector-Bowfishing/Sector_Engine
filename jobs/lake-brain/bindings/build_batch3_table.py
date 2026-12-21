@@ -65,6 +65,7 @@ FIXES = {
     "Lake Darling|ND": {
         "dropLive": ("nwps", "DARN8"), "history": [{"kind": "cwmsDaily", "office": "MVP", "series": DARLING}], "years": 8, "firstYear": 2018,
         "note": f"NWS DARN8 fallback dropped (+1.06 ft, another datum); history was USGS 05115500, which stopped in 2022, now the live dam series [{SOURCE}]"},
+    # firstYear 2013 is the first year of record, as in the October rows; the 12 complete years are 2014-2025 (2013 has 323 days, under 329).
     "Folsom|CA": {
         "liveSeries": FOLSOM.format("1Hour"), "history": [{"kind": "cwmsDaily", "office": "SPK", "series": FOLSOM.format("~1Day")}], "years": 12, "firstYear": 2013,
         "note": f"live and history are the public Rev-USBR-Combined series that were checked; the October row's live series is labelled confidential by its owner and is not used [{SOURCE}]"},

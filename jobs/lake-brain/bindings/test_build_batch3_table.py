@@ -84,6 +84,12 @@ class Batch3Draft(unittest.TestCase):
         self.assertEqual([h["series"] for h in r["history"]], ["Folsom Lake.Elev.Inst.~1Day.0.Rev-USBR-Combined"])
         self.assertEqual((v["probe"], v["deltaFullPoolFt"], v["checksPassed"]), (None, None, ["R1", "R2", "R3", "R4", "R5"]))
 
+    def test_oroville_reads_the_checked_series(self):
+        r = self.recs["Oroville|CA"]
+        self.assertEqual([r["series"]] + [x["series"] for x in r["live"]], ["Oroville Dam.Elev.Inst.1Hour.0.Rev-CDEC-Combined"] * 2)
+        self.assertEqual([h["series"] for h in r["history"]], ["Oroville Dam.Elev.Inst.~1Day.0.MANUAL"])
+        self.assertEqual({k: self.recs[k]["historyFirstYear"] for k in ("Folsom|CA", "Oroville|CA")}, {"Folsom|CA": 2013, "Oroville|CA": 2013})
+
     def test_no_record_reads_access2water_and_corps_lakes_read_their_checked_cwms_office(self):
         """Access2Water was never contacted by the check, so no record may read a level from it."""
         self.assertEqual([k for k, r in self.recs.items() if any(x["provider"] == "a2w" for x in r["live"])], [])
