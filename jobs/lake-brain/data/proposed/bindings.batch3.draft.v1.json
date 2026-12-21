@@ -48,11 +48,11 @@
    "sha256": "85264530d578dadcf74b5eeb8793f7f02dbd61c6a18a55485d5362c390f11d87"
   },
   "checks_2026-12-19.csv": {
-   "sha256": "fa0bf22021a83cd6b757f3ad897f5c0c04d171827e5de9aeabe4412e2034c138"
+   "sha256": "50c7dec34e3ae752fa00985ebdfe8c2b147ba1f1b61226d0db92f6886c3ef1cd"
   }
  },
  "counts": {
-  "records": 12,
+  "records": 14,
   "awaitingOwner": 0,
   "held": {
    "Alamo|AZ": [
@@ -76,18 +76,8 @@
     "R7",
     "d"
    ],
-   "Folsom|CA": [
-    "R7",
-    "d",
-    "series"
-   ],
    "Lake Mattamuskeet|NC": [
     "R7"
-   ],
-   "Oroville|CA": [
-    "R7",
-    "d",
-    "series"
    ],
    "Pymatuning Reservoir|PA": [
     "R6"
@@ -173,6 +163,162 @@
       "d": "PASS: newest -2.10 ft",
       "series": "PASS: matching days n 30, mean -0.00, max 0.02 ft; as first written +1.3 ft; same series",
       "h": "PASS: history newest 2026-12-18"
+     },
+     "approvalRef": "sector-ops-51-7787510262 (drafts only)"
+    }
+   }
+  },
+  {
+   "lakeId": "Folsom|CA",
+   "status": "MACHINE_VERIFIED",
+   "capability": "DIRECT_OPERATOR_POOL",
+   "provider": "cwms",
+   "researchProvider": "cwms",
+   "station": "SPK",
+   "series": "Folsom Lake.Elev.Inst.1Hour.0.Rev-USBR-Combined",
+   "live": [
+    {
+     "provider": "cwms",
+     "capability": "DIRECT_OPERATOR_POOL",
+     "station": "SPK",
+     "series": "Folsom Lake.Elev.Inst.1Hour.0.Rev-USBR-Combined",
+     "cadenceMin": 60,
+     "lagMin": 120,
+     "datumOffsetFt": 0.0,
+     "note": "USACE CWMS SPK (unit=EN)"
+    }
+   ],
+   "history": [
+    {
+     "kind": "cwmsDaily",
+     "office": "SPK",
+     "series": "Folsom Lake.Elev.Inst.~1Day.0.Rev-USBR-Combined"
+    }
+   ],
+   "historyCompleteYears": 12,
+   "historyClass": "SUFFICIENT",
+   "historyFirstYear": 2013,
+   "historyBasis": "base",
+   "historyNotes": [
+    "live and history are the public Rev-USBR-Combined series that were checked; the October row's live series is labelled confidential by its owner and is not used [2026-12-19 batch 3 re-check (Sector_Ops #51 comment 7866415789)]"
+   ],
+   "plan": {
+    "matchedProject": "SPK:Folsom Lake | Folsom Dam and Lake",
+    "matchBasis": "nid,sameStation,name,geo<=5km",
+    "matchTier": "strong",
+    "distKm": 0.34,
+    "planSource": "a2w+cwms",
+    "verifiedMatch": true,
+    "planStrict": false,
+    "floodStrict": true,
+    "levels": [
+     {
+      "role": "floodPoolBottom",
+      "name": "Top of Conservation",
+      "kind": "a2w",
+      "office": "SPK",
+      "location": "Folsom Lake",
+      "id": "Folsom Lake.Elev.Inst.0.Top of Conservation",
+      "source": "a2w:SPK:Folsom Lake:Folsom Lake.Elev.Inst.0.Top of Conservation",
+      "seasonal": true,
+      "researchTodayFt": 457.59
+     }
+    ]
+   },
+   "timeZone": "America/Los_Angeles",
+   "timeZoneRule": "state CA",
+   "dam": {
+    "nidId": "CA10148",
+    "damName": "Folsom Dam",
+    "operatorName": "Bureau of Reclamation",
+    "hydropower": true,
+    "floodControl": false,
+    "nidPurposes": "Hydroelectric, Irrigation, Recreation",
+    "nidMatchScore": 100.0,
+    "nidDistM": 43.0,
+    "source": "NID CA10148 purposes (nid_links.csv)"
+   },
+   "context": {
+    "lakeClass": {
+     "value": "R2_flow_through_reservoir",
+     "source": "research lake_features.csv (2026-10-13); classes from morphometry + operator family + residence time",
+     "quality": "derived"
+    },
+    "regime": {
+     "value": "reservoir",
+     "source": "research lake_features.csv (2026-10-13)",
+     "quality": "derived"
+    },
+    "region": {
+     "value": "W",
+     "source": "research lake_features.csv (2026-10-13)",
+     "quality": "derived"
+    },
+    "residenceTimeDays": {
+     "value": 136.2,
+     "source": "research lake_features.csv (2026-10-13): storage / mean inflow (HL / HL)",
+     "quality": "derived"
+    },
+    "chainPosition": {
+     "upLakes": 0,
+     "downLakes": 0,
+     "nearestDown": null,
+     "chainId": null,
+     "source": "NLDI main-stem navigation from the dam coordinate (250 km) intersected with directory polygons",
+     "quality": "derived"
+    },
+    "grassPct": {
+     "value": 9.1,
+     "asOf": "2026-10-05",
+     "source": "Sector Water Clarity sentinel-2b pass 2026-10-05 (consume-only snapshot)",
+     "quality": "measured, single pass; refresh by regenerating"
+    }
+   },
+   "verification": {
+    "criteriaVersion": "binding-review-v1",
+    "researchStatus": "BATCH3_CHECK",
+    "wave": "batch3",
+    "checksPassed": [
+     "R1",
+     "R2",
+     "R3",
+     "R4",
+     "R5"
+    ],
+    "corroboratedBy": null,
+    "probedAt": "2026-12-19",
+    "probe": null,
+    "directoryFullPoolFt": 466.0,
+    "deltaFullPoolFt": null,
+    "coordinateFlag": "ok",
+    "batch3Check": {
+     "checkedAt": "2026-12-19",
+     "outcome": "PASS_DRAWDOWN",
+     "awaitingOwner": false,
+     "ownerAccepted": [
+      "series"
+     ],
+     "ownerAcceptedRef": "sector-ops-51-7904478184 (flag accepted; the lake is not)",
+     "value": 399.67,
+     "observedAt": "2026-12-19T11:00Z",
+     "median30": 399.92,
+     "rules": {
+      "R1": "PASS: October research record cwms SPK Folsom Lake.Elev.Inst.1Hour.0.CDEC-confidential-raw",
+      "R2": "PASS: October research record cwms SPK Folsom Lake.Elev.Inst.1Hour.0.CDEC-confidential-raw",
+      "R3": "PASS: October research record cwms SPK Folsom Lake.Elev.Inst.1Hour.0.CDEC-confidential-raw",
+      "R4": "PASS: October research record cwms SPK Folsom Lake.Elev.Inst.1Hour.0.CDEC-confidential-raw",
+      "R5": "PASS: October research record cwms SPK Folsom Lake.Elev.Inst.1Hour.0.CDEC-confidential-raw",
+      "R6": "PASS: 1.3 h old, limit 72 h",
+      "R7": "FAIL: 30-day median -66.08 ft from full pool",
+      "R8": "PASS: NGVD29",
+      "R9": "n-a: no independent station",
+      "b": "n-a: no fallback",
+      "c": "PASS: -0.44 ft from 7-day median",
+      "d": "FAIL: newest -66.33 ft",
+      "series": "FLAG: matching days n 29, mean +0.05, max 0.46 ft; as first written +29.9 ft; different series",
+      "h": "PASS: history newest 2026-12-18",
+      "D1": "PASS: STORAGE 377,693 of 566,823 acre-ft [USACE SPK flood control report, 18 DEC 2026: storage vs top of conservation storage (acre-ft)]",
+      "D2": "PASS: 13 years 2013-2025, 352.62 to 426.74 ft, median 400.30; 6 of 13 lower"
      },
      "approvalRef": "sector-ops-51-7787510262 (drafts only)"
     }
@@ -1140,6 +1286,172 @@
       "h": "PASS: history newest 2026-12-19",
       "D1": "PASS: POINT 2945.0 ft: +5.37 ft [USACE Walla Walla District release 2026-08-06: winter pool of approximately 2,945 ft]",
       "D2": "PASS: 71 years 1955-2025, 2910.36 to 3038.46 ft, median 2953.42; 29 of 71 lower"
+     },
+     "approvalRef": "sector-ops-51-7787510262 (drafts only)"
+    }
+   }
+  },
+  {
+   "lakeId": "Oroville|CA",
+   "status": "MACHINE_VERIFIED",
+   "capability": "DIRECT_OPERATOR_POOL",
+   "provider": "cwms",
+   "researchProvider": "cwms",
+   "station": "SPK",
+   "series": "Oroville Dam.Elev.Inst.1Hour.0.Rev-CDEC-Combined",
+   "live": [
+    {
+     "provider": "cwms",
+     "capability": "DIRECT_OPERATOR_POOL",
+     "station": "SPK",
+     "series": "Oroville Dam.Elev.Inst.1Hour.0.Rev-CDEC-Combined",
+     "cadenceMin": 60,
+     "lagMin": 120,
+     "datumOffsetFt": 0.0,
+     "note": "USACE CWMS SPK (unit=EN)"
+    }
+   ],
+   "history": [
+    {
+     "kind": "cwmsDaily",
+     "office": "SPK",
+     "series": "Oroville Dam.Elev.Inst.~1Day.0.MANUAL"
+    }
+   ],
+   "historyCompleteYears": 11,
+   "historyClass": "SUFFICIENT",
+   "historyFirstYear": 2013,
+   "historyBasis": "base",
+   "historyNotes": [],
+   "plan": {
+    "matchedProject": "SPK:Oroville Dam | Lake Oroville & Dam",
+    "matchBasis": "nid,sameStation,name,geo<=5km",
+    "matchTier": "strong",
+    "distKm": 0.11,
+    "planSource": "a2w+cwms",
+    "verifiedMatch": true,
+    "planStrict": false,
+    "floodStrict": true,
+    "levels": [
+     {
+      "role": "floodPoolBottom",
+      "name": "Top of Conservation",
+      "kind": "a2w",
+      "office": "SPK",
+      "location": "Oroville Dam",
+      "id": "Oroville Dam.Elev.Inst.0.Top of Conservation",
+      "source": "a2w:SPK:Oroville Dam:Oroville Dam.Elev.Inst.0.Top of Conservation",
+      "seasonal": true,
+      "researchTodayFt": 878.33
+     }
+    ]
+   },
+   "timeZone": "America/Los_Angeles",
+   "timeZoneRule": "state CA",
+   "dam": {
+    "nidId": "CA00035",
+    "damName": "Oroville Dam",
+    "operatorName": "State",
+    "hydropower": true,
+    "floodControl": true,
+    "nidPurposes": "Flood Risk Reduction, Hydroelectric, Irrigation, Recreation, Water Supply",
+    "nidMatchScore": 95.0,
+    "nidDistM": 168.0,
+    "source": "NID CA00035 purposes (nid_links.csv)"
+   },
+   "context": {
+    "lakeClass": {
+     "value": "R3_dendritic_storage",
+     "source": "research lake_features.csv (2026-10-13); classes from morphometry + operator family + residence time",
+     "quality": "derived"
+    },
+    "regime": {
+     "value": "reservoir",
+     "source": "research lake_features.csv (2026-10-13)",
+     "quality": "derived"
+    },
+    "region": {
+     "value": "W",
+     "source": "research lake_features.csv (2026-10-13)",
+     "quality": "derived"
+    },
+    "residenceTimeDays": {
+     "value": 376.8,
+     "source": "research lake_features.csv (2026-10-13): storage / mean inflow (HL / HL)",
+     "quality": "derived"
+    },
+    "chainPosition": {
+     "upLakes": 1,
+     "downLakes": 0,
+     "nearestDown": null,
+     "chainId": "chain-Almanor",
+     "source": "NLDI main-stem navigation from the dam coordinate (250 km) intersected with directory polygons",
+     "quality": "derived"
+    },
+    "grassPct": {
+     "value": 1.5,
+     "asOf": "2026-10-05",
+     "source": "Sector Water Clarity sentinel-2b pass 2026-10-05 (consume-only snapshot)",
+     "quality": "measured, single pass; refresh by regenerating"
+    }
+   },
+   "verification": {
+    "criteriaVersion": "binding-review-v1",
+    "researchStatus": "VERIFIED_ENVELOPE",
+    "wave": "w1",
+    "checksPassed": [
+     "R1",
+     "R2",
+     "R3",
+     "R4",
+     "R5",
+     "R6",
+     "R8",
+     "R7=drawdown",
+     "R7h"
+    ],
+    "corroboratedBy": null,
+    "probedAt": "2026-10-13",
+    "probe": {
+     "lastObservationAt": "2026-10-13T06:00Z",
+     "ageHours": 0.5,
+     "medianFt": 757.77,
+     "lastFt": 743.49,
+     "minFt30d": 743.49,
+     "maxFt30d": 774.52,
+     "samples30d": 716
+    },
+    "directoryFullPoolFt": 900.0,
+    "deltaFullPoolFt": -142.23,
+    "coordinateFlag": "ok",
+    "batch3Check": {
+     "checkedAt": "2026-12-19",
+     "outcome": "PASS_DRAWDOWN",
+     "awaitingOwner": false,
+     "ownerAccepted": [
+      "series"
+     ],
+     "ownerAcceptedRef": "sector-ops-51-7904478184 (flag accepted; the lake is not)",
+     "value": 737.82,
+     "observedAt": "2026-12-19T11:00Z",
+     "median30": 737.01,
+     "rules": {
+      "R1": "PASS: October research record cwms SPK Oroville Dam.Elev.Inst.1Hour.0.Rev-CDEC-Combined",
+      "R2": "PASS: October research record cwms SPK Oroville Dam.Elev.Inst.1Hour.0.Rev-CDEC-Combined",
+      "R3": "PASS: October research record cwms SPK Oroville Dam.Elev.Inst.1Hour.0.Rev-CDEC-Combined",
+      "R4": "PASS: October research record cwms SPK Oroville Dam.Elev.Inst.1Hour.0.Rev-CDEC-Combined",
+      "R5": "PASS: October research record cwms SPK Oroville Dam.Elev.Inst.1Hour.0.Rev-CDEC-Combined",
+      "R6": "PASS: 1.3 h old, limit 72 h",
+      "R7": "FAIL: 30-day median -162.99 ft from full pool",
+      "R8": "PASS: NGVD29",
+      "R9": "n-a: no independent station",
+      "b": "n-a: no fallback",
+      "c": "PASS: -0.17 ft from 7-day median",
+      "d": "FAIL: newest -162.18 ft",
+      "series": "FLAG: matching days n 30, mean -0.04, max 0.31 ft; as first written +115.7 ft; different series",
+      "h": "PASS: history newest 2026-12-18",
+      "D1": "PASS: STORAGE 1,489,092 of 3,050,000 acre-ft [USACE SPK flood control report, 18 DEC 2026: storage vs top of conservation storage (acre-ft)]",
+      "D2": "PASS: 12 years 2014-2025, 653.84 to 812.83 ft, median 700.52; 7 of 12 lower"
      },
      "approvalRef": "sector-ops-51-7787510262 (drafts only)"
     }

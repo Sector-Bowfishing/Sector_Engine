@@ -11,6 +11,7 @@ Source: jobs/lake-brain/data/batch3/checks_2026-12-19.csv (21 lakes, PASS / PASS
 Same method and research inputs as build_batch2_table.py; lakes without an October research row get one from SERIES below.
 `awaitingOwner`: Michael has not yet said whether the lake may be in batch 3. He said yes to all eight on 2026-12-21 (Sector_Ops #51
 comment 7904478184), so every row is now False. That puts a lake in the batch; it accepts none of them.
+`ownerAccepted`: a flag Michael accepted for that lake in the same comment (the 15 ft `series` flag, Folsom and Oroville). The rule keeps its FLAG.
 """
 from __future__ import annotations
 
@@ -28,6 +29,7 @@ OUT = os.path.join(B.OUT_DIR, "proposed", "bindings.batch3.draft.v1.json")
 CHECKS = os.path.join(B.OUT_DIR, "batch3", "checks_2026-12-19.csv")
 SOURCE = "2026-12-19 batch 3 re-check (Sector_Ops #51 comment 7866415789)"
 APPROVAL = "sector-ops-51-7787510262 (drafts only)"
+FLAG_APPROVAL = "sector-ops-51-7904478184 (flag accepted; the lake is not)"
 RULES = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "b", "c", "d", "series", "h", "offset", "R7conv", "D1", "D2"]
 
 
@@ -58,16 +60,29 @@ DIRECTORY = {k: {"state": "TX", "lat": a, "lon": b, "fullPoolFt": f} for k, a, b
 
 # Corrections to the record build_record gives from the October rows.
 DARLING = "LakeDarling_Dam.Elev.Inst.~15Minutes.0.best-NGVD29"
+FOLSOM = "Folsom Lake.Elev.Inst.{}.0.Rev-USBR-Combined"
 FIXES = {
     "Lake Darling|ND": {
         "dropLive": ("nwps", "DARN8"), "history": [{"kind": "cwmsDaily", "office": "MVP", "series": DARLING}], "years": 8, "firstYear": 2018,
         "note": f"NWS DARN8 fallback dropped (+1.06 ft, another datum); history was USGS 05115500, which stopped in 2022, now the live dam series [{SOURCE}]"},
+    "Folsom|CA": {
+        "liveSeries": FOLSOM.format("1Hour"), "history": [{"kind": "cwmsDaily", "office": "SPK", "series": FOLSOM.format("~1Day")}], "years": 12, "firstYear": 2013,
+        "note": f"live and history are the public Rev-USBR-Combined series that were checked; the October row's live series is labelled confidential by its owner and is not used [{SOURCE}]"},
     "Tygart Lake|WV": {"years": 7, "firstYear": 2019, "note": f"7 complete years (2018 has 324 days, under 329); the October row said 8 [{SOURCE}]"},
 }
 
 # Corps lakes whose October row reads Access2Water. The check read the same series from CWMS and never contacted Access2Water, so the record
 # reads CWMS and carries no a2w source. Values are the CWMS office, as in each lake's checked history. Lucky Peak's differs from its a2w district.
 CWMS_CHECKED = {"Isabella|CA": "SPK", "Lucky Peak Lake|ID": "NWDP", "Tygart Lake|WV": "LRP", "Lake Darling|ND": "MVP"}
+
+
+def use_checked_series(rec: dict, series: str) -> None:
+    """Read `series` live, and drop every October reading of the series it replaces. R1-R5 stay: they describe the gauge location, which is the same."""
+    assert len(rec["live"]) == 1 and rec["provider"] == "cwms", rec["lakeId"]
+    rec["live"][0]["series"] = rec["series"] = series
+    v = rec["verification"]
+    v.update(researchStatus="BATCH3_CHECK", wave="batch3", checksPassed=[c for c in v["checksPassed"] if c in ("R1", "R2", "R3", "R4", "R5")],
+             probedAt="2026-12-19", probe=None, deltaFullPoolFt=None)
 
 
 def read_from_cwms(rec: dict) -> None:
@@ -110,7 +125,8 @@ def load_checks() -> dict[str, dict]:
 
 
 def evidence(c: dict) -> dict:
-    return {"checkedAt": "2026-12-19", "outcome": c["outcome"], "awaitingOwner": c["awaitingOwner"] == "True",
+    accepted = {"ownerAccepted": c["ownerAccepted"].split(";"), "ownerAcceptedRef": FLAG_APPROVAL} if c["ownerAccepted"] else {}
+    return {"checkedAt": "2026-12-19", "outcome": c["outcome"], "awaitingOwner": c["awaitingOwner"] == "True", **accepted,
             "value": B.num(c["value"], 2), "observedAt": c["observedAt"], "median30": B.num(c["median30"], 2),
             "rules": {k: f"{c[k]}: {c[k + '_detail']}" for k in RULES if c.get(k)}, "approvalRef": APPROVAL}
 
@@ -131,8 +147,10 @@ def build() -> dict:
         if fix:
             rec["live"] = [r for r in rec["live"] if (r["provider"], r["station"]) != fix.get("dropLive")]
             rec.update(history=fix.get("history", rec["history"]), historyCompleteYears=fix["years"], historyFirstYear=fix["firstYear"], historyNotes=rec["historyNotes"] + [fix["note"]])
+            if "liveSeries" in fix:
+                use_checked_series(rec, fix["liveSeries"])
         read_from_cwms(rec)
-        assert not any("confidential" in json.dumps(x).lower() for x in rec["live"] + rec["history"]), lake
+        assert not any("confidential" in json.dumps(x).lower() for x in [rec["series"]] + rec["live"] + rec["history"]), lake
         rec["verification"]["batch3Check"] = evidence(c)
         records.append(rec)
     held = {k: c["reasons"].split(";") for k, c in sorted(checks.items()) if c["outcome"] == "HOLD"}

@@ -41,7 +41,8 @@ class Batch3Draft(unittest.TestCase):
             if c["outcome"] == "PASS":
                 self.assertEqual(bad, set(), k)
             elif c["outcome"] == "PASS_DRAWDOWN":
-                self.assertTrue(bad <= {"R7", "d"} and c["D1"] == c["D2"] == "PASS", k)
+                accepted = set(filter(None, c["ownerAccepted"].split(";")))
+                self.assertTrue(bad <= {"R7", "d"} | accepted and c["D1"] == c["D2"] == "PASS", k)
             else:
                 self.assertEqual(set(c["reasons"].split(";")), bad, k)
 
@@ -66,6 +67,22 @@ class Batch3Draft(unittest.TestCase):
         self.assertEqual({c["awaitingOwner"] for c in self.checks.values()}, {"False"})
         self.assertEqual(self.doc["counts"]["awaitingOwner"], 0)
         self.assertFalse(any(r["verification"]["batch3Check"]["awaitingOwner"] for r in self.recs.values()))
+
+    def test_the_only_accepted_flag_is_series_for_folsom_and_oroville(self):
+        """Michael accepted one flag for two lakes (Sector_Ops #51 comment 7904478184). The rule itself still shows FLAG."""
+        self.assertEqual({k: c["ownerAccepted"] for k, c in self.checks.items() if c["ownerAccepted"]}, {"Folsom|CA": "series", "Oroville|CA": "series"})
+        for k, r in self.recs.items():
+            e = r["verification"]["batch3Check"]
+            self.assertEqual(e.get("ownerAccepted"), ["series"] if k in ("Folsom|CA", "Oroville|CA") else None, k)
+            if e.get("ownerAccepted"):
+                self.assertIn("7904478184", e["ownerAcceptedRef"])
+                self.assertTrue(e["rules"]["series"].startswith("FLAG"), k)
+
+    def test_folsom_reads_only_the_public_series_and_keeps_no_october_reading(self):
+        r, v = self.recs["Folsom|CA"], self.recs["Folsom|CA"]["verification"]
+        self.assertEqual([r["series"]] + [x["series"] for x in r["live"]], ["Folsom Lake.Elev.Inst.1Hour.0.Rev-USBR-Combined"] * 2)
+        self.assertEqual([h["series"] for h in r["history"]], ["Folsom Lake.Elev.Inst.~1Day.0.Rev-USBR-Combined"])
+        self.assertEqual((v["probe"], v["deltaFullPoolFt"], v["checksPassed"]), (None, None, ["R1", "R2", "R3", "R4", "R5"]))
 
     def test_no_record_reads_access2water_and_corps_lakes_read_their_checked_cwms_office(self):
         """Access2Water was never contacted by the check, so no record may read a level from it."""
