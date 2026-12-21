@@ -20,7 +20,7 @@
 //       selected: a single series, or else the one `time-series-metadata` marks Primary; when that does not settle it, the read is
 //       refused. Series are never merged (WaterServices' reader merged them last-wins). The gage-height reader keeps its stricter
 //       rule: more than one series is refused. A gauge where that would not give the sensor legacy serves is read from the one series named for it
-//       (`livePins`, live lake elevation only); when that series is not in the answer, the read is refused, never substituted.
+//       (`livePins`, live lake elevation only; `dailyPins` for one daily history); when that series is not in the answer, the read is refused, never substituted.
 //    D2 Times are UTC without fractional seconds (`2026-10-07T08:30:00+00:00`); both that and the legacy form are parsed.
 //    D3 Daily statistics: `statistic_id` per feature, merged with the legacy precedence (00003 > 32400 > 30800 > 00001 > 00002,
 //       then any other statistic in code order — legacy's fallback, matched by asking `daily` for every statistic when the binding
@@ -347,6 +347,8 @@ struct LakeUSGSSeriesEvidence: Equatable, Sendable {
         var observations: [LevelObservation]
         /// The statistic the readings carry (daily history only); the log line prints it when the metadata gives none.
         var statistic: String?
+        /// Times v1 lists without a usable value (`null` or the sentinel); `observations` leaves them out.
+        var valueless: Set<Date> = []
     }
     var series: [Series] = []
     /// Why there is nothing to show, or what else the site serves (an answer with no readings).
@@ -645,10 +647,12 @@ struct LakeUSGSWaterDataClient: Sendable {
 
     /// The one series a live lake-elevation read takes at a gauge with several sensors, where USGS's Primary mark picks none or another one than
     /// legacy serves. Each entry names the series legacy serves there today, as compared over one 8-day window; it is not a
-    /// judgement that the sensor is right. Not for daily history (its series have other ids).
+    /// judgement that the sensor is right. Daily history has its own list, `dailyPins`: its series have other ids.
     struct LivePin: Equatable, Sendable {
         var site: String
         var parameter: String
+        /// `dailyPins` only: the statistic the entry is for.
+        var statistic: String? = nil
         /// The first 8 characters of `time_series_id`, as the shadow line prints them; must match exactly one series of the answer.
         var idPrefix: String
     }
@@ -666,6 +670,16 @@ struct LakeUSGSWaterDataClient: Sendable {
         LivePin(site: "08067600", parameter: "62614", idPrefix: "6d11217d"),
         // Lake Livingston TX: begins 2026-08-10, 763 of 763 legacy readings. The Primary one matches 202, up to 0.17 ft apart.
         LivePin(site: "08066190", parameter: "62614", idPrefix: "2f692bf6"),
+    ]
+
+    /// The same for one statistic of a daily history. The gage-height reader (`singleSeries`) does not use it: it refuses several series.
+    /// A named series missing from an answer that has another one of that statistic refuses the whole read; it is not dropped like an ambiguous
+    /// statistic. Dates it has no value for are still filled by the other statistics.
+    static let dailyPins: [LivePin] = [
+        // Lake Monona WI: USGS marks two daily means Primary. Both equal legacy on 21 of 21 dates (shadow run of 2026-12-21, Sector_Ops #51),
+        // so that run cannot choose. This one begins 1915-09-23; the other (550b351a) begins 2023-12-10 and cannot hold the 70 complete
+        // years of the reviewed binding. Whether the two differ on dates they share before 2026-11-29 has not been compared.
+        LivePin(site: "05429000", parameter: "00065", statistic: "00003", idPrefix: "e681beb4"),
     ]
 
     /// The rows of the pinned series, or why the read is refused. A single series that is not the pinned one is refused too: it is the
@@ -765,8 +779,10 @@ struct LakeUSGSWaterDataClient: Sendable {
     static func evidence(_ rows: [Row], site: String, parameter: String, metadata: [SeriesMeta]) -> LakeUSGSSeriesEvidence {
         let mine = rows.filter { $0.parameter == parameter && ($0.location.isEmpty || $0.location == locationId(site)) }
         let bySeries = Dictionary(grouping: mine, by: \.seriesId)
-        return LakeUSGSSeriesEvidence(series: bySeries.keys.sorted().map { id in
-            LakeUSGSSeriesEvidence.Series(id: id, meta: metadata.first { $0.id == id }, observations: LakeLevelSeries.merge(observations(bySeries[id] ?? [])))
+        return LakeUSGSSeriesEvidence(series: bySeries.keys.sorted().map { id -> LakeUSGSSeriesEvidence.Series in
+            let rows = bySeries[id] ?? []
+            return LakeUSGSSeriesEvidence.Series(id: id, meta: metadata.first { $0.id == id }, observations: LakeLevelSeries.merge(observations(rows)),
+                                                 valueless: Set(rows.filter { $0.value == nil }.compactMap { parseTime($0.time) }))
         })
     }
 
@@ -834,7 +850,7 @@ struct LakeUSGSWaterDataClient: Sendable {
     // MARK: History (legacy `/nwis/dv/` and the year-by-year `/nwis/iv/` walk)
 
     /// Daily values. `stat` "dv": every statistic is requested (as legacy did without `statCd`), each one selected on its own, and
-    /// merged with the legacy precedence; an ambiguous statistic is dropped and the others kept. A statistic code takes only that
+    /// merged with the legacy precedence; an ambiguous statistic is dropped and the others kept (except where `dailyPins` names the series). A statistic code takes only that
     /// statistic and is refused when the API serves no daily series of it (D3).
     /// `explain` (shadow only) also returns the series the answer was made of; it makes no extra request and changes no answer.
     func daily(site: String, param: String, stat: String, offsetFt: Double, since: String?, now: Date, timeZone: TimeZone,
@@ -864,8 +880,13 @@ struct LakeUSGSWaterDataClient: Sendable {
         for s in stats {
             let ofStat = rows.filter { ($0.statistic ?? "") == s }
             if ofStat.isEmpty { continue }
-            let selected = await selectWithMetadata(ofStat, site: site, parameter: param, pick: singleSeries ? .single : .primary,
+            let selected: (picked: Result<[Row], ReadFailure>, metadata: [SeriesMeta])
+            if !singleSeries, let pin = Self.dailyPins.first(where: { $0.site == site && $0.parameter == param && $0.statistic == s }) {
+                selected = (Self.pinned(ofStat, pin), [])
+            } else {
+                selected = await selectWithMetadata(ofStat, site: site, parameter: param, pick: singleSeries ? .single : .primary,
                                                     label: "\(param)/\(s)", timeout: 120)
+            }
             metadata += selected.metadata
             switch selected.picked {
             case .failure(let f):
@@ -904,12 +925,14 @@ struct LakeUSGSWaterDataClient: Sendable {
         let mine = rows.filter { $0.parameter == parameter && ($0.location.isEmpty || $0.location == locationId(site)) }
         let groups = Dictionary(grouping: mine) { Key(id: $0.seriesId, statistic: $0.statistic ?? "") }
         return LakeUSGSSeriesEvidence(series: groups.keys.sorted { ($0.statistic, $0.id) < ($1.statistic, $1.id) }.map { k in
-            let obs = (groups[k] ?? []).compactMap { r -> LevelObservation? in
+            let rows = groups[k] ?? []
+            let obs = rows.compactMap { r -> LevelObservation? in
                 guard let v = r.value, let at = day(String(r.time.prefix(10))) else { return nil }
                 return LevelObservation(at: at, ft: v + offsetFt)
             }
             return LakeUSGSSeriesEvidence.Series(id: k.id, meta: metadata.first { $0.id == k.id }, observations: LakeLevelSeries.merge(obs),
-                                                 statistic: k.statistic.isEmpty ? nil : k.statistic)
+                                                 statistic: k.statistic.isEmpty ? nil : k.statistic,
+                                                 valueless: Set(rows.filter { $0.value == nil }.compactMap { day(String($0.time.prefix(10))) }))
         })
     }
 
@@ -1022,10 +1045,14 @@ enum LakeUSGSShadow {
         return s
     }
 
+    static let legacyOnlyLimit = 24
+
     /// What a disagreement was made of, or nil when there is nothing to explain. `legacyExplained=n/m`: how many of legacy's `m`
     /// readings (at times v1 also has) equal a reading of SOME v1 series. Legacy merges a site's series and v1 reads one of them, so
     /// `m/m` while no single series matches means legacy mixed them; less than `m/m` means either that the two
     /// services hold different values or that legacy joined a series v1 did not return; the line cannot tell those two apart.
+    /// `legacyOnly=k/n`: `k` of legacy's `n` readings are at times no v1 series has a value for; the newest `legacyOnlyLimit` are listed,
+    /// oldest first, each with its level, and `(null)` when v1 does list that time but without a value.
     static func describe(_ e: LakeUSGSSeriesEvidence?, verdict: Verdict, legacy: FeedResult, tolerance: Double = 0.01) -> String? {
         guard verdict.verdict == "disagree", let e else { return nil }
         let l = legacy.observations
@@ -1054,7 +1081,17 @@ enum LakeUSGSShadow {
             if let stat = s.meta?.statistic ?? s.statistic { p += " stat=\(token(stat))" }
             parts.append(p)
         }
-        if !seen.isEmpty { parts.insert("legacyExplained=\(explained.count)/\(seen.count)", at: 0) }
+        if !seen.isEmpty {
+            let missing = l.filter { !seen.contains($0.at) }
+            if !missing.isEmpty {
+                let valueless = e.series.reduce(into: Set<Date>()) { $0.formUnion($1.valueless) }
+                let listed = missing.suffix(legacyOnlyLimit).map { x -> String in
+                    "\(iso.string(from: x.at))=" + String(format: "%.2f", x.ft) + (valueless.contains(x.at) ? "(null)" : "")
+                }
+                parts.insert("legacyOnly=\(missing.count)/\(l.count) " + listed.joined(separator: " "), at: 0)
+            }
+            parts.insert("legacyExplained=\(explained.count)/\(seen.count)", at: 0)
+        }
         if let n = e.note { parts.append(n) }
         return parts.isEmpty ? nil : parts.joined(separator: "; ")
     }

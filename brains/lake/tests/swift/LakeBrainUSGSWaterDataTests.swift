@@ -225,9 +225,39 @@ final class LakeBrainUSGSWaterDataTests: XCTestCase {
     }
 
     func testNamedSeriesAreUniquePerGauge() {
-        let pins = LakeUSGSWaterDataClient.livePins
-        XCTAssertEqual(Set(pins.map { "\($0.site):\($0.parameter)" }).count, pins.count)
-        XCTAssertTrue(pins.allSatisfy { $0.idPrefix.count == 8 })
+        let live = LakeUSGSWaterDataClient.livePins, daily = LakeUSGSWaterDataClient.dailyPins
+        XCTAssertEqual(Set(live.map { "\($0.site):\($0.parameter)" }).count, live.count)
+        XCTAssertEqual(Set(daily.map { "\($0.site):\($0.parameter):\($0.statistic ?? "-")" }).count, daily.count)
+        XCTAssertTrue((live + daily).allSatisfy { $0.idPrefix.count == 8 })
+        XCTAssertTrue(live.allSatisfy { $0.statistic == nil } && daily.allSatisfy { $0.statistic != nil })
+    }
+
+    /// Monona's two daily means are both marked Primary: the history comes from the one that begins in 1915, or is refused.
+    func testMononaDailyHistoryReadsOnlyItsNamedSeries() async throws {
+        func f(_ id: String, _ day: String, _ value: String, _ stat: String = "00003") -> String {
+            Self.feature(id, site: "05429000", param: "00065", time: day, value: "\"\(value)\"", stat: stat)
+        }
+        let long = [f("e681beb400", "1915-09-23", "4.10"), f("e681beb400", "2026-12-19", "3.63")], short = f("550b351a00", "2026-12-19", "3.99")
+        let max = f("0a0a0a0a00", "2026-12-18", "3.70", "00001")
+        func read(_ features: [String], stat: String = "dv", singleSeries: Bool = false) async -> (LakeUSGSV1Daily, WaterDataFake) {
+            let fake = WaterDataFake { _, _ in Self.ok(Self.collection(features)) }
+            return (await fake.client().daily(site: "05429000", param: "00065", stat: stat, offsetFt: 839.86, since: nil, now: iso("2026-12-21T00:10:00Z"),
+                                              timeZone: utc, src: "s", singleSeries: singleSeries, explain: true), fake)
+        }
+        let (both, fake) = await read([short] + long + [max])
+        XCTAssertEqual(both.levels?.map(\.date), ["1915-09-23", "2026-12-18", "2026-12-19"], "the other statistics still fill missing dates")
+        XCTAssertEqual(both.levels?.last?.ft ?? 0, 843.49, accuracy: 1e-9, "never the 2023 series")
+        XCTAssertTrue(both.droppedStatistics.isEmpty)
+        XCTAssertEqual(fake.urls.count, 1, "a named series needs no metadata")
+        XCTAssertEqual(both.evidence?.series.count, 3)
+        let (named, _) = await read([short] + long, stat: "00003")
+        XCTAssertEqual(named.levels?.count, 2)
+
+        let (gone, _) = await read([short, max])
+        XCTAssertNil(gone.levels, "refused, neither the other series nor another statistic instead")
+        XCTAssertEqual(gone.failure?.code, .pinnedMissing)
+        let (strict, _) = await read([short] + long, singleSeries: true)
+        XCTAssertEqual(strict.failure?.code, .severalSeries, "the gage-height reader still refuses several series")
     }
 
     // MARK: D2 timestamps
@@ -553,6 +583,33 @@ final class LakeBrainUSGSWaterDataTests: XCTestCase {
             + "; abcd9dd4 n=44 last=2026-10-07T19:15:00Z ft=5.71 same=44/44 maxDelta=0.000 primary=Primary sub=none begin=2022-05-12T15:15:00_00:00")
         let line = LakeUSGSShadow.line(site: "08048890", param: "00065", kind: "live", v, series: d)
         XCTAssertTrue(line.hasSuffix(" ogcSeries=\"\(d)\""), line)
+    }
+
+    /// Fern Ridge OR on 2026-12-20 and 12-21: legacy's newest reading is not in v1. The line names every such reading.
+    func testADisagreementListsTheReadingsOnlyLegacyHas() async throws {
+        func f(_ minute: String, _ value: String) -> String {
+            Self.feature("fr", site: "14168000", param: "62614", time: "2026-12-20T23:\(minute):00+00:00", value: value)
+        }
+        let body = Self.collection([f("00", #""353.10""#), f("10", "null"), f("30", #""353.12""#)])
+        let r = await WaterDataFake { _, _ in Self.ok(body) }.client().recentLevel(site: "14168000", parameter: "62614", hours: 24, explain: true)
+        let legacy = FeedResult(observations: [("2026-12-20T22:50:00Z", 353.09), ("2026-12-20T23:00:00Z", 353.10), ("2026-12-20T23:10:00Z", 353.11),
+                                               ("2026-12-20T23:20:00Z", 353.12)].map { LevelObservation(at: iso($0.0), ft: $0.1) }, error: nil)
+        let v = LakeUSGSShadow.compareLive(legacy: legacy, ogc: r.result)
+        XCTAssertEqual(v.reason, "legacy-latest-missing-in-ogc", "the rule is unchanged")
+        XCTAssertEqual(LakeUSGSShadow.describe(r.evidence, verdict: v, legacy: legacy), "legacyExplained=1/1"
+            + "; legacyOnly=3/4 2026-12-20T22:50:00Z=353.09 2026-12-20T23:10:00Z=353.11(null) 2026-12-20T23:20:00Z=353.12"
+            + "; fr n=2 last=2026-12-20T23:30:00Z ft=353.12 same=1/1 maxDelta=0.000")
+    }
+
+    func testTheListOfReadingsOnlyLegacyHasIsBounded() throws {
+        let start = iso("2026-12-20T00:00:00Z"), limit = LakeUSGSShadow.legacyOnlyLimit
+        let all = (0...(limit + 5)).map { LevelObservation(at: start.addingTimeInterval(Double($0) * 600), ft: 353.10) }
+        let e = LakeUSGSSeriesEvidence(series: [.init(id: "a", meta: nil, observations: [all[0]])])
+        let v = LakeUSGSShadow.Verdict(verdict: "disagree", reason: "ogc-older", legacyN: all.count, ogcN: 1)
+        let d = try XCTUnwrap(LakeUSGSShadow.describe(e, verdict: v, legacy: FeedResult(observations: all, error: nil)))
+        let part = try XCTUnwrap(d.components(separatedBy: "; ").first { $0.hasPrefix("legacyOnly=") })
+        XCTAssertTrue(part.hasPrefix("legacyOnly=\(limit + 5)/\(limit + 6) 2026-12-20T01:00:00Z=353.10 "), part)
+        XCTAssertEqual(part.components(separatedBy: " ").count, limit + 1, "the newest ones")
     }
 
     func testAnAgreementIsNotExplainedAndExplainIsOffByDefault() async throws {
