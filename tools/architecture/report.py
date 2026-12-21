@@ -22,6 +22,7 @@ Output prints paths and counts only, never file content.
 """
 import argparse
 import ast
+import hashlib
 import json
 import os
 import re
@@ -157,6 +158,11 @@ def _tracked_files(root):
         for n in names:
             found.append(os.path.relpath(os.path.join(base, n), root))
     return found
+
+
+def _sha256(path):
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
 
 
 def _read(path):
@@ -391,6 +397,10 @@ def check(root, legacy=False):
             continue
         if size >= LARGE_BYTES and rel not in exceptions:
             add(15, rel, "tracked file >= 1 MB without a recorded policy exception")
+        elif size >= LARGE_BYTES and exceptions[rel].get("status") != "LEGACY_BASELINE" and "sha256" not in exceptions[rel]:
+            add(15, rel, "approved large-file exception has no sha256 pin")
+        elif size >= LARGE_BYTES and "sha256" in exceptions[rel] and _sha256(full) != exceptions[rel]["sha256"]:
+            add(15, rel, "large file differs from the sha256 its exception was approved for")
         elif size >= LARGE_BYTES:
             excepted.append({"path": rel, "status": exceptions[rel].get("status"), "reviewPhase": exceptions[rel].get("reviewPhase")})
         elif rel in exceptions:

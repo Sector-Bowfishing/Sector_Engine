@@ -26,7 +26,8 @@
         "source": {"type": "string"},
         "generator": {"type": "string"},
         "version": {"type": "string"},
-        "rebuild": {"type": "string"}
+        "rebuild": {"type": "string"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
       }
     }
   }

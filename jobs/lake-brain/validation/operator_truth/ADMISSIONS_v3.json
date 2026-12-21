@@ -1,0 +1,42 @@
+{
+ "protocol": "lake-operator-truth-v3",
+ "rule": "PREREGISTRATION_v3.md section 3.2: a table is admitted when its draft PR has pushed it with a sha256 by 2026-12-21T00:00Z; pinned by commit and sha256",
+ "tables": [
+  {
+   "key": "t1",
+   "session": "USGS lake-level gauge inventory (Michael chose this session over the parallel one, 2026-12-16)",
+   "pr": "Sector-Bowfishing/Sector_Engine#327",
+   "commit": "9cd5245fa5119b0615bb84f5156b87e8e9b0c7b0",
+   "path": "docs/brains/lake-usgs-sites/LAKE_USGS_SITES_2026-12-16.csv",
+   "sha256": "8779689e1355085c381e7f10be6c978437bc6c9f24928d2deaedaa995de65e12",
+   "admittedUtc": "2026-12-16T23:50Z",
+   "status": "ADMITTED",
+   "mapping": "discovered_t1.json r2 (adapt_tables_v3.py t1; r1 1e4a5dff committed b3223653, r2 after review round 4, same fetched series)",
+   "note": "2,652 rows: 341 no series, 794 outside the 289-lake frame, 1,517 in frame (241 lakes). Census D1/D2b computed offline from census-run-1 metadata."
+  },
+  {
+   "key": "t2",
+   "session": "Lake level feeds approval/limits (non-USGS agency feeds, LAF-2026-12-16.2)",
+   "pr": "Sector-Bowfishing/Sector_Engine#328",
+   "commit": "3a48ce7e3aabc3d11cd07fc8df0400b638a650cf",
+   "path": "docs/brains/lake-agency-feeds/LAF-2026-12-16.2.table.csv",
+   "sha256": "a29f7dd510a7d8cc0c74b592453cfcb0c88ce4837156144431d8a9259fabc109",
+   "admittedUtc": "2026-12-17T00:05Z",
+   "status": "ADMITTED",
+   "mapping": "discovered_t2.json r2 (adapt_tables_v3.py t2; r1 952f3de0 committed 0c437bd4, r2 after review round 5; t2's fetch plan is empty in both)",
+   "note": "1,560 rows: 420 no series, 496 outside the frame, 644 in frame. No committed v3 reader for any t2 publisher; NWPS rows are NWS redistribution under the census rule. LAF-2026-12-16.1 in the same PR is the session's superseded run, not admitted."
+  },
+  {
+   "key": "t3",
+   "session": "Lake level sources for the 194 no-source lakes",
+   "pr": "Sector-Bowfishing/Sector_Engine#325",
+   "commit": "7ad75eec919cb9dd5686ceaf32c2cb1cecb71033",
+   "path": "docs/brains/LAKE_BRAIN_NO_SOURCE_194_2026-12-16.md",
+   "sha256": "41a89fe4a32345f55f8f4ce9d88fe8b30f8178e050e5cfdb7d6a786e204c0b40",
+   "admittedUtc": "2026-12-16T22:52Z",
+   "status": "NOT_IN_FRAME",
+   "note": "Its lakes have no runtime binding, so no Brain value (section 2). Recorded only; no value is fetched for them under v3. The file is a report, not a per-series table."
+  }
+ ],
+ "pending": []
+}
