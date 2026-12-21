@@ -84,6 +84,43 @@ final class LakeBrainUSGSShadowReadinessTests: XCTestCase {
         XCTAssertTrue(line.contains("reason=ogc-failed:ambiguous-primary"), line)
         XCTAssertTrue(line.contains("ogcDroppedStats=00003:ambiguous-primary"), line)
         XCTAssertTrue(line.contains(#"0 marked Primary; ambiguous"#), line)
+        XCTAssertTrue(line.hasSuffix(#" ogcSeries="legacyExplained=1/1; a n=1 last=2026-11-20T00:00:00Z ft=1556.20 same=1/1 maxDelta=0.000 primary=none sub=none begin=- stat=00003; b n=1 last=2026-11-20T00:00:00Z ft=1559.90 same=0/1 maxDelta=3.700 primary=none sub=none begin=- stat=00003""#),
+                      "the line names the series legacy serves: \(line)")
+    }
+
+    /// Two ambiguous 00003 series and one 00001: the read keeps 00001, and the line still shows every series against legacy.
+    func testADailyDisagreementShowsDroppedAndKeptStatisticsWithTheOffset() async throws {
+        func f(_ id: String, _ day: String, _ v: String, _ stat: String) -> String {
+            T.feature(id, site: "02168500", param: "00062", time: day, value: "\"\(v)\"", stat: stat)
+        }
+        let body = T.collection([
+            f("a", "2026-11-19", "5.00", "00003"), f("a", "2026-11-20", "5.10", "00003"),
+            f("b", "2026-11-19", "5.04", "00003"), f("b", "2026-11-20", "5.14", "00003"),
+            f("c", "2026-11-19", "5.09", "00001")])
+        let meta = Self.meta(["a", "b"], primary: "Primary")
+        func read(explain: Bool) async -> (LakeUSGSV1Daily, WaterDataFake) {
+            let fake = WaterDataFake { url, _ in T.ok(url.contains("/time-series-metadata/") ? meta : body) }
+            return (await fake.client().daily(site: "02168500", param: "00062", stat: "dv", offsetFt: 100, since: "2026-11-01", now: now,
+                                              timeZone: utc, src: "s", singleSeries: false, explain: explain), fake)
+        }
+        let (r, asked) = await read(explain: true)
+        let (plain, plainAsked) = await read(explain: false)
+        XCTAssertNil(plain.evidence, "off by default: the v1 switch value collects nothing")
+        XCTAssertEqual(r.levels, plain.levels, "explaining does not change the answer")
+        XCTAssertEqual(r.droppedStatistics, plain.droppedStatistics)
+        XCTAssertEqual(asked.urls, plainAsked.urls, "and asks USGS nothing more")
+
+        let legacy = [DailyLevel(date: "2026-11-19", ft: 105.04, sourceId: "s"), DailyLevel(date: "2026-11-20", ft: 105.14, sourceId: "s")]
+        let v = LakeUSGSShadow.compareDaily(legacy: legacy, ogc: r.levels, ogcFailure: r.failure)
+        XCTAssertEqual(v.verdict, "disagree")
+        let d = try XCTUnwrap(LakeUSGSShadow.describeDaily(r.evidence, verdict: v, legacy: legacy))
+        XCTAssertEqual(d, "legacyExplained=2/2"
+            + "; c n=1 last=2026-11-19T00:00:00Z ft=105.09 same=0/1 maxDelta=0.050 stat=00001"
+            + "; a n=2 last=2026-11-20T00:00:00Z ft=105.10 same=0/2 maxDelta=0.040 primary=Primary sub=none begin=- stat=00003"
+            + "; b n=2 last=2026-11-20T00:00:00Z ft=105.14 same=2/2 maxDelta=0.000 primary=Primary sub=none begin=- stat=00003")
+        let agree = LakeUSGSShadow.compareDaily(legacy: r.levels, ogc: r.levels)
+        XCTAssertNil(LakeUSGSShadow.describeDaily(r.evidence, verdict: agree, legacy: r.levels), "an agreement is not explained")
+        XCTAssertNil(LakeUSGSShadow.describeDaily(nil, verdict: v, legacy: legacy))
     }
 
     func testCompareLiveNamesAFailureWithoutAReason() {
