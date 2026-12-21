@@ -11,7 +11,7 @@ The run found two daily means, both marked Primary and both equal to legacy on a
 
 | Series | Begins | Could supply the binding's 70 complete years (`historyCompleteYears`) |
 |---|---|---|
-| `e681beb4` | 1915-09-23 | yes |
+| `e681beb4` | 1915-09-23 | possible by its start date; not checked |
 | `550b351a` | 2023-12-10 | no: three years at most |
 
 `e681beb4` is now named for daily history (`dailyPins`), v1 reader only. It is also what the Engine's own rule would pick (Primary, then no sublocation, then earliest start).
@@ -28,3 +28,6 @@ Ridge can fail again until the cause is known. This gauge is the lake's third li
 1. Mac mini: rebuild the comparison from main. After the next full run, post Fern Ridge's whole line if it disagrees, and say whether Monona's `kind=daily` line agrees.
 2. Murray SC: still needs its `kind=daily` line; name its series then, as here.
 3. Both before about 2027-01-02: the 7 clean days must end before 2027-01-11.
+
+## Review
+Round 1 (de690233): CLEAN, 4 LOW on wording (comments and docs), applied after it. All checks were green on that commit.

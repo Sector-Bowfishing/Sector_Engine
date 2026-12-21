@@ -20,7 +20,7 @@
 //       selected: a single series, or else the one `time-series-metadata` marks Primary; when that does not settle it, the read is
 //       refused. Series are never merged (WaterServices' reader merged them last-wins). The gage-height reader keeps its stricter
 //       rule: more than one series is refused. A gauge where that would not give the sensor legacy serves is read from the one series named for it
-//       (`livePins`, live lake elevation only); when that series is not in the answer, the read is refused, never substituted.
+//       (`livePins`, live lake elevation only; `dailyPins` for one daily history); when that series is not in the answer, the read is refused, never substituted.
 //    D2 Times are UTC without fractional seconds (`2026-10-07T08:30:00+00:00`); both that and the legacy form are parsed.
 //    D3 Daily statistics: `statistic_id` per feature, merged with the legacy precedence (00003 > 32400 > 30800 > 00001 > 00002,
 //       then any other statistic in code order — legacy's fallback, matched by asking `daily` for every statistic when the binding
@@ -673,6 +673,8 @@ struct LakeUSGSWaterDataClient: Sendable {
     ]
 
     /// The same for one statistic of a daily history. The gage-height reader (`singleSeries`) does not use it: it refuses several series.
+    /// A named series missing from an answer that has another one of that statistic refuses the whole read; it is not dropped like an ambiguous
+    /// statistic. Dates it has no value for are still filled by the other statistics.
     static let dailyPins: [LivePin] = [
         // Lake Monona WI: USGS marks two daily means Primary. Both equal legacy on 21 of 21 dates (shadow run of 2026-12-21, Sector_Ops #51),
         // so that run cannot choose. This one begins 1915-09-23; the other (550b351a) begins 2023-12-10 and cannot hold the 70 complete
@@ -848,7 +850,7 @@ struct LakeUSGSWaterDataClient: Sendable {
     // MARK: History (legacy `/nwis/dv/` and the year-by-year `/nwis/iv/` walk)
 
     /// Daily values. `stat` "dv": every statistic is requested (as legacy did without `statCd`), each one selected on its own, and
-    /// merged with the legacy precedence; an ambiguous statistic is dropped and the others kept. A statistic code takes only that
+    /// merged with the legacy precedence; an ambiguous statistic is dropped and the others kept (except where `dailyPins` names the series). A statistic code takes only that
     /// statistic and is refused when the API serves no daily series of it (D3).
     /// `explain` (shadow only) also returns the series the answer was made of; it makes no extra request and changes no answer.
     func daily(site: String, param: String, stat: String, offsetFt: Double, since: String?, now: Date, timeZone: TimeZone,
