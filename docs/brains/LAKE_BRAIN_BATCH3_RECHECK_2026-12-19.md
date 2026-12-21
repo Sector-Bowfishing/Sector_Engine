@@ -6,17 +6,22 @@ It answers "Request for the Mac mini session" in `LAKE_BRAIN_BATCH3_DESK_REVIEW_
 ## Update 2026-12-21: Michael's answers
 Michael answered decisions 1 and 2 on 2026-12-21 (Sector_Ops #51 comment 7904478184). No lake is accepted; that still needs a Lake release he approves.
 - **The five Texas lakes, Lillinonah, Great Salt Lake and Pymatuning may be in batch 3.** No lake waits on that question now. Pymatuning is still held: its gauge needs a new reading.
-- **The 15 ft flag is accepted for Folsom and Oroville.** They have no draft record yet, so the table still has 12 records and lists them as held. Their records need the October research files, which are only on the
-  Mac mini. Folsom must use the public `Rev-USBR-Combined` series, never the confidential one. With both added, the table would have 14 records (308 reviewed lakes if all were accepted).
-- **The four Corps lakes now read the CWMS series the check read,** not Access2Water (Isabella, Lucky Peak, Tygart, Lake Darling). Access2Water is dropped from their level sources, so Isabella and Lucky Peak still have no
-  backup. Tygart's plan still takes one Corps limit (Top of Conservation) from Access2Water.
-- This table was edited without the research files, by running the builder's own functions on the committed records. Before the table is used, run `build_batch3_table.py --check` on the Mac mini.
+- **The 15 ft flag is accepted for Folsom and Oroville.** They have no draft record yet, so the table still has 12 records and lists them as held. Adding them takes the October research files, which are only on the
+  Mac mini, and three changes: their outcome in the check file, the test that allows only `R7` and `d` for a drawdown pass (both also carry the `series` flag), and Folsom's series, which must be the public
+  `Rev-USBR-Combined`, never the confidential one. The table would then have 14 records (308 reviewed lakes if all were accepted).
+
+**An engineering choice made the same day, not one of his answers:** Isabella, Lucky Peak, Tygart and Lake Darling now read the CWMS series the check read, not Access2Water.
+- The cost: Isabella and Lucky Peak have no backup, and Lake Darling's two sources are both CWMS, so one CWMS outage takes out both. Only Tygart has a backup outside CWMS (USGS 03055500).
+- Lucky Peak's daily reading now counts as stale after 96 h, not 74 h: the usual allowance for a daily CWMS series.
+- Tygart's plan still takes one Corps limit (Top of Conservation) from Access2Water.
+
+This table was edited without the research files, by running the builder's own functions on the committed records. Before the table is used, run `build_batch3_table.py --check` on the Mac mini.
 
 The rest of this page is the 2026-12-19 report, kept as written except where it says "answered" or "done".
 
 ## Result: 12 pass, 9 held
 
-If Michael accepts all 12, the reviewed set goes from 294 to **306**. Without the seven that wait for his answer it goes to **299**. The 324 step is not reached.
+If Michael accepts all 12, the reviewed set goes from 294 to **306**. Without the seven that wait for his answer (answered 2026-12-21: yes) it goes to **299**. The 324 step is not reached.
 
 | Passed | Newest level, ft (12-19) | Why | Waited on Michael's "may it be in batch 3?" (answered yes 2026-12-21) |
 |---|---|---|---|

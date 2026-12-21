@@ -67,12 +67,13 @@ class Batch3Draft(unittest.TestCase):
         self.assertEqual(self.doc["counts"]["awaitingOwner"], 0)
         self.assertFalse(any(r["verification"]["batch3Check"]["awaitingOwner"] for r in self.recs.values()))
 
-    def test_every_live_source_is_one_the_check_could_read(self):
+    def test_no_record_reads_access2water_and_corps_lakes_read_their_checked_cwms_office(self):
         """Access2Water was never contacted by the check, so no record may read a level from it."""
         self.assertEqual([k for k, r in self.recs.items() if any(x["provider"] == "a2w" for x in r["live"])], [])
         for k, office in B3.CWMS_CHECKED.items():
             r, top = self.recs[k], self.recs[k]["live"][0]
             self.assertEqual((top["provider"], top["station"], r["provider"], r["station"], r["series"]), ("cwms", office, "cwms", office, top["series"]), k)
+            self.assertEqual((top["cadenceMin"], top["lagMin"]), (1440, 1440) if "~1Day" in top["series"] else (60, 120), k)
             self.assertEqual({h["office"] for h in r["history"] if h["kind"] == "cwmsDaily"}, {office}, k)
 
     def test_the_table_matches_its_check_file(self):

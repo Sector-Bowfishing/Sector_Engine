@@ -6,9 +6,14 @@ Approval: Owner approval 7904478184 (Sector_Ops #51), item 2, parts 1 and 2. Par
 
 ## Done
 - Marked the eight approved lakes as answered in the check file and the draft table.
-- The four Corps lakes read the checked CWMS series instead of Access2Water. Their live source changes in this unread draft only.
+- Engineering choice, not part of the approval: the four Corps lakes read the checked CWMS series instead of Access2Water. Their live source changes in this unread draft only.
 - Added three tests and updated the report.
 
 ## Not done
-- Draft records for Folsom and Oroville, and a full rebuild (`build_batch3_table.py --check`): both need the research files on the Mac mini.
+- Draft records for Folsom and Oroville: they need the Mac mini's research files, their check-file outcome, one test and Folsom's series changed.
+- A full rebuild (`build_batch3_table.py --check`), which also needs those files.
 - Pymatuning's new reading. No acceptance, release, score, Pulse or live change. The PR stays a draft.
+
+## Checks
+- Lake bindings, review, validation and ledger suites and `tools/architecture`: pass.
+- Independent review agent: code and data correct, table byte-identical to the builder functions' output; 2 MEDIUM and 5 LOW, all wording or test points, fixed. It did not re-read the fixes.
