@@ -202,6 +202,10 @@ robots states are in the manifest's `robots` block and are checked before the fr
   document changed (`NOT_IN_FRAME`, never used by v3). The tools read tables at their pinned commits, never from the working tree, and the
   bytes at `9cd5245f` and `7ad75eec` still match their pins. `lake_gauge_census.py` also has main's later census changes, so it is still the one file that differs from its
   freeze pin; the frozen code stays `b16997b9`. #324 is not merged: that is still Michael's decision.
+- **2026-12-21: Michael approved merging #324 as evidence only** (Sector_Ops #51 comment 7904478184, item 3): merge main in first, re-run the
+  Brain certification, use a merge commit and not squash. The Mac mini helper merged main (`ec8d2266`) in. Only the generated certification
+  and engineering-status records conflicted; both were re-run, not hand-edited. No evidence file was touched and nothing was re-evaluated.
+  The verdict stays INCONCLUSIVE, and no score or status changes.
 - Nothing deleted. No status, score, rubric, binding, accepted list, live setting or database changed. Nothing on the MacBook Pro.
 
 ## Closeout

@@ -1,0 +1,458 @@
+{
+ "schema": "wind-shelter-robustness-v1",
+ "researchOnly": true,
+ "planSha256": "6b2cc9a7efed79419b8a17bb98c84f5dd1a2790c8833f0e419fdfdfda470c01e",
+ "polygonsSha256": "b17e06cc43dbb8c6f8fceb2467ced630c471f70ffb27970538361a46cb8bb7ba",
+ "G0": {
+  "banks": 313,
+  "sameClass": 0.9599,
+  "withinOne": 0.9984,
+  "pass": true,
+  "standoffInsideMyOutline": 1.0,
+  "context_insideOnly": {
+   "banks": 313,
+   "sameClass": 0.9599,
+   "withinOne": 0.9984
+  },
+  "medianFetchRatio": 1.037
+ },
+ "directionErrorModel": {
+  "quantileMisfit": 0.0002,
+  "sd1": 13.2,
+  "sd2": 45.0,
+  "weight1": 0.9362
+ },
+ "lakes": {
+  "scored": 584,
+  "development": 275,
+  "heldOut": 309,
+  "skipped": 15,
+  "meanUnknownBankShare": 0.0638
+ },
+ "A_W3": {
+  "keptClass": 0.5292,
+  "bySpeed": {
+   "10": 0.5821,
+   "12": 0.5343,
+   "15": 0.4711
+  },
+  "shareLakesAtLeast80": 0.0,
+  "pass": false
+ },
+ "development": {
+  "G0_S0": {
+   "lakes": 275,
+   "lakesWithASheltCall": 275,
+   "right": 0.9506,
+   "badlyWrong": 0.00375,
+   "shareLakesRight90": 0.9927,
+   "worstLakeRight": 0.8895,
+   "worstLakeBadlyWrong": 0.0259,
+   "shelteredBanksKept": 1.0,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": true
+  },
+  "G0_S2": {
+   "lakes": 275,
+   "lakesWithASheltCall": 275,
+   "right": 0.9694,
+   "badlyWrong": 0.00326,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.942,
+   "worstLakeBadlyWrong": 0.0236,
+   "shelteredBanksKept": 0.9387,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": true
+  },
+  "G0_S4": {
+   "lakes": 275,
+   "lakesWithASheltCall": 275,
+   "right": 0.978,
+   "badlyWrong": 0.00295,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9508,
+   "worstLakeBadlyWrong": 0.022,
+   "shelteredBanksKept": 0.8863,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": true
+  },
+  "G12_S0": {
+   "lakes": 275,
+   "lakesWithASheltCall": 275,
+   "right": 0.9746,
+   "badlyWrong": 0.00139,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9403,
+   "worstLakeBadlyWrong": 0.0105,
+   "shelteredBanksKept": 0.9211,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": true
+  },
+  "G12_S2": {
+   "lakes": 275,
+   "lakesWithASheltCall": 275,
+   "right": 0.9877,
+   "badlyWrong": 0.00125,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9752,
+   "worstLakeBadlyWrong": 0.0098,
+   "shelteredBanksKept": 0.853,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": true
+  },
+  "G12_S4": {
+   "lakes": 275,
+   "lakesWithASheltCall": 275,
+   "right": 0.992,
+   "badlyWrong": 0.00117,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9807,
+   "worstLakeBadlyWrong": 0.0092,
+   "shelteredBanksKept": 0.7959,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": true
+  },
+  "G21_S0": {
+   "lakes": 275,
+   "lakesWithASheltCall": 275,
+   "right": 0.9833,
+   "badlyWrong": 0.00081,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9602,
+   "worstLakeBadlyWrong": 0.0059,
+   "shelteredBanksKept": 0.864,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": true
+  },
+  "G21_S2": {
+   "lakes": 275,
+   "lakesWithASheltCall": 275,
+   "right": 0.9933,
+   "badlyWrong": 0.00075,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9867,
+   "worstLakeBadlyWrong": 0.0056,
+   "shelteredBanksKept": 0.7907,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": true
+  },
+  "G21_S4": {
+   "lakes": 275,
+   "lakesWithASheltCall": 275,
+   "right": 0.9959,
+   "badlyWrong": 0.00072,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.99,
+   "worstLakeBadlyWrong": 0.0053,
+   "shelteredBanksKept": 0.73,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": true
+  },
+  "G30_S0": {
+   "lakes": 275,
+   "lakesWithASheltCall": 275,
+   "right": 0.9873,
+   "badlyWrong": 0.00056,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9684,
+   "worstLakeBadlyWrong": 0.004,
+   "shelteredBanksKept": 0.8082,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": true
+  },
+  "G30_S2": {
+   "lakes": 275,
+   "lakesWithASheltCall": 275,
+   "right": 0.9955,
+   "badlyWrong": 0.00053,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9919,
+   "worstLakeBadlyWrong": 0.0039,
+   "shelteredBanksKept": 0.7301,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": true
+  },
+  "G30_S4": {
+   "lakes": 275,
+   "lakesWithASheltCall": 275,
+   "right": 0.9973,
+   "badlyWrong": 0.00051,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9934,
+   "worstLakeBadlyWrong": 0.0037,
+   "shelteredBanksKept": 0.6658,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": true
+  },
+  "G45_S0": {
+   "lakes": 275,
+   "lakesWithASheltCall": 275,
+   "right": 0.9901,
+   "badlyWrong": 0.00033,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9707,
+   "worstLakeBadlyWrong": 0.0026,
+   "shelteredBanksKept": 0.7185,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": true
+  },
+  "G45_S2": {
+   "lakes": 275,
+   "lakesWithASheltCall": 275,
+   "right": 0.997,
+   "badlyWrong": 0.00032,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9938,
+   "worstLakeBadlyWrong": 0.0025,
+   "shelteredBanksKept": 0.6322,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": true
+  },
+  "G45_S4": {
+   "lakes": 275,
+   "lakesWithASheltCall": 275,
+   "right": 0.9984,
+   "badlyWrong": 0.00031,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9957,
+   "worstLakeBadlyWrong": 0.0024,
+   "shelteredBanksKept": 0.5622,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": true
+  }
+ },
+ "chosenRule": {
+  "guardDeg": 0,
+  "speedMarginMph": 0
+ },
+ "heldOut": {
+  "current": {
+   "lakes": 309,
+   "lakesWithASheltCall": 309,
+   "right": 0.9497,
+   "badlyWrong": 0.00334,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9115,
+   "worstLakeBadlyWrong": 0.0301,
+   "shelteredBanksKept": 1.0,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": false
+  },
+  "guarded": {
+   "lakes": 309,
+   "lakesWithASheltCall": 309,
+   "right": 0.9497,
+   "badlyWrong": 0.00334,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9115,
+   "worstLakeBadlyWrong": 0.0301,
+   "shelteredBanksKept": 1.0,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": false
+  }
+ },
+ "bySpeedHeldOut": {
+  "10": {
+   "current": {
+    "lakes": 309,
+    "lakesWithASheltCall": 309,
+    "right": 0.9557,
+    "badlyWrong": 0.00192,
+    "shareLakesRight90": 0.9968,
+    "worstLakeRight": 0.8884,
+    "worstLakeBadlyWrong": 0.024,
+    "shelteredBanksKept": 1.0,
+    "shareOfWindsWithAShelteredBank": 1.0
+   },
+   "guarded": {
+    "lakes": 309,
+    "lakesWithASheltCall": 309,
+    "right": 0.9557,
+    "badlyWrong": 0.00192,
+    "shareLakesRight90": 0.9968,
+    "worstLakeRight": 0.8884,
+    "worstLakeBadlyWrong": 0.024,
+    "shelteredBanksKept": 1.0,
+    "shareOfWindsWithAShelteredBank": 1.0
+   }
+  },
+  "12": {
+   "current": {
+    "lakes": 309,
+    "lakesWithASheltCall": 309,
+    "right": 0.95,
+    "badlyWrong": 0.00307,
+    "shareLakesRight90": 0.9968,
+    "worstLakeRight": 0.8959,
+    "worstLakeBadlyWrong": 0.03,
+    "shelteredBanksKept": 1.0,
+    "shareOfWindsWithAShelteredBank": 1.0
+   },
+   "guarded": {
+    "lakes": 309,
+    "lakesWithASheltCall": 309,
+    "right": 0.95,
+    "badlyWrong": 0.00307,
+    "shareLakesRight90": 0.9968,
+    "worstLakeRight": 0.8959,
+    "worstLakeBadlyWrong": 0.03,
+    "shelteredBanksKept": 1.0,
+    "shareOfWindsWithAShelteredBank": 1.0
+   }
+  },
+  "15": {
+   "current": {
+    "lakes": 309,
+    "lakesWithASheltCall": 309,
+    "right": 0.9425,
+    "badlyWrong": 0.00531,
+    "shareLakesRight90": 0.9935,
+    "worstLakeRight": 0.8943,
+    "worstLakeBadlyWrong": 0.0365,
+    "shelteredBanksKept": 1.0,
+    "shareOfWindsWithAShelteredBank": 1.0
+   },
+   "guarded": {
+    "lakes": 309,
+    "lakesWithASheltCall": 309,
+    "right": 0.9425,
+    "badlyWrong": 0.00531,
+    "shareLakesRight90": 0.9935,
+    "worstLakeRight": 0.8943,
+    "worstLakeBadlyWrong": 0.0365,
+    "shelteredBanksKept": 1.0,
+    "shareOfWindsWithAShelteredBank": 1.0
+   }
+  }
+ },
+ "sensitivityHeldOut_speedMAE1.96": {
+  "current": {
+   "lakes": 309,
+   "lakesWithASheltCall": 309,
+   "right": 0.9252,
+   "badlyWrong": 0.00681,
+   "shareLakesRight90": 0.9256,
+   "worstLakeRight": 0.8759,
+   "worstLakeBadlyWrong": 0.0301,
+   "shelteredBanksKept": 1.0,
+   "shareOfWindsWithAShelteredBank": 1.0
+  },
+  "guarded": {
+   "lakes": 309,
+   "lakesWithASheltCall": 309,
+   "right": 0.9252,
+   "badlyWrong": 0.00681,
+   "shareLakesRight90": 0.9256,
+   "worstLakeRight": 0.8759,
+   "worstLakeBadlyWrong": 0.0301,
+   "shelteredBanksKept": 1.0,
+   "shareOfWindsWithAShelteredBank": 1.0
+  }
+ },
+ "homeLakes": {
+  "Guntersville|AL": {
+   "half": "heldOut",
+   "W3": 0.5437,
+   "current": {
+    "lakes": 1,
+    "lakesWithASheltCall": 1,
+    "right": 0.9567,
+    "badlyWrong": 0.00185,
+    "shareLakesRight90": 1.0,
+    "worstLakeRight": 0.9567,
+    "worstLakeBadlyWrong": 0.0018,
+    "shelteredBanksKept": 1.0,
+    "shareOfWindsWithAShelteredBank": 1.0
+   },
+   "guarded": {
+    "lakes": 1,
+    "lakesWithASheltCall": 1,
+    "right": 0.9567,
+    "badlyWrong": 0.00185,
+    "shareLakesRight90": 1.0,
+    "worstLakeRight": 0.9567,
+    "worstLakeBadlyWrong": 0.0018,
+    "shelteredBanksKept": 1.0,
+    "shareOfWindsWithAShelteredBank": 1.0
+   }
+  },
+  "Wheeler|AL": {
+   "half": "heldOut",
+   "W3": 0.5453,
+   "current": {
+    "lakes": 1,
+    "lakesWithASheltCall": 1,
+    "right": 0.9584,
+    "badlyWrong": 0.00261,
+    "shareLakesRight90": 1.0,
+    "worstLakeRight": 0.9584,
+    "worstLakeBadlyWrong": 0.0026,
+    "shelteredBanksKept": 1.0,
+    "shareOfWindsWithAShelteredBank": 1.0
+   },
+   "guarded": {
+    "lakes": 1,
+    "lakesWithASheltCall": 1,
+    "right": 0.9584,
+    "badlyWrong": 0.00261,
+    "shareLakesRight90": 1.0,
+    "worstLakeRight": 0.9584,
+    "worstLakeBadlyWrong": 0.0026,
+    "shelteredBanksKept": 1.0,
+    "shareOfWindsWithAShelteredBank": 1.0
+   }
+  },
+  "Wilson|AL": {
+   "half": "heldOut",
+   "W3": 0.5415,
+   "current": {
+    "lakes": 1,
+    "lakesWithASheltCall": 1,
+    "right": 0.9656,
+    "badlyWrong": 0.00351,
+    "shareLakesRight90": 1.0,
+    "worstLakeRight": 0.9656,
+    "worstLakeBadlyWrong": 0.0035,
+    "shelteredBanksKept": 1.0,
+    "shareOfWindsWithAShelteredBank": 1.0
+   },
+   "guarded": {
+    "lakes": 1,
+    "lakesWithASheltCall": 1,
+    "right": 0.9656,
+    "badlyWrong": 0.00351,
+    "shareLakesRight90": 1.0,
+    "worstLakeRight": 0.9656,
+    "worstLakeBadlyWrong": 0.0035,
+    "shelteredBanksKept": 1.0,
+    "shareOfWindsWithAShelteredBank": 1.0
+   }
+  },
+  "Pickwick Lake|TN": {
+   "half": "heldOut",
+   "W3": 0.5086,
+   "current": {
+    "lakes": 1,
+    "lakesWithASheltCall": 1,
+    "right": 0.947,
+    "badlyWrong": 0.00355,
+    "shareLakesRight90": 1.0,
+    "worstLakeRight": 0.947,
+    "worstLakeBadlyWrong": 0.0036,
+    "shelteredBanksKept": 1.0,
+    "shareOfWindsWithAShelteredBank": 1.0
+   },
+   "guarded": {
+    "lakes": 1,
+    "lakesWithASheltCall": 1,
+    "right": 0.947,
+    "badlyWrong": 0.00355,
+    "shareLakesRight90": 1.0,
+    "worstLakeRight": 0.947,
+    "worstLakeBadlyWrong": 0.0036,
+    "shelteredBanksKept": 1.0,
+    "shareOfWindsWithAShelteredBank": 1.0
+   }
+  }
+ }
+}

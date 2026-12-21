@@ -1,0 +1,534 @@
+{
+ "schema": "wind-pounded-banks-v1",
+ "researchOnly": true,
+ "planSha256": "01dc92cacde0b68ec1b7495966d01b862500eed6c2a24accd3a7d6927cf866f7",
+ "lakes": {
+  "development": 299,
+  "heldOut": 285
+ },
+ "developmentPounded": {
+  "0": {
+   "normalNight": {
+    "brain": {
+     "lakes": 299,
+     "right": 0.7915,
+     "badlyWrong": 0.01479,
+     "shareLakesRight80": 0.4348,
+     "caught": 0.7931
+    },
+    "smallLake": {
+     "lakes": 299,
+     "right": 0.8903,
+     "badlyWrong": 0.00702,
+     "shareLakesRight80": 1.0,
+     "caught": 0.6196
+    }
+   },
+   "windyHour": {
+    "brain": {
+     "lakes": 299,
+     "right": 0.7072,
+     "badlyWrong": 0.05273,
+     "shareLakesRight80": 0.0401,
+     "caught": 0.6884
+    },
+    "smallLake": {
+     "lakes": 299,
+     "right": 0.7925,
+     "badlyWrong": 0.05156,
+     "shareLakesRight80": 0.2542,
+     "caught": 0.541
+    }
+   },
+   "meetsBar": false
+  },
+  "6": {
+   "normalNight": {
+    "brain": {
+     "lakes": 299,
+     "right": 0.8415,
+     "badlyWrong": 0.00958,
+     "shareLakesRight80": 0.8963,
+     "caught": 0.7157
+    },
+    "smallLake": {
+     "lakes": 299,
+     "right": 0.9197,
+     "badlyWrong": 0.00462,
+     "shareLakesRight80": 1.0,
+     "caught": 0.5481
+    }
+   },
+   "windyHour": {
+    "brain": {
+     "lakes": 299,
+     "right": 0.7457,
+     "badlyWrong": 0.04292,
+     "shareLakesRight80": 0.1037,
+     "caught": 0.6189
+    },
+    "smallLake": {
+     "lakes": 299,
+     "right": 0.8197,
+     "badlyWrong": 0.04448,
+     "shareLakesRight80": 0.9799,
+     "caught": 0.4803
+    }
+   },
+   "meetsBar": false
+  },
+  "12": {
+   "normalNight": {
+    "brain": {
+     "lakes": 299,
+     "right": 0.8822,
+     "badlyWrong": 0.00615,
+     "shareLakesRight80": 0.9866,
+     "caught": 0.6288
+    },
+    "smallLake": {
+     "lakes": 299,
+     "right": 0.9422,
+     "badlyWrong": 0.00299,
+     "shareLakesRight80": 1.0,
+     "caught": 0.4758
+    }
+   },
+   "windyHour": {
+    "brain": {
+     "lakes": 299,
+     "right": 0.7786,
+     "badlyWrong": 0.0352,
+     "shareLakesRight80": 0.1906,
+     "caught": 0.5444
+    },
+    "smallLake": {
+     "lakes": 299,
+     "right": 0.8429,
+     "badlyWrong": 0.03836,
+     "shareLakesRight80": 1.0,
+     "caught": 0.4194
+    }
+   },
+   "meetsBar": false
+  },
+  "21": {
+   "normalNight": {
+    "brain": {
+     "lakes": 299,
+     "right": 0.9173,
+     "badlyWrong": 0.00353,
+     "shareLakesRight80": 1.0,
+     "caught": 0.5028
+    },
+    "smallLake": {
+     "lakes": 299,
+     "right": 0.9612,
+     "badlyWrong": 0.00174,
+     "shareLakesRight80": 1.0,
+     "caught": 0.3791
+    }
+   },
+   "windyHour": {
+    "brain": {
+     "lakes": 299,
+     "right": 0.8097,
+     "badlyWrong": 0.0281,
+     "shareLakesRight80": 0.7057,
+     "caught": 0.4387
+    },
+    "smallLake": {
+     "lakes": 299,
+     "right": 0.8656,
+     "badlyWrong": 0.03209,
+     "shareLakesRight80": 1.0,
+     "caught": 0.3374
+    }
+   },
+   "meetsBar": false
+  }
+ },
+ "chosenGuardDeg": null,
+ "heldOut": {
+  "pounded0": {
+   "normalNight": {
+    "brain": {
+     "lakes": 285,
+     "right": 0.7948,
+     "badlyWrong": 0.01485,
+     "shareLakesRight80": 0.4596,
+     "caught": 0.798
+    },
+    "smallLake": {
+     "lakes": 285,
+     "right": 0.8911,
+     "badlyWrong": 0.0072,
+     "shareLakesRight80": 1.0,
+     "caught": 0.6291
+    }
+   },
+   "windyHour": {
+    "brain": {
+     "lakes": 285,
+     "right": 0.7104,
+     "badlyWrong": 0.05324,
+     "shareLakesRight80": 0.0561,
+     "caught": 0.6966
+    },
+    "smallLake": {
+     "lakes": 285,
+     "right": 0.7934,
+     "badlyWrong": 0.05224,
+     "shareLakesRight80": 0.2667,
+     "caught": 0.5523
+    }
+   },
+   "meetsBar": false
+  },
+  "calm": {
+   "normalNight": {
+    "brain": {
+     "lakes": 285,
+     "right": 0.9916,
+     "badlyWrong": 0.00076,
+     "shareLakesRight80": 1.0,
+     "caught": 0.7441
+    },
+    "smallLake": {
+     "lakes": 285,
+     "right": 0.9705,
+     "badlyWrong": 0.0014,
+     "shareLakesRight80": 1.0,
+     "caught": 0.8068
+    }
+   },
+   "windyHour": {
+    "brain": {
+     "lakes": 285,
+     "right": 0.9762,
+     "badlyWrong": 0.00148,
+     "shareLakesRight80": 1.0,
+     "caught": 0.7309
+    },
+    "smallLake": {
+     "lakes": 285,
+     "right": 0.9258,
+     "badlyWrong": 0.00658,
+     "shareLakesRight80": 1.0,
+     "caught": 0.7738
+    }
+   },
+   "meetsBar": false
+  },
+  "brainSheltered": {
+   "normalNight": {
+    "brain": {
+     "lakes": 285,
+     "right": 0.9826,
+     "badlyWrong": 0.00092,
+     "shareLakesRight80": 1.0,
+     "caught": 0.8462
+    },
+    "smallLake": {
+     "lakes": 285,
+     "right": 0.9265,
+     "badlyWrong": 0.00203,
+     "shareLakesRight80": 1.0,
+     "caught": 0.8834
+    }
+   },
+   "windyHour": {
+    "brain": {
+     "lakes": 285,
+     "right": 0.9595,
+     "badlyWrong": 0.00206,
+     "shareLakesRight80": 1.0,
+     "caught": 0.8245
+    },
+    "smallLake": {
+     "lakes": 285,
+     "right": 0.8854,
+     "badlyWrong": 0.01242,
+     "shareLakesRight80": 1.0,
+     "caught": 0.8489
+    }
+   },
+   "meetsBar": false
+  }
+ },
+ "heldOutBySpeed": {
+  "pounded0": {
+   "8": {
+    "brain": {
+     "lakes": 240,
+     "right": 0.5763,
+     "badlyWrong": 0.03922,
+     "shareLakesRight80": 0.0708,
+     "caught": 0.5034
+    },
+    "smallLake": {
+     "lakes": 240,
+     "right": 0.5893,
+     "badlyWrong": 0.04615,
+     "shareLakesRight80": 0.0542,
+     "caught": 0.429
+    }
+   },
+   "10": {
+    "brain": {
+     "lakes": 270,
+     "right": 0.6546,
+     "badlyWrong": 0.02524,
+     "shareLakesRight80": 0.1667,
+     "caught": 0.6326
+    },
+    "smallLake": {
+     "lakes": 270,
+     "right": 0.7306,
+     "badlyWrong": 0.01917,
+     "shareLakesRight80": 0.2667,
+     "caught": 0.5241
+    }
+   },
+   "12": {
+    "brain": {
+     "lakes": 285,
+     "right": 0.7197,
+     "badlyWrong": 0.02086,
+     "shareLakesRight80": 0.3474,
+     "caught": 0.7179
+    },
+    "smallLake": {
+     "lakes": 285,
+     "right": 0.8338,
+     "badlyWrong": 0.00956,
+     "shareLakesRight80": 0.7158,
+     "caught": 0.5838
+    }
+   },
+   "15": {
+    "brain": {
+     "lakes": 285,
+     "right": 0.8032,
+     "badlyWrong": 0.01549,
+     "shareLakesRight80": 0.6,
+     "caught": 0.8147
+    },
+    "smallLake": {
+     "lakes": 285,
+     "right": 0.9199,
+     "badlyWrong": 0.00285,
+     "shareLakesRight80": 0.9965,
+     "caught": 0.6516
+    }
+   },
+   "20": {
+    "brain": {
+     "lakes": 285,
+     "right": 0.8693,
+     "badlyWrong": 0.00555,
+     "shareLakesRight80": 0.9123,
+     "caught": 0.8794
+    },
+    "smallLake": {
+     "lakes": 285,
+     "right": 0.9619,
+     "badlyWrong": 0.00036,
+     "shareLakesRight80": 1.0,
+     "caught": 0.6919
+    }
+   }
+  },
+  "calm": {
+   "8": {
+    "brain": {
+     "lakes": 285,
+     "right": 0.9852,
+     "badlyWrong": 0.00026,
+     "shareLakesRight80": 1.0,
+     "caught": 0.891
+    },
+    "smallLake": {
+     "lakes": 285,
+     "right": 0.9672,
+     "badlyWrong": 0.00045,
+     "shareLakesRight80": 1.0,
+     "caught": 0.893
+    }
+   },
+   "10": {
+    "brain": {
+     "lakes": 285,
+     "right": 0.993,
+     "badlyWrong": 0.00044,
+     "shareLakesRight80": 1.0,
+     "caught": 0.8084
+    },
+    "smallLake": {
+     "lakes": 285,
+     "right": 0.9703,
+     "badlyWrong": 0.0007,
+     "shareLakesRight80": 1.0,
+     "caught": 0.8325
+    }
+   },
+   "12": {
+    "brain": {
+     "lakes": 285,
+     "right": 0.9953,
+     "badlyWrong": 0.00068,
+     "shareLakesRight80": 1.0,
+     "caught": 0.739
+    },
+    "smallLake": {
+     "lakes": 285,
+     "right": 0.9727,
+     "badlyWrong": 0.0012,
+     "shareLakesRight80": 1.0,
+     "caught": 0.792
+    }
+   },
+   "15": {
+    "brain": {
+     "lakes": 285,
+     "right": 0.9951,
+     "badlyWrong": 0.00114,
+     "shareLakesRight80": 1.0,
+     "caught": 0.6593
+    },
+    "smallLake": {
+     "lakes": 285,
+     "right": 0.9747,
+     "badlyWrong": 0.00221,
+     "shareLakesRight80": 1.0,
+     "caught": 0.752
+    }
+   },
+   "20": {
+    "brain": {
+     "lakes": 285,
+     "right": 0.9939,
+     "badlyWrong": 0.00199,
+     "shareLakesRight80": 1.0,
+     "caught": 0.5537
+    },
+    "smallLake": {
+     "lakes": 285,
+     "right": 0.9716,
+     "badlyWrong": 0.00406,
+     "shareLakesRight80": 1.0,
+     "caught": 0.6973
+    }
+   }
+  },
+  "brainSheltered": {
+   "8": {
+    "brain": {
+     "lakes": 285,
+     "right": 0.9808,
+     "badlyWrong": 0.00027,
+     "shareLakesRight80": 1.0,
+     "caught": 0.9067
+    },
+    "smallLake": {
+     "lakes": 285,
+     "right": 0.9616,
+     "badlyWrong": 0.00057,
+     "shareLakesRight80": 1.0,
+     "caught": 0.9075
+    }
+   },
+   "10": {
+    "brain": {
+     "lakes": 285,
+     "right": 0.9822,
+     "badlyWrong": 0.00048,
+     "shareLakesRight80": 1.0,
+     "caught": 0.8703
+    },
+    "smallLake": {
+     "lakes": 285,
+     "right": 0.9478,
+     "badlyWrong": 0.00095,
+     "shareLakesRight80": 1.0,
+     "caught": 0.8852
+    }
+   },
+   "12": {
+    "brain": {
+     "lakes": 285,
+     "right": 0.9834,
+     "badlyWrong": 0.00077,
+     "shareLakesRight80": 1.0,
+     "caught": 0.8418
+    },
+    "smallLake": {
+     "lakes": 285,
+     "right": 0.9326,
+     "badlyWrong": 0.00159,
+     "shareLakesRight80": 1.0,
+     "caught": 0.8757
+    }
+   },
+   "15": {
+    "brain": {
+     "lakes": 285,
+     "right": 0.9841,
+     "badlyWrong": 0.00131,
+     "shareLakesRight80": 1.0,
+     "caught": 0.8105
+    },
+    "smallLake": {
+     "lakes": 285,
+     "right": 0.9062,
+     "badlyWrong": 0.00292,
+     "shareLakesRight80": 1.0,
+     "caught": 0.8695
+    }
+   },
+   "20": {
+    "brain": {
+     "lakes": 285,
+     "right": 0.9845,
+     "badlyWrong": 0.00238,
+     "shareLakesRight80": 1.0,
+     "caught": 0.773
+    },
+    "smallLake": {
+     "lakes": 285,
+     "right": 0.8526,
+     "badlyWrong": 0.00569,
+     "shareLakesRight80": 0.8982,
+     "caught": 0.8632
+    }
+   }
+  }
+ },
+ "averageLake": {
+  "8": {
+   "poundedShareBrainFormula": 0.0933,
+   "poundedShareSmallLakeFormula": 0.1055,
+   "brainShelteredCallsAtOrOver3in": 0.0027
+  },
+  "10": {
+   "poundedShareBrainFormula": 0.1504,
+   "poundedShareSmallLakeFormula": 0.199,
+   "brainShelteredCallsAtOrOver3in": 0.0217
+  },
+  "12": {
+   "poundedShareBrainFormula": 0.2068,
+   "poundedShareSmallLakeFormula": 0.285,
+   "brainShelteredCallsAtOrOver3in": 0.043
+  },
+  "15": {
+   "poundedShareBrainFormula": 0.2794,
+   "poundedShareSmallLakeFormula": 0.3896,
+   "brainShelteredCallsAtOrOver3in": 0.0738
+  },
+  "20": {
+   "poundedShareBrainFormula": 0.3747,
+   "poundedShareSmallLakeFormula": 0.5193,
+   "brainShelteredCallsAtOrOver3in": 0.123
+  }
+ }
+}
