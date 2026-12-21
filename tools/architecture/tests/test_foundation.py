@@ -4,6 +4,7 @@ All inputs are the committed templates or synthetic fixtures built in tmp dirs.
 No existing runtime is touched.
 """
 import copy
+import hashlib
 import json
 import os
 import shutil
@@ -406,10 +407,15 @@ def test_customer_endpoint_pattern_distinguishes_endpoint_from_rtdb_paths(src, f
 def test_large_file_exceptions_file_validates_and_has_exact_paths_only():
     doc = load(ROOT, "tools", "architecture", "large_file_exceptions.json")
     assert validate(doc, schema("large-file-exceptions.schema.json")) == []
-    assert len(doc["exceptions"]) == 5
-    for e in doc["exceptions"]:
-        assert e["status"] == "LEGACY_BASELINE" and e["createdBy"] == "Phase 1B baseline"
-        assert not any(c in e["path"] for c in "*?[]")
+    legacy = [e for e in doc["exceptions"] if e["status"] == "LEGACY_BASELINE"]
+    approved = [e for e in doc["exceptions"] if e["status"] == "APPROVED"]
+    assert len(legacy) == 5 and all(e["createdBy"] == "Phase 1B baseline" for e in legacy)
+    # Michael approved exactly these two, pinned to their bytes (Sector_Ops #51 comment 7829886722); a new one needs his approval
+    v3 = "jobs/lake-brain/validation/operator_truth/"
+    assert [e["path"] for e in approved] == [v3 + "discovered_t1.json", v3 + "sample_v3.json"]
+    assert all("7829886722" in e["createdBy"] and len(e["sha256"]) == 64 for e in approved)
+    assert len(doc["exceptions"]) == 7
+    assert not any(c in e["path"] for e in doc["exceptions"] for c in "*?[]")
 
 
 @pytest.mark.parametrize("bad_path", ["docs/data/*.json", "/abs/file.bin", "dir/[ab].csv"])
@@ -418,10 +424,10 @@ def test_wildcard_or_absolute_exception_paths_rejected(bad_path):
     assert validate(doc, schema("large-file-exceptions.schema.json"))
 
 
-def test_real_repo_large_files_are_all_covered_by_legacy_exceptions():
+def test_real_repo_large_files_are_all_covered_by_recorded_exceptions():
     findings = report.check(ROOT)
     assert [f for f in findings if f["invariant"] == 15] == []
-    assert len(report.check.last_excepted) == 5
+    assert len(report.check.last_excepted) == 7
     assert report.check.last_stale == []
 
 
@@ -443,6 +449,28 @@ def test_new_large_file_is_a_new_violation_known_exception_is_not(synth):
         (synth / "known.bin").write_bytes(b"0")
         report.check(str(synth))
         assert report.check.last_stale == ["known.bin"]
+    finally:
+        report.HERE = orig
+
+
+def test_approved_large_file_exception_is_pinned_to_its_bytes(synth):
+    (synth / "known.bin").write_bytes(b"0" * (1024 * 1024))
+    exc = load(ROOT, "tools", "architecture", "large_file_exceptions.json")
+    entry = dict(exc["exceptions"][-1], path="known.bin", sha256=hashlib.sha256(b"0" * (1024 * 1024)).hexdigest())
+    orig = report.HERE
+    shutil.copytree(os.path.join(ROOT, "tools", "architecture"), synth / "tools" / "architecture", dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("tests", "__pycache__"))
+
+    def messages(e):
+        (synth / "tools" / "architecture" / "large_file_exceptions.json").write_text(json.dumps(dict(exc, exceptions=[e])))
+        return [f["message"] for f in report.check(str(synth)) if f["invariant"] == 15]
+
+    report.HERE = str(synth / "tools" / "architecture")
+    try:
+        assert messages(entry) == []
+        assert messages({k: v for k, v in entry.items() if k != "sha256"}) == ["approved large-file exception has no sha256 pin"]
+        (synth / "known.bin").write_bytes(b"1" * (1024 * 1024))
+        assert messages(entry) == ["large file differs from the sha256 its exception was approved for"]
     finally:
         report.HERE = orig
 

@@ -1,0 +1,95 @@
+{
+ "schema": "wind-shelter-robustness-addendum-v1",
+ "researchOnly": true,
+ "addendumSha256": "993789649763612ed68c75058546a57c2dae5b43dbbacc960ece3a246b5e8579",
+ "heldOutLakes": 309,
+ "normalNightError": {
+  "current": {
+   "lakes": 309,
+   "lakesWithASheltCall": 309,
+   "right": 0.9497,
+   "badlyWrong": 0.00334,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9115,
+   "worstLakeBadlyWrong": 0.0301,
+   "shelteredBanksKept": 1.0,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": false
+  },
+  "guard21": {
+   "lakes": 309,
+   "lakesWithASheltCall": 309,
+   "right": 0.9825,
+   "badlyWrong": 0.00072,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9632,
+   "worstLakeBadlyWrong": 0.007,
+   "shelteredBanksKept": 0.8635,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": true
+  }
+ },
+ "windyHourError": {
+  "current": {
+   "lakes": 309,
+   "lakesWithASheltCall": 309,
+   "right": 0.9252,
+   "badlyWrong": 0.00681,
+   "shareLakesRight90": 0.9256,
+   "worstLakeRight": 0.8759,
+   "worstLakeBadlyWrong": 0.0301,
+   "shelteredBanksKept": 1.0,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": false
+  },
+  "guard21": {
+   "lakes": 309,
+   "lakesWithASheltCall": 309,
+   "right": 0.9589,
+   "badlyWrong": 0.00156,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9236,
+   "worstLakeBadlyWrong": 0.0067,
+   "shelteredBanksKept": 0.8635,
+   "shareOfWindsWithAShelteredBank": 1.0,
+   "meetsBar": true
+  }
+ },
+ "gainRight": 0.0328,
+ "bySpeedGuard21": {
+  "10": {
+   "lakes": 309,
+   "lakesWithASheltCall": 309,
+   "right": 0.9813,
+   "badlyWrong": 0.00041,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9395,
+   "worstLakeBadlyWrong": 0.0058,
+   "shelteredBanksKept": 0.8931,
+   "shareOfWindsWithAShelteredBank": 1.0
+  },
+  "12": {
+   "lakes": 309,
+   "lakesWithASheltCall": 309,
+   "right": 0.9827,
+   "badlyWrong": 0.00066,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9581,
+   "worstLakeBadlyWrong": 0.0071,
+   "shelteredBanksKept": 0.8632,
+   "shareOfWindsWithAShelteredBank": 1.0
+  },
+  "15": {
+   "lakes": 309,
+   "lakesWithASheltCall": 309,
+   "right": 0.9838,
+   "badlyWrong": 0.00117,
+   "shareLakesRight90": 1.0,
+   "worstLakeRight": 0.9607,
+   "worstLakeBadlyWrong": 0.0083,
+   "shelteredBanksKept": 0.8285,
+   "shareOfWindsWithAShelteredBank": 1.0
+  }
+ },
+ "supported": true
+}
