@@ -58,6 +58,7 @@ cd "$ROOT"
 STATE="${OWNER_REDEPLOY_STATE:-$HOME/owner-redeploy-$SHA12-$(date -u +%Y%m%dT%H%M%SZ)}"
 mkdir -p "$STATE"
 exec > >(trap '' INT HUP TERM PIPE; exec tee -a "$STATE/run.log") 2>&1   # tee survives Ctrl-C / a closed tab, so recovery stays logged
+TEE_PID=$!
 export CLOUDSDK_CORE_DISABLE_PROMPTS=1      # gcloud never waits for an answer (it takes its default)
 RESUMED_FILE="$HOME/owner-redeploy-$SHA12.resumed-at"   # written after step 3; --publisher-only reads it
 
@@ -173,7 +174,6 @@ on_exit() {
   trap - EXIT
   trap '' INT TERM HUP PIPE   # recovery is never interrupted
   set +e
-  printf '' 2>/dev/null || exec >>"$STATE/run.log" 2>&1
   [[ $rc -ne 0 && "$STAGE" != "preflight" && "$STAGE" != "done" ]] && say "recovering: do not interrupt"
   if [[ $rc -ne 0 ]]; then
     [[ -n "$REASON" ]] || REASON="a command failed (exit $rc) during the $STAGE step; see the lines above"
@@ -202,6 +202,8 @@ on_exit() {
     esac
   fi
   summary
+  exec 1>&- 2>&-                 # let tee finish writing the log before the script returns
+  wait "$TEE_PID" 2>/dev/null
   exit "$rc"
 }
 trap on_exit EXIT
