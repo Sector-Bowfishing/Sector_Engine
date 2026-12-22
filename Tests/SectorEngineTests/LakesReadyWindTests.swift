@@ -113,11 +113,11 @@ final class LakesReadyWindTests: XCTestCase {
     // MARK: response
 
     func testWindIsAddedToListedLakesOnlyAndNeverListsOne() async throws {
-        let got = await LakesReadyAPI.response(config: LakesReadyAPITests.on,
-                                               reader: LakesReadyAPITests.Recording(["customer/lakes": LakesReadyAPITests.subtree]),
-                                               extents: LakesReadyAPITests.extents, wind: Self.goldenWind,
-                                               levelEligibility: LakesReadyAPITests.levelOn, now: Self.now)
-        let out = try XCTUnwrap(got)
+        let got = await LakesReadyAPI.answer(config: LakesReadyAPITests.on,
+                                             reader: LakesReadyAPITests.Recording(["customer/lakes": LakesReadyAPITests.subtree]),
+                                             extents: LakesReadyAPITests.extents, wind: Self.goldenWind,
+                                             levelEligibility: LakesReadyAPITests.levelOn, now: Self.now)
+        let out = try XCTUnwrap(got.response)
         XCTAssertEqual(out.lakes.map(\.lakeId), ["Berlin Lake|OH", "Canyon Lake|TX", "Flathead Lake|MT"],
                        "Guntersville has wind but no ready copy: not listed")
         XCTAssertEqual(out.lakes[0].layers.wind?.speedMph, 9.4)
@@ -127,8 +127,8 @@ final class LakesReadyWindTests: XCTestCase {
                                       wind: Self.goldenWind["Berlin Lake|OH"]!.layer(now: Self.now)).isEmpty,
                       "a wind layer alone does not make a lake ready")
 
-        let none = await LakesReadyAPI.response(config: LakesReadyAPITests.on, reader: nil, wind: Self.goldenWind, now: Self.now)
-        XCTAssertEqual(none?.lakes, [], "no reader: still no lakes, whatever the wind")
+        let none = await LakesReadyAPI.answer(config: LakesReadyAPITests.on, reader: nil, wind: Self.goldenWind, now: Self.now)
+        XCTAssertEqual(none.response?.lakes, [], "no reader: still no lakes, whatever the wind")
     }
 
     /// Answers every request with a forecast per point (an object for one point, an array for several); records each request.
@@ -161,11 +161,11 @@ final class LakesReadyWindTests: XCTestCase {
                         config: LakesReadyConfig = LakesReadyAPITests.on) async -> LakesReadyResponse? {
         let extents = LakeRegistryExtentCache(url: URL(string: "https://example.invalid/x")!,
                                               fetch: { _ in Data(LakesReadyAPITests.registryIndex.utf8) })
-        return await LakesReadyAPI.response(config: config,
-                                            cache: LakesReadySnapshotCache(reader: LakesReadyAPITests.Recording(
-                                                ["customer/lakes": LakesReadyAPITests.subtree])),
-                                            extents: extents, winds: winds, windBudget: budget,
-                                            levelEligibility: LakesReadyAPITests.levelOn, now: Self.now)
+        return await LakesReadyAPI.answer(config: config,
+                                          cache: LakesReadySnapshotCache(reader: LakesReadyAPITests.Recording(
+                                              ["customer/lakes": LakesReadyAPITests.subtree])),
+                                          extents: extents, winds: winds, windBudget: budget,
+                                          levelEligibility: LakesReadyAPITests.levelOn, now: Self.now).response
     }
 
     func testServerFormFetchesEveryListedLakeInOneRequest() async throws {

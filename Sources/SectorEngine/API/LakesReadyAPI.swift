@@ -14,7 +14,7 @@
 //  evaluated by the readers against that in-memory snapshot. Reading each directory lake's three copies would be ~1,900
 //  reads per request. The subtree also carries the `generationBinding` copies (customer lane too); they are not parsed.
 //  The snapshot reader serves only `customer/lakes/{k}/{clarity|waterTemp|level}` and refuses any other path. The server
-//  keeps the parsed snapshot for 60 s (`LakesReadySnapshotCache`); a failed read is not kept.
+//  keeps the parsed snapshot for 60 s (`LakesReadySnapshotCache`); a failed or damaged read is kept 5 s.
 //
 //  Per lake (#158): `directoryId` (the app's "Name|ST", equal to `lakeId`) next to `brainKey` (the RTDB lake key); each
 //  ready layer's lake-wide value from the same copy that made it ready (clarity `valueFt`, water temp `valueF`); and
@@ -24,7 +24,8 @@
 //  Gates (all default OFF / fail closed):
 //    - `SECTOR_LAKES_READY_OUTPUT=1` routes the endpoint. Unset: the server registers no route (404, like `/lake/level`).
 //    - `SECTOR_BRAIN_OUTPUT_READER` picks the reader (BrainOutputReaderConfig). Unset: no reader → `200` with no lakes.
-//    - A failed or refused read of the subtree → `200` with no lakes (the app shows "no lakes yet").
+//    - A failed or refused read of the subtree, or an answer that is not a JSON object → `503` (`LakesReadyAnswer.unavailable`).
+//      Never an empty list: the apps read that as "no lakes are ready", replace their saved list and close the open lake.
 //    - A failed registry read → the last good index is served; with none, the lakes are listed without `extent`.
 //    - The `level` layer also needs the Lake level gates: `SECTOR_LAKE_LEVEL_OUTPUT=1` and the lake on `validatedLakeIds`.
 //
@@ -32,7 +33,7 @@
 //  layer means "not yet for this lake". `wind` has no per-lake copy: the Engine computes it from its forecast for each
 //  listed lake, labeled ESTIMATE (LakeWind.swift; owner approval on Sector_Ops #51, 2026-11-11). Wind never makes a lake
 //  ready. `intelligence` has no copy and is never emitted.
-//  Contract: contracts/phone/lakes-ready-v1.json (1.2.0: additive).
+//  Contract: contracts/phone/lakes-ready-v1.json (1.3.0: additive, plus the 503).
 //
 
 import Foundation
@@ -45,7 +46,8 @@ public struct LakesReadyResponse: Codable, Equatable, Sendable {
     public let version: Int
     /// When the Engine evaluated the copies, ISO 8601 UTC, seconds precision.
     public let generatedAt: String
-    /// Ready lakes, sorted by `lakeId`. Empty when nothing is ready (or no reader): not an error.
+    /// Ready lakes, sorted by `lakeId`. Empty when nothing is ready (or no reader): not an error. A failed read is never an
+    /// empty list (`LakesReadyAnswer.unavailable`).
     public let lakes: [ReadyLake]
 }
 
@@ -130,6 +132,22 @@ public struct LakesReadyConfig: Sendable, Equatable {
     }
 }
 
+/// What the route answers.
+public enum LakesReadyAnswer: Equatable, Sendable {
+    /// The endpoint is switched off: the server has no route (404).
+    case off
+    /// The copies could not be read: 503. The apps keep the list they have.
+    case unavailable
+    /// The copies were read (or there is no reader): 200.
+    case lakes(LakesReadyResponse)
+
+    /// The 200 body, when there is one.
+    public var response: LakesReadyResponse? {
+        if case .lakes(let r) = self { return r }
+        return nil
+    }
+}
+
 public enum LakesReadyAPI {
     /// The only path this endpoint reads: the parent of every per-lake CUSTOMER-lane copy.
     public static let subtreePath = "customer/lakes"
@@ -138,42 +156,50 @@ public enum LakesReadyAPI {
     /// How long a request waits for the wind forecasts before it answers without them (the fetch carries on).
     public static let windBudget: Double = 4
 
-    /// The response, or nil when the endpoint is switched off (the server then has no route: 404).
+    /// The answer, read through `reader` (nil = no reader: an empty list).
     /// `wind`: each lake's wind forecast by `lakeId` (the server form fetches them through `LakeWindCache`).
-    public static func response(config: LakesReadyConfig, reader: BrainOutputReader?,
-                                extents: [String: ReadyLakeExtent] = [:],
-                                wind: [String: LakeWindForecast] = [:],
-                                levelEligibility: LakeLevelEligibility = .fromEnvironment(),
-                                now: Date = Date()) async -> LakesReadyResponse? {
-        guard config.enabled else { return nil }
+    public static func answer(config: LakesReadyConfig, reader: BrainOutputReader?,
+                              extents: [String: ReadyLakeExtent] = [:],
+                              wind: [String: LakeWindForecast] = [:],
+                              levelEligibility: LakeLevelEligibility = .fromEnvironment(),
+                              now: Date = Date()) async -> LakesReadyAnswer {
+        guard config.enabled else { return .off }
         var snapshot: CustomerLakesSnapshot?
-        if let reader { snapshot = try? await fetchSnapshot(reader) }
+        if let reader {
+            do { snapshot = try await fetchSnapshot(reader) } catch { return .unavailable }
+        }
         let base = await response(snapshot: snapshot, extents: extents, levelEligibility: levelEligibility, now: now)
-        return attachWind(base, wind, now: now)
+        return .lakes(attachWind(base, wind, now: now))
     }
 
     /// The server's form: the snapshot comes from the cache (nil cache = no reader), the extents from the registry cache
     /// (nil = no extents). Both are fetched at the same time. Then the wind for the listed lakes, from `winds` (nil = no wind),
-    /// waiting at most `windBudget` seconds. nil when switched off.
-    public static func response(config: LakesReadyConfig, cache: LakesReadySnapshotCache?,
-                                extents: LakeRegistryExtentCache? = nil,
-                                winds: LakeWindCache? = nil,
-                                windBudget: Double = LakesReadyAPI.windBudget,
-                                levelEligibility: LakeLevelEligibility = .fromEnvironment(),
-                                now: Date = Date()) async -> LakesReadyResponse? {
-        guard config.enabled else { return nil }
-        async let snapshot = cache?.snapshot()
+    /// waiting at most `windBudget` seconds.
+    public static func answer(config: LakesReadyConfig, cache: LakesReadySnapshotCache?,
+                              extents: LakeRegistryExtentCache? = nil,
+                              winds: LakeWindCache? = nil,
+                              windBudget: Double = LakesReadyAPI.windBudget,
+                              levelEligibility: LakeLevelEligibility = .fromEnvironment(),
+                              now: Date = Date()) async -> LakesReadyAnswer {
+        guard config.enabled else { return .off }
+        async let read = cache?.snapshot()
         async let byLake = extents?.extents()
-        let (s, e) = await (snapshot, byLake)
-        let base = await response(snapshot: s, extents: e ?? [:], levelEligibility: levelEligibility, now: now)
-        guard let winds, !base.lakes.isEmpty else { return base }
+        let (r, e) = await (read, byLake)
+        let snapshot: CustomerLakesSnapshot?
+        switch r {
+        case .none: snapshot = nil                  // no reader
+        case .some(.success(let s)): snapshot = s
+        case .some(.failure): return .unavailable
+        }
+        let base = await response(snapshot: snapshot, extents: e ?? [:], levelEligibility: levelEligibility, now: now)
+        guard let winds, !base.lakes.isEmpty else { return .lakes(base) }
         let points = base.lakes.map(LakeWindPoint.of)
         let byKey = await withDeadline(windBudget, "lakesReadyWind") { () async -> [String: LakeWindForecast]? in
             await winds.forecasts(for: points)
         } ?? [:]
         var byLakeId: [String: LakeWindForecast] = [:]
         for (lake, p) in zip(base.lakes, points) { if let f = byKey[p.key] { byLakeId[lake.lakeId] = f } }
-        return attachWind(base, byLakeId, now: now)
+        return .lakes(attachWind(base, byLakeId, now: now))
     }
 
     /// Adds each listed lake's `wind` layer from its forecast. Never adds or removes a lake.
@@ -188,10 +214,14 @@ public enum LakesReadyAPI {
         return LakesReadyResponse(version: r.version, generatedAt: r.generatedAt, lakes: lakes)
     }
 
-    /// One read of `customer/lakes`. Throws when the read fails; nil when the subtree is absent or not an object.
+    /// One read of `customer/lakes`. Throws when the read fails or the answer is not a JSON object (a damaged answer says
+    /// nothing about which lakes are ready); nil when the subtree is absent (no copies are published).
     static func fetchSnapshot(_ reader: BrainOutputReader) async throws -> CustomerLakesSnapshot? {
         guard let data = try await reader.get(subtreePath) else { return nil }
-        return CustomerLakesSnapshot(subtree: data)
+        guard let snapshot = CustomerLakesSnapshot(subtree: data) else {
+            throw BrainStoreError("\(subtreePath) is not a JSON object")
+        }
+        return snapshot
     }
 
     static func response(snapshot: CustomerLakesSnapshot?, extents: [String: ReadyLakeExtent],
@@ -295,8 +325,8 @@ struct CustomerLakesSnapshot: BrainOutputReader, Sendable {
 
 /// The parsed `customer/lakes` snapshot, kept for `ttl` seconds and fetched once at a time, so a burst of picker opens
 /// costs one RTDB read and one parse per minute. Statuses and freshness are still evaluated on every request. A failed
-/// read is kept only `failureTTL` seconds (an empty list meanwhile), so an outage neither pins "no lakes" for a minute nor
-/// makes every request wait on a new read. An absent or malformed subtree is an answer and is kept the full `ttl`.
+/// or malformed read is kept only `failureTTL` seconds (503 meanwhile), so an outage neither pins the failure for a minute nor
+/// makes every request wait on a new read. An absent subtree is an answer and is kept the full `ttl`.
 public actor LakesReadySnapshotCache {
     private let reader: BrainOutputReader
     private let ttl: TimeInterval
@@ -312,7 +342,8 @@ public actor LakesReadySnapshotCache {
         self.clock = clock
     }
 
-    func snapshot() async -> CustomerLakesSnapshot? {
+    /// `.success(nil)`: the subtree is absent. `.failure`: it could not be read.
+    func snapshot() async -> Result<CustomerLakesSnapshot?, Error> {
         let now = clock()
         let task: Task<CustomerLakesSnapshot?, Error>
         if let e = entry, now.timeIntervalSince(e.at) < (e.failed ? failureTTL : ttl) {
@@ -322,12 +353,9 @@ public actor LakesReadySnapshotCache {
             task = Task { try await LakesReadyAPI.fetchSnapshot(reader) }
             entry = (now, task, false)
         }
-        do {
-            return try await task.value
-        } catch {
-            // Keep the failure only briefly, and only if no newer read has replaced it meanwhile.
-            if let e = entry, e.task == task, !e.failed { entry = (clock(), task, true) }
-            return nil
-        }
+        let result = await task.result
+        // Keep a failure only briefly, and only if no newer read has replaced it meanwhile.
+        if case .failure = result, let e = entry, e.task == task, !e.failed { entry = (clock(), task, true) }
+        return result
     }
 }
