@@ -15,9 +15,9 @@ cloud session; the repo CLAUDE.md was followed. No Swift toolchain here: CI comp
   request runs.
 
 ## Choices made (reversible)
-- Chart series = one long run, not the old 45-day run with older days glued on: gluing leaves a
-  multi-degree step where the old run's seed starts. Cost: the chart's recent days can differ from
-  the scored values by the leftover spin-up error (~0.05 °F, ~0.1 °F in a fast-cooling month).
+- Chart series = one long run with its last 14 days copied from the scored run (so the chart ends
+  on `currentF`). Gluing at the old run's start instead leaves a multi-degree step; at 14 days the
+  scored run has converged and the join moves the line by well under 1 °F.
 - Water temp uses one longer request plus a fallback rather than two requests every time, to keep
   Open-Meteo usage down. Open-Meteo weights requests by length, so this call weighs about twice as
   much as before.
@@ -26,3 +26,8 @@ cloud session; the repo CLAUDE.md was followed. No Swift toolchain here: CI comp
 - Golden before/after at the 17 probe points (`tools/conditions_golden/capture.py`), which the
   approval requires before merge. It needs a running build of this branch; no Swift toolchain or
   deploy is available to the cloud runner.
+
+## Independent review (separate agent): CLEAN
+Fixed from it: chart ends on `currentF` (splice), `Self` in the `@Sendable` closure. Left open, listed
+in the PR: the fallback rarely helps on a timeout (8 s per host inside a 9 s budget); Open-Meteo free
+quota headroom; whether IEMRE multiday accepts ranges across Jan 1; whether 3 s is enough for IEMRE.

@@ -77,10 +77,8 @@ package struct WaterTempModel: Equatable {
     package let series: [WaterTempDay]
     /// Past ~92 days → next ~4 days, oldest → newest, for the chart only (the
     /// `/conditions` `waterTempModel.series`). One longer run of the same
-    /// physics, so its recent days can differ from `series` by the scored
-    /// run's leftover spin-up error (about 0.05 °F, a little more when the
-    /// lake is warming or cooling fast). nil when only the scored window was
-    /// fetched.
+    /// physics; its last `splicedDays` are copied from `series`, so the
+    /// chart ends on `currentF`. nil when only the scored window was fetched.
     package var historySeries: [WaterTempDay]? = nil
     /// The lake-local date `currentF` is for, and the lake's zone (IANA) — nil when unknown.
     package var currentLocalDate: String? = nil
@@ -121,6 +119,8 @@ package enum WaterTemperatureService {
     /// Past days fetched for the chart's history only. 92 is the most the
     /// Open-Meteo forecast API serves. Never read by a score.
     static let historyPastDays = 92
+    /// Last days of the chart history taken from the scored run (see `model(decoding:now:)`).
+    static let splicedDays = 14
 
     /// The lake's equilibrium temperature for one day. Falls back to an
     /// air-plus-offset estimate when the energy terms are missing, rather than
@@ -236,7 +236,18 @@ package enum WaterTemperatureService {
         var m = WaterTempModel(currentF: current.waterF, series: series)
         m.currentLocalDate = zone == nil ? nil : current.localDate
         m.timeZoneIdentifier = zone?.identifier
-        if all.count > scored.count { m.historySeries = run(all) }
+        if all.count > scored.count {
+            // The chart's last `splicedDays` are the scored run's own days, so
+            // the chart's today point is `currentF`. The scored run has
+            // converged by then, so the join moves the line by a hair.
+            var history = run(all)
+            let scoredByDate = Dictionary(series.suffix(splicedDays).compactMap { d in d.localDate.map { ($0, d) } },
+                                          uniquingKeysWith: { a, _ in a })
+            for i in history.indices {
+                if let key = history[i].localDate, let d = scoredByDate[key] { history[i] = d }
+            }
+            m.historySeries = history
+        }
         return m
     }
 

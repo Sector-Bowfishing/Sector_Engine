@@ -80,8 +80,8 @@ final class MrmsPrecipService {
         // own short deadline: it runs alongside the calls above and must never
         // be the reason the 72 h numbers miss the caller's deadline.
         let recentDays = historyDays
-        async let older = withDeadline(Self.chartDeadlineSeconds, "mrms-history") {
-            await Self.olderDaily(lat: lat, lon: lon, now: now, historyDays: recentDays)
+        async let older = withDeadline(MrmsPrecipService.chartDeadlineSeconds, "mrms-history") {
+            await MrmsPrecipService.olderDaily(lat: lat, lon: lon, now: now, historyDays: recentDays)
         }
 
         guard let ptDaily = await pt, !ptDaily.isEmpty else { return nil }

@@ -89,17 +89,14 @@ final class ConditionsHistoryLengthTests: XCTestCase {
         XCTAssertEqual(history.first?.localDate, "2026-09-21")
         XCTAssertEqual(history.last?.localDate, short.series.last?.localDate)
 
-        // The longer run is the same physics: by the end of the scored window
-        // it agrees with the scored run to within the leftover spin-up error
-        // (this made-up series cools fast, so it is a little above the
-        // header's 0.05 °F).
-        let recent = Dictionary(uniqueKeysWithValues: short.series.suffix(4).map { ($0.localDate!, $0.waterF) })
-        var compared = 0
-        for day in history where recent[day.localDate!] != nil {
-            XCTAssertEqual(day.waterF, recent[day.localDate!]!, accuracy: 0.25, day.localDate!)
-            compared += 1
-        }
-        XCTAssertEqual(compared, 4)
+        // The chart's last days are the scored run's own days, so it ends on
+        // currentF, and the join with the longer run is a hair, not a step.
+        let spliced = WaterTemperatureService.splicedDays
+        XCTAssertEqual(Array(history.suffix(spliced)), Array(short.series.suffix(spliced)))
+        let join = history.count - spliced
+        XCTAssertLessThan(abs(history[join].waterF - history[join - 1].waterF), 1.5, "no step at the join")
+        let today = try XCTUnwrap(history.first { $0.localDate == "2026-12-22" })
+        XCTAssertEqual(today.waterF, short.currentF)
     }
 
     func testResponseCarriesTheLongerHistoryButTheSameCurrentValue() throws {
