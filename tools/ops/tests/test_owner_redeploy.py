@@ -192,8 +192,9 @@ def test_ctrl_c_after_the_pause_still_resumes_and_logs_it(scenario, tmp_path):
     os.killpg(p.pid, signal.SIGINT)                              # what Ctrl-C does: the whole group, tee included
     out, _ = p.communicate(timeout=60)
     assert p.returncode == 130, out
-    assert any(x.startswith("RESUME ") for x in calls(log))
+    resumes = [x for x in calls(log) if x.startswith("RESUME ")]
+    assert len(resumes) == 1, (resumes, out)
     assert not any(x.startswith("DEPLOY") for x in calls(log))
     assert (d / "sched").read_text().strip() == "ENABLED"
     run_log = next((tmp_path / "state").glob("run.log")).read_text()
-    assert "scheduler resumed: cycles are running" in run_log and "paste everything between the lines" in run_log
+    assert "scheduler resumed: cycles are running" in run_log and "paste everything between the lines" in run_log, (run_log, out)

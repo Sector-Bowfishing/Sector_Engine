@@ -171,6 +171,7 @@ summary() {
 
 on_exit() {
   local rc=$?
+  [[ "$BASHPID" == "$$" ]] || exit "$rc"   # a command substitution that inherited the trap: only the script itself recovers
   trap - EXIT
   trap '' INT TERM HUP PIPE   # recovery is never interrupted
   set +e
@@ -207,7 +208,7 @@ on_exit() {
   exit "$rc"
 }
 trap on_exit EXIT
-trap 'REASON="interrupted (or the terminal closed)"; exit 130' INT TERM HUP PIPE
+trap '[[ "$BASHPID" == "$$" ]] || exit 130; REASON="interrupted (or the terminal closed)"; exit 130' INT TERM HUP PIPE
 
 say "owner-redeploy $SHA12 ($MODE). State and log: $STATE"
 
