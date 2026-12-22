@@ -20,7 +20,7 @@
 //       selected: a single series, or else the one `time-series-metadata` marks Primary; when that does not settle it, the read is
 //       refused. Series are never merged (WaterServices' reader merged them last-wins). The gage-height reader keeps its stricter
 //       rule: more than one series is refused. A gauge where that would not give the sensor legacy serves is read from the one series named for it
-//       (`livePins`, live lake elevation only; `dailyPins` for one daily history); when that series is not in the answer, the read is refused, never substituted.
+//       (`livePins`, live lake elevation only; `dailyPins` for two daily histories); when that series is not in the answer, the read is refused, never substituted.
 //    D2 Times are UTC without fractional seconds (`2026-10-07T08:30:00+00:00`); both that and the legacy form are parsed.
 //    D3 Daily statistics: `statistic_id` per feature, merged with the legacy precedence (00003 > 32400 > 30800 > 00001 > 00002,
 //       then any other statistic in code order — legacy's fallback, matched by asking `daily` for every statistic when the binding
@@ -674,12 +674,17 @@ struct LakeUSGSWaterDataClient: Sendable {
 
     /// The same for one statistic of a daily history. The gage-height reader (`singleSeries`) does not use it: it refuses several series.
     /// A named series missing from an answer that has another one of that statistic refuses the whole read; it is not dropped like an ambiguous
-    /// statistic. Dates it has no value for are still filled by the other statistics.
+    /// statistic. Dates it has no value for, up to its newest date, are still filled by the other statistics; dates after its newest one are
+    /// left out until it has them (a sensor that posts late would otherwise get that day from another statistic, and the job would not read it again).
     static let dailyPins: [LivePin] = [
         // Lake Monona WI: USGS marks two daily means Primary. Both equal legacy on 21 of 21 dates (shadow run of 2026-12-21, Sector_Ops #51),
         // so that run cannot choose. This one begins 1915-09-23; the other (550b351a) begins 2023-12-10 and cannot hold the 70 complete
         // years of the reviewed binding. Whether the two differ on dates they share before 2026-11-29 has not been compared.
         LivePin(site: "05429000", parameter: "00065", statistic: "00003", idPrefix: "e681beb4"),
+        // Lake Murray SC: USGS marks two daily means Primary. This one equals legacy on 20 of 20 dates and begins 1990-10-02; the other
+        // (bdaf7b53, Emergency Spillway) equals legacy on 21 of 21 but begins 2024-02-27 (shadow runs of 2026-12-21 and 12-22, Sector_Ops #51).
+        // This one posts its newest day about a day late; those days wait for it. Neither goes back as far as the binding's listed history.
+        LivePin(site: "02168500", parameter: "00062", statistic: "00003", idPrefix: "2fcf5b81"),
     ]
 
     /// The rows of the pinned series, or why the read is refused. A single series that is not the pinned one is refused too: it is the
@@ -850,7 +855,8 @@ struct LakeUSGSWaterDataClient: Sendable {
     // MARK: History (legacy `/nwis/dv/` and the year-by-year `/nwis/iv/` walk)
 
     /// Daily values. `stat` "dv": every statistic is requested (as legacy did without `statCd`), each one selected on its own, and
-    /// merged with the legacy precedence; an ambiguous statistic is dropped and the others kept (except where `dailyPins` names the series). A statistic code takes only that
+    /// merged with the legacy precedence; an ambiguous statistic is dropped and the others kept (except where `dailyPins` names the series; then no other
+    /// statistic fills a date after that series' newest one). A statistic code takes only that
     /// statistic and is refused when the API serves no daily series of it (D3).
     /// `explain` (shadow only) also returns the series the answer was made of; it makes no extra request and changes no answer.
     func daily(site: String, param: String, stat: String, offsetFt: Double, since: String?, now: Date, timeZone: TimeZone,
@@ -873,6 +879,8 @@ struct LakeUSGSWaterDataClient: Sendable {
         var dropped: [String: String] = [:]
         var firstDrop: ReadFailure?
         var metadata: [SeriesMeta] = []
+        /// The statistic a named series was read for, and that series' newest date with a value: later dates wait for it.
+        var pinnedUpTo: (statistic: String, last: String)?
         func answer(_ levels: [DailyLevel]?, _ failure: ReadFailure?) -> LakeUSGSV1Daily {
             LakeUSGSV1Daily(levels: levels, failure: failure, droppedStatistics: dropped,
                             evidence: explain ? Self.dailyEvidence(rows, site: site, parameter: param, metadata: metadata, offsetFt: offsetFt) : nil)
@@ -881,8 +889,10 @@ struct LakeUSGSWaterDataClient: Sendable {
             let ofStat = rows.filter { ($0.statistic ?? "") == s }
             if ofStat.isEmpty { continue }
             let selected: (picked: Result<[Row], ReadFailure>, metadata: [SeriesMeta])
+            var isPinned = false
             if !singleSeries, let pin = Self.dailyPins.first(where: { $0.site == site && $0.parameter == param && $0.statistic == s }) {
                 selected = (Self.pinned(ofStat, pin), [])
+                isPinned = true
             } else {
                 selected = await selectWithMetadata(ofStat, site: site, parameter: param, pick: singleSeries ? .single : .primary,
                                                     label: "\(param)/\(s)", timeout: 120)
@@ -899,6 +909,7 @@ struct LakeUSGSWaterDataClient: Sendable {
                 if firstDrop == nil { firstDrop = f }
             case .success(let picked):
                 for r in picked { if let v = r.value, r.time.count >= 10 { byStat[s, default: [:]][String(r.time.prefix(10))] = v } }
+                if isPinned, let last = byStat[s]?.keys.max() { pinnedUpTo = (s, last) }
             }
         }
         if stat == "dv", byStat.isEmpty, let f = firstDrop {
@@ -915,7 +926,12 @@ struct LakeUSGSWaterDataClient: Sendable {
             }
         }
         var merged: [String: Double] = [:]
-        for s in stats { for (d, x) in byStat[s] ?? [:] where merged[d] == nil { merged[d] = x } }
+        for s in stats {
+            for (d, x) in byStat[s] ?? [:] where merged[d] == nil {
+                if let p = pinnedUpTo, s != p.statistic, d > p.last { continue }
+                merged[d] = x
+            }
+        }
         return answer(LakeDailyHistory.dedupe(merged.map { DailyLevel(date: $0.key, ft: $0.value + offsetFt, sourceId: src) }), nil)
     }
 

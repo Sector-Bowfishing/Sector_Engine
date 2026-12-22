@@ -260,6 +260,32 @@ final class LakeBrainUSGSWaterDataTests: XCTestCase {
         XCTAssertEqual(strict.failure?.code, .severalSeries, "the gage-height reader still refuses several series")
     }
 
+    /// Murray's older daily mean posts its newest day late: that day waits for it, rather than coming from the daily maximum (Sector_Ops #51, 12-22).
+    func testMurrayDailyHistoryWaitsForItsNamedSeries() async throws {
+        func f(_ id: String, _ day: String, _ value: String, _ stat: String = "00003") -> String {
+            Self.feature(id, site: "02168500", param: "00062", time: day, value: "\"\(value)\"", stat: stat)
+        }
+        let named = [f("2fcf5b8100", "2026-12-19", "351.30"), f("2fcf5b8100", "2026-12-20", "351.35")]
+        let spillway = [f("bdaf7b5300", "2026-12-20", "351.35"), f("bdaf7b5300", "2026-12-21", "351.26")]
+        let max = [f("faffdfb000", "2026-12-18", "351.40", "00001"), f("faffdfb000", "2026-12-21", "351.29", "00001")]
+        func read(_ features: [String]) async -> LakeUSGSV1Daily {
+            let fake = WaterDataFake { _, _ in Self.ok(Self.collection(features)) }
+            return await fake.client().daily(site: "02168500", param: "00062", stat: "dv", offsetFt: 0, since: nil, now: iso("2026-12-22T05:10:00Z"),
+                                             timeZone: utc, src: "s", singleSeries: false)
+        }
+        let r = await read(spillway + named + max)
+        XCTAssertNil(r.failure)
+        XCTAssertEqual(r.levels?.map(\.date), ["2026-12-18", "2026-12-19", "2026-12-20"], "12-21 waits for the named series; 12-18 is still filled")
+        XCTAssertEqual(r.levels?.last?.ft ?? 0, 351.35, accuracy: 1e-9)
+
+        let caughtUp = await read(spillway + named + [f("2fcf5b8100", "2026-12-21", "351.26")] + max)
+        XCTAssertEqual(caughtUp.levels?.last?.date, "2026-12-21")
+        XCTAssertEqual(caughtUp.levels?.last?.ft ?? 0, 351.26, accuracy: 1e-9, "the named mean, never the maximum")
+
+        let gone = await read(spillway + max)
+        XCTAssertEqual(gone.failure?.code, .pinnedMissing, "refused, never the spillway series instead")
+    }
+
     // MARK: D2 timestamps
 
     func testTimestampsWithAndWithoutFractionalSeconds() {
