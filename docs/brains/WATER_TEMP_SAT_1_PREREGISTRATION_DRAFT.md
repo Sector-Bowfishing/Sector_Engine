@@ -1,6 +1,6 @@
 # WT-SAT-1 pre-registration (DRAFT, for Michael's sign-off)
 
-**Status: DRAFT. Step 1 of 2 committed (lake list, 2026-12-15); step 2 (offset and `tau`) not yet.** It freezes in two steps
+**Status: DRAFT. Step 1 of 2 committed (lake list, 2026-12-15); step 2 (offset and `tau`) fitted once and final, 2026-12-22.** It freezes in two steps
 (see Dates): the lake list first, then the offset and `tau`. It is frozen only when both are committed here before any scoring
 and Michael signs off on Sector_Ops #51.
 
@@ -74,10 +74,59 @@ comment 7722552548.
 | 13 | Calcasieu Lake\|LA | scored | `USGS-08017095` |
 | 14 | Old Hickory Lake\|TN | scored | `cwms:LRN:HNTT1-CumberlandR-HuntersPointTN.Temp-Water.Inst.30Minutes.0.dcp-rev` |
 
-**Step 2 (by 2026-12-23 23:59Z).**
-- `offset: <to fill by 2026-12-23 23:59Z>`
-- `tau: <to fill by 2026-12-23 23:59Z>`
-- Fit input and output hashes: `<to fill by 2026-12-23 23:59Z>`
+**Step 2, the offset and `tau` (fitted 2026-12-22 00:36Z; the one fit, final; terminal status `FITTED`).** Run with
+`wt_sat_1_fit.py` from Sector_Engine main `8dc8f5b4`. The sha256 of `FIT_STARTED.json` was posted on Sector_Ops #51 (comment
+7931865097) before any result was read. All minimums were met.
+- `offset: -0.62` (°C, satellite minus sensor)
+- `tau: 0.5` (days; the lower end of the grid, frozen as found, as the rules say)
+- **What this `tau` means.** A reading is at least 10 days old when it may be used, so its weight is at most 2^(-10/0.5) = 2^-20,
+  about one millionth. S is therefore M to within about 0.0001 °C, except where the 0 °C floor lifts a negative M. On the training
+  nights the best MAE of S (1.838937 °C) equals the MAE of M alone (1.838937 °C), and every larger `tau` was worse (2.40 °C at
+  11.5 days, 3.17 °C at 60). Pass rule 1 (S better than M by at least 0.3 °C) can't be met with these values. No rule, bar or
+  date changes because of this.
+- **The 0 °C floor on S was added after the training inputs were read** (the one approved exception, #51 comment 7829886722).
+- `backfillComplete: false`, as expected (see Training): all 2,922 nights are archived, no tile failed. Nights with every tile, per
+  product: VJ121A1N 2,907, VNP21A1N 2,873, VJ221A1N 1,050.
+
+| Training lake | Sensor nights | Satellite nights | Pass pairs | Scored-like pairs |
+|---|---|---|---|---|
+| Barren River Lake\|KY | 2,700 | 1,143 | 1,068 | 2,690 |
+| Lake Barkley\|KY | 2,911 | 1,588 | 1,579 | 2,901 |
+| Lake Mattamuskeet\|NC | 2,868 | 1,317 | 1,301 | 2,865 |
+| Lake Russell (R.B. Russell)\|GA | 2,868 | 1,342 | 1,314 | 2,857 |
+| West Grand Lake\|ME | 2,922 | 1,112 | 1,112 | 2,912 |
+| All | | | 6,374 | 14,225 |
+
+- MAE of S (°C) at each grid `tau`, from `fit.json`: 0.5 to 60.0 days in steps of 0.5, ten per row, read left to right.
+
+```text
+1.838937 1.839079 1.840640 1.845525 1.854795 1.869565 1.889697 1.915112 1.944811 1.977340
+2.011752 2.046836 2.082104 2.117313 2.152156 2.186220 2.219705 2.252334 2.283819 2.314164
+2.343357 2.371550 2.398704 2.424714 2.449754 2.473810 2.496879 2.519092 2.540455 2.561010
+2.580766 2.599749 2.617984 2.635524 2.652428 2.668714 2.684374 2.699467 2.714015 2.728061
+2.741629 2.754734 2.767373 2.779583 2.791396 2.802821 2.813860 2.824540 2.834879 2.844892
+2.854615 2.864054 2.873216 2.882110 2.890745 2.899131 2.907279 2.915188 2.922869 2.930338
+2.937604 2.944681 2.951568 2.958270 2.964802 2.971171 2.977385 2.983442 2.989350 2.995116
+3.000747 3.006242 3.011606 3.016851 3.021981 3.027001 3.031909 3.036707 3.041396 3.045985
+3.050476 3.054872 3.059180 3.063400 3.067530 3.071576 3.075541 3.079427 3.083233 3.086961
+3.090617 3.094203 3.097719 3.101169 3.104552 3.107871 3.111129 3.114327 3.117467 3.120549
+3.123576 3.126550 3.129470 3.132339 3.135159 3.137934 3.140663 3.143346 3.145985 3.148577
+3.151127 3.153637 3.156106 3.158537 3.160931 3.163287 3.165606 3.167889 3.170137 3.172350
+```
+
+- Fit input and output hashes (sha256; the folders as sha256-tree-v1):
+
+| What | sha256 |
+|---|---|
+| `fit.json` (every value, and the MAE at each grid `tau`) | `9df247880e93c6eab4583679157643a9b2c6a0b5de9f4ff26d17905de6523c71` |
+| `FIT_STARTED.json` | `ef87a4c4b40251f93d4877256d745ca7b93f62d7ef8e9522737a9117b2d6c45a` |
+| `FIT_FINAL.json` | `1943d20ec14a645f304b439deff1152496edf5b0ece7ae5ca1526f57883cc8b3` |
+| Satellite archive snapshot | `e3ebd60b34791d903ac0618c594398f73f1e0bffac7ee8a5a4ed88c7b2d4e810` |
+| Sensor truth folder (`inputs-2026-12-16/truth-r3`) | `332749622d47e00b46e585004dacb482d60589d5aac8a1cc36c3bc30331d772c` |
+| Forcing folder (`inputs-2026-12-16/forcing`) | `dccdccd62a88798bbd24bfdef6d6964fe3d29e93fd174111bf4a0b1b2bc0bf1f` |
+| Fit code (`wt_sat_1_fit.py`) | `64c422468f865e9f2e602765da051eb270e2c4888db01bbb9d0eb03089851c13` |
+| M0 code | `a158ba0e52607f61a9ed83373e254b45c381b69d07b047d17888488ec445d7db` |
+| This draft, as the fit read it | `569683de8d73eed6737242b7d702cdc939f882990aeeaf435c272254eaf8a837` |
 
 ## Arms (fixed now)
 
