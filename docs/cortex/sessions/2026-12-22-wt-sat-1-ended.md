@@ -8,7 +8,7 @@ mark `docs/brains/WATER_TEMP_SAT_1_PREREGISTRATION_DRAFT.md` as ended.
 
 **Changed here.** The draft's status line only, plus this record. No rule, bar, lake list, frozen value, score, rubric or live
 setting. `water-temp-score-v2` is unchanged: per the same comment, `satelliteCoverage` stays UNKNOWN and the 15 lakes stay out
-of scoring runs until Michael decides how a test ended early is treated (still open, item 2).
+of scoring runs (item 2) until Michael decides how a test ended early is treated. That decision is still open; the comment asks an Engine session to bring a recommendation, which this session did not do.
 
 **Checks.** The draft's sha256 is not pinned anywhere in the repo. `jobs/wt-sat-1-recorder/test_record.py` reads the lake table
 and list hash, which are unchanged; it passes.

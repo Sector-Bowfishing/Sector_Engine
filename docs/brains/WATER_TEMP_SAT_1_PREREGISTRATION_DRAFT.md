@@ -9,7 +9,7 @@ only this test (`wt-sat-1-recorder`, `wt-sat-1-viirs-backfill`) were switched of
 whether its 15 lakes can be used in other checks. Until he decides, `satelliteCoverage` stays UNKNOWN and those lakes stay out
 of scoring runs.
 
-Before it ended: step 1 of 2 committed (lake list, 2026-12-15); step 2 (offset and `tau`) fitted once and final, 2026-12-22. It froze in two steps
+Before it ended: step 1 of 2 committed (lake list, 2026-12-15); step 2 (offset and `tau`) fitted once and final, 2026-12-22. It was to freeze in two steps
 (see Dates): the lake list first, then the offset and `tau`. It is frozen only when both are committed here before any scoring
 and Michael signs off on Sector_Ops #51.
 
