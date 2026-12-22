@@ -73,14 +73,21 @@ package struct WaterTempDay: Hashable {
 package struct WaterTempModel: Equatable {
     /// Modeled surface temp for today, °F.
     package let currentF: Double
-    /// Past ~45 days → next ~4 days, oldest → newest.
+    /// Past ~45 days → next ~4 days, oldest → newest. Everything scored reads this.
     package let series: [WaterTempDay]
+    /// Past ~92 days → next ~4 days, oldest → newest, for the chart only (the
+    /// `/conditions` `waterTempModel.series`). One longer run of the same
+    /// physics, so its recent days can differ from `series` by the scored
+    /// run's leftover spin-up error (about 0.05 °F, a little more when the
+    /// lake is warming or cooling fast). nil when only the scored window was
+    /// fetched.
+    package var historySeries: [WaterTempDay]? = nil
     /// The lake-local date `currentF` is for, and the lake's zone (IANA) — nil when unknown.
     package var currentLocalDate: String? = nil
     package var timeZoneIdentifier: String? = nil
 
     package static func == (l: WaterTempModel, r: WaterTempModel) -> Bool {
-        l.currentF == r.currentF && l.series == r.series
+        l.currentF == r.currentF && l.series == r.series && l.historySeries == r.historySeries
             && l.currentLocalDate == r.currentLocalDate && l.timeZoneIdentifier == r.timeZoneIdentifier
     }
 }
@@ -107,8 +114,13 @@ package enum WaterTemperatureService {
 
     /// Days of trailing air-temp mean used to seed the model.
     private static let seedDays = 7
-    /// Past days fetched. ≥45 keeps spin-up error ≤0.05 °F — see header.
-    private static let pastDays = 45
+    /// Past days the SCORED model integrates. ≥45 keeps spin-up error ≤0.05 °F — see header.
+    static let pastDays = 45
+    /// Forecast days fetched (today plus three).
+    static let forecastDays = 4
+    /// Past days fetched for the chart's history only. 92 is the most the
+    /// Open-Meteo forecast API serves. Never read by a score.
+    static let historyPastDays = 92
 
     /// The lake's equilibrium temperature for one day. Falls back to an
     /// air-plus-offset estimate when the energy terms are missing, rather than
@@ -147,50 +159,84 @@ package enum WaterTemperatureService {
 
     /// Modeled water temperature at `coordinate`, or nil if the daily air-temp
     /// history can't be fetched.
+    ///
+    /// One request carries `historyPastDays` of history for the chart. The
+    /// scored value and the series every score reads are still built from the
+    /// last `pastDays` + `forecastDays` days of that response only, exactly as
+    /// before, so a longer chart cannot move the number or the score.
     package static func model(near coordinate: CLLocationCoordinate2D) async -> WaterTempModel? {
-        let items = [
+        if let data = try? await WeatherService.fetchForecastData(
+                queryItems: queryItems(near: coordinate, pastDays: historyPastDays)),
+           let m = model(decoding: data, now: Date()) {
+            return m
+        }
+        // The longer request failed: fall back to the scored window alone, so a
+        // problem with the chart history never costs the water temp itself.
+        guard let data = try? await WeatherService.fetchForecastData(
+                queryItems: queryItems(near: coordinate, pastDays: pastDays)) else { return nil }
+        return model(decoding: data, now: Date())
+    }
+
+    static func queryItems(near coordinate: CLLocationCoordinate2D, pastDays: Int) -> [URLQueryItem] {
+        [
             URLQueryItem(name: "latitude", value: String(format: "%.4f", coordinate.latitude)),
             URLQueryItem(name: "longitude", value: String(format: "%.4f", coordinate.longitude)),
             URLQueryItem(name: "daily", value: "temperature_2m_mean,shortwave_radiation_sum,"
                          + "wind_speed_10m_mean,relative_humidity_2m_mean"),
             URLQueryItem(name: "past_days", value: String(pastDays)),
-            URLQueryItem(name: "forecast_days", value: "4"),
+            URLQueryItem(name: "forecast_days", value: String(forecastDays)),
             URLQueryItem(name: "temperature_unit", value: "fahrenheit"),
             URLQueryItem(name: "timezone", value: "auto"),
         ]
+    }
 
-        guard let data = try? await WeatherService.fetchForecastData(queryItems: items),
-              let decoded = try? JSONDecoder().decode(DailyMeanResponse.self, from: data),
+    /// Build the model from an Open-Meteo daily response of any length. The
+    /// scored part (`currentF`, `series`) reads only the response's last
+    /// `pastDays` + `forecastDays` days; `historySeries` reads all of it.
+    static func model(decoding data: Data, now: Date) -> WaterTempModel? {
+        guard let decoded = try? JSONDecoder().decode(DailyMeanResponse.self, from: data),
               let means = decoded.daily.temperature_2m_mean else { return nil }
 
         let solar = decoded.daily.shortwave_radiation_sum
         let wind = decoded.daily.wind_speed_10m_mean
         let humidity = decoded.daily.relative_humidity_2m_mean
+        let time = decoded.daily.time
 
-        let days: [(date: Date, airF: Double, equilibriumF: Double)] =
-            decoded.daily.time.indices.compactMap { i in
+        func days(_ range: Range<Int>) -> [(date: Date, airF: Double, equilibriumF: Double)] {
+            range.compactMap { i in
                 guard i < means.count, let airF = means[i],
-                      let date = parseDay(decoded.daily.time[i]) else { return nil }
+                      let date = parseDay(time[i]) else { return nil }
                 return (date, airF, equilibriumF(airF: airF,
                                                  solarMJ: solar?[safe: i] ?? nil,
                                                  windKph: wind?[safe: i] ?? nil,
                                                  humidityPct: humidity?[safe: i] ?? nil))
             }
-        guard days.count >= seedDays else { return nil }
-
-        // Physics unchanged; each modeled day keeps the provider's lake-local date.
-        let localDates: [String] = decoded.daily.time.indices.compactMap { i in
-            guard i < means.count, means[i] != nil, parseDay(decoded.daily.time[i]) != nil else { return nil }
-            return decoded.daily.time[i]
         }
-        var series = integrate(days)
-        for i in series.indices where i < localDates.count { series[i].localDate = localDates[i] }
+        // Physics unchanged; each modeled day keeps the provider's lake-local date.
+        func localDates(_ range: Range<Int>) -> [String] {
+            range.compactMap { i in
+                guard i < means.count, means[i] != nil, parseDay(time[i]) != nil else { return nil }
+                return time[i]
+            }
+        }
+        func run(_ range: Range<Int>) -> [WaterTempDay] {
+            var series = integrate(days(range))
+            let dates = localDates(range)
+            for i in series.indices where i < dates.count { series[i].localDate = dates[i] }
+            return series
+        }
+
+        let all = time.indices
+        let scored = max(0, time.count - (pastDays + forecastDays))..<time.count
+        guard days(scored).count >= seedDays else { return nil }
+        let series = run(scored)
 
         let zone = LakeLocalDate.timeZone(identifier: decoded.timezone, utcOffsetSeconds: decoded.utc_offset_seconds)
-        guard let current = currentDay(in: series, now: Date(), lakeTimeZone: zone) else { return nil }
+        guard let current = currentDay(in: series, now: now, lakeTimeZone: zone) else { return nil }
         var m = WaterTempModel(currentF: current.waterF, series: series)
         m.currentLocalDate = zone == nil ? nil : current.localDate
         m.timeZoneIdentifier = zone?.identifier
+        if all.count > scored.count { m.historySeries = run(all) }
         return m
     }
 

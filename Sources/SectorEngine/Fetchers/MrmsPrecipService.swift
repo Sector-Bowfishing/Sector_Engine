@@ -26,7 +26,7 @@ import CoreLocation
 struct MrmsPrecip {
     let watershed72hIn: Double
     let point72hIn: Double
-    let daily: [DailyRain]              // point, last ~14 days (oldest → newest)
+    let daily: [DailyRain]              // point, last ~56 days (oldest → newest); chart only
     /// Today's rain so far at the point (the current-day layer of the 72 h).
     var todayIn: Double = 0
     /// The watershed rule applied to each completed day on its own, keyed by
@@ -52,11 +52,19 @@ final class MrmsPrecipService {
     /// ~0.35° ≈ 24 mi in four directions — samples nearby cells that drain toward
     /// the same water without needing a flow-direction/HUC dataset.
     private let ringOffsetDeg = 0.35
+    /// Days behind the 72 h numbers. They come from this request only, so a
+    /// failed chart-history request can never change them.
     private let historyDays = 14
+    /// Days the chart's daily series reaches back (`clarityRain.daily`). The
+    /// older part is a second request to the same IEMRE point API; nothing
+    /// scored reads it.
+    static let chartDays = 56
+    /// Seconds the chart's older days may take. Shorter than the caller's 8 s.
+    static let chartDeadlineSeconds = 3.0
 
     func recent(near coordinate: CLLocationCoordinate2D, now: Date = Date()) async -> MrmsPrecip? {
         let lat = coordinate.latitude, lon = coordinate.longitude
-        async let pt = daily(lat: lat, lon: lon, days: historyDays, now: now)
+        async let pt = Self.daily(lat: lat, lon: lon, days: historyDays, now: now)
         // Four surrounding samples for the watershed signal (completed days only).
         let d = ringOffsetDeg
         async let n = completed48(lat: lat + d, lon: lon, now: now)
@@ -68,6 +76,13 @@ final class MrmsPrecipService {
         // source without parsing real-time MRMS GRIB2). Point-only; runoff from
         // today's rain takes time to reach the lake anyway.
         async let today = todayPrecipIn(lat: lat, lon: lon, now: now)
+        // Older days for the chart only, ending the day before `pt` starts. Its
+        // own short deadline: it runs alongside the calls above and must never
+        // be the reason the 72 h numbers miss the caller's deadline.
+        let recentDays = historyDays
+        async let older = withDeadline(Self.chartDeadlineSeconds, "mrms-history") {
+            await Self.olderDaily(lat: lat, lon: lon, now: now, historyDays: recentDays)
+        }
 
         guard let ptDaily = await pt, !ptDaily.isEmpty else { return nil }
         let todayIn = await today ?? 0
@@ -82,7 +97,7 @@ final class MrmsPrecipService {
         let watershed = todayIn + Swift.max(completedPoint, 0.7 * ringMax, ringMean)
 
         // Append today to the daily series so the sightline chart reaches "now".
-        var series = ptDaily
+        var series = Self.chartSeries(older: await older ?? [], recent: ptDaily)
         let startOfToday = Calendar(identifier: .gregorian).startOfDay(for: now)
         if series.last?.date != startOfToday {
             series.append(MrmsPrecip.DailyRain(date: startOfToday, inches: todayIn))
@@ -99,9 +114,27 @@ final class MrmsPrecipService {
                           todayIn: todayIn, watershedByDay: byDay)
     }
 
+    /// The chart's days before the `historyDays` window: days −(chartDays−1)
+    /// through −historyDays. nil on any failure; the chart then shows 14 days.
+    private static func olderDaily(lat: Double, lon: Double, now: Date,
+                                   historyDays: Int) async -> [MrmsPrecip.DailyRain]? {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/Chicago") ?? .current
+        guard let end = cal.date(byAdding: .day, value: -historyDays, to: now) else { return nil }
+        return await daily(lat: lat, lon: lon, days: chartDays - historyDays, now: end)
+    }
+
+    /// Older days first, then the recent window. An older day that overlaps
+    /// the recent window is dropped: the recent request wins.
+    static func chartSeries(older: [MrmsPrecip.DailyRain],
+                            recent: [MrmsPrecip.DailyRain]) -> [MrmsPrecip.DailyRain] {
+        guard let first = recent.first?.date else { return older + recent }
+        return older.filter { $0.date < first } + recent
+    }
+
     /// The two completed days behind today (the completed part of a 72h window).
     private func completed48(lat: Double, lon: Double, now: Date) async -> [MrmsPrecip.DailyRain]? {
-        guard let d = await daily(lat: lat, lon: lon, days: 4, now: now) else { return nil }
+        guard let d = await Self.daily(lat: lat, lon: lon, days: 4, now: now) else { return nil }
         return Array(d.suffix(2))
     }
 
@@ -140,7 +173,7 @@ final class MrmsPrecipService {
 
     /// Daily MRMS precip (inches) at a point for the last `days`, dropping days the
     /// reanalysis hasn't filled yet (most-recent day is often null).
-    private func daily(lat: Double, lon: Double, days: Int, now: Date) async -> [MrmsPrecip.DailyRain]? {
+    private static func daily(lat: Double, lon: Double, days: Int, now: Date) async -> [MrmsPrecip.DailyRain]? {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "America/Chicago") ?? .current
         guard let start = cal.date(byAdding: .day, value: -(days - 1), to: now) else { return nil }
