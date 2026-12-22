@@ -347,7 +347,9 @@ def test_draft_frozen_list_table_reproduces_the_frozen_hash():
     assert len(rows) == 15
     assert hashlib.sha256("".join(rows).encode("utf-8")).hexdigest() == FROZEN_LIST_SHA256
     assert sum("\ttraining\t" in r for r in rows) == 5
-    assert "offset: <to fill by 2026-12-23 23:59Z>" in text and "tau: <to fill by 2026-12-23 23:59Z>" in text
+    # Step 2, the one final fit (2026-12-22): exactly one offset and one tau, and no placeholder left.
+    assert re.findall(r"`offset: ([^`]+)`", text) == ["-0.62"] and re.findall(r"`tau: ([^`]+)`", text) == ["0.5"]
+    assert "to fill by" not in text
 
 
 def test_fit_tool_reads_the_frozen_list_sha_from_this_draft():
