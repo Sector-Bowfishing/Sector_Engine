@@ -26,7 +26,7 @@ Not checked: that v1 returns `2fcf5b81` back to 1990 without gaps, and how far e
 
 ## Checked
 Brain certification re-collected with no failures; `build_engineering_status.py --check` OK; `tools/architecture` tests pass. New Swift test:
-`testMurrayDailyHistoryWaitsForItsNamedSeries`. The Monona test is unchanged and its fixture (an interior date filled from the maximum) still covers the old fill.
+`testMurrayDailyHistoryWaitsForItsNamedSeries`. `testADailyDisagreementShowsDroppedAndKeptStatisticsWithTheOffset` used Murray's site as a generic fixture for the ambiguous-drop path and failed in CI once Murray had a named series; it now uses a made-up site, its assertions unchanged. The Monona test is unchanged and its fixture (an interior date filled from the maximum) still covers the old fill.
 
 ## Next
 Mac mini: rebuild the comparison from main after this merges and post Murray's `kind=daily` line from the next full run.
