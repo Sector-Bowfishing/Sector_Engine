@@ -57,7 +57,7 @@ cd "$ROOT"
 
 STATE="${OWNER_REDEPLOY_STATE:-$HOME/owner-redeploy-$SHA12-$(date -u +%Y%m%dT%H%M%SZ)}"
 mkdir -p "$STATE"
-exec > >(trap '' INT HUP TERM PIPE; exec tee -a "$STATE/run.log") 2>&1   # tee survives Ctrl-C / a closed tab, so recovery stays logged
+exec > >(trap '' INT HUP TERM PIPE; exec tee -i --output-error=warn -a "$STATE/run.log") 2>&1   # tee survives Ctrl-C / a closed tab, so recovery stays logged
 TEE_PID=$!
 export CLOUDSDK_CORE_DISABLE_PROMPTS=1      # gcloud never waits for an answer (it takes its default)
 RESUMED_FILE="$HOME/owner-redeploy-$SHA12.resumed-at"   # written after step 3; --publisher-only reads it
