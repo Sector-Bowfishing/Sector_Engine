@@ -15,6 +15,8 @@
 //    PASS  WT-M1   7 sensor lakes at night and 34 other lakes
 //    FAIL  WT-M1B  10 sensor lakes at night: lower typical error, but one fewer lake within 2 C
 //    PASS  WT-M2   192 lakes of at least 1 km2, mostly daytime samples
+//  The 34 and the 192 lakes all used the 7 m default depth, so those passes do not test the depth tables below. Those two sets
+//  also added small daytime sampling terms that `nightC` does not include.
 //  All with archive weather, not live forecasts. The value is for 00:00-04:00 lake-local time.
 //
 
@@ -75,6 +77,11 @@ enum WaterTempM1 {
     static func meanDepthM(lakeId: String) -> Double {
         damRecordDepthM[lakeId] ?? hydroLakesDepthM[lakeId] ?? defaultDepthM
     }
+
+    // DEPTH INPUTS, NOT TRUE DEPTHS. These are the values the frozen rule produced when M1 was tested. Many are storage divided by
+    // area, so a natural lake raised by a small dam comes out far too shallow, and some reservoirs come out far too deep. Known bad
+    // examples: Chelan 6.5, Cayuga 4.8, Flathead 4.5, Winnipesaukee 1.4, Wappapello 58.8, Clear Lake CA 40.6, Keowee 1.65.
+    // Do not display or reuse them, and review them before M1 is served.
 
     /// National Inventory of Dams: storage divided by surface area.
     static let damRecordDepthM: [String: Double] = [
@@ -357,7 +364,8 @@ enum WaterTempM1 {
         "Yellow Creek Lake|PA": 5.92,
     ]
 
-    /// HydroLAKES v1.0 mean depth (Messager et al. 2016, CC BY 4.0), many of them modelled, not surveyed.
+    /// HydroLAKES v1.0 mean depth: a subset matched to the directory by name and location. Messager et al. 2016,
+    /// https://www.hydrosheds.org/products/hydrolakes, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
     static let hydroLakesDepthM: [String: Double] = [
         "Alcova Reservoir|WY": 4.7,
         "Aleknagik|AK": 21.0,
@@ -463,6 +471,7 @@ enum WaterTempM1 {
         "Sunapee Lake|NH": 3.2,
         "Suttle Lake|OR": 21.8,
         "Swanson Reservoir|NE": 28.0,
+        "Tellico Lake|TN": 5.8,
         "Teshekpuk|AK": 4.5,
         "Torch Lake|MI": 22.6,
         "Tustumena|AK": 42.9,
