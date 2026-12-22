@@ -31,3 +31,6 @@ cloud session; the repo CLAUDE.md was followed. No Swift toolchain here: CI comp
 Fixed from it: chart ends on `currentF` (splice), `Self` in the `@Sendable` closure. Left open, listed
 in the PR: the fallback rarely helps on a timeout (8 s per host inside a 9 s budget); Open-Meteo free
 quota headroom; whether IEMRE multiday accepts ranges across Jan 1; whether 3 s is enough for IEMRE.
+CI round 1: `historySeries` made internal (the Swift Brain boundary test refuses new `package` symbols);
+Brain certification re-run with `collect_certification.py` and the engineering status regenerated
+(only the source digest changed; every Brain PASS).

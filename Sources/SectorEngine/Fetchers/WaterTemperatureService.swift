@@ -79,7 +79,7 @@ package struct WaterTempModel: Equatable {
     /// `/conditions` `waterTempModel.series`). One longer run of the same
     /// physics; its last `splicedDays` are copied from `series`, so the
     /// chart ends on `currentF`. nil when only the scored window was fetched.
-    package var historySeries: [WaterTempDay]? = nil
+    var historySeries: [WaterTempDay]? = nil
     /// The lake-local date `currentF` is for, and the lake's zone (IANA) — nil when unknown.
     package var currentLocalDate: String? = nil
     package var timeZoneIdentifier: String? = nil
