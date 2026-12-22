@@ -1,6 +1,15 @@
 # WT-SAT-1 pre-registration (DRAFT, for Michael's sign-off)
 
-**Status: DRAFT. Step 1 of 2 committed (lake list, 2026-12-15); step 2 (offset and `tau`) fitted once and final, 2026-12-22.** It freezes in two steps
+**Status: ENDED, 2026-12-22, before its first scored night (2026-12-24). No PASS or FAIL.** Michael ended the test in chat on
+2026-12-21 21:35 CT (Owner approval, Sector_Ops #51 comment 7935918239). The one fit (`FITTED`, below) showed that satellite
+readings at least 10 days old add nothing to the model, so pass rule 1 could not be met. Nothing is scored, no read-out happens,
+and the dates below no longer apply. The recordings, the satellite archive and the fit are kept; the two Pulse jobs that served
+only this test (`wt-sat-1-recorder`, `wt-sat-1-viirs-backfill`) were switched off on the Mac mini at 03:36Z. A faster feed
+(1-2 h) is untested and needs a new pre-registration. Open for Michael: how the Water Temp score treats a test ended early, and
+whether its 15 lakes can be used in other checks. Until he decides, `satelliteCoverage` stays UNKNOWN and those lakes stay out
+of scoring runs.
+
+Before it ended: step 1 of 2 committed (lake list, 2026-12-15); step 2 (offset and `tau`) fitted once and final, 2026-12-22. It froze in two steps
 (see Dates): the lake list first, then the offset and `tau`. It is frozen only when both are committed here before any scoring
 and Michael signs off on Sector_Ops #51.
 
