@@ -621,51 +621,48 @@ final class LakeBrainUSGSWaterDataTests: XCTestCase {
         let legacy = FeedResult(observations: [("2026-12-20T22:50:00Z", 353.09), ("2026-12-20T23:00:00Z", 353.10), ("2026-12-20T23:10:00Z", 353.11),
                                                ("2026-12-20T23:20:00Z", 353.12)].map { LevelObservation(at: iso($0.0), ft: $0.1) }, error: nil)
         let v = LakeUSGSShadow.compareLive(legacy: legacy, ogc: r.result)
-        XCTAssertEqual(v.verdict, "agree", "every missing reading is off the quarter-hour and 23:30 equals legacy's newest")
-        XCTAssertEqual(v.reason, "legacy-latest-off-grid")
+        XCTAssertEqual(v.reason, "legacy-latest-missing-in-ogc", "3 of 4 readings missing is over the 5 % cap")
         let d = LakeUSGSShadow.Verdict(verdict: "disagree", reason: "legacy-latest-missing-in-ogc", legacyN: 4, ogcN: 2)
         XCTAssertEqual(LakeUSGSShadow.describe(r.evidence, verdict: d, legacy: legacy), "legacyExplained=1/1"
             + "; legacyOnly=3/4 2026-12-20T22:50:00Z=353.09 2026-12-20T23:10:00Z=353.11(null) 2026-12-20T23:20:00Z=353.12"
             + "; fr n=2 last=2026-12-20T23:30:00Z ft=353.12 same=1/1 maxDelta=0.000")
     }
 
-    /// The Fern Ridge allowance is narrow: each of these still disagrees.
+    /// The Fern Ridge allowance is narrow: each case shares 88 identical quarter-hour readings (00:00–21:45), so only its tail decides.
     func testAMissingNewestReadingStillDisagreesUnlessEveryConditionHolds() {
+        let start = iso("2026-12-22T00:00:00Z")
+        let base = (0..<88).map { LevelObservation(at: start.addingTimeInterval(Double($0) * 900), ft: 354.90) }
         func obs(_ pairs: [(String, Double)]) -> FeedResult {
-            FeedResult(observations: pairs.map { LevelObservation(at: iso("2026-12-22T\($0.0):00Z"), ft: $0.1) }, error: nil)
+            FeedResult(observations: base + pairs.map { LevelObservation(at: iso("2026-12-22T\($0.0):00Z"), ft: $0.1) }, error: nil)
         }
+        func reason(_ legacy: FeedResult, _ ogc: FeedResult) -> String { LakeUSGSShadow.compareLive(legacy: legacy, ogc: ogc).reason }
         let ogc = obs([("22:00", 354.90), ("22:15", 354.90), ("22:30", 354.91), ("22:45", 354.91), ("23:00", 354.91)])
         let fernRidge = obs([("22:00", 354.90), ("22:15", 354.90), ("22:30", 354.91), ("22:35", 354.91), ("22:40", 354.91)])
-        XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: fernRidge, ogc: ogc).reason, "legacy-latest-off-grid", "Fern Ridge 12-22 22:40Z")
+        XCTAssertEqual(reason(fernRidge, ogc), "legacy-latest-off-grid", "Fern Ridge 12-22 22:40Z: 2 of 93 missing, both off the quarter-hour")
 
-        let onGridMissing = obs([("22:00", 354.90), ("22:15", 354.90), ("22:20", 354.90), ("22:30", 354.91), ("22:40", 354.91)])
+        let onGridMissing = obs([("22:00", 354.90), ("22:15", 354.90), ("22:30", 354.91), ("22:40", 354.91)])
         let ogcWithoutOneGridTime = obs([("22:00", 354.90), ("22:30", 354.91), ("22:45", 354.91)])
-        XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: onGridMissing, ogc: ogcWithoutOneGridTime).reason, "legacy-latest-missing-in-ogc",
-                       "22:15 is on the quarter-hour and v1 lacks it")
+        XCTAssertEqual(reason(onGridMissing, ogcWithoutOneGridTime), "legacy-latest-missing-in-ogc", "22:15 is on the quarter-hour and v1 lacks it")
 
         let sharedDiffers = obs([("22:00", 354.90), ("22:15", 354.92), ("22:30", 354.91), ("22:40", 354.91)])
-        XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: sharedDiffers, ogc: ogc).reason, "legacy-latest-missing-in-ogc",
-                       "one common reading off by 0.02 ft")
+        XCTAssertEqual(reason(sharedDiffers, ogc), "legacy-latest-missing-in-ogc", "one common reading off by 0.02 ft")
 
         let newestDiffers = obs([("22:00", 354.90), ("22:15", 354.90), ("22:30", 354.91), ("22:40", 354.95)])
-        XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: newestDiffers, ogc: ogc).reason, "legacy-latest-missing-in-ogc",
-                       "no v1 reading within 15 min equals legacy's newest")
+        XCTAssertEqual(reason(newestDiffers, ogc), "legacy-latest-missing-in-ogc", "no v1 reading within 15 min equals legacy's newest")
 
         let farNeighbour = obs([("22:00", 354.90), ("22:15", 354.90), ("22:40", 354.91)])
         let sparseOgc = obs([("22:00", 354.90), ("22:15", 354.90), ("23:00", 354.91)])
-        XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: farNeighbour, ogc: sparseOgc).reason, "legacy-latest-missing-in-ogc",
-                       "the nearest v1 reading is 20 min away")
+        XCTAssertEqual(reason(farNeighbour, sparseOgc), "legacy-latest-missing-in-ogc", "the nearest v1 reading is 20 min away")
 
-        let noCommon = obs([("22:05", 354.90), ("22:40", 354.91)])
-        XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: noCommon, ogc: ogc).reason, "legacy-latest-missing-in-ogc", "nothing shared")
+        let noCommon = FeedResult(observations: [("22:05", 354.90), ("22:40", 354.91)].map { LevelObservation(at: iso("2026-12-22T\($0.0):00Z"), ft: $0.1) },
+                                  error: nil)
+        XCTAssertEqual(reason(noCommon, ogc), "legacy-latest-missing-in-ogc", "nothing shared")
 
-        let start = iso("2026-12-22T00:00:00Z")
         let fiveMinute = FeedResult(observations: (0..<48).map { LevelObservation(at: start.addingTimeInterval(Double($0) * 300 + 600), ft: 354.90) },
                                     error: nil)
         let quarterHour = FeedResult(observations: (0..<18).map { LevelObservation(at: start.addingTimeInterval(Double($0) * 900), ft: 354.90) },
                                      error: nil)
-        XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: fiveMinute, ogc: quarterHour).reason, "legacy-latest-missing-in-ogc",
-                       "two-thirds of legacy's readings missing is over the 5 % cap")
+        XCTAssertEqual(reason(fiveMinute, quarterHour), "legacy-latest-missing-in-ogc", "two-thirds of legacy's readings missing is over the 5 % cap")
     }
 
     func testTheListOfReadingsOnlyLegacyHasIsBounded() throws {
