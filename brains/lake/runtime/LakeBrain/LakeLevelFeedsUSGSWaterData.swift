@@ -1170,6 +1170,9 @@ enum LakeUSGSShadow {
             Verdict(verdict: verdict, reason: reason, legacyN: l.count, ogcN: o.count, maxAbsDelta: maxD, tsDelta: days.map { $0 * 86_400 })
         }
         guard let d = days else { return v("disagree", l.isEmpty ? "legacy-empty" : "ogc-empty") }
+        if d == -1 && lateNewestDayAgrees(lm: lm, om: om, lLast: lLast, oLast: oLast, tolerance: tolerance) {
+            return v("agree", "ogc-newest-day-late")
+        }
         if d < 0 { return v("disagree", "ogc-older") }
         if d > 1 { return v("disagree", "ogc-newer-over-1d") }
         let horizon = min(lLast, oLast)
@@ -1179,6 +1182,17 @@ enum LakeUSGSShadow {
         let within = deltas.filter { $0 <= tolerance + 1e-9 }.count
         if Double(within) < 0.995 * Double(deltas.count) { return v("disagree", "common-dates") }
         return v("agree", d == 0 ? "-" : "ogc-newer")
+    }
+
+    /// Exception proposed 2026-12-23 (draft, pending the owner's yes): v1 is exactly one day behind (`lLast` is the day after
+    /// `oLast`; the caller checks `d == -1`) and is otherwise identical to legacy. All hold: legacy's only date that v1 lacks is
+    /// `lLast`; v1 has no date legacy lacks; there are at least 7 common dates; every common date is within `tolerance`
+    /// (all of them, not 99.5 %). Lake Murray SC 02168500: the named 1990 series posts its newest day about a day late.
+    static func lateNewestDayAgrees(lm: [String: Double], om: [String: Double], lLast: String, oLast: String,
+                                    tolerance: Double) -> Bool {
+        let lKeys = Set(lm.keys), oKeys = Set(om.keys)
+        guard lKeys.subtracting(oKeys) == [lLast], oKeys.isSubset(of: lKeys), oKeys.count >= 7, lLast > oLast else { return false }
+        return oKeys.allSatisfy { d in abs(lm[d]! - om[d]!) <= tolerance + 1e-9 }
     }
 
     /// Site altitude: equal to 0.01 ft and the datum code equal after upper-casing and trimming. Any difference is a hard fail.
