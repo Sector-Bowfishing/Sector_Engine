@@ -1119,7 +1119,8 @@ enum LakeUSGSShadow {
     }
 
     /// Live series: same latest timestamp or OGC newer by ≤ 2 h; the value at legacy's latest timestamp within `tolerance`; ≥ 99 % of
-    /// common timestamps within `tolerance`. A failed legacy read never counts against OGC.
+    /// common timestamps within `tolerance`. A failed legacy read never counts against OGC. Exception for a newest legacy reading
+    /// that v1 lacks: `offGridLatestAgrees`.
     static func compareLive(legacy: FeedResult, ogc: FeedResult, ogcFailure: LakeUSGSReadFailure? = nil, tolerance: Double = 0.01) -> Verdict {
         let l = legacy.observations, o = ogc.observations
         guard let ll = l.last else {
@@ -1150,8 +1151,8 @@ enum LakeUSGSShadow {
 
     /// Fern Ridge OR 14168000 (2026-12-20 to 12-23): legacy has a few readings off the quarter-hour (07:50, 22:40) that v1 never lists,
     /// and the live check failed whenever legacy's newest reading was one of them. This accepts it only when ALL hold: every reading
-    /// legacy has and v1 lacks is off the quarter-hour; every common reading is within `tolerance` (all, not 99 %); there is at least
-    /// one; and v1 has a reading within 15 min of legacy's newest that is within `tolerance` of it. A missing reading ON the
+    /// legacy has and v1 lacks is off the quarter-hour, and they are at most 5 % of legacy's readings (Fern Ridge: 13 of 767); every common reading is within
+    /// `tolerance` (all, not 99 %); there is at least one; and v1 has a reading within 15 min of legacy's newest that is within `tolerance` of it. A missing reading ON the
     /// quarter-hour, or any differing value, still disagrees. The caller has already checked the newest-time rule.
     static func offGridLatestAgrees(legacy l: [LevelObservation], ogc o: [LevelObservation], tolerance: Double) -> Bool {
         guard let ll = l.last else { return false }
@@ -1162,16 +1163,18 @@ enum LakeUSGSShadow {
             let c = utc.dateComponents([.minute, .second], from: d)
             return (c.minute ?? 0) % 15 == 0 && (c.second ?? 0) == 0
         }
-        var common = 0
+        var common = 0, missing = 0
         for x in l {
             if let y = ov[x.at] {
                 common += 1
                 if abs(y - x.ft) > tolerance + 1e-9 { return false }
             } else if onGrid(x.at) {
                 return false
+            } else {
+                missing += 1
             }
         }
-        guard common > 0 else { return false }
+        guard common > 0, Double(missing) <= 0.05 * Double(l.count) else { return false }
         return o.contains { abs($0.at.timeIntervalSince(ll.at)) <= 15 * 60 && abs($0.ft - ll.ft) <= tolerance + 1e-9 }
     }
 
