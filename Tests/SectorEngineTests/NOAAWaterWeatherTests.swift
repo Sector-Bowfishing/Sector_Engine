@@ -34,8 +34,12 @@ final class NOAAWaterWeatherTests: XCTestCase {
         XCTAssertEqual(m.currentLocalDate, "2026-07-14")
         XCTAssertEqual(m.timeZoneIdentifier, "America/Chicago")
         // the shared physics, computed here by hand
-        var tw = (0..<7).map { 70 + Double($0) / 10 }.reduce(0, +) / 7
-        for i in 0...45 { tw += 0.09 * (70 + Double(i) / 10 + 5 + 0.11 * 24 - 9 * 0.35 - tw) }
+        var tw: Double = 70.3                                                       // mean of the first 7 days: 70.0 ... 70.6
+        let gain: Double = 5 + 0.11 * 24 - 9 * 0.35
+        for i in 0...45 {
+            let air: Double = 70 + Double(i) / 10
+            tw += 0.09 * (air + gain - tw)
+        }
         XCTAssertEqual(m.currentF, tw, accuracy: 1e-9)
     }
 

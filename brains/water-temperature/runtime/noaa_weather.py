@@ -52,6 +52,10 @@ class Refused(RuntimeError):
     """Something is not what this script was written for. Nothing is guessed."""
 
 
+class ShortRead(Refused):
+    """NOAA's stored file ends inside the field that was asked for."""
+
+
 class LimitReached(Refused):
     """The byte limit. Always stops the run."""
 
@@ -142,7 +146,7 @@ class Net:
                 with self.open(q, timeout=60) as r:
                     b = r.read()
                 if rng and rng[1] != "" and len(b) != rng[1] - rng[0] + 1:
-                    raise OSError("short read")
+                    raise ShortRead(f"{url} ends inside the field")               # a clean but short answer: the stored file is cut off
                 self.charge(len(b))
                 return b
             except urllib.error.HTTPError as e:
@@ -151,11 +155,13 @@ class Net:
                 if e.code == 416:
                     raise Refused(f"{url} is shorter than expected") from None
                 err = e
-            except (OSError, http.client.HTTPException) as e:
+            except (OSError, http.client.HTTPException, ShortRead) as e:
                 err = e
             self.charge(rng[1] - rng[0] + 1 if rng and rng[1] != "" else 100_000)
             if i + 1 < tries:
                 time.sleep(1.5 * (i + 1))
+        if isinstance(err, ShortRead):
+            raise err
         raise OSError(f"{url}: {err}")
 
 
@@ -208,8 +214,10 @@ def urma_span(net, url, what, guess):
 def decode(blob, when, lead):
     """One GRIB message -> 2-D field. Its grid, issue time and lead must be the expected ones."""
     # ecCodes can crash the whole process on a damaged message, so its frame is checked first
-    if len(blob) < 20 or blob[:4] != b"GRIB" or blob[7] != 2 or struct.unpack(">Q", blob[8:16])[0] != len(blob) or blob[-4:] != b"7777":
+    n = struct.unpack(">Q", blob[8:16])[0] if len(blob) >= 20 and blob[:4] == b"GRIB" and blob[7] == 2 else 0
+    if not 20 <= n <= len(blob) or blob[n - 4:n] != b"7777":
         raise Refused("damaged field")
+    blob = blob[:n]                                                         # an index range may carry padding after the message
     import eccodes as e
     g = None
     try:
@@ -266,7 +274,7 @@ class Store:
             a = np.load(p)
             if a.shape == (rows, self.n) and np.isfinite(a).all():
                 return a
-        except (OSError, ValueError, EOFError):
+        except Exception:                                                    # numpy raises many kinds of error on a damaged file
             pass
         a = np.asarray(make(), np.float32)
         if a.shape != (rows, self.n) or not np.isfinite(a).all():
@@ -294,7 +302,7 @@ class Store:
         u = NBM.format(d=t, f=lead)
 
         def make():
-            idx = self.net.get(u + ".idx").decode()
+            idx = self.net.get(u + ".idx").decode("ascii", "replace")
             return self._air(decode(self.net.get(u, idx_span(idx, "TMP", "2 m above ground", f"{lead} hour fcst")), t, lead))
         return self._keep(self.path("nbm", t, lead), make, 1)[0]
 
@@ -304,7 +312,7 @@ class Store:
             out = {}
             for f in (o + 3, o + 6):
                 u = GFS.format(d=t, f=f)
-                idx = self.net.get(u + ".idx").decode()
+                idx = self.net.get(u + ".idx").decode("ascii", "replace")
 
                 def one(var, level, step):
                     return bilinear(decode(self.net.get(u, idx_span(idx, var, level, step)), t, f), *self.coarse)
@@ -453,9 +461,10 @@ def main(argv=None, now=None):
         if not out:
             raise Refused("no lake has a complete history")
         doc = dict(schema=SCHEMA, sourceId=SOURCE_ID, generatedAt=f"{now:%Y-%m-%dT%H:%M:%SZ}", issue=f"{issue:%Y-%m-%dT%H:%M:%SZ}", lakes=out)
-        with open(a.out + ".tmp", "w") as h:
+        tmp = f"{a.out}.{uuid.uuid4().hex}.tmp"
+        with open(tmp, "w") as h:
             json.dump(doc, h, separators=(",", ":"))
-        os.replace(a.out + ".tmp", a.out)
+        os.replace(tmp, a.out)
         store.prune(issue - (PAST_DAYS + 5) * 24 * H)
     except Exception as e:                                                    # whatever went wrong, the old file stays and the exit code says so
         print(f"noaa_weather: nothing written: {type(e).__name__}: {e}", file=sys.stderr)

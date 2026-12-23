@@ -236,6 +236,20 @@ def test_short_or_unreadable_noaa_files_are_refused_not_crashed_on():
             nw.decode(bad, NOW, 0)
 
 
+def test_decode_reads_a_real_message_even_with_padding_after_it():
+    e = pytest.importorskip("eccodes")
+    g = e.codes_grib_new_from_samples("regular_ll_sfc_grib2")
+    for k, v in dict(Ni=1440, Nj=721, latitudeOfFirstGridPointInDegrees=90, longitudeOfFirstGridPointInDegrees=0, latitudeOfLastGridPointInDegrees=-90,
+                     longitudeOfLastGridPointInDegrees=359.75, iDirectionIncrementInDegrees=.25, jDirectionIncrementInDegrees=.25, bitsPerValue=16,
+                     dataDate=20260715, dataTime=0, stepRange="6").items():
+        e.codes_set(g, k, v)
+    f = np.add.outer(np.arange(721.), np.arange(1440.) / 10)
+    e.codes_set_values(g, f.ravel())
+    b = e.codes_get_message(g)
+    e.codes_release(g)
+    assert np.abs(nw.decode(b + bytes(7), dt.datetime(2026, 7, 15), 6) - f).max() < .02
+
+
 def test_decode_checks_time_lead_and_grid():
     e = pytest.importorskip("eccodes")
     g = e.codes_grib_new_from_samples("regular_ll_sfc_grib2")
@@ -248,6 +262,25 @@ def test_decode_checks_time_lead_and_grid():
         nw.decode(b, dt.datetime(2026, 7, 15), 6)
     with pytest.raises(nw.Refused, match="expected"):
         nw.decode(b, dt.datetime(2026, 7, 15), 9)
+
+
+def test_a_file_cut_off_inside_a_field_is_a_gap_and_a_dropped_connection_is_not(monkeypatch):
+    monkeypatch.setattr(nw.time, "sleep", lambda s: None)
+    with pytest.raises(nw.ShortRead):
+        nw.Net(1e6, lambda q, timeout: io.BytesIO(b"x" * 4)).get("http://a", (0, 9))
+
+    def dropped(q, timeout):
+        raise http.client.IncompleteRead(b"xxxx")
+    with pytest.raises(OSError):
+        nw.Net(1e6, dropped).get("http://a", (0, 9))
+    old = dt.datetime(2026, 6, 20, 3)
+
+    class Cut(FakeStore):
+        def urma(self, t):
+            if t == old:
+                raise nw.ShortRead("cut")
+            return super().urma(t)
+    assert nw.gather(Cut(), NOW)[1][old] is None
 
 
 def test_a_short_urma_file_is_still_searched_from_its_start():
