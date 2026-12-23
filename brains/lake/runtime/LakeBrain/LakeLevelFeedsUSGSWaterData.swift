@@ -1138,11 +1138,41 @@ enum LakeUSGSShadow {
         }
         if ts < 0 { return v("disagree", "ogc-older") }
         if ts > 2 * 3600 { return v("disagree", "ogc-newer-over-2h") }
-        guard let atLatest = ov[ll.at] else { return v("disagree", "legacy-latest-missing-in-ogc") }
+        guard let atLatest = ov[ll.at] else {
+            return offGridLatestAgrees(legacy: l, ogc: o, tolerance: tolerance)
+                ? v("agree", "legacy-latest-off-grid") : v("disagree", "legacy-latest-missing-in-ogc")
+        }
         if abs(atLatest - ll.ft) > tolerance + 1e-9 { return v("disagree", "latest-delta") }
         let within = common.filter { $0 <= tolerance + 1e-9 }.count
         if Double(within) < 0.99 * Double(common.count) { return v("disagree", "common-points") }
         return v("agree", ts == 0 ? "-" : "ogc-newer")
+    }
+
+    /// Fern Ridge OR 14168000 (2026-12-20 to 12-23): legacy has a few readings off the quarter-hour (07:50, 22:40) that v1 never lists,
+    /// and the live check failed whenever legacy's newest reading was one of them. This accepts it only when ALL hold: every reading
+    /// legacy has and v1 lacks is off the quarter-hour; every common reading is within `tolerance` (all, not 99 %); there is at least
+    /// one; and v1 has a reading within 15 min of legacy's newest that is within `tolerance` of it. A missing reading ON the
+    /// quarter-hour, or any differing value, still disagrees. The caller has already checked the newest-time rule.
+    static func offGridLatestAgrees(legacy l: [LevelObservation], ogc o: [LevelObservation], tolerance: Double) -> Bool {
+        guard let ll = l.last else { return false }
+        let ov = Dictionary(o.map { ($0.at, $0.ft) }, uniquingKeysWith: { _, b in b })
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        func onGrid(_ d: Date) -> Bool {
+            let c = utc.dateComponents([.minute, .second], from: d)
+            return (c.minute ?? 0) % 15 == 0 && (c.second ?? 0) == 0
+        }
+        var common = 0
+        for x in l {
+            if let y = ov[x.at] {
+                common += 1
+                if abs(y - x.ft) > tolerance + 1e-9 { return false }
+            } else if onGrid(x.at) {
+                return false
+            }
+        }
+        guard common > 0 else { return false }
+        return o.contains { abs($0.at.timeIntervalSince(ll.at)) <= 15 * 60 && abs($0.ft - ll.ft) <= tolerance + 1e-9 }
     }
 
     /// Daily: ≥ 99.5 % of common dates within 0.01 ft; dates present in only one series (up to the earlier last date) ≤ 1 per 365;
