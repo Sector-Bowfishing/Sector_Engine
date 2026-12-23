@@ -15,8 +15,8 @@
     "evaluatedAt": "2026-10-23",
     "session": "docs/cortex/sessions/2026-10-23-research-automation.md",
     "productionBasis": "Production columns are judged from the code at the recorded deployed commit 7dae7051 (orchestrator image sha256:cb2e6922) or marked NOT_VERIFIED; no live image or bucket was inspected. The deployed lake-brain image (brain-jobs:a6622f99) is from feat/lake-consolidated, not main, so Lake production is NOT_VERIFIED.",
-    "sourceDigest": "sha256:1b0e944c823a76ad559deeebcbefde1eda82a8f69d502edb4952cca9fc8bffb6",
-    "certificationDigest": "sha256:1b0e944c823a76ad559deeebcbefde1eda82a8f69d502edb4952cca9fc8bffb6",
+    "sourceDigest": "sha256:249cd76e48f9046ef0845e2a20202a6e1b98f9fdaeb624c01e4ed0c48515d075",
+    "certificationDigest": "sha256:249cd76e48f9046ef0845e2a20202a6e1b98f9fdaeb624c01e4ed0c48515d075",
     "certificationCurrent": true,
     "verificationCommit": "3e8a3857"
   },
