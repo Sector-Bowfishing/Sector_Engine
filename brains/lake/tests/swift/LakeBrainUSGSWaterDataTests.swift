@@ -662,7 +662,7 @@ final class LakeBrainUSGSWaterDataTests: XCTestCase {
         let start = iso("2026-12-22T00:00:00Z")
         let fiveMinute = FeedResult(observations: (0..<48).map { LevelObservation(at: start.addingTimeInterval(Double($0) * 300 + 600), ft: 354.90) },
                                     error: nil)
-        let quarterHour = FeedResult(observations: (0..<17).map { LevelObservation(at: start.addingTimeInterval(Double($0) * 900), ft: 354.90) },
+        let quarterHour = FeedResult(observations: (0..<18).map { LevelObservation(at: start.addingTimeInterval(Double($0) * 900), ft: 354.90) },
                                      error: nil)
         XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: fiveMinute, ogc: quarterHour).reason, "legacy-latest-missing-in-ogc",
                        "two-thirds of legacy's readings missing is over the 5 % cap")
