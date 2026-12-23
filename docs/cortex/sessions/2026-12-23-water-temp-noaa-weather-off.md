@@ -16,3 +16,7 @@ Standards: Rehtac Cortex 3.2.0 @ 12f9635 (clean), pack sector/engine
 3. Lakes whose time zone is not certain from the state and position keep Open-Meteo until they have a zone table.
 4. Declare the NOAA providers in `brain.json` and the contract, correct the Open-Meteo entry in the runner's source records, and add ecCodes to the job's Python.
 5. Michael's yes: it changes customer-visible values.
+
+**Review round 1** (independent; no change to behaviour while switched off): the file now carries a fourth day ahead and Swift takes exactly the days Open-Meteo would return, else falls back; dropped connections are retried and counted; a damaged or short NOAA file is a gap in the history and never crashes the run; Eufaula / W.F. George (on the Alabama-Georgia line) stays on Open-Meteo. The feed can cover 554 of the 621 lakes in the 2026-10-31 directory copy.
+
+**Still open:** two feed runs at once are safe but both download; adding or moving a lake refetches the whole history; old state folders are not removed; `/conditions` would also read the file if the variable were set on the service, without naming the source.

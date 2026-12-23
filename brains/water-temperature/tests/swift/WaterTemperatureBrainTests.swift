@@ -256,4 +256,16 @@ final class WaterTemperatureBrainTests: XCTestCase {
             if id == nil { XCTAssertEqual(st, before) }
         }
     }
+
+    func testARunNamesTheNOAAWeatherInTheStateItPublishes() async {
+        var o = WaterTemperatureBrainRunOptions()
+        o.lakeIds = [gunt.id]
+        let at = now
+        let r = await WaterTemperatureBrainRunner.run(store: nil, options: o, now: at, fetchInputs: { lake in
+            var m = WaterTempModel(currentF: 80, series: [])
+            m.weatherSourceId = "noaa-urma-nbm-gfs"
+            return WaterTemperatureBrain.LakeInputs(lake: lake, measurement: nil, measurementOrigin: nil, model: m, modelFetchFailed: false)
+        }, generationClock: { at })
+        XCTAssertEqual(r.states.first?.provenance.sources?.map(\.sourceId), ["noaa-urma-nbm-gfs"])
+    }
 }

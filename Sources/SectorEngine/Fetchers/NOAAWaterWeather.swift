@@ -13,7 +13,9 @@ struct NOAAWaterWeather {
     static let environmentKey = "WATER_TEMP_NOAA_WEATHER_FILE"
     static let schema = "sector-noaa-water-weather-v1"
     static let sourceId = "noaa-urma-nbm-gfs"
-    /// The file is rewritten at least daily; the oldest allowed forecast issue still covers today and the three days after it.
+    /// Days the model asks Open-Meteo for around the lake-local today.
+    static let pastDays = 45, aheadDays = 3
+    /// Limits on age. Whether the file still covers the lake's today and the days ahead is checked on its dates.
     static let maxFileAge: TimeInterval = 24 * 3600
     static let maxIssueAge: TimeInterval = 36 * 3600
 
@@ -52,6 +54,21 @@ struct NOAAWaterWeather {
     func daily(latitude: String, longitude: String, now: Date) -> WaterTemperatureService.DailyMeanResponse? {
         let age = now.timeIntervalSince(generatedAt), issueAge = now.timeIntervalSince(issue)
         guard age >= -600, age <= Self.maxFileAge, issueAge >= 0, issueAge <= Self.maxIssueAge else { return nil }
-        return lakes["\(latitude),\(longitude)"]
+        guard let lake = lakes["\(latitude),\(longitude)"],
+              let zone = LakeLocalDate.timeZone(identifier: lake.timezone, utcOffsetSeconds: nil) else { return nil }
+        return Self.window(lake, today: LakeLocalDate.string(for: now, in: zone))
+    }
+
+    /// The same days Open-Meteo returns for `today`, or nil when the file does not hold all of them (made before the lake's midnight, say).
+    private static func window(_ lake: WaterTemperatureService.DailyMeanResponse, today: String) -> WaterTemperatureService.DailyMeanResponse? {
+        let d = lake.daily, count = pastDays + 1 + aheadDays
+        guard let now = d.time.firstIndex(of: today), now >= pastDays, now + aheadDays < d.time.count,
+              let air = d.temperature_2m_mean, let sun = d.shortwave_radiation_sum,
+              let wind = d.wind_speed_10m_mean, let humidity = d.relative_humidity_2m_mean,
+              [air.count, sun.count, wind.count, humidity.count].allSatisfy({ $0 == d.time.count }) else { return nil }
+        let r = (now - pastDays)..<(now - pastDays + count)
+        return .init(timezone: lake.timezone, utc_offset_seconds: nil,
+                     daily: .init(time: Array(d.time[r]), temperature_2m_mean: Array(air[r]), shortwave_radiation_sum: Array(sun[r]),
+                                  wind_speed_10m_mean: Array(wind[r]), relative_humidity_2m_mean: Array(humidity[r])))
     }
 }

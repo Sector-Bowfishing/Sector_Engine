@@ -20,13 +20,16 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import hashlib
+import http.client
 import json
 import os
 import struct
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -38,6 +41,7 @@ NBM = "https://noaa-nbm-grib2-pds.s3.amazonaws.com/blend.{d:%Y%m%d}/{d:%H}/core/
 GFS = "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.{d:%Y%m%d}/{d:%H}/atmos/gfs.t{d:%H}z.pgrb2.0p25.f{f:03d}"
 H = dt.timedelta(hours=1)
 PAST_DAYS, AHEAD_DAYS = 45, 3                  # the days the model asks Open-Meteo for: 45 past, today, 3 ahead
+SPARE_DAYS = 1                                 # one more when the forecast reaches it, so the file still serves after local midnight
 LAST_LEAD = 126                                # NBM air, and GFS humidity and wind
 LAPSE_C_PER_M = 0.0065
 NX, NY, CELL_M, LAT0, LON0 = 2345, 1597, 2539.703, 19.228976, -126.27699      # the URMA/NBM grid; every message is checked against it
@@ -83,14 +87,19 @@ _ONE_ZONE = {z: s.split() for z, s in {
 _SPLIT = [("TX", "lon", -104.0, 0, "America/Chicago"), ("FL", "lon", -84.7, 0, "America/New_York"), ("FL", "lon", -180, -85.5, "America/Chicago"),
           ("TN", "lon", -180, -85.7, "America/Chicago"), ("TN", "lon", -84.6, 0, "America/New_York"),
           ("KY", "lon", -180, -86.8, "America/Chicago"), ("KY", "lon", -84.8, 0, "America/New_York"),
-          ("IN", "lon", -86.2, 0, "America/New_York"), ("MI", "lon", -87.0, 0, "America/New_York"),
+          ("IN", "lon", -86.2, 0, "America/Indiana/Indianapolis"), ("MI", "lon", -87.0, 0, "America/Detroit"),
           ("KS", "lon", -100.8, 0, "America/Chicago"), ("NE", "lon", -99.5, 0, "America/Chicago"), ("NE", "lon", -180, -102.2, "America/Denver"),
           ("ND", "lon", -99.8, 0, "America/Chicago"), ("SD", "lon", -99.5, 0, "America/Chicago"), ("SD", "lon", -180, -102.2, "America/Denver"),
           ("ID", "lat", 0, 44.9, "America/Boise"), ("ID", "lat", 46.0, 90, "America/Los_Angeles"), ("OR", "lon", -180, -118.3, "America/Los_Angeles")]
 
+# On a zone line although the directory lists one state: these keep Open-Meteo.
+_ON_THE_LINE = {"Eufaula / W.F. George|AL"}
+
 
 def zone_of(lake):
     """The lake's IANA zone when every state it touches agrees and the point is clear of a zone line; else None (the lake keeps Open-Meteo)."""
+    if lake["id"] in _ON_THE_LINE:
+        return None
     found = set()
     for s in lake.get("states") or [lake["state"]]:
         z = {z for z, states in _ONE_ZONE.items() if s in states}
@@ -118,7 +127,11 @@ class Net:
     """Range reads with a byte limit. A failed read is charged in full."""
 
     def __init__(self, max_bytes, opener=urllib.request.urlopen):
-        self.used, self.max_bytes, self.open = 0, max_bytes, opener
+        self.used, self.max_bytes, self.open, self.lock = 0, max_bytes, opener, threading.Lock()
+
+    def charge(self, n):
+        with self.lock:
+            self.used += n
 
     def get(self, url, rng=None, tries=4):
         for i in range(tries):
@@ -128,17 +141,19 @@ class Net:
                 q = urllib.request.Request(url, headers={"Range": f"bytes={rng[0]}-{rng[1]}"} if rng else {})
                 with self.open(q, timeout=60) as r:
                     b = r.read()
-                self.used += len(b)
                 if rng and rng[1] != "" and len(b) != rng[1] - rng[0] + 1:
                     raise OSError("short read")
+                self.charge(len(b))
                 return b
             except urllib.error.HTTPError as e:
                 if e.code == 404:
                     raise FileNotFoundError(url) from None
+                if e.code == 416:
+                    raise Refused(f"{url} is shorter than expected") from None
                 err = e
-            except OSError as e:
+            except (OSError, http.client.HTTPException) as e:
                 err = e
-            self.used += rng[1] - rng[0] + 1 if rng and rng[1] != "" else 100_000
+            self.charge(rng[1] - rng[0] + 1 if rng and rng[1] != "" else 100_000)
             if i + 1 < tries:
                 time.sleep(1.5 * (i + 1))
         raise OSError(f"{url}: {err}")
@@ -147,6 +162,8 @@ class Net:
 def idx_span(idx, var, level, step):
     """Byte range of exactly one deterministic field."""
     rows = [x.split(":") for x in idx.strip().split("\n")]
+    if any(len(p) < 6 or not p[1].isdigit() for p in rows):
+        raise Refused("unreadable index")
     m = [i for i, p in enumerate(rows) if p[3] == var and p[4] == level and p[5] == step and not any(p[6:])]
     if len(m) != 1:
         raise Refused(f"{var} {level} {step}: {len(m)} matches in the index")
@@ -158,7 +175,12 @@ def idx_span(idx, var, level, step):
 def urma_span(net, url, what, guess):
     """URMA files have no index: read field headers, first at the usual place, then from the start of the file."""
     def head(p):
-        h = net.get(url, (p, p + 599))
+        try:
+            h = net.get(url, (p, p + 599))
+        except LimitReached:
+            raise
+        except Refused:                                                     # past the end of a short file
+            return None, 0
         if h[:4] != b"GRIB" or h[7] != 2:
             return None, 0
         q = 16
@@ -185,9 +207,14 @@ def urma_span(net, url, what, guess):
 
 def decode(blob, when, lead):
     """One GRIB message -> 2-D field. Its grid, issue time and lead must be the expected ones."""
+    # ecCodes can crash the whole process on a damaged message, so its frame is checked first
+    if len(blob) < 20 or blob[:4] != b"GRIB" or blob[7] != 2 or struct.unpack(">Q", blob[8:16])[0] != len(blob) or blob[-4:] != b"7777":
+        raise Refused("damaged field")
     import eccodes as e
-    g = e.codes_new_from_message(blob)
+    g = None
     try:
+        g = e.codes_new_from_message(blob)
+
         def k(n):
             return e.codes_get(g, n)
         t = dt.datetime.strptime(f"{k('dataDate')}{k('dataTime'):04d}", "%Y%m%d%H%M")
@@ -203,8 +230,11 @@ def decode(blob, when, lead):
             raise Refused("unexpected 2.5 km grid")
         v = v.reshape(NY, NX)
         return unrow(v) if k("alternativeRowScanning") else v
+    except (e.CodesInternalError, ValueError) as x:
+        raise Refused(f"unreadable field: {type(x).__name__}: {x}") from None
     finally:
-        e.codes_release(g)
+        if g is not None:
+            e.codes_release(g)
 
 
 def unrow(v):
@@ -232,13 +262,18 @@ class Store:
         return os.path.join(self.dir, f"{kind}_{t:%Y%m%d%H}_{lead:03d}.npy")
 
     def _keep(self, p, make, rows):
-        if os.path.exists(p):
-            return np.load(p)
+        try:                                                                 # a damaged or foreign piece is fetched again
+            a = np.load(p)
+            if a.shape == (rows, self.n) and np.isfinite(a).all():
+                return a
+        except (OSError, ValueError, EOFError):
+            pass
         a = np.asarray(make(), np.float32)
         if a.shape != (rows, self.n) or not np.isfinite(a).all():
             raise Refused(f"bad values for {os.path.basename(p)}")
-        np.save(p + ".tmp.npy", a)
-        os.replace(p + ".tmp.npy", p)
+        tmp = f"{p}.{uuid.uuid4().hex}.npy"                                   # two runs at once never share a temporary file
+        np.save(tmp, a)
+        os.replace(tmp, p)
         return a
 
     def _air(self, field):
@@ -340,8 +375,10 @@ def build(lakes, ground, air, gfs, today):
         sub_g = {t: None if v is None else v[:, at] for t, v in gfs.items()}
         for zone in sorted({lakes[i]["zone"] for i in at}):
             now_day = today(zone)
-            days = [now_day + dt.timedelta(q) for q in range(-PAST_DAYS, AHEAD_DAYS + 1)]
+            days = [now_day + dt.timedelta(q) for q in range(-PAST_DAYS, AHEAD_DAYS + SPARE_DAYS + 1)]
             v = [solar_day(d, off, sub_a, sub_g) for d in days]
+            while len(v) > PAST_DAYS + AHEAD_DAYS + 1 and v[-1] is None:       # only a spare day may be missing
+                v.pop(), days.pop()
             if any(x is None for x in v):
                 continue
             for n, i in enumerate(at):
@@ -356,7 +393,7 @@ def build(lakes, ground, air, gfs, today):
     return out
 
 
-def gather(store, now, workers=6):
+def gather(store, now, workers=3):
     """The newest 00Z or 12Z issue whose every piece exists, with the analysis history before it."""
     def every(jobs):
         with ThreadPoolExecutor(workers) as ex:
@@ -379,7 +416,10 @@ def gather(store, now, workers=6):
             leads, spans = list(range(3, LAST_LEAD + 1, 3)), list(range(0, LAST_LEAD + 1, 6))
             na = every([lambda f=f: store.nbm(issue, f) for f in leads])
             ng = every([lambda o=o: store.gfs(issue, o) for o in spans])
-        except FileNotFoundError:
+        except LimitReached:
+            raise
+        except (FileNotFoundError, Refused) as e:
+            print(f"noaa_weather: issue {issue:%Y-%m-%d %HZ} not usable: {e}", file=sys.stderr)
             continue
         first = issue.replace(hour=0) - (PAST_DAYS + 3) * 24 * H
         hours = [first + 3 * q * H for q in range(int((issue - first) / (3 * H)) + 1)]
@@ -417,7 +457,7 @@ def main(argv=None, now=None):
             json.dump(doc, h, separators=(",", ":"))
         os.replace(a.out + ".tmp", a.out)
         store.prune(issue - (PAST_DAYS + 5) * 24 * H)
-    except (Refused, OSError, KeyError, ValueError) as e:
+    except Exception as e:                                                    # whatever went wrong, the old file stays and the exit code says so
         print(f"noaa_weather: nothing written: {type(e).__name__}: {e}", file=sys.stderr)
         return 2
     print(f"{len(out)} of {len(directory)} lakes on NOAA weather, issue {issue:%Y-%m-%d %HZ}, {store.net.used / 1e9:.2f} GB read")

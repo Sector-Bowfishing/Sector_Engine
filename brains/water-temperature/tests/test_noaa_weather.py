@@ -1,5 +1,6 @@
 """The switched-off NOAA weather feed: places, field reading, daily values, gaps, and refusal instead of guessing. No network."""
 import datetime as dt
+import http.client
 import io
 import json
 import math
@@ -41,6 +42,8 @@ def test_zone_only_when_certain():
     assert nw.zone_of(lake("B|TX", 31.2, -105.3)) is None
     assert nw.zone_of(lake("C|AL", states=["AL", "GA"])) is None
     assert nw.zone_of(lake("D|FL", 30.7, -84.9)) is None
+    assert nw.zone_of(lake("Eufaula / W.F. George|AL", 31.9, -85.1)) is None          # on the Alabama-Georgia line
+    assert nw.zone_of(lake("E|MI", 44.0, -85.0)) == "America/Detroit"
     ids = [k["id"] for k in nw.usable_lakes([lake("Z|AL"), lake("AK|AK", 59.3, -158.6), lake("A|AL", poolBasis="fullPool", fullPoolFt=595.0)])]
     assert ids == ["A|AL", "Z|AL"]
 
@@ -92,7 +95,7 @@ def test_download_limit_counts_failed_reads_and_a_missing_file_is_told_apart(mon
         if q.full_url == "gone:":
             raise urllib.error.HTTPError(q.full_url, 404, "x", {}, None)
         if len(calls) == 1:
-            raise OSError("drop")
+            raise http.client.IncompleteRead(b"")                          # a dropped connection is not an OSError
         return io.BytesIO(b"x" * 10)
     n = nw.Net(25, opener)
     assert n.get("http://a", (0, 9)) == b"x" * 10 and n.used == 20
@@ -132,7 +135,7 @@ def test_output_shape_elevation_and_gaps():
     out = nw.build(lakes, ground, air, gfs, lambda z: dt.date(2026, 7, 14))
     assert set(out) == {"34.4000,-86.3000", "33.0000,-87.0000"}
     a, b = out["34.4000,-86.3000"]["daily"], out["33.0000,-87.0000"]["daily"]
-    assert len(a["time"]) == 49 and a["time"][45] == "2026-07-14" and out["34.4000,-86.3000"]["timezone"] == "America/Chicago"
+    assert len(a["time"]) == 50 and a["time"][45] == "2026-07-14" and out["34.4000,-86.3000"]["timezone"] == "America/Chicago"
     assert abs(a["temperature_2m_mean"][0] - b["temperature_2m_mean"][0] - 1.3 * 9 / 5) < 0.01       # ground 200 m above the lake reads cold
     one = dict(gfs)
     one[dt.datetime(2026, 6, 10, 18)] = None
@@ -168,6 +171,19 @@ def test_issue_choice_and_splice():
     assert air[issue][0] == 1 and air[issue + 3 * H][0] == 2 and max(air) == issue + 126 * H       # analysis up to the issue, then only its forecast
     assert gfs[issue - 6 * H][0, 0] == 10 and gfs[issue][0, 0] == 10 and gfs[issue + 6 * H][0, 0] == 11 and max(gfs) == issue + 126 * H
     assert air[dt.datetime(2026, 6, 20, 3)] is None
+
+    class Broken(FakeStore):                                                 # a broken newest issue is passed over; a broken old hour is a gap
+        def nbm(self, t, f):
+            if t == dt.datetime(2026, 7, 15, 0):
+                raise nw.Refused("bad")
+            return super().nbm(t, f)
+
+        def urma(self, t):
+            if t == dt.datetime(2026, 6, 20, 3):
+                raise nw.Refused("bad")
+            return super().urma(t)
+    issue, air, _, _ = nw.gather(Broken(), NOW)
+    assert issue == dt.datetime(2026, 7, 14, 12) and air[dt.datetime(2026, 6, 20, 3)] is None
     with pytest.raises(nw.Refused):
         nw.gather(FakeStore([("urma", dt.datetime(2026, 7, d, h)) for d in range(12, 16) for h in (0, 12)]), NOW)
 
@@ -204,3 +220,85 @@ def test_store_keeps_positions_apart_and_prunes_only_its_own_old_pieces(tmp_path
     a.prune(dt.datetime(2026, 6, 1))
     import os
     assert not os.path.exists(old) and os.path.exists(new) and os.path.exists(other)
+
+
+def test_short_or_unreadable_noaa_files_are_refused_not_crashed_on():
+    def gone(q, timeout):
+        raise urllib.error.HTTPError(q.full_url, 416, "x", {}, None)
+    with pytest.raises(nw.Refused):
+        nw.Net(1e6, gone).get("http://a", (5, 9))
+    for bad in ("", "<html>"):
+        with pytest.raises(nw.Refused):
+            nw.idx_span(bad, "TMP", "2 m above ground", "3 hour fcst")
+    whole = b"GRIB\0\0\0\2" + struct.pack(">Q", 40) + bytes(20) + b"7777"
+    for bad in (b"", b"GRIB\0\0\0\2broken", b"<html>" * 9, whole[:-1], whole[:-4] + b"0000"):     # ecCodes itself would crash on some of these
+        with pytest.raises(nw.Refused, match="damaged"):
+            nw.decode(bad, NOW, 0)
+
+
+def test_decode_checks_time_lead_and_grid():
+    e = pytest.importorskip("eccodes")
+    g = e.codes_grib_new_from_samples("regular_ll_sfc_grib2")
+    e.codes_set(g, "dataDate", 20260715)
+    e.codes_set(g, "dataTime", 0)
+    e.codes_set(g, "stepRange", "6")
+    b = e.codes_get_message(g)
+    e.codes_release(g)
+    with pytest.raises(nw.Refused, match="GFS grid"):
+        nw.decode(b, dt.datetime(2026, 7, 15), 6)
+    with pytest.raises(nw.Refused, match="expected"):
+        nw.decode(b, dt.datetime(2026, 7, 15), 9)
+
+
+def test_a_short_urma_file_is_still_searched_from_its_start():
+    class N:
+        def get(self, url, rng):
+            if rng[0]:
+                raise nw.Refused("past the end")
+            return b"nothing"
+    with pytest.raises(nw.Refused, match="not found"):
+        nw.urma_span(N(), "u", nw.TMP_2M, 14980236)
+
+
+def test_damaged_or_wrong_sized_saved_pieces_are_fetched_again(tmp_path):
+    s = nw.Store(tmp_path, nw.usable_lakes([lake()]), None)
+    p = s.path("urma", NOW)
+    open(p, "w").close()
+    assert s._keep(p, lambda: [[7.0]], 1)[0, 0] == 7
+    np.save(p, np.zeros((1, 9)))
+    assert s._keep(p, lambda: [[8.0]], 1)[0, 0] == 8
+    assert s._keep(p, lambda: pytest.fail("fetched again"), 1)[0, 0] == 8
+
+
+def test_a_whole_run_writes_every_day_and_reuses_what_it_saved(tmp_path, monkeypatch):
+    """The real store and splice on constant fields: air 10 C from URMA, 20 C from NBM, so each day shows which side of the issue it is on."""
+    reads = []
+
+    def get(self, url, rng=None, tries=4):
+        reads.append(url)
+        f = int(url.split(".f")[-1][:3]) if ".f" in url else 0
+        w = f"{f} hour fcst"
+        rows = [("TMP", "2 m above ground", w), ("RH", "2 m above ground", w), ("UGRD", "10 m above ground", w), ("VGRD", "10 m above ground", w),
+                ("DSWRF", "surface", f"{f - 6}-{f} hour ave fcst")]
+        return "\n".join(f"{n}:{n * 10}:d:{a}:{b}:{c}:" for n, (a, b, c) in enumerate(rows)).encode() if url.endswith(".idx") else url.encode()
+
+    def decode(blob, when, lead):
+        u = blob.decode()
+        if "gfs" in u:
+            return np.full((721, 1440), 3.0)
+        return np.full((nw.NY, nw.NX), 273.15 + (20 if "blend" in u else 10), np.float32)
+    monkeypatch.setattr(nw.Net, "get", get)
+    monkeypatch.setattr(nw, "decode", decode)
+    monkeypatch.setattr(nw, "urma_span", lambda net, u, what, guess: (0, 9))
+    (tmp_path / "lakes.json").write_text(json.dumps({"lakes": [lake(), lake("B|CA", 38.9, -121.1)]}))
+    args = ["--lakes", str(tmp_path / "lakes.json"), "--state", str(tmp_path / "s"), "--out", str(tmp_path / "w.json")]
+    assert nw.main(args, now=NOW) == 0
+    d = json.loads((tmp_path / "w.json").read_text())
+    assert d["schema"] == nw.SCHEMA and d["issue"] == "2026-07-15T00:00:00Z" and set(d["lakes"]) == {"34.4000,-86.3000", "38.9000,-121.1000"}
+    k = d["lakes"]["34.4000,-86.3000"]["daily"]
+    assert len(k["time"]) == 50 and k["time"][45] == "2026-07-14" and {len(v) for v in k.values()} == {50}
+    assert k["temperature_2m_mean"][44] == 50.0 and 50 < k["temperature_2m_mean"][45] < 68 and k["temperature_2m_mean"][46] == 68.0
+    assert abs(k["wind_speed_10m_mean"][0] - 3.6 * math.hypot(3, 3)) < 1e-3 and k["relative_humidity_2m_mean"][0] == 3
+    assert abs(k["shortwave_radiation_sum"][0] - 3 * 86400 / 1e6) < 1e-3
+    reads.clear()
+    assert nw.main(args, now=NOW) == 0 and reads == []
