@@ -242,4 +242,18 @@ final class WaterTemperatureBrainTests: XCTestCase {
         XCTAssertNotNil(r.writeError)
         XCTAssertFalse(r.ok)
     }
+
+    func testNOAAWeatherIsNamedAsTheModelSourceAndOpenMeteoIsUnchanged() {
+        for id in [nil, "noaa-urma-nbm-gfs"] {
+            var m = WaterTempModel(currentF: 80, series: [])
+            m.weatherSourceId = id
+            let inputs = WaterTemperatureBrain.LakeInputs(lake: gunt, measurement: nil, measurementOrigin: nil, model: m, modelFetchFailed: false)
+            let resolved = WaterTemperatureResolver.resolve(measurement: nil, model: m, at: now)
+            var st = WaterTemperatureBrain.state(from: inputs, resolved: resolved, now: now, processingVersion: nil)
+            let before = st
+            WaterTemperatureBrainRunner.nameWeatherSource(in: &st, model: m)
+            XCTAssertEqual(st.provenance.sources?.map(\.sourceId), [id ?? "open-meteo-forecast"])
+            if id == nil { XCTAssertEqual(st, before) }
+        }
+    }
 }

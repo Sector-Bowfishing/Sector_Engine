@@ -36,6 +36,7 @@
   "Fetchers/WaterTemperatureService.swift:var currentLocalDate",
   "Fetchers/WaterTemperatureService.swift:var localDate",
   "Fetchers/WaterTemperatureService.swift:var timeZoneIdentifier",
+  "Fetchers/WaterTemperatureService.swift:var weatherSourceId",
   "Support/Deadline.swift:func withDeadline",
   "Support/HTTP.swift:enum HTTP",
   "Support/HTTP.swift:func get",
