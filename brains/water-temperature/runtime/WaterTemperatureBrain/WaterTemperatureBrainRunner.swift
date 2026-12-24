@@ -102,7 +102,8 @@ public enum WaterTemperatureBrainRunner {
         let generatedAt = generationClock()
         for x in inputs {
             let resolved = WaterTemperatureResolver.resolve(measurement: x.measurement, model: x.model, at: generatedAt)
-            let st = WaterTemperatureBrain.state(from: x, resolved: resolved, now: generatedAt, processingVersion: options.processingVersion)
+            var st = WaterTemperatureBrain.state(from: x, resolved: resolved, now: generatedAt, processingVersion: options.processingVersion)
+            nameWeatherSource(in: &st, model: x.model)
             result.states.append(st)
             result.kindCounts[st.kind, default: 0] += 1
             result.readinessCounts[st.provenance.readiness ?? "UNKNOWN", default: 0] += 1
@@ -232,6 +233,15 @@ public enum WaterTemperatureBrainRunner {
             "staleness": "time-based: staleAfterHours \(WaterTemperatureBrain.staleAfterHours)",
             "recomputeWhen": "published state older than staleAfterHours; a configured sensor has a newer reading; brain or model version changed"]]]
         return entry
+    }
+
+    /// The state builder (an approved knowledge file) names Open-Meteo as the model's weather. When the model ran on another source, say so.
+    static func nameWeatherSource(in state: inout WaterTemperatureBrain.State, model: WaterTempModel?) {
+        guard let id = model?.weatherSourceId else { return }
+        state.provenance.sources = state.provenance.sources?.map {
+            $0.sourceType == "energyBalanceModel"
+                ? BrainSourceRef(sourceType: $0.sourceType, sourceId: id, lastObservationAt: $0.lastObservationAt) : $0
+        }
     }
 
     // MARK: sources (only what this run can actually observe)
