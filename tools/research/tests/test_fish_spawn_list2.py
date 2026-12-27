@@ -10,7 +10,7 @@ import score_spawn_list2 as s  # noqa: E402
 
 def rows(n, month, window, region=None, used=False, start=0):
     return [{"id": f"X{start + i}", "region": region or ("A" if i % 2 else "B"), "dateStart": f"2001-{month:02d}-10", "dateEnd": f"2001-{month:02d}-10",
-             "source": f"s{i}", "usedByFish": used, "months": window} for i in range(n)]
+             "source": f"s{i}", "title": "A made up study", "usedByFish": used, "months": window} for i in range(n)]
 
 
 def test_region_edges_and_the_registered_area():
@@ -27,8 +27,8 @@ def test_each_record_is_compared_with_its_own_window():
 
 
 def test_uncovered_records_are_reported_but_never_help_reach_the_minimum():
-    v = s.verdict(rows(19, 3, [3]) + rows(30, 3, []))
-    assert (v["covered"], v["notCovered"], v["verdict"]) == (19, 30, "INSUFFICIENT")
+    v = s.verdict(rows(19, 3, [3]) + rows(20, 3, None) + rows(10, 3, []))
+    assert (v["covered"], v["noRule"], v["ruleWithoutMonths"], v["verdict"]) == (19, 20, 10, "INSUFFICIENT")
     assert s.verdict(rows(30, 3, []))["verdict"] == "NO_WINDOW"
 
 
@@ -65,3 +65,8 @@ def test_a_release_that_differs_from_its_manifest_is_refused(tmp_path):
     (tmp_path / "a.json").write_text("{ }")
     with pytest.raises(SystemExit):
         s.check_release(str(tmp_path), man)
+
+
+def test_a_record_without_a_title_is_never_independent():
+    v = s.verdict([dict(r, title=None) for r in rows(25, 3, [3])])
+    assert (v["verdict"], v["noTitle"], v["independentN"]) == ("PASS_NOT_INDEPENDENT", 25, 0)

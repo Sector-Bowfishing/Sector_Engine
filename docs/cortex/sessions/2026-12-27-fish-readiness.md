@@ -20,13 +20,15 @@ No rule, score, rubric, band, weight, validation status or published value chang
 - The lake run (`bio_state.build_lake_state`) does not take Depth or Vegetation input yet. The adapters are tested but not wired in, so these answers stay UNKNOWN for area habitats even once Depth or Vegetation publishes.
 - Depth has no approved lake and Vegetation has no observation for any lake, so no real value has passed through either adapter.
 
-- Fish labels its five pilot lakes `south`; by latitude the Engine calls them `lowerMid`. With the live release every answer is the same under both labels (1,140 species-lake-months), so it is recorded and not changed.
+- Fish and the Engine use different region labels for the five pilot lakes; recorded on Sector_Ops #51, not changed here.
 
 **Review round 1** (independent, changes needed; all addressed):
 - While the pool is above its reference level, newly flooded ground is not in Depth's shares, so Fish could say "no shallow water". Those classes are now UNKNOWN.
 - Share totals above the whole lake, broken sections, a future `generatedAt`, and reference shares of an unverified pool are now UNKNOWN.
 - The list-2 scorer matches used sources by title as well, and checks every file of the release. The registered SCORE-1 scorer is unchanged; neither point could have altered its result.
 - FISH-SPAWN-LIST-1, which list 2 builds on, is included byte for byte from its registered commit.
+
+**Review round 2** (changes needed; all addressed): the flooded depth now follows the zones' own shift (survey pool), not the directory-pool shift; any stated refusal of the zones also refuses the reference shares; in the list-2 scorer, a record without a title is never counted as independent, and a rule without months is reported apart from no rule.
 
 **Standing checks:** ops-check 0 findings. data-check, mission-audit and research-check report findings elsewhere in the repository; none names a file changed here.
 

@@ -11,6 +11,7 @@ Shapes follow the upstream sessions' own documents (Depth: docs/brains/depth/DEP
 from __future__ import annotations
 
 import datetime as dt
+import math
 
 import features as ft
 
@@ -54,6 +55,7 @@ M_TO_FT = 3.28084
 DEPTH_CLASS_FT = {"LT_0_5M": (0.0, 0.5 * M_TO_FT), "M0_5_1_5": (0.5 * M_TO_FT, 1.5 * M_TO_FT), "M1_5_3": (1.5 * M_TO_FT, 3.0 * M_TO_FT), "GT_3M": (3.0 * M_TO_FT, float("inf"))}
 MAX_DEPTH_STATE_AGE_H = 48.0
 MAX_CLOCK_SKEW_H = 1.0
+ZONE_SHIFT_ROUNDING_FT = 0.05                         # Depth publishes the zone shift to 0.1 ft
 SHARE_SUM_TOLERANCE = 0.01                            # Depth rounds each share to 3 decimals
 
 
@@ -99,12 +101,17 @@ def normalize_depth(state: dict | None, now: dt.datetime) -> dict:
         if any(v is not None for v in shares.values()) and sum(v[0] for v in shares.values() if v) <= 1.0 + SHARE_SUM_TOLERANCE:
             out["shares"], out["sharesBasis"] = shares, "effective"
             out["withheldBands"] = sorted(k for k, v in shares.items() if v is None)
-            if "floodedMarginShare" in ez or "floodedMarginUnquantified" in ez:
-                # the pool is above the reference: newly flooded ground, 0 to (shift + uncertainty) ft deep, is NOT in any published band
-                known = out["shiftFt"] is not None and out["uncertaintyFt"] is not None
-                out["floodedToFt"] = out["shiftFt"] + out["uncertaintyFt"] if known else float("inf")
-    elif ed.get("resolvable") is False and ez.get("reason") != "SURVEY_REFERENCE_POOL_UNVERIFIED" and all(_share(rz.get(k)) is not None for k in ("shareUnder3Ft", "share3To6Ft", "share6To10Ft")):
-        # the level is within the shift uncertainty of the reference pool, so the survey's reference shares still describe today (nothing is dry)
+            # While the pool is (or, within the uncertainty, may be) above the pool the bands are measured from, newly flooded ground 0 to
+            # shift + uncertainty ft deep is in no published band. The shift is the bands' own: Depth measures it from the SURVEY pool, which can
+            # differ from effectiveDepth.shiftFt (directory pool).
+            zone_shift, unc = _num(ez.get("shiftFt")), out["uncertaintyFt"]
+            if zone_shift is None or unc is None or not (math.isfinite(zone_shift) and math.isfinite(unc)):
+                out["floodedToFt"] = float("inf")
+            else:
+                out["floodedToFt"] = max(0.0, zone_shift + abs(unc) + ZONE_SHIFT_ROUNDING_FT)
+    elif ed.get("resolvable") is False and not ez.get("reason") and all(_share(rz.get(k)) is not None for k in ("shareUnder3Ft", "share3To6Ft", "share6To10Ft")):
+        # the level is within the shift uncertainty of the reference pool, so the survey's reference shares still describe today (nothing is dry);
+        # a stated refusal of the zones (unverified pool, incompatible datum, wrong rating pool) refuses the reference shares too
         u3, m36, m610 = (float(rz[k]) for k in ("shareUnder3Ft", "share3To6Ft", "share6To10Ft"))
         if u3 + m36 + m610 <= 1.0 + SHARE_SUM_TOLERANCE:
             deeper = max(0.0, 1.0 - (u3 + m36 + m610))

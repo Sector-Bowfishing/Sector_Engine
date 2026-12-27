@@ -18,8 +18,8 @@ import score_spawn_windows as s1  # noqa: E402
 
 rl = s1.rl
 NORTH_LIMIT, WEST_LIMIT, SOUTH_BELOW = 39.0, -104.0, 34.0     # protocol rule 1; RegionResolver: south < 34 <= lowerMid < 39
-# v1 has no coordinates for these in-area records. Approximate public positions of the named water bodies; none is near a region boundary
-# except Lake Lawtonka (34.75), which is well inside lowerMid.
+# v1 has no coordinates for these in-area records. Approximate public positions of the named water bodies; the nearest to the
+# 34 N boundary is Lake Diversion (33.8), which is south.
 V1_COORDS = {"FSL1-005": (32.0, -87.5), "FSL1-041": (30.4, -94.8), "FSL1-052": (30.0, -82.8), "FSL1-090": (33.8, -98.9),
              "FSL1-091": (33.3, -87.5), "FSL1-092": (34.7, -98.5), "FSL1-093": (32.9, -86.3), "FSL1-094": (34.7, -98.5)}
 
@@ -39,10 +39,11 @@ def in_area_v1(records: list[dict]) -> list[dict]:
     return out
 
 
-def months_for(ruleset, species: str, region: str) -> list[int]:
+def months_for(ruleset, species: str, region: str) -> list[int] | None:
+    """The window's months; [] when the rule has no month list; None when Fish has no rule there."""
     rules = [dict(r, applicability={**(r.get("applicability") or {}), "waterbodyTypes": ["any"]}) for r in ruleset.for_species(species)]
-    w = rl.phenology_window(rules, {"region": region, "waterbodyType": "any", "month": None}) or {}
-    return w.get("months") or []
+    w = rl.phenology_window(rules, {"region": region, "waterbodyType": "any", "month": None})
+    return None if w is None else (w.get("months") or [])
 
 
 def hits(records: list[dict], shift: int = 0) -> int:
@@ -50,15 +51,17 @@ def hits(records: list[dict], shift: int = 0) -> int:
 
 
 def verdict(records: list[dict]) -> dict:
-    """One species: records without duplicates, each with usedByFish and `months` (its own region's window; empty = no rule there)."""
+    """One species: records without duplicates, each with usedByFish and `months` (its own region's window, see months_for).
+    A record without a title can only be matched by DOI or URL, so it is never counted as independent."""
     cov = [r for r in records if r["months"]]
-    out = {"n": len(records), "notCovered": len(records) - len(cov), "covered": len(cov), "recordRegions": len({r["region"] for r in cov}),
+    out = {"n": len(records), "noRule": sum(r["months"] is None for r in records), "ruleWithoutMonths": sum(r["months"] == [] for r in records),
+           "noTitle": sum(not r.get("title") for r in records), "covered": len(cov), "recordRegions": len({r["region"] for r in cov}),
            "inside": hits(cov)}
     if records and not cov:
         return out | {"verdict": "NO_WINDOW"}
     if len(cov) < s1.MIN_RECORDS or out["recordRegions"] < s1.MIN_REGIONS:
         return out | {"verdict": "INSUFFICIENT"}
-    ind = [r for r in cov if not r["usedByFish"]]
+    ind = [r for r in cov if not r["usedByFish"] and r.get("title")]
     ki, ni = hits(ind), len(ind)
     shifted = [hits(cov, k) for k in range(12)]
     out |= {"share": round(out["inside"] / len(cov), 4), "independentN": ni, "independentInside": ki,

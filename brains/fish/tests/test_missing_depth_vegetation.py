@@ -79,14 +79,17 @@ def test_a_depth_state_with_broken_shares_is_unknown_not_a_crash(shares):
     assert_depth_unknown(st, generated(st) + dt.timedelta(hours=1))
 
 
-@pytest.mark.parametrize("margin", [{"floodedMarginUnquantified": True}, {"floodedMarginShare": {"lo": 0.1, "hi": 0.2}}])
-@pytest.mark.parametrize("shift, unknown", [(1.0, {"LT_0_5M", "M0_5_1_5"}), (5.0, {"LT_0_5M", "M0_5_1_5", "M1_5_3"}), (None, set(ci.DEPTH_CLASS_FT))])
-def test_a_rising_pool_never_says_there_is_no_shallow_water(margin, shift, unknown):
-    """Depth's shares cover only the reference-pool surface; new shallow water on flooded ground is outside them (0.8 ft uncertainty here)."""
+@pytest.mark.parametrize("directory_shift", [-3.0, 0.0, 9.0, None])
+@pytest.mark.parametrize("margin", [{"floodedMarginUnquantified": True}, {"floodedMarginShare": {"lo": 0.1, "hi": 0.2}}, {}])
+@pytest.mark.parametrize("shift, unknown", [(-3.0, set()), (-0.5, {"LT_0_5M"}), (1.0, {"LT_0_5M", "M0_5_1_5"}), (5.0, {"LT_0_5M", "M0_5_1_5", "M1_5_3"}), (None, set(ci.DEPTH_CLASS_FT))])
+def test_a_rising_pool_never_says_there_is_no_shallow_water(margin, shift, unknown, directory_shift):
+    """Depth's shares cover only the survey-pool surface; new shallow water on flooded ground is outside them (0.8 ft uncertainty here),
+    whether or not Depth flags a margin.
+    The flooded depth follows the zones' own shift, not the directory-pool shift, which can even have the other sign."""
     st = copy.deepcopy(DEPTH["contour_zones_effective"])
     zero, half = {"lo": 0.0, "hi": 0.0}, {"lo": 0.5, "hi": 0.5}
-    st["effectiveDepth"] |= {"shiftFt": shift, "uncertaintyFt": 0.8}
-    st["effectiveZones"] = {"available": True, "shares": {"dry": zero, "under3": zero, "threeToSix": zero, "sixToTen": half, "deeper": half}, **margin}
+    st["effectiveDepth"] |= {"shiftFt": directory_shift, "uncertaintyFt": 0.8}
+    st["effectiveZones"] = {"available": True, "shiftFt": shift, "shares": {"dry": zero, "under3": zero, "threeToSix": zero, "sixToTen": half, "deeper": half}, **margin}
     d = ci.normalize_depth(st, generated(st) + dt.timedelta(hours=1))
     assert {c for c in ci.DEPTH_CLASS_FT if ci.depth_availability(d, c)["state"] == ci.UNKNOWN} == unknown
 
@@ -113,11 +116,12 @@ def test_a_future_state_and_a_refused_reference_pool_are_not_used():
     ref = copy.deepcopy(st)
     ref["effectiveDepth"]["resolvable"] = False
     ref["referenceZones"] = {"shareUnder3Ft": 0.2, "share3To6Ft": 0.2, "share6To10Ft": 0.2}
-    ref["effectiveZones"] = {"available": False, "reason": "SHIFT_NOT_RESOLVABLE"}
+    ref["effectiveZones"] = {"available": False}
     now = generated(ref) + dt.timedelta(hours=1)
     assert ci.depth_availability(ci.normalize_depth(ref, now), "LT_0_5M")["state"] == "BOUNDED"          # the test can fail
-    ref["effectiveZones"]["reason"] = "SURVEY_REFERENCE_POOL_UNVERIFIED"
-    assert_depth_unknown(ref, now)
+    for why in ("SURVEY_REFERENCE_POOL_UNVERIFIED", "SURVEY_REFERENCE_DATUM_NOT_COMPATIBLE", "RATING_POOL_IS_NOT_THE_REFERENCE_POOL"):
+        ref["effectiveZones"]["reason"] = why
+        assert_depth_unknown(ref, now)
 
 
 @pytest.mark.parametrize("bad", [None, {}, [], "ABSTAIN", {"stateSchema": "something-else"}])
