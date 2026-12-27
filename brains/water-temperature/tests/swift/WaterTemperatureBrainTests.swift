@@ -242,4 +242,30 @@ final class WaterTemperatureBrainTests: XCTestCase {
         XCTAssertNotNil(r.writeError)
         XCTAssertFalse(r.ok)
     }
+
+    func testNOAAWeatherIsNamedAsTheModelSourceAndOpenMeteoIsUnchanged() {
+        for id in [nil, "noaa-urma-nbm-gfs"] {
+            var m = WaterTempModel(currentF: 80, series: [])
+            m.weatherSourceId = id
+            let inputs = WaterTemperatureBrain.LakeInputs(lake: gunt, measurement: nil, measurementOrigin: nil, model: m, modelFetchFailed: false)
+            let resolved = WaterTemperatureResolver.resolve(measurement: nil, model: m, at: now)
+            var st = WaterTemperatureBrain.state(from: inputs, resolved: resolved, now: now, processingVersion: nil)
+            let before = st
+            WaterTemperatureBrainRunner.nameWeatherSource(in: &st, model: m)
+            XCTAssertEqual(st.provenance.sources?.map(\.sourceId), [id ?? "open-meteo-forecast"])
+            if id == nil { XCTAssertEqual(st, before) }
+        }
+    }
+
+    func testARunNamesTheNOAAWeatherInTheStateItPublishes() async {
+        var o = WaterTemperatureBrainRunOptions()
+        o.lakeIds = [gunt.id]
+        let at = now
+        let r = await WaterTemperatureBrainRunner.run(store: nil, options: o, now: at, fetchInputs: { lake in
+            var m = WaterTempModel(currentF: 80, series: [])
+            m.weatherSourceId = "noaa-urma-nbm-gfs"
+            return WaterTemperatureBrain.LakeInputs(lake: lake, measurement: nil, measurementOrigin: nil, model: m, modelFetchFailed: false)
+        }, generationClock: { at })
+        XCTAssertEqual(r.states.first?.provenance.sources?.map(\.sourceId), ["noaa-urma-nbm-gfs"])
+    }
 }

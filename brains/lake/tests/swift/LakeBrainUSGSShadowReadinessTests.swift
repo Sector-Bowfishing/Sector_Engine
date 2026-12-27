@@ -88,10 +88,11 @@ final class LakeBrainUSGSShadowReadinessTests: XCTestCase {
                       "the line names the series legacy serves: \(line)")
     }
 
+    /// A made-up site with no named series: Murray (02168500), used here before 2026-12-22, now has one (`dailyPins`).
     /// Two ambiguous 00003 series and one 00001: the read keeps 00001, and the line still shows every series against legacy.
     func testADailyDisagreementShowsDroppedAndKeptStatisticsWithTheOffset() async throws {
         func f(_ id: String, _ day: String, _ v: String, _ stat: String) -> String {
-            T.feature(id, site: "02168500", param: "00062", time: day, value: "\"\(v)\"", stat: stat)
+            T.feature(id, site: "09999999", param: "00062", time: day, value: "\"\(v)\"", stat: stat)
         }
         let body = T.collection([
             f("a", "2026-11-19", "5.00", "00003"), f("a", "2026-11-20", "5.10", "00003"),
@@ -100,7 +101,7 @@ final class LakeBrainUSGSShadowReadinessTests: XCTestCase {
         let meta = Self.meta(["a", "b"], primary: "Primary")
         func read(explain: Bool) async -> (LakeUSGSV1Daily, WaterDataFake) {
             let fake = WaterDataFake { url, _ in T.ok(url.contains("/time-series-metadata/") ? meta : body) }
-            return (await fake.client().daily(site: "02168500", param: "00062", stat: "dv", offsetFt: 100, since: "2026-11-01", now: now,
+            return (await fake.client().daily(site: "09999999", param: "00062", stat: "dv", offsetFt: 100, since: "2026-11-01", now: now,
                                               timeZone: utc, src: "s", singleSeries: false, explain: explain), fake)
         }
         let (r, asked) = await read(explain: true)

@@ -83,10 +83,13 @@ package struct WaterTempModel: Equatable {
     /// The lake-local date `currentF` is for, and the lake's zone (IANA) — nil when unknown.
     package var currentLocalDate: String? = nil
     package var timeZoneIdentifier: String? = nil
+    /// The provider id of the model's weather when it is not Open-Meteo; nil = Open-Meteo.
+    package var weatherSourceId: String? = nil
 
     package static func == (l: WaterTempModel, r: WaterTempModel) -> Bool {
         l.currentF == r.currentF && l.series == r.series && l.historySeries == r.historySeries
             && l.currentLocalDate == r.currentLocalDate && l.timeZoneIdentifier == r.timeZoneIdentifier
+            && l.weatherSourceId == r.weatherSourceId
     }
 }
 
@@ -165,22 +168,34 @@ package enum WaterTemperatureService {
     /// last `pastDays` + `forecastDays` days of that response only, exactly as
     /// before, so a longer chart cannot move the number or the score.
     package static func model(near coordinate: CLLocationCoordinate2D) async -> WaterTempModel? {
+        let latitude = String(format: "%.4f", coordinate.latitude), longitude = String(format: "%.4f", coordinate.longitude)
+        // Off unless WATER_TEMP_NOAA_WEATHER_FILE is set (NOAAWaterWeather).
+        if let noaa = NOAAWaterWeather.configured?.daily(latitude: latitude, longitude: longitude, now: Date()),
+           var m = model(from: noaa, now: Date()) {
+            m.weatherSourceId = NOAAWaterWeather.sourceId
+            return m
+        }
         if let data = try? await WeatherService.fetchForecastData(
-                queryItems: queryItems(near: coordinate, pastDays: historyPastDays)),
+                queryItems: queryItems(latitude: latitude, longitude: longitude, pastDays: historyPastDays)),
            let m = model(decoding: data, now: Date()) {
             return m
         }
         // The longer request failed: fall back to the scored window alone, so a
         // problem with the chart history never costs the water temp itself.
         guard let data = try? await WeatherService.fetchForecastData(
-                queryItems: queryItems(near: coordinate, pastDays: pastDays)) else { return nil }
+                queryItems: queryItems(latitude: latitude, longitude: longitude, pastDays: pastDays)) else { return nil }
         return model(decoding: data, now: Date())
     }
 
     static func queryItems(near coordinate: CLLocationCoordinate2D, pastDays: Int) -> [URLQueryItem] {
+        queryItems(latitude: String(format: "%.4f", coordinate.latitude),
+                   longitude: String(format: "%.4f", coordinate.longitude), pastDays: pastDays)
+    }
+
+    static func queryItems(latitude: String, longitude: String, pastDays: Int) -> [URLQueryItem] {
         [
-            URLQueryItem(name: "latitude", value: String(format: "%.4f", coordinate.latitude)),
-            URLQueryItem(name: "longitude", value: String(format: "%.4f", coordinate.longitude)),
+            URLQueryItem(name: "latitude", value: latitude),
+            URLQueryItem(name: "longitude", value: longitude),
             URLQueryItem(name: "daily", value: "temperature_2m_mean,shortwave_radiation_sum,"
                          + "wind_speed_10m_mean,relative_humidity_2m_mean"),
             URLQueryItem(name: "past_days", value: String(pastDays)),
@@ -190,12 +205,18 @@ package enum WaterTemperatureService {
         ]
     }
 
-    /// Build the model from an Open-Meteo daily response of any length. The
-    /// scored part (`currentF`, `series`) reads only the response's last
-    /// `pastDays` + `forecastDays` days; `historySeries` reads all of it.
+    /// Decode an Open-Meteo daily response of any length and build the model.
     static func model(decoding data: Data, now: Date) -> WaterTempModel? {
-        guard let decoded = try? JSONDecoder().decode(DailyMeanResponse.self, from: data),
-              let means = decoded.daily.temperature_2m_mean else { return nil }
+        guard let decoded = try? JSONDecoder().decode(DailyMeanResponse.self, from: data) else { return nil }
+        return model(from: decoded, now: now)
+    }
+
+    /// The model on one lake's daily weather, whoever supplied it. The scored
+    /// part (`currentF`, `series`) reads only the last `pastDays` + `forecastDays`
+    /// days; `historySeries` reads all of it when there are more. NOAA's window
+    /// is exactly that long, so it never gets a `historySeries`.
+    static func model(from decoded: DailyMeanResponse, now: Date) -> WaterTempModel? {
+        guard let means = decoded.daily.temperature_2m_mean else { return nil }
 
         let solar = decoded.daily.shortwave_radiation_sum
         let wind = decoded.daily.wind_speed_10m_mean
@@ -271,7 +292,7 @@ package enum WaterTemperatureService {
     }()
     static func parseDay(_ s: String) -> Date? { dayFmt.date(from: s) }
 
-    private struct DailyMeanResponse: Decodable {
+    struct DailyMeanResponse: Decodable {
         let timezone: String?
         let utc_offset_seconds: Int?
         let daily: Daily

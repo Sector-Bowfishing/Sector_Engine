@@ -260,6 +260,32 @@ final class LakeBrainUSGSWaterDataTests: XCTestCase {
         XCTAssertEqual(strict.failure?.code, .severalSeries, "the gage-height reader still refuses several series")
     }
 
+    /// Murray's older daily mean posts its newest day late: that day waits for it, rather than coming from the daily maximum (Sector_Ops #51, 12-22).
+    func testMurrayDailyHistoryWaitsForItsNamedSeries() async throws {
+        func f(_ id: String, _ day: String, _ value: String, _ stat: String = "00003") -> String {
+            Self.feature(id, site: "02168500", param: "00062", time: day, value: "\"\(value)\"", stat: stat)
+        }
+        let named = [f("2fcf5b8100", "2026-12-19", "351.30"), f("2fcf5b8100", "2026-12-20", "351.35")]
+        let spillway = [f("bdaf7b5300", "2026-12-20", "351.35"), f("bdaf7b5300", "2026-12-21", "351.26")]
+        let max = [f("faffdfb000", "2026-12-18", "351.40", "00001"), f("faffdfb000", "2026-12-21", "351.29", "00001")]
+        func read(_ features: [String]) async -> LakeUSGSV1Daily {
+            let fake = WaterDataFake { _, _ in Self.ok(Self.collection(features)) }
+            return await fake.client().daily(site: "02168500", param: "00062", stat: "dv", offsetFt: 0, since: nil, now: iso("2026-12-22T05:10:00Z"),
+                                             timeZone: utc, src: "s", singleSeries: false)
+        }
+        let r = await read(spillway + named + max)
+        XCTAssertNil(r.failure)
+        XCTAssertEqual(r.levels?.map(\.date), ["2026-12-18", "2026-12-19", "2026-12-20"], "12-21 waits for the named series; 12-18 is still filled")
+        XCTAssertEqual(r.levels?.last?.ft ?? 0, 351.35, accuracy: 1e-9)
+
+        let caughtUp = await read(spillway + named + [f("2fcf5b8100", "2026-12-21", "351.26")] + max)
+        XCTAssertEqual(caughtUp.levels?.last?.date, "2026-12-21")
+        XCTAssertEqual(caughtUp.levels?.last?.ft ?? 0, 351.26, accuracy: 1e-9, "the named mean, never the maximum")
+
+        let gone = await read(spillway + max)
+        XCTAssertEqual(gone.failure?.code, .pinnedMissing, "refused, never the spillway series instead")
+    }
+
     // MARK: D2 timestamps
 
     func testTimestampsWithAndWithoutFractionalSeconds() {
@@ -688,6 +714,27 @@ final class LakeBrainUSGSWaterDataTests: XCTestCase {
         XCTAssertEqual(LakeUSGSShadow.compareDaily(legacy: l, ogc: days([("2026-11-19", 1.0), ("2026-11-20", 1.5), ("2026-11-21", 1.2)])).reason, "common-dates")
         XCTAssertEqual(LakeUSGSShadow.compareDaily(legacy: nil, ogc: l).verdict, "legacy-unavailable")
         XCTAssertEqual(LakeUSGSShadow.compareDaily(legacy: l, ogc: nil).reason, "ogc-failed:unknown")
+
+        // Late newest day (Murray SC 02168500, 12-21 to 12-23): v1 is exactly one day behind and otherwise identical.
+        let m = days((1...21).map { (String(format: "2026-12-%02d", $0), 351.0 + Double($0) / 100) })
+        let late = Array(m.dropLast())
+        let ok = LakeUSGSShadow.compareDaily(legacy: m, ogc: late)
+        XCTAssertEqual(ok.verdict, "agree")
+        XCTAssertEqual(ok.reason, "ogc-newest-day-late")
+        XCTAssertEqual(ok.tsDelta, -86_400)
+        // Two days behind.
+        XCTAssertEqual(LakeUSGSShadow.compareDaily(legacy: m, ogc: Array(m.dropLast(2))).reason, "ogc-older")
+        // One common date differs by more than 0.01 ft (all must match, not 99.5 %).
+        var off = late; off[5].ft += 0.02
+        XCTAssertEqual(LakeUSGSShadow.compareDaily(legacy: m, ogc: off).reason, "ogc-older")
+        // Another date missing as well as the newest.
+        var gap = late; gap.remove(at: 10)
+        XCTAssertEqual(LakeUSGSShadow.compareDaily(legacy: m, ogc: gap).reason, "ogc-older")
+        // v1 has a date legacy lacks.
+        XCTAssertEqual(LakeUSGSShadow.compareDaily(legacy: m.filter { $0.date != "2026-12-01" }, ogc: late).reason, "ogc-older")
+        // Fewer than 7 common dates.
+        XCTAssertEqual(LakeUSGSShadow.compareDaily(legacy: Array(m.suffix(7)), ogc: Array(m.suffix(7).dropLast())).reason, "ogc-older")
+        XCTAssertEqual(LakeUSGSShadow.compareDaily(legacy: Array(m.suffix(8)), ogc: Array(m.suffix(8).dropLast())).reason, "ogc-newest-day-late")
 
         let a = USGSSiteDatum(site: "04082500", name: nil, siteType: "LK", altitudeFt: 743.91, accuracyFt: 0.01, datum: "NAVD88")
         var b = a; b.datum = " navd88 "
