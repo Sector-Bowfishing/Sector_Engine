@@ -44,3 +44,8 @@ Pooled error and bias; error by lead; share of hours within 3 and 5 mph; how oft
 ## Limits known now
 Airports, not water: wind is usually stronger over open water. Older NBM version (v4), while today's is v5 since 2026-05-04. Only two runs a day. Winter on v5 cannot be checked before
 2027-01-01, when the sealed window opens. **A pass approves nothing:** validation status, scores and anything users see stay Michael's decisions.
+
+---
+**Correction, 2026-12-27, added after the run (the text above is as registered).** "Already known about this data" is wrong in one place: 0.86% is the rate for hours when NBM was under
+15 mph **and** the pW15 risk flag was clear. For all hours with NBM under 15 mph it is 1.74% (5,867 of 336,305). W-NOW-3 also published capture, lift and AUC, by lead, season and
+station. No rule, mark or result depends on this. See [REPORT.md](REPORT.md).
