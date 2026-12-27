@@ -153,7 +153,7 @@
   "Tree canopy and mixed 30 m pixels bias the satellite share low.",
   "An earlier satellite comparison covered 5 Texas lakes; none is in this test.",
   "Neighbouring edges of one lake are not independent; averages and intervals are by lake.",
-  "Published outlines cover only 39% (Enid), 47% (Grenada) and 77% (Okatibbee) of the rated pool surface. The first draft measured inside the outline; the pre-run review showed that a perfect rating would then fail. The growth rule replaced it before anything was anchored or any satellite value was read.",
+  "The registered outlines cover only 39% (Enid), 47% (Grenada) and 77% (Okatibbee) of the rated pool surface. Larger published areas exist for some lakes, but none covers the pool at all three. The first draft measured inside the outline; the pre-run review showed that a perfect rating would then fail. The growth rule replaced it before anything was anchored or any satellite value was read.",
   "Growth can add connected rivers or neighbouring water that is wet as often as the pool, and misses arms cut off by bridges or canopy.",
   "Level readings are used as recorded, with no outlier filter; Buckhorn has a few impossible readings, with negligible effect on exceedance.",
   "C3 is fragile: in a simulation, a satellite that misses water 6% of the time gave a perfect rating 0.88 ft of error, and at 10% C1 failed too.",
@@ -163,5 +163,6 @@
  ],
  "limits": "Tests how much of the lake is shallow, never where. It has no measured depths, so it cannot meet the frozen field bar's class-accuracy or DRY criteria, and no verdict changes Depth's validation status. That is the owner's decision.",
  "growPadPx": 330,
- "surfaceRule": "The outline seeds the pool surface, which grows through 8-connected pixels with occurrence >= E(P), up to growPadPx pixels (about 10 km) beyond the outline's bounding box. Same rule for every lake; no rating is used. Satellite and rating pool areas are reported side by side and never gate a lake."
+ "surfaceRule": "The outline seeds the pool surface, which grows through 8-connected pixels with occurrence >= E(P), up to growPadPx pixels (about 7-9 km) beyond the outline's bounding box. Same rule for every lake; no rating is used. Satellite and rating pool areas are reported side by side and never gate a lake.",
+ "leakRule": "The verdict stands as computed. If the satellite and rating pool areas differ by more than 25% of the rating area on any lake, or the 100 or 660 px verdict differs from the primary, the result is reported as 'pool surface uncertain' and is not cited as support for the ratings."
 }
