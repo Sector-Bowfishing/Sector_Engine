@@ -246,7 +246,8 @@ def test_the_committed_policy_matches_the_approved_o6_scope():
                              "water-temp": {"holder": "pulse", "lakes": SI_LAKES,
                                             "approvalRef": "owner-approval-2026-11-16/sector-ops-51-b1-b5", "lakesScopeRef": scope},
                              "sector-intelligence": {"holder": "pulse", "lakes": SI_LAKES,
-                                                     "approvalRef": "owner-approval-2026-11-16/sector-ops-51-b1-b5"}}
+                                                     "approvalRef": "owner-approval-2026-11-16/sector-ops-51-b1-b5"},
+                             "wind": {"holder": "pulse", "lakes": SI_LAKES, "approvalRef": "owner-approval-PENDING/wind-cutover"}}
     assert BL.problems(pol, SI_LAKES) == []
     assert pol["approvalRef"].startswith("owner-approval-")
 

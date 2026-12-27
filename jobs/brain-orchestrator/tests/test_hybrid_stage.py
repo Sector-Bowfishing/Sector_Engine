@@ -1,7 +1,7 @@
 """Staged hybrid moves for Lake, Water Temp and Wind (tools/ops/hybrid_stage.py; Roadmap Sector_Ops #23 section 2, Sector_Ops #51).
 
 The staged fragments are read by no runtime. Lake is APPLIED (owner, Sector_Ops #51, 2026-11-12): the live policies name Water Clarity and Lake, and
-`check` verifies Lake's live entries against its fragment. Water Temp and Wind stay staged. Applied in memory (to the policies as they were before the
+`check` verifies Lake's live entries against its fragment. Wind is applied by its cutover PR, the last of the four. Applied in memory (to the policies as they were before the
 Lake flip, for Lake), each fragment gives policies the REAL loaders accept, and the cycle watchdog then allows exactly that Brain's lease, grants,
 artifacts and lake-bounded publications."""
 import datetime as dt
@@ -24,8 +24,9 @@ from sector_brain_platform.publisher.storage import MemoryObjectStore        # n
 pytestmark = [pytest.mark.watchdog]
 
 NOW = dt.datetime(2026, 11, 20, 12, 0, tzinfo=dt.timezone.utc)
-STAGED = ("wind",)
-APPLIED = ("lake-brain", "water-temp", "sector-intelligence")
+STAGED = ()
+APPLIED = ("lake-brain", "water-temp", "sector-intelligence", "wind")
+WIND_REF = "owner-approval-PENDING/wind-cutover"
 LAKE_REF = "owner-approval-2026-11-12/sector-ops-51-lake-on-pulse"
 WT_REF = "owner-approval-2026-11-16/sector-ops-51-b1-b5"
 WT_ORD = "owner-approval-2026-11-15/sector-ops-51#WT-ORD"
@@ -58,11 +59,12 @@ def put(store, key, doc):
     store.put(key, json.dumps(doc).encode())
 
 
-def test_flags_off_the_live_policies_name_none_of_the_staged_brains():
+def test_wind_is_applied_hourly_and_the_cloud_can_no_longer_start_it():
     r, w, c = committed()
-    for b in STAGED:
-        assert b not in r["primary"] and b not in w["brains"] and b not in c["brains"]
-        assert RL.primary(RL.load_policy(), b) == "cloud"
+    assert RL.primary(RL.load_policy(), "wind") == "pulse" and HS.verify(r, w, c, "wind") == []
+    assert {r["approvals"]["wind"], w["brains"]["wind"]["approvalRef"], c["brains"]["wind"]["approvalRef"]} == {WIND_REF}
+    assert json.loads(HS._text(HS.MANIFEST))["brains"]["wind"]["freshness"] == {"staleAfterHours": 1.5, "dueAfterHours": 0.75}
+    assert RL.cloud_may_start(MemoryObjectStore(), RL.load_policy(), "wind", NOW) == (False, "PRIMARY_PULSE_FAILOVER_OFF")
 
 
 def test_lake_is_applied_and_its_live_entries_match_its_fragment():
@@ -225,7 +227,7 @@ def test_apply_refuses_open_blockers_and_writes_only_with_write(tmp_path, monkey
 def test_check_and_show_run_against_the_committed_files(capsys):
     assert HS.main(["check"]) == 0
     out = capsys.readouterr().out
-    assert "lake-brain: LIVE (applied), OK" in out and "wind: OK" in out and "water-temp: LIVE (applied), OK" in out
+    assert "lake-brain: LIVE (applied), OK" in out and "wind: LIVE (applied), OK" in out and "water-temp: LIVE (applied), OK" in out
     assert HS.main(["show"]) == 0
 
 
@@ -234,6 +236,7 @@ def test_sector_intelligence_is_applied_ahead_of_wind_and_water_temp_only_on_its
     r, w, c = committed()
     assert c["brains"]["sector-intelligence"]["orderReviewRef"] == "owner-approval-2026-11-16/sector-ops-51-b1-b5#SI-ORD"
     assert HS.is_live("sector-intelligence", r, w, c) and HS.live_problems(HS.fragments()["sector-intelligence"], r, w, c) == []
+    c = {**c, "brains": {b: v for b, v in c["brains"].items() if b != "wind"}}         # as it was before Wind's own cutover
     c2 = {**c, "brains": {**c["brains"], "sector-intelligence": {k: v for k, v in c["brains"]["sector-intelligence"].items() if k != "orderReviewRef"}}}
     assert any("CUTOVER_ORDER" in p for p in HS.verify(r, w, c2, "sector-intelligence"))
     assert RL.primary(RL.load_policy(), "sector-intelligence") == "pulse" and RL.primary(RL.load_policy(), "water-clarity") == "pulse"
