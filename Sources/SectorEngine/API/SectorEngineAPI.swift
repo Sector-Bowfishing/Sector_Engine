@@ -775,7 +775,8 @@ public enum SectorEngineAPI {
     static func waterTempModelDTO(_ m: WaterTempModel) -> WaterTempModelDTO {
         var dto = WaterTempModelDTO(
             currentF: m.currentF,
-            series: m.series.map {
+            // The chart's longer history when fetched; the scored window otherwise.
+            series: (m.historySeries ?? m.series).map {
                 var d = WaterTempModelDTO.Day(date: $0.date, waterF: $0.waterF, airF: $0.airF)
                 d.localDate = $0.localDate
                 return d
