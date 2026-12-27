@@ -47,21 +47,21 @@ def months_for(ruleset, species: str, region: str) -> list[int] | None:
 
 
 def hits(records: list[dict], shift: int = 0) -> int:
-    return sum(1 for r in records if s1.midpoint(r).month in {(m - 1 + shift) % 12 + 1 for m in r["months"]})
+    return sum(1 for r in records if s1.midpoint(r).month in {(m - 1 + shift) % 12 + 1 for m in r["months"] or []})
 
 
 def verdict(records: list[dict]) -> dict:
     """One species: records without duplicates, each with usedByFish and `months` (its own region's window, see months_for).
-    A record without a title can only be matched by DOI or URL, so it is never counted as independent."""
+    A record without a usable title can only be matched by DOI or URL, so it is never counted as independent."""
     cov = [r for r in records if r["months"]]
     out = {"n": len(records), "noRule": sum(r["months"] is None for r in records), "ruleWithoutMonths": sum(r["months"] == [] for r in records),
-           "noTitle": sum(not r.get("title") for r in records), "covered": len(cov), "recordRegions": len({r["region"] for r in cov}),
+           "noTitle": sum(not has_title(r) for r in records), "covered": len(cov), "recordRegions": len({r["region"] for r in cov}),
            "inside": hits(cov)}
     if records and not cov:
         return out | {"verdict": "NO_WINDOW"}
     if len(cov) < s1.MIN_RECORDS or out["recordRegions"] < s1.MIN_REGIONS:
         return out | {"verdict": "INSUFFICIENT"}
-    ind = [r for r in cov if not r["usedByFish"] and r.get("title")]
+    ind = [r for r in cov if not r["usedByFish"] and has_title(r)]
     ki, ni = hits(ind), len(ind)
     shifted = [hits(cov, k) for k in range(12)]
     out |= {"share": round(out["inside"] / len(cov), 4), "independentN": ni, "independentInside": ki,
@@ -84,10 +84,14 @@ def plain(text: str) -> str:
     return " ".join("".join(c if c.isalnum() else " " for c in text.lower()).split())
 
 
+def has_title(record: dict) -> bool:
+    """A title long enough to match on (at least four words); a shorter one counts as no title."""
+    return len(plain(record.get("title") or "").split()) >= 4
+
+
 def used(record: dict, corpus: str, corpus_plain: str) -> bool:
     """The record's source is in Fish's release by DOI, URL or title (`title`, when the record has one, of at least four words)."""
-    title = plain(record.get("title") or "")
-    return s1.source_key(record["source"]) in corpus or (len(title.split()) >= 4 and title in corpus_plain)
+    return s1.source_key(record["source"]) in corpus or (has_title(record) and plain(record["title"]) in corpus_plain)
 
 
 def load(path: str) -> list[dict]:

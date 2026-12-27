@@ -1,4 +1,5 @@
 """FISH-SPAWN-LIST-2 scorer on synthetic records (no real Fish window appears here)."""
+import json
 import os
 import sys
 
@@ -70,3 +71,32 @@ def test_a_release_that_differs_from_its_manifest_is_refused(tmp_path):
 def test_a_record_without_a_title_is_never_independent():
     v = s.verdict([dict(r, title=None) for r in rows(25, 3, [3])])
     assert (v["verdict"], v["noTitle"], v["independentN"]) == ("PASS_NOT_INDEPENDENT", 25, 0)
+
+
+def test_a_short_title_counts_as_no_title():
+    v = s.verdict([dict(r, title="Gar notes") for r in rows(25, 3, [3])])
+    assert (v["verdict"], v["noTitle"]) == ("PASS_NOT_INDEPENDENT", 25)
+
+
+def test_the_whole_run_reports_covered_and_uncovered_records(tmp_path, monkeypatch):
+    """main() on invented lists: a rule in lowerMid only, one record there, one in the south and one v1 record in the south."""
+    rel = tmp_path / "releases" / "r1"
+    (rel / "rules").mkdir(parents=True)
+    (rel / "rules" / "x.json").write_text("{}")
+    dump = lambda p, d: (p.write_text(json.dumps(d)), str(p))[1]      # noqa: E731
+    man = dump(rel / "manifest.json", {"files": [{"path": "rules/x.json", "sha256": s.s1.sha(str(rel / "rules" / "x.json"))}]})
+    dump(tmp_path / "latest.json", {"manifest": "releases/r1/manifest.json"})
+    base = {"species": "test_fish", "region": "A", "dateStart": "2001-03-10", "dateEnd": "2001-03-10", "source": "https://x.org/1", "title": "A made up study"}
+    v2 = dump(tmp_path / "v2.json", {"records": [dict(base, id="N1", lat=36.0, lon=-90.0), dict(base, id="N2", lat=31.0, lon=-90.0)]})
+    v1 = dump(tmp_path / "v1.json", {"records": [dict(base, id="FSL1-005", lat=None, lon=None)]})
+    monkeypatch.setattr(s.s1, "RECORDS_SHA", s.s1.sha(v1))
+    monkeypatch.setattr(s.s1, "MANIFEST_SHA", s.s1.sha(man))
+    monkeypatch.setattr(s.rl, "load_rules_dir", lambda d: None)
+    monkeypatch.setattr(s, "months_for", lambda ruleset, sp, region: [3] if region == "lowerMid" else None)
+    out = tmp_path / "out.json"
+    args = ["--records", v2, "--v1", v1, "--bundle", str(tmp_path), "--out", str(out)]
+    assert s.main(args + ["--records-sha", s.s1.sha(v2)]) == 0
+    got = json.loads(out.read_text())["species"]["test_fish"]
+    assert (got["covered"], got["noRule"], got["byEngineRegion"]) == (1, 2, {"lowerMid": [1, 1], "south": [0, 2]})
+    with pytest.raises(SystemExit):
+        s.main(args + ["--records-sha", "0" * 64])
