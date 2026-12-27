@@ -84,17 +84,26 @@ def test_protocol_is_internally_consistent():
     assert p["criteria"]["toleranceAbs"] == 0.13 and math.isclose(p["criteria"]["maxMaeFt"], 0.5)
 
 
-def test_occurrence_hist_on_a_synthetic_raster(tmp_path):
+def test_growth_recovers_the_pool_surface_from_a_too_small_outline(tmp_path):
+    """A round lake that is exactly its rating, outlined only around its deep middle, with a separate pond that must stay out."""
     np, rasterio = pytest.importorskip("numpy"), pytest.importorskip("rasterio")
-    a = np.zeros((40, 40), "uint8")
-    a[10:20, 10:20], a[10:20, 20:22], a[0, 0] = 80, 30, 255
+    c, lv, n, px = curve(slope=20.0), levels(), 201, 0.00025
+    yy, xx = np.mgrid[:n, :n] - 100
+    rank = np.argsort(np.argsort((yy ** 2 + xx ** 2).ravel(), kind="stable")).reshape(n, n)
+    a, per_acre = np.zeros((n, n), "uint8"), 40.0
+    for i in range(600, -1, -1):                                                # from high, rarely wet ground down to the deep middle
+        z = 80 + i * 0.05
+        a[rank < per_acre * float(np.interp(z, c["elevFt"], c["areaAc"]))] = int(S.exceedance(lv, z))
+    a[:3, :3] = 100
     path = str(tmp_path / "occ.tif")
-    with rasterio.open(path, "w", driver="GTiff", height=40, width=40, count=1, dtype="uint8", crs="EPSG:4326",
-                       transform=rasterio.transform.from_origin(-85, 35, 0.00025, 0.00025)) as d:
+    with rasterio.open(path, "w", driver="GTiff", height=n, width=n, count=1, dtype="uint8", crs="EPSG:4326",
+                       transform=rasterio.transform.from_origin(-85, 35, px, px)) as d:
         d.write(a, 1)
-    x0, y0, p = -85 + 10 * 0.00025, 35 - 10 * 0.00025, 0.00025
-    sq = {"type": "Polygon", "coordinates": [[[x0, y0], [x0 + 10 * p, y0], [x0 + 10 * p, y0 - 10 * p], [x0, y0 - 10 * p], [x0, y0]]]}
-    w = math.cos(math.radians(35))
-    tight, grown = S.occurrence_hist(path, sq, 0), S.occurrence_hist(path, sq, 3)
-    assert tight[80] == pytest.approx(100 * w, rel=1e-4) and tight[30] == 0
-    assert grown[80] == pytest.approx(100 * w, rel=1e-4) and grown[30] == pytest.approx(20 * w, rel=1e-4)
+    x, y, h = -85 + 100.5 * px, 35 - 100.5 * px, 15 * px
+    outline = {"type": "Polygon", "coordinates": [[[x - h, y - h], [x + h, y - h], [x + h, y + h], [x - h, y + h], [x - h, y - h]]]}
+    e0, ex = S.exceedance(lv, 100.0), S.exceedance(lv, 94.0)
+    hist, km2 = S.pool_hist(path, outline, e0, 150)
+    want = S.share_bounds(c, 100.0, 6.0)[0]
+    assert S.observed_share(hist, e0, ex) == pytest.approx(want, abs=0.03)
+    assert km2 == pytest.approx(500 * per_acre * (px * 111.195) ** 2 * math.cos(math.radians(35)), rel=0.03)
+    assert S.observed_share(S.pool_hist(path, outline, 100.0, 150)[0], e0, ex) == pytest.approx(0.0)   # only the deepest part: nothing to see
