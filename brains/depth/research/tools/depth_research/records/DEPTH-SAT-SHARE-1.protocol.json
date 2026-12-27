@@ -1,0 +1,159 @@
+{
+ "protocolId": "DEPTH-SAT-SHARE-1",
+ "registeredAt": "2026-12-27",
+ "brain": "depth",
+ "gap": "DEPTH-VAL-001",
+ "question": "Does the shallow share Depth publishes from operator elevation-area ratings match how much of the lake the satellite record shows drying as the level falls?",
+ "publicTrail": "Sector-Bowfishing/Sector_Ops#51",
+ "window": [
+  "1984-03-01",
+  "2021-12-31"
+ ],
+ "lakes": {
+  "Allatoona|GA": {
+   "path": "datasets/binding/history/cwms_SAM_Allatoona.Elev.Inst.1Hour.0.Raw-USGS.csv.gz",
+   "sha256": "3ec56f87a708f95fdaae7845551c7e444191176ea330b570345eb082dc102d5b",
+   "edgesFt": [
+    1,
+    2,
+    3,
+    6,
+    10
+   ]
+  },
+  "Buckhorn Lake|KY": {
+   "path": "datasets/plan/history/composite/Buckhorn_Lake_KY.csv.gz",
+   "sha256": "39edc982b2e81b9cab7e3a883ac5e398ca109c097de5f503827b84c4179513e4",
+   "edgesFt": [
+    1,
+    2,
+    3,
+    6,
+    10
+   ]
+  },
+  "Enid Lake|MS": {
+   "path": "datasets/binding/history/cwms_MVK_Enid_Lake.Elev.Inst.1Day.0.Manual.csv.gz",
+   "sha256": "5749bd4a928e679ac99b0c0528ae05d635eb560993ceab2b6e79f476cdd6f651",
+   "edgesFt": [
+    1,
+    2,
+    3,
+    6,
+    10
+   ]
+  },
+  "Grenada Lake|MS": {
+   "path": "datasets/binding/history/cwms_MVK_Grenada_Lake.Elev.Inst.1Day.0.Manual.csv.gz",
+   "sha256": "0632c64e61a4df61007967f97275edda9906b35c360fed3910a159fffcf61c6b",
+   "edgesFt": [
+    2,
+    3,
+    6,
+    10
+   ]
+  },
+  "Lake Shelbyville|IL": {
+   "path": "datasets/binding/history/cwms_MVS_Lk_Shelbyville-Kaskaskia.Elev.Inst._1Day.0.datman-rev.csv.gz",
+   "sha256": "21bd1dd34dfe07b29fa5153517028c5be2e3a65e9327e8f1214c6d32f13e4863",
+   "edgesFt": [
+    1,
+    2,
+    3
+   ]
+  },
+  "Okatibbee Lake|MS": {
+   "path": "datasets/plan/history/composite/Okatibbee_Lake_MS.csv.gz",
+   "sha256": "76ed2d2472cb901d2d69708da30c3811bbcf134528d79e9fde54cf8f4a5a2ed0",
+   "edgesFt": [
+    1,
+    2,
+    3
+   ]
+  },
+  "Sardis Lake|MS": {
+   "path": "datasets/binding/history/cwms_MVK_Sardis_Lake.Elev.Inst.1Day.0.Manual.csv.gz",
+   "sha256": "9da5393dd8ae4d6f75956df90c4ffb3fead4fc97ccda3e0b72e686ecbecc1a56",
+   "edgesFt": [
+    2,
+    3,
+    6,
+    10
+   ]
+  }
+ },
+ "shared": {
+  "polygons": {
+   "path": "datasets/geometry/engine_polygons_599.geojson.gz",
+   "sha256": "b17e06cc43dbb8c6f8fceb2467ced630c471f70ffb27970538361a46cb8bb7ba"
+  },
+  "occurrence": {
+   "path": "datasets/context/gsw/occurrence_90W_40Nv1_4_2021.tif",
+   "sha256": "3252383668882ebeb16dbf6f247669745541548ae3fe3f8d79c805666a725046"
+  }
+ },
+ "curves": {
+  "path": "brains/depth/runtime/knowledge/stage_area_curves.json",
+  "sha256": "ce0b7c9875570fbd0a1a9629a616b38f04f83445ef52bf947849619a1fc279cd"
+ },
+ "dilatePx": 3,
+ "edgeRule": {
+  "edgesFt": [
+   1,
+   2,
+   3,
+   6,
+   10
+  ],
+  "minPct": 5,
+  "maxPct": 95,
+  "minGapPct": 5,
+  "note": "E(P) >= minPct, E(P-x) <= maxPct, E(P-x)-E(P) >= minGapPct; month-balanced; decided from level data only"
+ },
+ "criteria": {
+  "toleranceAbs": 0.13,
+  "minShareWithin": 0.9,
+  "maxMaeFt": 0.5,
+  "minPairs": 20,
+  "minLakes": 5,
+  "C1": "at least 90% of lake/edge pairs within Depth's own +/-0.13 tolerance",
+  "C2": "lake-balanced mean share error lower than BOTH baselines: share 0, and the median share of all other rated lakes",
+  "C3": "lake-balanced mean depth-equivalent error <= 0.5 ft (the number in the frozen field prereg; that prereg is unchanged)",
+  "verdicts": "PASS_ALL = C1+C2+C3; PASS_SHARE_ONLY = C1+C2; otherwise FAIL; INSUFFICIENT_DATA below 20 pairs or 5 lakes"
+ },
+ "sensitivity": {
+  "dilatePx": [
+   0,
+   10
+  ],
+  "exceedanceShiftPct": [
+   -3,
+   3
+  ],
+  "longHistoryLakes": [
+   "Buckhorn Lake|KY",
+   "Enid Lake|MS",
+   "Grenada Lake|MS",
+   "Lake Shelbyville|IL",
+   "Sardis Lake|MS"
+  ],
+  "note": "reported only; never changes the verdict"
+ },
+ "excludedBeforeRun": {
+  "Bankhead|AL": "level almost never a foot or more below pool",
+  "Rend Lake|IL": "level almost never a foot or more below pool",
+  "Burnsville Lake|WV": "history is a rule curve (RUL), not observations",
+  "other 21 rated lakes in the tile": "no local file with at least 9 complete level years in the window",
+  "rated lakes outside the tile": "no local satellite tile"
+ },
+ "disclosures": [
+  "Lakes and edges were chosen after seeing pools, level distributions and ratings, before any satellite value was compared with a rating.",
+  "The satellite window is 1984-2021; level histories cover 10 to 37 complete years of it. The test assumes the missing years had similar levels.",
+  "C1 alone is weak at small x, where a share of 0 would often pass; C2 exists for that reason.",
+  "The rating may be older than the satellite record; sedimentation counts as Depth's error here.",
+  "Tree canopy and mixed 30 m pixels bias the satellite share low.",
+  "An earlier satellite comparison covered 5 Texas lakes; none is in this test.",
+  "Neighbouring edges of one lake are not independent; averages and intervals are by lake."
+ ],
+ "limits": "Tests how much of the lake is shallow, never where. It has no measured depths, so it cannot meet the frozen field bar's class-accuracy or DRY criteria, and no verdict changes Depth's validation status. That is the owner's decision."
+}
