@@ -1,5 +1,7 @@
 # Wind night speed, second year: result (WIND-NS2-2026-12-27)
 
+Standards: Rehtac Cortex 3.2.0 @ 12f9635 (clean), pack sector/engine
+
 **PASS on all five marks, scored once.** NBM's typical night wind speed held up in an earlier year (July 2024 to October 2025) at 131 of 134 airport stations.
 **It supports "typical night wind speed", not "windy nights are right".** Research only: validation status, scores and anything users see stay Michael's decisions.
 
@@ -36,7 +38,8 @@ These come from an independent review. They were computed after the result and h
 5. **The sample is 134 stations, not 142 lakes.** Some lakes share a station. The list was filtered twice on noisy scores, and one station (PLR) passes narrowly, with bias +1.97 against a limit of 2.0.
 6. **Airports, not water.** The median station is 4.9 km from its lake and the farthest 9.9 km. Wind is usually stronger over open water.
 7. **Older NBM (v4).** Today's is v5 since 2026-05-04. Its winter cannot be checked before 2027-01-01.
-8. **Missing observations.** 6.6% of night rows have none, mostly at a few stations (BGF 81%, APY 52%, WYS 47%). There is no sign that windy hours were dropped.
+8. **Missing observations.** 6.6% of night rows have none. Gaps are uneven: BGF is missing 81%, APY 52%, WYS 47%. Forecasts on the missing rows were slightly calmer, so there is no sign that windy
+   hours were dropped.
 
 ## "Too windy" stays failed
 All stations together caught 56% of 15 mph hours with 47% false alarms, which would meet the bars Michael set (50% and 50%). **It does not overturn the recorded failure (34% caught, 59% false alarms).** It had no pass mark
