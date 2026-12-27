@@ -11,11 +11,14 @@ Standards: Rehtac Cortex 3.2.0 @ 12f9635 (clean), pack sector/engine. Depth Brai
 | Mean depth-equivalent error | 0.5 ft or less | 2.0 ft (95% interval 1.2 to 2.9) |
 
 - All five misses are at Enid, Grenada and Sardis MS, at 6 or 10 ft. There the satellite shows 56 to 72% less drying than the ratings.
+- At those three lakes the ratings also did worse than guessing zero.
+- Buckhorn errs the other way at 1 to 6 ft: the satellite shows more drying than the rating.
 - At Allatoona and Shelbyville every pair is within 0.03. Those are observations after the fact, not a passed subset.
 - Every sensitivity run (growth limit, exceedance ±3 points, long-history lakes only) also fails.
 - Buckhorn's satellite pool area is 42% below its rated area, over the registered 25% limit, so the leak rule applies.
 
-**What it means.** This is no support for Depth's shallow shares, and a typical-lake guess did better on these lakes. It doesn't show which side is wrong. Untested
+**What it means.** This is no support for Depth's shallow shares, and a typical-lake guess did better on average (the ratings were closer at
+Allatoona and Shelbyville). It doesn't show which side is wrong. Untested
 explanations: old ratings or silted lakes, canopy and mixed pixels, and level histories that miss 15 to 28 of the satellite's 38 years at 6 of
 the 7 lakes. It has no measured depths, so it couldn't have met the frozen field bar either way.
 
