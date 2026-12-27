@@ -167,6 +167,7 @@ def main(argv=None) -> int:
 
     t0 = time.time()
     now = dt.datetime.now(dt.timezone.utc)
+    scope = ev.eval_scope(os.environ)                               # refuses an unknown SI_EVAL_SCOPE before any read
     tokens = bp.TokenProvider()
     release, cat, cat_sha = load_knowledge()
 
@@ -184,16 +185,22 @@ def main(argv=None) -> int:
     evaluations, eval_errors = {}, {}
     if not a.no_pilot:
         species = rtdb.get("species") or {}
-        fleet_rows = {}
-        for lid in ev.PILOT_LAKES:
+        targets = {lid: None for lid in ev.PILOT_LAKES}              # lake -> its fleet row when already read
+        if scope == ev.SCOPE_READY:                                 # default off: the fleet is then read here instead of after the plan
+            lakes = [l["id"] for l in http_json(f"{ENGINE_URL}/lakes")["lakes"]]
+            fleet = rtdb.get("lakeFleet") or {}
+            targets.update({lid: fleet.get(bp.lake_key(lid)) for lid in ev.ready_candidates(lakes, fleet, deps, now)})
+        for lid, row in targets.items():
             k = bp.lake_key(lid)
             try:
-                fleet_rows[k] = rtdb.get(f"lakeFleet/{k}")
-                evaluations[lid] = ev.evaluate(lid, snapshot=rtdb.get(f"snapshots/{k}/latest"), fleet_row=fleet_rows[k],
+                evaluations[lid] = ev.evaluate(lid, snapshot=rtdb.get(f"snapshots/{k}/latest"),
+                                               fleet_row=row if row is not None else rtdb.get(f"lakeFleet/{k}"),
                                                presence=rtdb.get(f"lakes/{k}/speciesPresence"), species=species,
                                                deps=deps, cat=cat, serving=serving, now=now)
             except Exception as e:                                 # degrade safely
                 eval_errors[lid] = repr(e)[:200]
+        for lid in [l for l, e in evaluations.items() if l not in ev.PILOT_LAKES and e["synthesis"]["inputsFresh"] < ev.MIN_FRESH_INPUTS]:
+            del evaluations[lid]                                    # a non-pilot lake that would only abstain stays NOT_EVALUATED
     inputs_fp = ev.inputs_fingerprint(evaluations) if evaluations else None
     fp = sib.fingerprint(cat_sha, serving, deps, inputs_fp)
     decision = orch.plan(published, fp, sib.BRAIN_VERSION,
@@ -202,8 +209,9 @@ def main(argv=None) -> int:
         print(json.dumps(decision | {"fingerprint": fp, "engineRevision": serving.get("revision")}, indent=1))
         return 0
 
-    lakes = [l["id"] for l in http_json(f"{ENGINE_URL}/lakes")["lakes"]]
-    fleet = rtdb.get("lakeFleet") or {}
+    if scope == ev.SCOPE_PILOTS or a.no_pilot:
+        lakes = [l["id"] for l in http_json(f"{ENGINE_URL}/lakes")["lakes"]]
+        fleet = rtdb.get("lakeFleet") or {}
     updates = sib.build_updates(cat=cat, cat_sha=cat_sha, lakes=lakes, fleet=fleet, upstream=upstream, serving=serving,
                                 now=now, deployment=deployment_version(), descriptor=orch.DESCRIPTOR,
                                 duration_ms=int((time.time() - t0) * 1000), published=published,

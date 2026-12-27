@@ -12,7 +12,12 @@ module turns one lake's published snapshot (`/snapshots/{k}/latest`), fleet row,
     full provenance.
 
 The synthesis produces NO fishing judgment and NO customer score: the customer path is still the
-Engine Conditions Score, which does not read this evaluation. Pilot lakes only.
+Engine Conditions Score, which does not read this evaluation. Pilot lakes only, unless SI_EVAL_SCOPE=ready
+(default off) adds the lakes with enough fresh inputs.
+
+A fact is stated only from an input that is usable NOW (`_usable`); with fewer than MIN_FRESH_INPUTS fresh inputs
+the evaluation abstains: it still publishes every input with its status, and states no fact (research/CHARTER.json
+outputDefinition.abstainWhen).
 """
 from __future__ import annotations
 
@@ -22,16 +27,39 @@ import json
 import statistics
 
 import brain_platform as bp
-from sector_intelligence_brain import BRAIN_VERSION
+from sector_intelligence_brain import BRAIN_VERSION, FUTURE_TOLERANCE_S, lake_inputs
 
 EVAL_VERSION = "intelligence-eval-v1"
 PILOT_LAKES = ["Guntersville|AL", "Wheeler|AL", "Wilson|AL", "Pickwick Lake|TN", "Lake Hartwell|SC"]
+MIN_FRESH_INPUTS = 3            # research/CHARTER.json abstainWhen: "fewer than 3 inputs fresh"
+SCOPE_ENV, SCOPE_PILOTS, SCOPE_READY = "SI_EVAL_SCOPE", "pilots", "ready"
 CONDITION_SLOTS = (("lake-brain", "lake", "lakeState"), ("water-temp", "waterTemp", "waterTemperature"),
                    ("water-clarity", "waterClarity", "waterClarity"), ("wind", "wind", "wind"))
 _LEGACY_KIND = {"GAUGE_OBSERVED": "observed", "RAINFALL_MODELED": "modeled", "FALLBACK_NEUTRAL": "modeled", "UNAVAILABLE": "unavailable",
                 "OBSERVED": "observed", "PROXY": "proxy", "MEASURED": "measured", "MODELED": "modeled", "NOT_EVALUATED": "not_evaluated"}
-FUTURE_TOLERANCE_S = 10 * 60    # a state stamped more than 10 min ahead of now is not fresh (SI-NOW-1, Sector_Ops #51)
 
+
+
+def eval_scope(env: dict) -> str:
+    """Which lakes are evaluated. Default (unset or empty) = the pilot lakes; an unknown value is refused, never guessed."""
+    v = (env.get(SCOPE_ENV) or SCOPE_PILOTS).strip().lower()
+    if v not in (SCOPE_PILOTS, SCOPE_READY):
+        raise ValueError(f"{SCOPE_ENV}={v!r}: expected {SCOPE_PILOTS!r} or {SCOPE_READY!r}")
+    return v
+
+
+def ready_candidates(lakes: list[str], fleet: dict, deps: dict, now: dt.datetime) -> list[str]:
+    """Non-pilot lakes whose fleet row shows enough fresh condition inputs to reach MIN_FRESH_INPUTS once species presence is added.
+    A cheap pre-filter on the fleet read the run already makes; `evaluate` still judges every input on the state itself."""
+    need = MIN_FRESH_INPUTS - 1                                     # biology (species presence) can supply the last one
+    keys = bp.lake_keys(lakes)
+    return [lid for lid in lakes if lid not in PILOT_LAKES
+            and sum(1 for i in lake_inputs(fleet.get(keys[lid]), deps, now).values() if i["status"] == "PUBLISHED") >= need]
+
+
+def _usable(i: dict) -> bool:
+    """May this input be stated as a fact now? Published, current, on current evidence, and with a value."""
+    return i["status"] in ("PUBLISHED", "DEGRADED") and not i.get("evidenceStale") and i.get("kind") != "unavailable"
 
 
 def _oldest(stamps):
@@ -161,13 +189,16 @@ def evaluate(lake_id: str, *, snapshot: dict | None, fleet_row: dict | None, pre
     inputs = {slot: normalize_condition(bid, slot, field, snapshot, fleet_row, deps.get(bid), now) for bid, slot, field in CONDITION_SLOTS}
     inputs["biology"] = normalize_biological(presence, species, deps.get("biological-state"))
 
+    published = sum(1 for i in inputs.values() if i["status"] == "PUBLISHED")
+    abstained = published < MIN_FRESH_INPUTS
+    stated = {} if abstained else {slot: i for slot, i in inputs.items() if _usable(i)}      # the only inputs a fact may come from
     used = {slot: _strip({"brainId": i["brainId"], "brainVersion": i.get("brainVersion"), "modelVersion": i.get("modelVersion"),
                           "generatedAt": i.get("generatedAt"), "status": i["status"]})
-            for slot, i in inputs.items() if i["status"] != "NOT_PUBLISHED"}
+            for slot, i in stated.items()}
     degraded_inputs = sorted(slot for slot, i in inputs.items() if i["status"] != "PUBLISHED")
 
     drivers, limiting = [], []
-    v = inputs["lake"].get("values") or {}
+    v = (stated.get("lake") or {}).get("values") or {}
     if v.get("levelState"):
         drivers.append(_strip({"slot": "lake", "fact": " · ".join(x for x in [
             f"level {v.get('levelState')}", f"trend {v.get('trendState')}" if v.get("trendState") else None,
@@ -175,30 +206,31 @@ def evaluate(lake_id: str, *, snapshot: dict | None, fleet_row: dict | None, pre
             f"guide {_fmt(v.get('differenceFromGuideFt'), ' ft', signed=True)}" if v.get("differenceFromGuideFt") is not None else None,
             f"history {v.get('historicalState')}" if v.get("historicalState") else None,
             f"flood pool {v.get('floodPoolState')}" if v.get("floodPoolState") not in (None, "UNKNOWN") else None] if x)}))
-    v = inputs["waterTemp"].get("values") or {}
+    v = (stated.get("waterTemp") or {}).get("values") or {}
     if v.get("currentTempF") is not None:
         drivers.append({"slot": "waterTemp", "fact": f"water {_fmt(v['currentTempF'], ' °F')} ({inputs['waterTemp'].get('kind')})"
                         + (f" · 24 h {_fmt(v.get('trend24hF'), ' °F', signed=True)}" if v.get("trend24hF") is not None else "")})
-    v = inputs["waterClarity"].get("values") or {}
+    v = (stated.get("waterClarity") or {}).get("values") or {}
     if v.get("clarityFt") is not None:
         drivers.append({"slot": "waterClarity", "fact": f"clarity {_fmt(v['clarityFt'], ' ft')} ({v.get('stateType')} · {v.get('activeModel')})"})
-    v = inputs["wind"].get("values") or {}
+    v = (stated.get("wind") or {}).get("values") or {}
     if v.get("sustainedMph") is not None:
         drivers.append({"slot": "wind", "fact": f"wind {_fmt(v['sustainedMph'], ' mph')} sustained"
                         + (f", gust {_fmt(v.get('gustMph'), ' mph')}" if v.get("gustMph") is not None else "") + f" ({v.get('analysisProduct')})"})
-    b = inputs["biology"]
+    b = stated.get("biology") or {}
     if b.get("speciesCount"):
         drivers.append({"slot": "biology", "fact": f"{b['speciesCount']} species with a presence record (no record = unknown); knowledge median {b.get('knowledgeMedian')} / 10 (species-v2)"})
 
+    if abstained:
+        limiting.append(f"abstained: {published} of {len(inputs)} inputs fresh, fewer than {MIN_FRESH_INPUTS}; no fact is stated")
     for slot in degraded_inputs:
         for r in inputs[slot].get("degraded") or [f"status {inputs[slot]['status']}"]:
             limiting.append(f"{slot}: {r}")
     limiting.append("no outcome validation exists for this evaluation (NOT_VALIDATED)")
 
-    published = sum(1 for i in inputs.values() if i["status"] == "PUBLISHED")
     sources = [{"sourceType": "brainState", "sourceId": f"{u['brainId']}@{u.get('brainVersion') or '?'}", "lastObservationAt": u.get("generatedAt")}
                for u in used.values()]
-    flags = ["PILOT", "NO_CUSTOMER_SCORE"] + (["DEGRADED_INPUTS"] if degraded_inputs else [])
+    flags = ["PILOT", "NO_CUSTOMER_SCORE"] + (["DEGRADED_INPUTS"] if degraded_inputs else []) + (["ABSTAINED"] if abstained else [])
     return _strip({
         "lakeId": lake_id, "kind": "evaluated", "evaluationStatus": "EVALUATED_PILOT", "evaluationVersion": EVAL_VERSION,
         "generatedAt": bp.iso(now),
@@ -222,7 +254,7 @@ def evaluate(lake_id: str, *, snapshot: dict | None, fleet_row: dict | None, pre
 
 
 def inputs_fingerprint(evaluations: dict) -> str:
-    """Changes when any pilot input's generatedAt or status changes (orchestration.plan input)."""
-    view = {lid: {slot: [u.get("generatedAt"), u.get("status")] for slot, u in sorted((e.get("inputsUsed") or {}).items())}
+    """Changes when any published input's generatedAt or status changes, whether or not it was usable (orchestration.plan input)."""
+    view = {lid: {slot: [i.get("generatedAt"), i.get("status")] for slot, i in sorted((e.get("inputs") or {}).items()) if i.get("status") != "NOT_PUBLISHED"}
             for lid, e in sorted(evaluations.items())}
     return hashlib.sha256(json.dumps([EVAL_VERSION, view], sort_keys=True).encode()).hexdigest()[:16]

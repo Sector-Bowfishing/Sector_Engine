@@ -99,3 +99,25 @@ def test_a_publish_emits_the_decision_with_the_sealed_artifact(fake, tmp_path, m
     assert run.main(["--artifact", "--no-pilot", "--artifact-dir", str(tmp_path / "store"), "--emit-decision", str(d)]) == 0
     doc = json.loads(d.read_text())
     assert doc["action"] == "PUBLISH" and doc["artifactId"] == "art-1" and doc["forced"] is False
+
+
+@pytest.mark.parametrize("scope,expected", [(None, []), ("pilots", []), ("ready", ["Alpha Lake|AL"])])
+def test_only_the_ready_switch_adds_lakes_and_a_lake_that_would_abstain_is_left_out(fake, monkeypatch, tmp_path, scope, expected):
+    lakes = ["Alpha Lake|AL", "Gamma Lake|TN"]
+    monkeypatch.delenv(run.ev.SCOPE_ENV, raising=False)
+    if scope:
+        monkeypatch.setenv(run.ev.SCOPE_ENV, scope)
+    monkeypatch.setattr(run, "http_json", lambda url, *a, **k: {"lakes": [{"id": x} for x in lakes]})
+    monkeypatch.setattr(run.ev, "ready_candidates", lambda *a: lakes)
+    monkeypatch.setattr(run.ev, "evaluate", lambda lid, **k: {"synthesis": {"inputsFresh": 2 if lid.startswith("Gamma") else 3}, "inputs": {}})
+    seen = {}
+    monkeypatch.setattr(run.sib, "build_updates", lambda **k: seen.update(k) or {f"/brains/{run.sib.BRAIN_ID}": {"dependencySummary": {}, "dependencies": {}}})
+    assert run.main(["--dry-run", "--out", str(tmp_path / "out")]) == 0
+    assert sorted(seen["evaluations"]) == sorted(run.ev.PILOT_LAKES + expected)
+
+
+def test_an_unknown_scope_is_refused_before_any_read(fake, monkeypatch):
+    monkeypatch.setenv(run.ev.SCOPE_ENV, "everything")
+    with pytest.raises(ValueError):
+        run.main(["--plan"])
+    assert fake[0] == []

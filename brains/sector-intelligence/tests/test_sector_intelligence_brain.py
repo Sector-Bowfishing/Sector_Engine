@@ -144,6 +144,30 @@ class LakeInputs(unittest.TestCase):
         self.assertEqual(st["inputs"]["biology"]["biologicalState"], "NOT_STARTED")
         self.assertEqual(st["inputCounts"]["consumed"], 0)
 
+    def lake_slot(self, slot, *, run_age_h=1.0):
+        deps = {b: {"slot": s} for b, s in zip(sib.DEPENDENCY_ORDER, ("lake", "waterTemp", "waterClarity", "wind", "biology"))}
+        deps["lake-brain"].update(staleAfterHours=6, ageHours=run_age_h)
+        return sib.lake_inputs({"slots": {"lake": slot}}, deps, NOW)["lake"]
+
+    def test_lake_slot_time_is_a_profile_time_and_never_ages_the_level(self):
+        """The 25-lake finding (2026-12-27): 267 current levels read STALE because the profile's update time was taken for a publication time."""
+        old = {"stale": False, "stateType": "OBSERVED", "lastUpdatedAt": "2026-01-01T00:00:00Z"}
+        self.assertEqual(self.lake_slot(old)["status"], "PUBLISHED")
+        self.assertEqual(self.lake_slot(old)["lastUpdatedAt"], "2026-01-01T00:00:00Z")          # still published as Lake wrote it
+        self.assertEqual(self.lake_slot(old | {"stale": True})["status"], "STALE")               # Lake's own verdict
+        self.assertEqual(self.lake_slot(old | {"stateType": "UNAVAILABLE"})["status"], "STALE")  # no reading
+        self.assertEqual(self.lake_slot(old, run_age_h=6.1)["status"], "STALE")                   # Lake stopped running: flags are not proof
+        self.assertEqual(self.lake_slot(old, run_age_h=None)["status"], "STALE")
+        self.assertEqual(self.lake_slot(old, run_age_h=-2.0)["status"], "STALE")                  # a run stamped in the future
+
+    def test_a_slot_without_a_threshold_or_stamped_ahead_is_not_fresh(self):
+        deps = {b: {"slot": s, "staleAfterHours": 6} for b, s in zip(sib.DEPENDENCY_ORDER, ("lake", "waterTemp", "waterClarity", "wind", "biology"))}
+        del deps["wind"]["staleAfterHours"]
+        now, ahead = bp.iso(NOW), bp.iso(NOW + dt.timedelta(hours=2))
+        got = sib.lake_inputs({"slots": {"wind": {"stale": False, "lastUpdatedAt": now}, "waterTemp": {"stale": False, "lastUpdatedAt": ahead},
+                                         "waterClarity": {"stale": False, "lastUpdatedAt": now}}}, deps, NOW)
+        self.assertEqual([got[s]["status"] for s in ("wind", "waterTemp", "waterClarity")], ["STALE", "STALE", "PUBLISHED"])
+
     def test_lake_without_fleet_row(self):
         st = build()["/lakes/Beta_Reservoir_TN/states/intelligence"]
         self.assertEqual(st["inputCounts"]["published"], 0)
