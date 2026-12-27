@@ -24,6 +24,8 @@ class FakeLive:
 
 
 def _entry(tmp_path, monkeypatch, *, approved=True, intent="1"):
+    access = S.reader_access()                                              # test only: the package itself refuses TVA
+    monkeypatch.setattr(K.Knowledge, "access", lambda self: access)
     if approved:
         monkeypatch.setattr(K, "require_approved", lambda k: k)
     if intent:
