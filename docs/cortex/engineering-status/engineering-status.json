@@ -2610,7 +2610,7 @@
     {
       "id": "D-G",
       "class": "DECISION_REQUIRED",
-      "title": "TVA permission: www.tva.com/robots.txt disallows all automated reading (read by Michael 2026-11-23, Sector_Ops #51 comment 7094313281). SWPA (energy.gov): record the 2026-11-23 check in a release",
+      "title": "TVA permission: the TVA site's robots file disallows all automated reading (read by Michael 2026-11-23, Sector_Ops #51 comment 7094313281). SWPA (energy.gov): record the 2026-11-23 check in a release",
       "recommendation": "TVA stays PERMISSION_REQUIRED in the knowledge release until TVA answers in writing; Michael sends the request",
       "brains": [
         "generation"
