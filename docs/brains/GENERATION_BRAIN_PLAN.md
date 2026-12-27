@@ -26,7 +26,7 @@ Every one of the 401 records carries a coverage state and a reason (`BOUND` 17, 
 
 ## 3. Honest coverage estimate
 
-- **Readable today (if enabled): 17 of 401 dam lakes** (TVA and Cumberland projects with evidenced TVA LocationIDs). TVA's robots.txt is still to be confirmed (decision D-G).
+- **Readable today (if enabled): 0 of 401 dam lakes** since release `generation-knowledge-candidate-2026-12-27.1`. The 17 bound lakes (TVA and Cumberland projects) use TVA's API, and TVA's robots.txt forbids automated reading (D-G). The ranges below were written before that check and counted TVA and RISE as readable.
 - **After one discovery pass on allowed official services, likely 150 to 230 lakes**: the 17, plus +7 TVA-API lakes, +15 SWPA lakes once access is confirmed, and the share of the ~173 CWMS-covered lakes and 65 Reclamation lakes whose operators actually publish a release series. That share is **unknown until the probe runs**: many USACE flood-control projects publish only a daily total outflow, some publish nothing current, and RISE release items lag about 48 h (a RISE-only dam can show measured release but no schedule). The range is a planning estimate, not a measurement; the probe pass replaces it with counts.
 - **Unlikely without operator permission: 73 utility lakes**; **no known public release data: 84 lakes**. A USGS gauge below the dam can add measured river flow (labelled as such) for some of these 157; how many is unknown until the NLDI probe.
 - **Schedules (start / stop times) exist only for TVA, the TVA-published Cumberland projects and SWPA**: about 39 lakes. Everywhere else the tile can show measured release now and its trend, never a forecast.
@@ -120,13 +120,13 @@ D-G and D-I (§7) still block enablement on this route.
 
 Nothing in this section is changed by code; each must be decided before the Brain is given an execution target.
 
-1. **TVA access (D-G).** `tva` stays ALLOWED in the candidate release only provisionally: it becomes ALLOWED for enablement only after `www.tva.com/robots.txt` has been read and the iOS conditions-spec note "TVA blocks automated access" (2026-07-16) has been resolved. If either forbids automated use, TVA's status changes to PERMISSION_REQUIRED in a new release and TVA is asked first.
+1. **TVA access (D-G): checked, not allowed.** `www.tva.com/robots.txt` disallows all automated reading (Michael, 2026-11-23). `tva` is PERMISSION_REQUIRED since release `generation-knowledge-candidate-2026-12-27.1`, and so is `rise` (`data.usbr.gov/robots.txt` disallows `/rise/api`). Either becomes ALLOWED only in a new release that cites the operator's written permission.
 2. **One read per series per hour across Brains (D-I).** The owner rule caps each official series at one read an hour. The Lake Brain already reads the same TVA `observed-data-48-hours/{LocationID}` URL hourly for the pool level, so an enabled Generation Brain would double the reads of those URLs. Options: (a) one shared reader and archive for TVA observed rows that both Brains consume (Lake keeps pool, Generation takes release and tailwater); (b) Generation reads only `generation-releases` and consumes Lake's published release readout for TVA dams; (c) the owner accepts two reads an hour per URL. Until decided, Generation must not be enabled for TVA lakes. (The reviewer of #235 called this D-H; it is recorded as D-I because D-H is the Cortex architecture decision.)
 
 ## 8. Open decisions (batched)
 
 - **G-2** approve a Generation knowledge release (after D-G and the validation week).
-- **D-G** TVA and SWPA access checks (and permission requests if either forbids automated use); blocking enablement (section 7.1).
+- **D-G** TVA written permission (section 7.1), and recording the SWPA access check in a release.
 - **D-I** cross-Brain read budget for TVA observed data (section 7.2).
 - **D-H** Cortex architecture: Generation as a tenth target Brain; dam releases move from Lake Brain to Generation; Lake keeps pool level and stops publishing its own release readout once Generation serves it (CG-3.1-20).
 - Operator permission requests for the 73 utility lakes (drafting approved 2026-11-22 19:34Z; sending is Michael's).

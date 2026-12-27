@@ -924,7 +924,7 @@
         "approvedMemoryRelease": {
           "status": "BLOCKED",
           "label": "CANDIDATE_RELEASE_AWAITING_APPROVAL",
-          "evidence": "generation-knowledge-candidate-2026-11-22.1 verified; approval NOT_RECORDED; runtime abstains"
+          "evidence": "generation-knowledge-candidate-2026-12-27.1 verified; approval NOT_RECORDED; runtime abstains"
         },
         "operationalReadiness": {
           "status": "BLOCKED",
@@ -963,7 +963,7 @@
       ],
       "nextWork": [
         "Cortex release adding Generation as a target Brain and moving dam releases from Lake (CG-3.1-20)",
-        "TVA and SWPA access checks (GEN-ACCESS-001)",
+        "TVA written permission; record the SWPA access check in a release (GEN-ACCESS-001)",
         "CWMS release-series probe pass (GEN-BIND-001)"
       ],
       "operations": {
@@ -973,13 +973,13 @@
         },
         "knowledgeRelease": {
           "state": "CANDIDATE",
-          "releaseId": "generation-knowledge-candidate-2026-11-22.1",
+          "releaseId": "generation-knowledge-candidate-2026-12-27.1",
           "approval": "NOT_RECORDED"
         },
         "scores": [],
         "limitations": [
           "Approved path abstains until an APPROVED release",
-          "17 of 401 dam lakes readable from bound, allowed sources today (TVA); the rest are pending discovery, access checks or operator permission",
+          "0 of 401 dam lakes readable from bound, allowed sources today: the 17 bound lakes use TVA, whose robots.txt forbids automated reading; the rest are pending discovery, access checks or operator permission",
           "No capability score (not scored)"
         ]
       }

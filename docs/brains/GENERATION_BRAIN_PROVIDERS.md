@@ -8,10 +8,10 @@ Owner source-access rule (Michael, 2026-11-22 08:00Z, Sector_Ops #51 comment 707
 
 | Provider | Agency | Endpoint | Kind | Access status | What it gives | Cadence / lag used |
 |---|---|---|---|---|---|---|
-| `tva` | Tennessee Valley Authority | `https://www.tva.com/RestApi/generation-releases/{LocationID}`, `/observed-data-48-hours/{LocationID}` (`Accept: application/json`) | undocumented public endpoint behind tva.com Lake Levels | ALLOWED, with an open check (section 3) | unit schedule as stated by TVA (`Generators`, "N or more" = floor); hourly average discharge (cfs) and tailwater (ft), hour-ending | 60 / 60 min |
+| `tva` | Tennessee Valley Authority | `https://www.tva.com/RestApi/generation-releases/{LocationID}`, `/observed-data-48-hours/{LocationID}` (`Accept: application/json`) | undocumented public endpoint behind tva.com Lake Levels | PERMISSION_REQUIRED: robots.txt disallows all automated reading (section 3) | unit schedule as stated by TVA (`Generators`, "N or more" = floor); hourly average discharge (cfs) and tailwater (ft), hour-ending | 60 / 60 min |
 | `cwms` | U.S. Army Corps of Engineers | `https://cwms-data.usace.army.mil/cwms-data/timeseries?office=&name=&unit=EN&begin=&end=` | documented data service | ALLOWED | project outflow, turbine and spill flow, generation (MW), tailwater, for the exact series ids a binding names | series interval (>= 60) / max(120, interval) |
 | `swpa` | Southwestern Power Administration (DOE) | `https://www.energy.gov/swpa/{mon..sun}.htm` | web page | ACCESS_CHECK_REQUIRED (not read) | projected MW per project per hour (hour-ending, US Central); no units, no discharge | 1440 / 0 |
-| `rise` | Bureau of Reclamation | `https://data.usbr.gov/rise/api/result?itemId=&dateTime[after]=` | documented data service | ALLOWED | a reservoir's release item (cfs), observed results only | daily: 1440 / 2880 |
+| `rise` | Bureau of Reclamation | `https://data.usbr.gov/rise/api/result?itemId=&dateTime[after]=` | documented data service | PERMISSION_REQUIRED: robots.txt disallows `/rise/api` (section 3) | a reservoir's release item (cfs), observed results only | daily: 1440 / 2880 |
 | `usgs` | U.S. Geological Survey | `https://api.waterdata.usgs.gov/ogcapi/v1/collections/continuous/items?monitoring_location_id=USGS-{site}&parameter_code=00060` | documented data service | ALLOWED | discharge at a gauge below a dam, published as `tailwaterGauge` {site, distanceMiles}; never sets the dam's status; read only where no operator release series is bound | 60 / 60 |
 
 Every request: `User-Agent: Sector-GenerationBrain/0.1 (io.sector.co; read-only public data)`, GET only, 30 s timeout, at most 3 attempts on transient failures (timeout, connection, HTTP 408/429/500/502/503/504) with 2 s then 4 s jittered backoff, Retry-After honoured up to 30 s, permanent statuses never retried, and each URL read at most once per run (`generation_brain/http.py`). The adaptive cadence (`freshness.py`) re-reads a dam at most hourly.
@@ -40,7 +40,8 @@ Every request: `User-Agent: Sector-GenerationBrain/0.1 (io.sector.co; read-only 
 
 ## 3. Open access checks (decision D-G)
 
-- **TVA.** tva.com legal notices restrict only logos, trademarks and copyrighted material (TVA lake-levels research, 2026-11-20). The Lake Brain already reads the same REST API hourly under the owner's TVA decisions. Not done: reading `www.tva.com/robots.txt` (this session could not reach tva.com), and reconciling the iOS conditions spec (2026-07-16, item 25), which says "TVA blocks automated access". Do both before enabling; if either forbids automated use, set `tva` to PERMISSION_REQUIRED in a new release and ask TVA (the 2026-11-05 tvainfo@tva.gov thread).
+- **TVA: closed 2026-12-27 as PERMISSION_REQUIRED.** `www.tva.com/robots.txt` is `User-agent: *`, `Disallow: /` (read by Michael in a browser 2026-11-23, Sector_Ops #51 comment 7094313281). The runtime refuses TVA before any request until TVA permits it in writing and a new release records that. The TVA reader stays, tested on hand-built fixtures only.
+- **Reclamation RISE: closed 2026-12-27 as PERMISSION_REQUIRED.** `data.usbr.gov/robots.txt` disallows `/rise/api` for all agents (read 2026-12-01 and 2026-12-16; see `source_access.json`). No RISE series was bound.
 - **SWPA.** A web page, not a documented service. `www.energy.gov/robots.txt` and the DOE terms were not read (unreachable here). The reader is built and tested; the runtime refuses it until a new release records the check as ALLOWED.
 
 ## 4. Not built (permission first, or no documented service)

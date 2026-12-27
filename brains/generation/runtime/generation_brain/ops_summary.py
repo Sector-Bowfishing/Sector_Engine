@@ -20,8 +20,11 @@ def coverage(catalog: dict, access: dict) -> dict:
 def registry_extras(catalog: dict, access: dict, run: dict | None = None, release: dict | None = None) -> dict:
     cov = coverage(catalog, access)
     pend = cov["byCoverage"].get("DISCOVERY_PENDING", 0)
+    need_permission = sum(1 for d in catalog["dams"] if readiness_of(d, access) == "ACCESS_BLOCKED" and any(
+        s.get("status") == "BOUND" and access.get(s.get("provider"), {}).get("status") == "PERMISSION_REQUIRED" for s in d.get("sources") or []))
     blockers = [
-        f"{pend} dam lakes have an allowed official source whose release series is not yet bound (CWMS / RISE / TVA probe pass)",
+        f"{pend} dam lakes have an official source whose release series is not yet bound (CWMS probe pass; RISE and TVA need permission first)",
+        f"{need_permission} dam lakes are bound only to a source that needs the operator's permission before any automated read (TVA)",
         f"{cov['byCoverage'].get('BOUND_ACCESS_CHECK', 0)} SWPA lakes wait on the energy.gov robots.txt / terms check",
         f"{cov['byCoverage'].get('PERMISSION_REQUIRED', 0)} dam lakes are run by operators that publish only on their own pages (permission first)",
         "Knowledge release not approved; validation (week-long schedule comparison) not started; not scheduled",

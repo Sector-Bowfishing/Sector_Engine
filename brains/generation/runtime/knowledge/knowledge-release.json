@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "brainId": "generation",
-  "releaseId": "generation-knowledge-candidate-2026-11-22.1",
+  "releaseId": "generation-knowledge-candidate-2026-12-27.1",
   "store": "PACKAGED_IN_IMAGE",
   "owner": "generation",
   "approval": {
@@ -16,9 +16,9 @@
     },
     {
       "path": "source_access.json",
-      "sha256": "8d2793dfa015c794ec478a11157414bae9692c7ff461024bd412ed147100bd30",
-      "bytes": 3993
+      "sha256": "7a3410ce81d55c067193343a55742ec49e4ab3e8497b3b2c659eea676e63c195",
+      "bytes": 3880
     }
   ],
-  "releaseDigest": "sha256:db8fc69a507bbda2b545495c777177367723223f3f96b6da946f4ea17b8b4f7c"
+  "releaseDigest": "sha256:e89939c09e2cbbb02ccc95edb17b79286e233737ce78a26e823fceeaa53d796e"
 }
