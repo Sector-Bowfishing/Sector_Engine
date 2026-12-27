@@ -979,7 +979,7 @@
         "scores": [],
         "limitations": [
           "Approved path abstains until an APPROVED release",
-          "0 of 401 dam lakes readable from bound, allowed sources today: the 17 bound lakes use TVA, whose robots.txt forbids automated reading; the rest are pending discovery, access checks or operator permission",
+          "0 of 427 dam lakes readable from bound, allowed sources today: the 17 bound lakes use TVA, whose robots.txt forbids automated reading; the rest are pending discovery, access checks or operator permission",
           "No capability score (not scored)"
         ]
       }

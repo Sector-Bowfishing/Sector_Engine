@@ -15,8 +15,8 @@
     "evaluatedAt": "2026-10-23",
     "session": "docs/cortex/sessions/2026-10-23-research-automation.md",
     "productionBasis": "Production columns are judged from the code at the recorded deployed commit 7dae7051 (orchestrator image sha256:cb2e6922) or marked NOT_VERIFIED; no live image or bucket was inspected. The deployed lake-brain image (brain-jobs:a6622f99) is from feat/lake-consolidated, not main, so Lake production is NOT_VERIFIED.",
-    "sourceDigest": "sha256:0b7d01bdaaf908cd3bf606e92316de548896bc4e3efde37be48cd5dd781d93cf",
-    "certificationDigest": "sha256:0b7d01bdaaf908cd3bf606e92316de548896bc4e3efde37be48cd5dd781d93cf",
+    "sourceDigest": "sha256:789215afd7a5b2d90b53529e294d2fec11d45278599edee50afb16d953e56b44",
+    "certificationDigest": "sha256:789215afd7a5b2d90b53529e294d2fec11d45278599edee50afb16d953e56b44",
     "certificationCurrent": true,
     "verificationCommit": "3e8a3857"
   },
@@ -603,7 +603,7 @@
         "scores": [],
         "limitations": [
           "Approved path abstains until an APPROVED release",
-          "0 of 401 dam lakes readable from bound, allowed sources today: the 17 bound lakes use TVA, whose robots.txt forbids automated reading; the rest are pending discovery, access checks or operator permission",
+          "0 of 427 dam lakes readable from bound, allowed sources today: the 17 bound lakes use TVA, whose robots.txt forbids automated reading; the rest are pending discovery, access checks or operator permission",
           "No capability score (not scored)"
         ]
       }

@@ -10,6 +10,8 @@ One state per directory lake with a dam (`/lakes/{k}/states/generation`, schema 
 
 ## 2. Sources per lake group, with coverage counts
 
+**Counts in this section are from 2026-11-22.** The catalog now has 648 directory lakes, 427 with a dam: `BOUND` 17, `BOUND_ACCESS_CHECK` 15, `DISCOVERY_PENDING` 232, `PERMISSION_REQUIRED` 75, `NO_KNOWN_PUBLIC_RELEASE_DATA` 88. `BOUND` names a binding, not permission to read.
+
 The Engine lake directory has **621 lakes; 401 have a dam, 220 do not** (no dam, so no release: natural lakes, stated reason "no dam"). Counts are from the committed catalog `brains/generation/runtime/knowledge/dams.json` (`generation-dams-2026-11-22.1`, rebuilt and checked by `research/tools/generation_research/build_catalog.py`).
 
 | Group (directory operator) | Lakes | Source(s) | Bound now | Pending (why) |
@@ -26,7 +28,7 @@ Every one of the 401 records carries a coverage state and a reason (`BOUND` 17, 
 
 ## 3. Honest coverage estimate
 
-- **Readable today (if enabled): 0 of 401 dam lakes** since release `generation-knowledge-candidate-2026-12-27.1`. The 17 bound lakes (TVA and Cumberland projects) use TVA's API, and TVA's robots.txt forbids automated reading (D-G). The ranges below were written before that check and counted TVA and RISE as readable.
+- **Readable today (if enabled): 0 of 427 dam lakes** since release `generation-knowledge-candidate-2026-12-27.1`. The 17 bound lakes (TVA and Cumberland projects) use TVA's API, and TVA's robots.txt forbids automated reading (D-G). The ranges below were written before that check and counted TVA, RISE and the USGS OGC API as readable.
 - **After one discovery pass on allowed official services, likely 150 to 230 lakes**: the 17, plus +7 TVA-API lakes, +15 SWPA lakes once access is confirmed, and the share of the ~173 CWMS-covered lakes and 65 Reclamation lakes whose operators actually publish a release series. That share is **unknown until the probe runs**: many USACE flood-control projects publish only a daily total outflow, some publish nothing current, and RISE release items lag about 48 h (a RISE-only dam can show measured release but no schedule). The range is a planning estimate, not a measurement; the probe pass replaces it with counts.
 - **Unlikely without operator permission: 73 utility lakes**; **no known public release data: 84 lakes**. A USGS gauge below the dam can add measured river flow (labelled as such) for some of these 157; how many is unknown until the NLDI probe.
 - **Schedules (start / stop times) exist only for TVA, the TVA-published Cumberland projects and SWPA**: about 39 lakes. Everywhere else the tile can show measured release now and its trend, never a forecast.

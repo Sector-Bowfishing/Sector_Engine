@@ -12,7 +12,7 @@ Owner source-access rule (Michael, 2026-11-22 08:00Z, Sector_Ops #51 comment 707
 | `cwms` | U.S. Army Corps of Engineers | `https://cwms-data.usace.army.mil/cwms-data/timeseries?office=&name=&unit=EN&begin=&end=` | documented data service | ALLOWED | project outflow, turbine and spill flow, generation (MW), tailwater, for the exact series ids a binding names | series interval (>= 60) / max(120, interval) |
 | `swpa` | Southwestern Power Administration (DOE) | `https://www.energy.gov/swpa/{mon..sun}.htm` | web page | ACCESS_CHECK_REQUIRED (not read) | projected MW per project per hour (hour-ending, US Central); no units, no discharge | 1440 / 0 |
 | `rise` | Bureau of Reclamation | `https://data.usbr.gov/rise/api/result?itemId=&dateTime[after]=` | documented data service | PERMISSION_REQUIRED: robots.txt disallows `/rise/api` (section 3) | a reservoir's release item (cfs), observed results only | daily: 1440 / 2880 |
-| `usgs` | U.S. Geological Survey | `https://api.waterdata.usgs.gov/ogcapi/v1/collections/continuous/items?monitoring_location_id=USGS-{site}&parameter_code=00060` | documented data service | ALLOWED | discharge at a gauge below a dam, published as `tailwaterGauge` {site, distanceMiles}; never sets the dam's status; read only where no operator release series is bound | 60 / 60 |
+| `usgs` | U.S. Geological Survey | `https://api.waterdata.usgs.gov/ogcapi/v1/collections/continuous/items?monitoring_location_id=USGS-{site}&parameter_code=00060` | documented data service | PERMISSION_REQUIRED: robots.txt disallows these paths (section 3) | discharge at a gauge below a dam, published as `tailwaterGauge` {site, distanceMiles}; never sets the dam's status; read only where no operator release series is bound | 60 / 60 |
 
 Every request: `User-Agent: Sector-GenerationBrain/0.1 (io.sector.co; read-only public data)`, GET only, 30 s timeout, at most 3 attempts on transient failures (timeout, connection, HTTP 408/429/500/502/503/504) with 2 s then 4 s jittered backoff, Retry-After honoured up to 30 s, permanent statuses never retried, and each URL read at most once per run (`generation_brain/http.py`). The adaptive cadence (`freshness.py`) re-reads a dam at most hourly.
 
@@ -42,7 +42,8 @@ Every request: `User-Agent: Sector-GenerationBrain/0.1 (io.sector.co; read-only 
 
 - **TVA: closed 2026-12-27 as PERMISSION_REQUIRED.** `www.tva.com/robots.txt` is `User-agent: *`, `Disallow: /` (read by Michael in a browser 2026-11-23, Sector_Ops #51 comment 7094313281). The runtime refuses TVA before any request until TVA permits it in writing and a new release records that. The TVA reader stays, tested on hand-built fixtures only.
 - **Reclamation RISE: closed 2026-12-27 as PERMISSION_REQUIRED.** `data.usbr.gov/robots.txt` disallows `/rise/api` for all agents (read 2026-12-01 and 2026-12-16; see `source_access.json`). No RISE series was bound.
-- **SWPA.** A web page, not a documented service. `www.energy.gov/robots.txt` and the DOE terms were not read (unreachable here). The reader is built and tested; the runtime refuses it until a new release records the check as ALLOWED.
+- **SWPA.** A web page, not a documented service. `www.energy.gov/robots.txt` and the terms were checked on 2026-11-23 and nothing found forbids it (Sector_Ops #51 comment 7093359228). The runtime still refuses it until a new release records ALLOWED.
+- **USGS OGC API: closed 2026-12-27 as PERMISSION_REQUIRED.** `api.waterdata.usgs.gov/robots.txt` disallows `/ogcapi/*/collections/*/items*`. The lake-gauge census uses USGS WaterServices instead; no reader for it exists here.
 
 ## 4. Not built (permission first, or no documented service)
 
@@ -50,5 +51,5 @@ Every request: `User-Agent: Sector-GenerationBrain/0.1 (io.sector.co; read-only 
 |---|---|
 | Alabama Power (apcshorelines.com; the old Engine read it) | operator web pages, no documented data service: permission first |
 | Duke Energy, Georgia Power, Dominion / SCE&G, Santee Cooper, Entergy, Ameren, Brookfield, Cube Hydro, FirstLight, Idaho Power, Seattle City Light, Tacoma Power, SRP, Xcel, LCRA, GRDA and other utilities and power authorities (73 lakes) | operator lake / generation pages only: permission first. Where USACE CWMS publishes the project (11 such lakes, e.g. Bankhead, Lake Martin) it is used instead |
-| Reclamation Hydromet (PN `/pn-bin`, GP `/gp-bin`) | robots.txt disallows both (Lake Brain session 2026-11-22). The owner approved GP Hydromet use on 2026-11-22 19:34Z (GP publishes an automated-retrieval guide): a GP release reader is a follow-up; RISE comes first |
+| Reclamation Hydromet (PN `/pn-bin`, GP `/gp-bin`) | robots.txt disallows both (Lake Brain session 2026-11-22). The owner approved GP Hydromet use on 2026-11-22 19:34Z (GP publishes an automated-retrieval guide): a GP release reader is a follow-up |
 | California DWR CDEC | robots.txt forbids automated use; DWR permission pending (Lake Brain) |

@@ -116,7 +116,7 @@
       "brains/generation/tests/test_knowledge_memory.py",
       "jobs/brain_platform/tests/test_knowledge_release.py"
     ],
-    "notes": "CANDIDATE release generation-knowledge-candidate-2026-12-27.1 (approval NOT_RECORDED): the dam catalog (401 directory lakes with a dam, their operator group, bound and pending sources, coverage reason) and the source-access list. Verified on load, never published from: --write and --plan report BLOCKED_AWAITING_APPROVED_RELEASE until Michael approves a named release."
+    "notes": "CANDIDATE release generation-knowledge-candidate-2026-12-27.1 (approval NOT_RECORDED): the dam catalog (427 directory lakes with a dam, their operator group, bound and pending sources, coverage reason) and the source-access list. Verified on load, never published from: --write and --plan report BLOCKED_AWAITING_APPROVED_RELEASE until Michael approves a named release."
   },
   "operations": {
     "executionModes": [

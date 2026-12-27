@@ -85,3 +85,14 @@ def test_generation_is_registered_disabled():
     assert g["executionTarget"]["kind"] == "none" and g["executionTarget"]["startedByOrchestrator"] is False
     assert g["activityState"] == "PARKED" and g["schedule"]["class"] == "MANUAL" and g["customerPublication"] is False
     assert not any(j.get("brainId") == "generation" for j in m["jobs"].values())
+
+
+def test_a_dry_run_reads_the_fixtures_when_the_source_is_allowed(monkeypatch, capsys):
+    """run.py --fixtures through an actual read: the test-only access list opens TVA (the package refuses it: test_packaged_access.py)."""
+    import generation_support as GS
+    import run as R
+    access = GS.reader_access()
+    monkeypatch.setattr(R.K.Knowledge, "access", lambda self: access)
+    rc = R.main(["--dry-run", "--allow-unapproved-release", "--fixtures", FIXTURES, "--lake", "Guntersville|AL"])
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 0 and out["evaluated"] == 1 and out["requests"] > 0 and out["published"] is False

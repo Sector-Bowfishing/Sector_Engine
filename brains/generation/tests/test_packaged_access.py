@@ -7,7 +7,8 @@ from generation_brain.state import sources_to_read
 from generation_brain.writer import DryRunWriter
 from generation_support import NOW, catalog
 
-FORBIDDEN = {"tva": "https://www.tva.com/RestApi/generation-releases/GVDA1", "rise": "https://data.usbr.gov/rise/api/result?itemId=1"}
+FORBIDDEN = {"tva": "https://www.tva.com/RestApi/generation-releases/GVDA1", "rise": "https://data.usbr.gov/rise/api/result?itemId=1",
+             "usgs": "https://api.waterdata.usgs.gov/ogcapi/v1/collections/continuous/items?monitoring_location_id=USGS-1"}
 
 
 def _recording():
@@ -15,7 +16,7 @@ def _recording():
     return calls, Fetcher(K.load().access(), transport=lambda u, h, t: calls.append(u) or Response(200, b"[]"), sleep=lambda s: None)
 
 
-def test_tva_and_rise_need_permission_and_are_never_requested():
+def test_sources_robots_txt_disallows_need_permission_and_are_never_requested():
     access = K.load().access()
     calls, f = _recording()
     for provider, url in FORBIDDEN.items():
@@ -36,7 +37,7 @@ def test_a_publish_run_on_the_packaged_access_list_requests_nothing_from_tva():
     calls, f = _recording()
     w = DryRunWriter()
     rep = publish(catalog(), k.access(), f, w, NOW, scope="bound", release=k.summary())
-    assert not [u for u in calls if "tva.com" in u or "usbr.gov" in u]
+    assert not [u for u in calls if "tva.com" in u or "usbr.gov" in u or "waterdata.usgs.gov" in u]
     assert rep["evaluated"] == 0 and not any("states" in (v or {}) for v in w.tree.get("lakes", {}).values())
 
 
