@@ -32,4 +32,8 @@ No rule, score, rubric, band, weight, validation status or published value chang
 
 **Standing checks:** ops-check 0 findings. data-check, mission-audit and research-check report findings elsewhere in the repository; none names a file changed here.
 
-**Next:** FISH-SPAWN-LIST-2 (southern waters) is being collected without sight of Fish's windows; its hashes are posted on #51 before it is scored.
+**Review rounds 3 and 4:** round 3 found that the list-2 scorer crashed on a record in a region without a rule (fixed, with a whole-run test); round 4 was clean. Merged as PR 391 (`7d9e7227`).
+
+**FISH-SPAWN-LIST-2:** frozen at 18 records, hashes posted on Sector_Ops #51 (comment 8127565254), scored once. No species passes or fails; none reaches the 20 records a verdict needs. Result: #51 comment 8127593843. Closeout: `fish-brain/closeouts/2026-12-27-fish-spawn-backtest.md` (0 findings).
+
+**Species presence:** Fish has presence records for the five pilot lakes only. The draft practical bar (PR 336, not adopted) asks for a frozen sample of at least 30 lakes, so it cannot be measured until such a list is built.
