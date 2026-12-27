@@ -715,6 +715,27 @@ final class LakeBrainUSGSWaterDataTests: XCTestCase {
         XCTAssertEqual(LakeUSGSShadow.compareDaily(legacy: nil, ogc: l).verdict, "legacy-unavailable")
         XCTAssertEqual(LakeUSGSShadow.compareDaily(legacy: l, ogc: nil).reason, "ogc-failed:unknown")
 
+        // Late newest day (Murray SC 02168500, 12-21 to 12-23): v1 is exactly one day behind and otherwise identical.
+        let m = days((1...21).map { (String(format: "2026-12-%02d", $0), 351.0 + Double($0) / 100) })
+        let late = Array(m.dropLast())
+        let ok = LakeUSGSShadow.compareDaily(legacy: m, ogc: late)
+        XCTAssertEqual(ok.verdict, "agree")
+        XCTAssertEqual(ok.reason, "ogc-newest-day-late")
+        XCTAssertEqual(ok.tsDelta, -86_400)
+        // Two days behind.
+        XCTAssertEqual(LakeUSGSShadow.compareDaily(legacy: m, ogc: Array(m.dropLast(2))).reason, "ogc-older")
+        // One common date differs by more than 0.01 ft (all must match, not 99.5 %).
+        var off = late; off[5].ft += 0.02
+        XCTAssertEqual(LakeUSGSShadow.compareDaily(legacy: m, ogc: off).reason, "ogc-older")
+        // Another date missing as well as the newest.
+        var gap = late; gap.remove(at: 10)
+        XCTAssertEqual(LakeUSGSShadow.compareDaily(legacy: m, ogc: gap).reason, "ogc-older")
+        // v1 has a date legacy lacks.
+        XCTAssertEqual(LakeUSGSShadow.compareDaily(legacy: m.filter { $0.date != "2026-12-01" }, ogc: late).reason, "ogc-older")
+        // Fewer than 7 common dates.
+        XCTAssertEqual(LakeUSGSShadow.compareDaily(legacy: Array(m.suffix(7)), ogc: Array(m.suffix(7).dropLast())).reason, "ogc-older")
+        XCTAssertEqual(LakeUSGSShadow.compareDaily(legacy: Array(m.suffix(8)), ogc: Array(m.suffix(8).dropLast())).reason, "ogc-newest-day-late")
+
         let a = USGSSiteDatum(site: "04082500", name: nil, siteType: "LK", altitudeFt: 743.91, accuracyFt: 0.01, datum: "NAVD88")
         var b = a; b.datum = " navd88 "
         XCTAssertEqual(LakeUSGSShadow.compareSite(legacy: .ok(a), ogc: .ok(b)).verdict, "agree")
