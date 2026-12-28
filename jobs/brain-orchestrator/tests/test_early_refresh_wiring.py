@@ -1,6 +1,7 @@
 """earlyRefresh wiring in orchestrate.py (checklist nw4, review of Sector_Engine#274): the Orchestrator's early-start check reads the last start
 and the last early signature from the execution ledger. The ledger's records are re-observed from Cloud Run on later cycles (trigger UNKNOWN,
 no earlySignature), so the daily cap and the once-per-signature rule must still hold after that re-observation."""
+import copy
 import datetime as dt
 import os
 import sys
@@ -10,8 +11,15 @@ import orchestrate as o  # noqa: E402
 import control_plane as CP  # noqa: E402,F401  (same import path main() uses)
 from sector_brain_platform import orchestration as O, control_state as CS  # noqa: E402
 
-M = O.load_manifest()
+# No Brain declares earlyRefresh since Weather was retired (2026-12-28). The mechanism stays in the Orchestrator, so it is tested on Water Temp's
+# entry with the block and edge it carried until then.
+M = copy.deepcopy(O.load_manifest())
 WT = M["brains"]["water-temp"]
+WT["allowedTriggers"] = ["SCHEDULE", "MANUAL", "DEPENDENCY_CHANGED", "ADMIN"]
+WT["dependencies"] = [{"id": "weather", "requirement": "OPTIONAL", "usesFields": ["weatherChange"], "maxAgeHours": 3, "onStale": "DEPENDENCY_STALE",
+                       "provisional": True, "deferIfUpstreamStarted": False}]
+WT["earlyRefresh"] = {"trigger": "DEPENDENCY_CHANGED", "from": "weather", "signalField": "weatherChange", "maxPerDay": 4, "minIntervalMinutes": 120,
+                      "yieldsStartSlots": True}
 T0 = dt.datetime(2026, 12, 8, 9, 0, tzinfo=dt.timezone.utc)
 
 

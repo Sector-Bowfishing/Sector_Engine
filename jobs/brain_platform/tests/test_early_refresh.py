@@ -1,12 +1,20 @@
 """earlyRefresh (checklist nw4, redesigned 2026-12-08): Water Temp keeps its 6 h cadence and may start sooner only on a Weather CHANGE signal,
 at most maxPerDay times, minIntervalMinutes apart, and only in start slots no other Brain needs."""
+import copy
 import datetime as dt
 
 from sector_brain_platform import orchestration as O
 
 NOW = dt.datetime(2026, 12, 8, 12, 0, tzinfo=dt.timezone.utc)
-M = O.load_manifest()
+# No Brain declares earlyRefresh since Weather was retired (2026-12-28). The mechanism stays in the Orchestrator, so it is tested on Water Temp's
+# entry with the block and edge it carried until then.
+M = copy.deepcopy(O.load_manifest())
 WT = M["brains"]["water-temp"]
+WT["allowedTriggers"] = ["SCHEDULE", "MANUAL", "DEPENDENCY_CHANGED", "ADMIN"]
+WT["dependencies"] = [{"id": "weather", "requirement": "OPTIONAL", "usesFields": ["weatherChange"], "maxAgeHours": 3, "onStale": "DEPENDENCY_STALE",
+                       "provisional": True, "deferIfUpstreamStarted": False}]
+WT["earlyRefresh"] = {"trigger": "DEPENDENCY_CHANGED", "from": "weather", "signalField": "weatherChange", "maxPerDay": 4, "minIntervalMinutes": 120,
+                      "yieldsStartSlots": True}
 
 
 def weather(sig="abc123", change=2, watch=5):
@@ -24,7 +32,24 @@ def gate(**kw):
     return O.early_refresh_gate(WT, **args)
 
 
-def test_manifest_keeps_the_6h_cadence_and_declares_bounded_early_starts():
+def test_the_live_manifest_has_no_early_start_and_no_weather_input():
+    live = O.load_manifest()["brains"]
+    wt = live["water-temp"]
+    assert O.due_after_hours(wt) == 6 and O.early_refresh_policy(wt) is None and wt["dependencies"] == []
+    assert not O.is_early_start(wt, "DEPENDENCY_CHANGED") and "DEPENDENCY_CHANGED" not in wt["allowedTriggers"]
+    assert [b for b, e in live.items() if any(d["id"] in ("weather", "moon") for d in e["dependencies"])] == ["moon"]      # archive to archive
+
+
+def test_retired_brains_are_parked_with_no_target_and_say_who_decided():
+    live = O.load_manifest()["brains"]
+    assert sorted(b for b, e in live.items() if e.get("retirement")) == ["moon", "weather"]
+    for b in ("weather", "moon"):
+        r = live[b]["retirement"]
+        assert r["status"] == "RETIRED" and r["decidedAt"] and "Michael" in r["decision"]
+        assert live[b]["activityState"] == "PARKED" and live[b]["executionTarget"]["kind"] == "none"
+
+
+def test_an_early_refresh_block_keeps_the_6h_cadence_and_bounds_early_starts():
     assert "dueAfterHours" not in WT["freshness"] and WT["freshness"]["staleAfterHours"] == 6
     assert O.due_after_hours(WT) == 6                                   # SCHEDULE: about 4 starts a day, as before nw4
     p = O.early_refresh_policy(WT)
