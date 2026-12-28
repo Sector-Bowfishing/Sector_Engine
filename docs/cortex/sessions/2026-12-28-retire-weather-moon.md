@@ -25,11 +25,14 @@ Weather and Moon publication contracts do not allow RETIRED. Changing those cont
 Old and new manifests were run through the Orchestrator's planner over 640 cases (Water Temp age, other Brains' age, which Brain changed, first
 observation or not, paused or not), with Weather absent as it is in production. Run decisions, reasons, manual and admin decisions and start waves
 were identical for every live Brain. The only difference: the old manifest also logged a skipped `DEPENDENCY_CHANGED` row for Water Temp.
-Its recorded input fingerprint changes once. Only dependency and input triggers compare that fingerprint, and Water Temp uses neither.
+That row was also stored in `latestDecisions`, where nothing would have replaced it: if the last one before the deploy was WAITING or
+MANUAL_APPROVAL, Ops would have shown Water Temp as blocked for good (found in review). `control_state.current_verdicts` now drops a stored
+`DEPENDENCY_CHANGED` verdict once a Brain declares no dependencies. Its recorded input fingerprint changes once. Only dependency and input triggers compare that fingerprint, and Water Temp uses neither.
 
 ## Undo
 
-Revert the commit. Un-retiring means removing the `retirement` block; the original activation steps then still apply.
+Revert the commit. Removing only the `retirement` block un-retires the Brain (the original activation steps then still apply), but
+does not bring back Water Temp's Weather input or its early start; only the revert does.
 
 ## Not done
 
