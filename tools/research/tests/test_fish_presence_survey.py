@@ -74,3 +74,16 @@ def test_incomplete_readings_are_refused():
 def test_result_names_no_lake():
     text = json.dumps(fs.score(SURVEYS, read(CARP), read(CARP), ORDER))
     assert not any(i in text for i in IDS)
+
+
+def test_list_3_goes_on_where_list_2_stopped_and_has_its_own_quota():
+    o = fs.order_3(fs.directory())
+    assert all(ORDER[g][fs.LOOKED_AT_2[g]:] == v and len(v) >= fs.QUOTA_3[g] for g, v in o.items())
+    sv = [survey(x["lakeId"]) for g, q in fs.QUOTA_3.items() for x in o[g][:q]]
+    ids = [r["lakeId"] for r in sv]
+    one = [(ids[0], "bowfin")]
+    assert fs.score(sv, read(one, ids), read(one, ids), o, 3)["verdict"] == "PASS"
+    assert fs.score(sv, read(one, ids), read([], ids), o, 3)["verdict"] == "FAIL"
+    assert fs.score(sv, read([], ids), read([], ids), o, 3)["verdict"] == "INSUFFICIENT"
+    with pytest.raises(SystemExit):
+        fs.score(sv, read(one, ids), read(one, ids), o)

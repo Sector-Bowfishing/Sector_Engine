@@ -20,7 +20,10 @@ import fish_presence as fp  # noqa: E402
 SEED = "FISH-PRESENCE-LIST-2"
 QUOTA = {"SOUTHEAST": 12, "MIDWEST": 10, "PLAINS": 9, "TEXAS": 7, "NORTHEAST": 7}
 MAX_LOOKED_AT = 40                                        # per region: the search stops here even when the quota is not met
-SKIPS = ("NO_SURVEY_FOUND", "SITE_REFUSED", "CANNOT_BE_READ")
+SKIPS = ("NO_SURVEY_FOUND", "SITE_REFUSED", "CANNOT_BE_READ", "NOT_ALL_SPECIES")
+# FISH-PRESENCE-LIST-3 goes on where LIST-2 stopped, and takes only surveys that list every species caught (FISH-PRESENCE-LIST-3.protocol.md).
+LOOKED_AT_2 = {"SOUTHEAST": 23, "MIDWEST": 16, "PLAINS": 14, "TEXAS": 7, "NORTHEAST": 15}
+QUOTA_3 = {"SOUTHEAST": 5, "MIDWEST": 6, "PLAINS": 4, "TEXAS": 6, "NORTHEAST": 3}
 READINGS = ("NAMED", "NOT_NAMED")
 
 
@@ -36,11 +39,15 @@ def order(lakes: list[dict]) -> dict:
     return out
 
 
+def order_3(lakes: list[dict]) -> dict:
+    return {g: v[LOOKED_AT_2[g]:] for g, v in order(lakes).items()}
+
+
 def directory() -> list[dict]:
     return json.load(open(fp.DIRECTORY, encoding="utf-8"))["lakes"]
 
 
-def taken(surveys: list[dict], ordered: dict) -> dict:
+def taken(surveys: list[dict], ordered: dict, quota: dict = QUOTA) -> dict:
     """{lakeId: region} of the lakes with a survey. Refuses a list that left the order, passed over a lake silently or stopped early."""
     by = {r.get("lakeId"): r for r in surveys}
     if len(by) != len(surveys):
@@ -51,10 +58,10 @@ def taken(surveys: list[dict], ordered: dict) -> dict:
         for x in lakes:
             r = by.pop(x["lakeId"], None)
             if r is None:
-                if got < QUOTA[g]:
+                if got < quota[g]:
                     raise SystemExit(f"surveys: {g} skips a lake without saying why, or stops early")
                 continue
-            if got == QUOTA[g]:
+            if got == quota[g]:
                 raise SystemExit(f"surveys: {g} goes past its quota")
             if r.get("skip") is None:
                 if not all(str(r.get(k) or "").strip() for k in ("source", "title", "agency", "fileSha256")) or \
@@ -81,14 +88,15 @@ def readings(rows: list[dict], lakes: dict, who: str) -> dict:
     return out
 
 
-def score(surveys: list[dict], a: list[dict], b: list[dict], ordered: dict) -> dict:
-    lakes = taken(surveys, ordered)
+def score(surveys: list[dict], a: list[dict], b: list[dict], ordered: dict, number: int = 2) -> dict:
+    """LIST-3 has no minimum number of lakes of its own: it adds to a list, and its result says only how well the two readers agree."""
+    lakes = taken(surveys, ordered, QUOTA if number == 2 else QUOTA_3)
     ra, rb = readings(a, lakes, "A"), readings(b, lakes, "B")
     claims = [k for k, v in ra.items() if v]
     ok = [k for k in claims if rb[k]]
     claimed = {i for i, _ in claims}
-    enough = len(claimed) >= fp.MIN_LAKES and len({lakes[i] for i in claimed}) >= fp.MIN_REGIONS
-    return {"protocol": SEED, "lakesLookedAt": len(surveys), "lakesSurveyed": len(lakes), "lakesWithClaims": len(claimed),
+    enough = bool(claims) if number == 3 else len(claimed) >= fp.MIN_LAKES and len({lakes[i] for i in claimed}) >= fp.MIN_REGIONS
+    return {"protocol": f"FISH-PRESENCE-LIST-{number}", "lakesLookedAt": len(surveys), "lakesSurveyed": len(lakes), "lakesWithClaims": len(claimed),
             "regionsWithClaims": len({lakes[i] for i in claimed}), "claims": len(claims), "confirmed": len(ok),
             "share": round(len(ok) / len(claims), 4) if claims else None, "namedOnlyByB": sum(1 for k, v in rb.items() if v and not ra[k]),
             "confirmedLakes": len({i for i, _ in ok}),
@@ -100,18 +108,19 @@ def score(surveys: list[dict], a: list[dict], b: list[dict], ordered: dict) -> d
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--list", type=int, choices=(2, 3), default=2)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("order").add_argument("--out", required=True)
     s = sub.add_parser("score")
     for x in ("--surveys", "--surveys-sha", "--reader-a", "--a-sha", "--reader-b", "--b-sha", "--out"):
         s.add_argument(x, required=True)
     a = ap.parse_args(argv)
-    result = order(directory())
+    result = (order if a.list == 2 else order_3)(directory())
     if a.cmd == "score":
         files = ((a.surveys, a.surveys_sha), (a.reader_a, a.a_sha), (a.reader_b, a.b_sha))
         if any(fp.sha(p) != h for p, h in files):
             raise SystemExit("a list does not have the registered hash")
-        result = score(*(json.load(open(p, encoding="utf-8")) for p, _ in files), result)
+        result = score(*(json.load(open(p, encoding="utf-8")) for p, _ in files), result, a.list)
         print(json.dumps(result, indent=1))
     with open(a.out, "w", encoding="utf-8") as fh:
         json.dump(result, fh, indent=1, ensure_ascii=False)
