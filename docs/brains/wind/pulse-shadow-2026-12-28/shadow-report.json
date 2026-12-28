@@ -1,0 +1,61 @@
+{
+ "criteria": {
+  "C1": {
+   "hours": 168,
+   "missed": [],
+   "sealedOnTime": 168,
+   "share": 1.0,
+   "status": "PASS",
+   "unexplained": []
+  },
+  "C2": {
+   "daysCovered": 8,
+   "daysMissing": [],
+   "originalHashMismatch": [],
+   "records": 8,
+   "status": "PASS",
+   "unequal": [],
+   "unknownArtifact": []
+  },
+  "C3": {
+   "barMph": 2.408,
+   "pairs": 0,
+   "status": "NOT_EVALUATED",
+   "why": "fewer than 200 pairs"
+  },
+  "C4": {
+   "artifacts": 170,
+   "lakesOutsideList": [],
+   "listSize": 648,
+   "notOwned": [],
+   "stateLakes": [
+    "Guntersville_AL",
+    "Pickwick_Lake_TN",
+    "Wheeler_AL",
+    "Wilson_AL"
+   ],
+   "status": "PASS"
+  },
+  "C5": {
+   "retentionOverdue": 0,
+   "retentionOverdueSample": [],
+   "sleepEvents": [],
+   "status": "PASS"
+  }
+ },
+ "protocol": "wind-pulse-shadow-v1",
+ "protocolSha256": "52d21b1d6e7ab7738eb0f26791d767162816e570224d6f01765db010d302ad0e",
+ "thresholds": {
+  "completenessMin": 0.95,
+  "days": 7,
+  "retentionKeepDays": 30,
+  "sealWithinMinutes": 20,
+  "skillMaeRatioMax": 1.1,
+  "skillMinPairs": 200
+ },
+ "verdict": "INCOMPLETE",
+ "window": {
+  "days": 7,
+  "start": "2026-12-21T09:00:00Z"
+ }
+}

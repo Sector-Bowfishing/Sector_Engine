@@ -15,8 +15,8 @@
     "evaluatedAt": "2026-10-23",
     "session": "docs/cortex/sessions/2026-10-23-research-automation.md",
     "productionBasis": "Production columns are judged from the code at the recorded deployed commit 7dae7051 (orchestrator image sha256:cb2e6922) or marked NOT_VERIFIED; no live image or bucket was inspected. The deployed lake-brain image (brain-jobs:a6622f99) is from feat/lake-consolidated, not main, so Lake production is NOT_VERIFIED.",
-    "sourceDigest": "sha256:000cdd61a3c04ef812999edca845b9060ee1ff02017b2bd55eb2aa9c92afff4c",
-    "certificationDigest": "sha256:000cdd61a3c04ef812999edca845b9060ee1ff02017b2bd55eb2aa9c92afff4c",
+    "sourceDigest": "sha256:870e01d0c26ec17a708fc9e5899732d0d16f4205f689aee7ca373394630007de",
+    "certificationDigest": "sha256:870e01d0c26ec17a708fc9e5899732d0d16f4205f689aee7ca373394630007de",
     "certificationCurrent": true,
     "verificationCommit": "3e8a3857"
   },
@@ -877,7 +877,9 @@
         }
       },
       "recovery": "Not deployed. The release ships with the package and is re-verified on every run; no local state.",
-      "blockers": [],
+      "blockers": [
+        "R-1"
+      ],
       "certificationProofs": {
         "P01": "PASS",
         "P02": "PASS",
@@ -950,13 +952,13 @@
         },
         "operationalReadiness": {
           "status": "BLOCKED",
-          "label": "REGISTERED_DISABLED",
-          "evidence": "control manifest PARKED, executionTarget kind none, absent from the execution control (disabled); no live writer; run.py --write refuses"
+          "label": "RETIRED",
+          "evidence": "retired by the owner 2026-12-28; control manifest retirement block, PARKED, executionTarget none; the orchestrator refuses an executor while retired"
         },
         "productionActivation": {
           "status": "BLOCKED",
-          "label": "NOT_ENABLED",
-          "evidence": "owner decision 2026-11-22 (Sector_Ops #51) approved building it; enabling execution is a separate owner decision"
+          "label": "RETIRED",
+          "evidence": "never ran in production; owner decided 2026-12-28 to drop it; the package is kept as an archive"
         },
         "customerConsumable": {
           "status": "NOT_APPLICABLE",
@@ -980,8 +982,7 @@
         "Weather Brain cloud-cover contract (MOON-INP-001)"
       ],
       "nextWork": [
-        "Map the Weather Brain contract to the cloud input when it exists",
-        "Owner decision to enable execution"
+        "None: retired 2026-12-28. Deleting the archived package is a separate owner decision (R-1)"
       ],
       "operations": {
         "scientificValidation": {
@@ -1002,6 +1003,7 @@
         ],
         "scores": [],
         "limitations": [
+          "Retired 2026-12-28: archive only",
           "Every night is MOON_ONLY until the Weather Brain publishes cloud cover (no cloud value is assumed)",
           "No per-lake skyglow input: the Engine's default city glow 0.3 is used",
           "Registered disabled: not scheduled, no live writer",
@@ -1711,11 +1713,6 @@
       "dataDependencies": {
         "consumes": [
           {
-            "kind": "brain",
-            "id": "weather",
-            "requirement": "OPTIONAL"
-          },
-          {
             "kind": "registry",
             "id": "lakes",
             "requirement": "REQUIRED"
@@ -1883,7 +1880,7 @@
       },
       "recovery": "Not deployed. The release ships with the package and is re-verified on every run; the point cache is static metadata that is rebuilt from NWS when missing.",
       "blockers": [
-        "W-1"
+        "R-1"
       ],
       "certificationProofs": {
         "P01": "PASS",
@@ -1955,13 +1952,13 @@
         },
         "operationalReadiness": {
           "status": "NOT_VERIFIED",
-          "label": "REGISTERED_DISABLED",
-          "evidence": "offline tests on recorded NWS fixtures (Engine adapter recordings 2026-11-06) and hand-built cases; no live dry run from this repository yet"
+          "label": "RETIRED",
+          "evidence": "retired by the owner 2026-12-28; control manifest retirement block, PARKED, executionTarget none; the orchestrator refuses an executor while retired"
         },
         "productionActivation": {
           "status": "BLOCKED",
-          "label": "REGISTERED_DISABLED",
-          "evidence": "control manifest activityState PARKED, executionTarget none, absent from /control/executionControlV1; no cloud job; run.py --write refuses (W-1)"
+          "label": "RETIRED",
+          "evidence": "never ran in production; owner decided 2026-12-28 to drop it; the package is kept as an archive"
         },
         "customerConsumable": {
           "status": "NOT_APPLICABLE",
@@ -1985,8 +1982,7 @@
         "Change-signal check against NWS surface analyses and observed rain (WX-002)"
       ],
       "nextWork": [
-        "First full-directory dry run (request count, BLOCKED count)",
-        "Owner activation steps W-1"
+        "None: retired 2026-12-28. Deleting the archived package is a separate owner decision (R-1)"
       ],
       "operations": {
         "scientificValidation": {
@@ -2007,6 +2003,7 @@
         ],
         "scores": [],
         "limitations": [
+          "Retired 2026-12-28: archive only",
           "No pressure forecast (the NWS grid has no pressure layer)",
           "Registered DISABLED: produces nothing until the owner activation steps",
           "Outside NWS coverage a lake is BLOCKED",
@@ -2590,12 +2587,13 @@
       "recommendation": "After A-1 merge and A-2 deploy from main: add --publish-engineering-status to the orchestrator's scheduled arguments. Existing writer and /control ownership; no IAM, identity or Ops rules change"
     },
     {
-      "id": "W-1",
+      "id": "R-1",
       "class": "GATED",
-      "title": "Activate the Weather Brain (registered DISABLED 2026-11-22)",
-      "recommendation": "Owner steps in docs/brains/WEATHER_BRAIN_PLAN.md section 6: approve the thresholds release, register the Weather path families in the Cortex Firebase registry, deploy the weather-brain job, set the manifest executionTarget and activityState ACTIVE, then enable weather in the execution control with an approvalRef",
+      "title": "Delete the archived Weather and Moon packages (both retired by the owner 2026-12-28; W-1, activate Weather, is withdrawn)",
+      "recommendation": "Keep the archive for now. Before any deletion, move the lake directory that the gauge census reads and retire the Weather past-data validation tool",
       "brains": [
-        "weather"
+        "weather",
+        "moon"
       ]
     },
     {

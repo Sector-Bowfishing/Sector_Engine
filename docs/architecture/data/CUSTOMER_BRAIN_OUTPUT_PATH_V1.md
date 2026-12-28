@@ -154,6 +154,21 @@ Gaps (each needs the owning Brain, then the owner):
 Registered as `PLACEHOLDER` in `publisher/paths.py` (`CUSTOMER_COPY_FAMILIES`) and the path ownership matrix. Client rules: proposed in
 `platform/security/rtdb.rules.customer-copies.PROPOSED.json` (deny every client, as today), not applied.
 
+### Fish: which target fish live in this lake (2026-12-28, draft)
+Direction: Michael's chat of 2026-12-27 ("Yes, lake fish first"; the tile switched off). It follows §3 and §6.
+
+- **Copy:** `/customer/lakes/{k}/fish`, schema `sector-customer-lake-fish-v1`, planned by `customer_fish.py` (`PUBLISHER_CUSTOMER_FISH=1`,
+  default off). **Not wired** into the Publisher job, so the switch does nothing yet.
+- **Source:** Fish's reviewed presence list (`fish-presence-list-v1`), which must be `APPROVED` and reviewed within 730 days. Only species
+  whose evidence is `CONFIRMED` are named. That means one of: one official survey names the fish in that lake and a second reader independently
+  read the same (Michael, chat, 2026-12-27); two different sources agree (FISH-PRESENCE-LIST-1; these can be record fish or agency records); or, for
+  grass carp only, an official record of stocking in that lake from 2010 on, found by both sides. The list is private and is not in this repository.
+- **Engine:** `GET /lake/fish?lake=<lakeId>` (`LakeFishOutputAPI`), routed only where `SECTOR_LAKE_FISH_OUTPUT=1`. It answers `AVAILABLE` with
+  the species, or `UNKNOWN` with a reason the app never shows. A species that is not named is not known to be there, not absent.
+- **Not a `/conditions` tile yet:** `tileSources` and the flag keys are a public contract, so adding a `fish` key is left for Michael.
+- **Turning it on needs Michael:** an approved list, which makes per-lake presence public; Fish at `BETA`; the Publisher wiring; the reader
+  and its access; both switches; the Cortex family; and an app screen.
+
 ## 9. `GET /lakes/ready`: which lakes have Brain data (Sector_Engine #156, #158)
 The app's lake picker (iOS_Sector #227) lists only **ready** lakes. The app may not read the Brain database, and `/conditions`
 answers for any coordinate, so the Engine serves the list from the same CUSTOMER-lane copies (`LakesReadyAPI.swift`).

@@ -32,4 +32,24 @@ No rule, score, rubric, band, weight, validation status or published value chang
 
 **Standing checks:** ops-check 0 findings. data-check, mission-audit and research-check report findings elsewhere in the repository; none names a file changed here.
 
-**Next:** FISH-SPAWN-LIST-2 (southern waters) is being collected without sight of Fish's windows; its hashes are posted on #51 before it is scored.
+**Review rounds 3 and 4:** round 3 found that the list-2 scorer crashed on a record in a region without a rule (fixed, with a whole-run test); round 4 was clean. Merged as PR 391 (`7d9e7227`).
+
+**FISH-SPAWN-LIST-2:** frozen at 18 records, hashes posted on Sector_Ops #51 (comment 8127565254), scored once. No species passes or fails; none reaches the 20 records a verdict needs. Result: #51 comment 8127593843. Closeout: `fish-brain/closeouts/2026-12-27-fish-spawn-backtest.md` (0 findings).
+
+**Species presence:** Fish has presence records for the five pilot lakes only. The draft practical bar (PR 336, not adopted) asks for a frozen sample of at least 30 lakes, so it cannot be measured until such a list is built.
+
+## 2026-12-28 (UTC): which target fish live in a lake
+**Direction (Michael, chat, 2026-12-27):** "Yes, lake fish first", with a checked 30-lake list and the tile switched off.
+
+- **FISH-PRESENCE-LIST-1:** registered, amended twice before the freeze, scored once. **INSUFFICIENT:** claims on 19 of 40 lakes, 30 needed. Of 43 claims, 14 were confirmed by a different survey (8 lakes), 23 were found again only in the same survey, 6 were not found and none was contradicted. Closeout: `fish-brain/closeouts/2026-12-28-fish-presence-list-1.md`. Per-lake rows are private.
+- **Tile:** `customer_fish.py` (not wired) and `GET /lake/fish` (no route by default). Design: `CUSTOMER_BRAIN_OUTPUT_PATH_V1.md` §8. It serves nothing from a list that is not `APPROVED`; no approved list exists.
+- **Review round 1:** the scorer could confirm a claim from its own second source, and compared surveys by wording. Both fixed before the freeze; a species listed twice is no longer named.
+- **Not run here:** the Swift build and tests (this Mac's Swift tools are mismatched); CI ran them. Six `test_owner_redeploy.py` tests fail on this Mac because its `tee` lacks an option; unrelated to this change.
+- **PR 395** merged as `42bddb40` after a clean independent review and nine green checks. Not deployed.
+- **Decision (Michael, chat, 2026-12-27):** "Yes, one is enough": one official survey, checked by a second reader, is enough to show a fish.
+- **FISH-PRESENCE-LIST-2:** registered, frozen, scored once. **INSUFFICIENT:** both readers agreed on 33 of 33 claims, but only 13 of 45 surveyed lakes had a target species named; 30 needed. Many surveys report only sport fish.
+- **FISH-PRESENCE-LIST-3:** written after that result, to add lakes, using only surveys that list every species caught. 21 lakes surveyed (24 planned; two regions ran out). **PASS:** 37 of 37 claims confirmed, on 15 lakes. It sets no lake minimum and does not turn the first two tests into passes.
+- **Private candidate list:** 39 lakes, 94 rows, 17 states, status `CANDIDATE`. In a dry run the tile planner publishes nothing from it, and 39 copies if it were approved and the switch were on. Closeout: `fish-brain/closeouts/2026-12-28-fish-presence-lists-2-3.md`.
+- **Review round 1 of PR 400** (text corrections needed; addressed): one grass carp row dropped, because the agency only calculated how many fish remained from 2006-2008 stockings. One other grass carp row rests on stocking alone (2014), which the rule allows. 14 rows from LIST-1 rest on two different sources, some of them not surveys; LIST-1's source documents were not saved. `CONFIRMED` is now defined to cover these. The scorer now refuses one file for both readers, long quotes, changed survey files and a skip reason its list does not have; both results are unchanged.
+- **Limits:** the agreement shows that surveys were read correctly, not that they were right; both readers are the same kind of AI model.
+- **Needs Michael:** approving the list, and everything in the design's "Turning it on".

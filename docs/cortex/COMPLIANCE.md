@@ -236,6 +236,7 @@ Rows evaluated for `water-temp` only; nothing adopted, the authoritative score i
 - SC-16 (gating rule in the Engine): PASS for v2 (its gates are in the rubric file); FAIL unchanged for v1 (CG-3.1-23); it would become moot if publication ever moves to v2, which is not approved.
 - Gates (PROJECT.md §7, release.md): PASS. Adoption under an Owner approval recorded on #51 (comment 7860639501) and in `docs/cortex/approvals/`; publication explicitly not approved and not done.
 - BA-01 (authorized inputs), mission-audit at adoption: FINDING, pre-existing. `brains/water-temperature/brain.json` lists `weather` as an OPTIONAL dependency (#274) that `brain-architecture.json` does not authorize for water-temp (MA-fde29341dd). Unchanged by this branch; owner decision recorded in the session record §6.
+  - 2026-12-28: the Weather dependency is removed with the retirement of the Weather Brain (`sessions/2026-12-28-retire-weather-moon.md`), so this finding closes when that branch merges.
 - FD-01, data-check at adoption: 1 pre-existing finding (`verification/test_lakes_ready_contract.py:69`), unchanged here.
 
 ## 2026-12-27 addendum: Fish Depth reader and spawn-window backtest (sessions/2026-12-27-fish-readiness.md)

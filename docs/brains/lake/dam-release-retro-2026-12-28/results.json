@@ -1,0 +1,3091 @@
+{
+ "id": "DAM-RELEASE-RETRO-2026-12-28",
+ "A": {
+  "verdict": "NOT_SUPPORTED",
+  "scorable": 12,
+  "passed": 7,
+  "scorableNear": 9,
+  "passedNear": 6,
+  "withoutSameNumbers": {
+   "verdict": "NOT_SUPPORTED",
+   "scorable": 12,
+   "passed": 7,
+   "scorableNear": 9,
+   "passedNear": 6
+  },
+  "pairs": [
+   {
+    "lakeId": "Branched Oak Lake|NE",
+    "series": "SC18.Flow-Out.Inst.1Hour.0.Best-NWO",
+    "gauge": "06803486",
+    "gaugeKm": 13.85,
+    "daysYear1": 365,
+    "daysYear2": 352,
+    "lagDays": 0,
+    "scorable": true,
+    "hitRate": 0.9176,
+    "hitRateYear1": 0.9452,
+    "medianRatio": 1.549,
+    "constantHitRate": 0.9545,
+    "within1pct": 0.0057,
+    "medianOperatorCfs": 0.5,
+    "sameNumbers": false,
+    "pass": false
+   },
+   {
+    "lakeId": "Carlyle Lake|IL",
+    "series": "Carlyle Lk-Kaskaskia.Flow-Out.Ave.~1Day.1Day.lakerep-rev",
+    "gauge": "05593000",
+    "gaugeKm": 1.05,
+    "daysYear1": 363,
+    "daysYear2": 351,
+    "lagDays": -1,
+    "scorable": true,
+    "hitRate": 0.9003,
+    "hitRateYear1": 0.978,
+    "medianRatio": 1.002,
+    "constantHitRate": 0.0712,
+    "within1pct": 0.2051,
+    "medianOperatorCfs": 820.0,
+    "sameNumbers": false,
+    "pass": true
+   },
+   {
+    "lakeId": "Don Pedro|CA",
+    "series": "Don Pedro.Flow-Res Out.Inst.1Hour.0.Calc-manual",
+    "gauge": "11289650",
+    "gaugeKm": 4.01,
+    "daysYear1": 365,
+    "daysYear2": 352,
+    "lagDays": 0,
+    "scorable": true,
+    "hitRate": 0.2869,
+    "hitRateYear1": 0.2767,
+    "medianRatio": 0.221,
+    "constantHitRate": 0.1591,
+    "within1pct": 0.0994,
+    "medianOperatorCfs": 1748.7,
+    "sameNumbers": false,
+    "pass": false
+   },
+   {
+    "lakeId": "Folsom|CA",
+    "series": "Folsom Lake.Flow-Res Out.Ave.1Hour.1Hour.Rev-CDEC-Combined",
+    "gauge": "11446500",
+    "gaugeKm": 9.8,
+    "daysYear1": 360,
+    "daysYear2": 343,
+    "lagDays": 0,
+    "scorable": true,
+    "hitRate": 0.9796,
+    "hitRateYear1": 0.975,
+    "medianRatio": 0.922,
+    "constantHitRate": 0.3061,
+    "within1pct": 0.0729,
+    "medianOperatorCfs": 2903.5,
+    "sameNumbers": false,
+    "pass": true
+   },
+   {
+    "lakeId": "Fort Gibson Lake|OK",
+    "series": "FGIB.Flow-Res Out.Ave.1Hour.1Hour.Rev-Regi-Flowgroup",
+    "gauge": "07194500",
+    "gaugeKm": 10.7,
+    "daysYear1": 365,
+    "daysYear2": 356,
+    "lagDays": 0,
+    "scorable": true,
+    "hitRate": 0.0365,
+    "hitRateYear1": 0.011,
+    "medianRatio": 2.25,
+    "constantHitRate": 0.1236,
+    "within1pct": 0.0,
+    "medianOperatorCfs": 3295.0,
+    "sameNumbers": false,
+    "pass": false
+   },
+   {
+    "lakeId": "Grand Lake o' the Cherokees|OK",
+    "series": "PENS.Flow-Res Out.Ave.1Hour.1Hour.Rev-Regi-Flowgroup",
+    "gauge": "07190500",
+    "gaugeKm": 3.3,
+    "daysYear1": 365,
+    "daysYear2": 355,
+    "lagDays": 0,
+    "scorable": true,
+    "hitRate": 0.8873,
+    "hitRateYear1": 0.8986,
+    "medianRatio": 1.032,
+    "constantHitRate": 0.1521,
+    "within1pct": 0.0761,
+    "medianOperatorCfs": 2976.6,
+    "sameNumbers": false,
+    "pass": true
+   },
+   {
+    "lakeId": "Grenada Lake|MS",
+    "series": "Grenada Lake.Flow-Out.Inst.1Day.0.Manual",
+    "gauge": "07285500",
+    "gaugeKm": 4.18,
+    "daysYear1": 364,
+    "daysYear2": 355,
+    "lagDays": 0,
+    "scorable": true,
+    "hitRate": 0.2592,
+    "hitRateYear1": 0.6456,
+    "medianRatio": 1.132,
+    "constantHitRate": 0.1183,
+    "within1pct": 0.0085,
+    "medianOperatorCfs": 0.0,
+    "sameNumbers": false,
+    "pass": false
+   },
+   {
+    "lakeId": "Jordan|AL",
+    "series": "Jordan.Flow-Out.Inst.1Hour.0.Raw-APCO",
+    "gauge": "02411590",
+    "gaugeKm": 9.39,
+    "daysYear1": 0,
+    "daysYear2": 0,
+    "lagDays": 0,
+    "scorable": false
+   },
+   {
+    "lakeId": "Lake Shelbyville|IL",
+    "series": "Lk Shelbyville-Kaskaskia.Flow-Out.Ave.~1Day.1Day.lakerep-rev",
+    "gauge": "05592000",
+    "gaugeKm": 0.23,
+    "daysYear1": 363,
+    "daysYear2": 351,
+    "lagDays": -1,
+    "scorable": true,
+    "hitRate": 0.9687,
+    "hitRateYear1": 0.978,
+    "medianRatio": 0.994,
+    "constantHitRate": 0.0142,
+    "within1pct": 0.302,
+    "medianOperatorCfs": 540.0,
+    "sameNumbers": false,
+    "pass": true
+   },
+   {
+    "lakeId": "Possum Kingdom Lake|TX",
+    "series": "PSMT2.Flow-Out.Inst.1Hour.0.Rev-SWF-REGI",
+    "gauge": "08088610",
+    "gaugeKm": 1.44,
+    "daysYear1": 365,
+    "daysYear2": 357,
+    "lagDays": 0,
+    "scorable": true,
+    "hitRate": 0.9748,
+    "hitRateYear1": 0.9315,
+    "medianRatio": 1.135,
+    "constantHitRate": 0.6218,
+    "within1pct": 0.0392,
+    "medianOperatorCfs": 105.0,
+    "sameNumbers": false,
+    "pass": true
+   },
+   {
+    "lakeId": "Rend Lake|IL",
+    "series": "Rend Lk-Big Muddy.Flow-Out.Ave.~1Day.1Day.lakerep-rev",
+    "gauge": "05595952",
+    "gaugeKm": 1.18,
+    "daysYear1": 0,
+    "daysYear2": 0,
+    "lagDays": 0,
+    "scorable": false
+   },
+   {
+    "lakeId": "Seminole|GA",
+    "series": "JimWoodruff.Flow-Out.Inst.15Minutes.0.Raw-UR",
+    "gauge": "02358000",
+    "gaugeKm": 0.97,
+    "daysYear1": 365,
+    "daysYear2": 356,
+    "lagDays": 0,
+    "scorable": true,
+    "hitRate": 1.0,
+    "hitRateYear1": 1.0,
+    "medianRatio": 1.0,
+    "constantHitRate": 0.177,
+    "within1pct": 0.7107,
+    "medianOperatorCfs": 9500.3,
+    "sameNumbers": false,
+    "pass": true
+   },
+   {
+    "lakeId": "Tuttle Creek Lake|KS",
+    "series": "TUCR.Flow-Out.Ave.1Day.1Day.Best-NWK",
+    "gauge": "06887000",
+    "gaugeKm": 2.79,
+    "daysYear1": 365,
+    "daysYear2": 356,
+    "lagDays": 1,
+    "scorable": true,
+    "hitRate": 0.882,
+    "hitRateYear1": 0.9205,
+    "medianRatio": 0.986,
+    "constantHitRate": 0.236,
+    "within1pct": 0.1854,
+    "medianOperatorCfs": 1000.0,
+    "sameNumbers": false,
+    "pass": true
+   },
+   {
+    "lakeId": "Wappapello Lake|MO",
+    "series": "Wappapello Lk-St Francis.Flow-Out.Ave.~1Day.1Day.lakerep-rev",
+    "gauge": "07039500",
+    "gaugeKm": 1.37,
+    "daysYear1": 363,
+    "daysYear2": 351,
+    "lagDays": -1,
+    "scorable": true,
+    "hitRate": 0.8376,
+    "hitRateYear1": 0.9642,
+    "medianRatio": 1.153,
+    "constantHitRate": 0.1453,
+    "within1pct": 0.0228,
+    "medianOperatorCfs": 450.0,
+    "sameNumbers": false,
+    "pass": false
+   }
+  ]
+ },
+ "B": {
+  "gauges": 198,
+  "gaugesPassed": 178,
+  "lakes": 204,
+  "lakesPassed": 184,
+  "lakesPassedWithin5km": 126,
+  "lakesWithin5km": 138
+ },
+ "C": {
+  "series": 30,
+  "passed": 26,
+  "records": [
+   {
+    "lakeId": "Arkabutla Lake|MS",
+    "series": "Arkabutla Lake.Flow-Out.Inst.1Day.0.Manual",
+    "daysYear2": 359,
+    "share": 0.9836,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Bankhead|AL",
+    "series": "Bankhead.Flow-Out.Inst.1Hour.0.Raw-APCO",
+    "daysYear2": 357,
+    "share": 0.9781,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Branched Oak Lake|NE",
+    "series": "SC18.Flow-Out.Inst.1Hour.0.Best-NWO",
+    "daysYear2": 360,
+    "share": 0.9863,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Carlyle Lake|IL",
+    "series": "Carlyle Lk-Kaskaskia.Flow-Out.Ave.~1Day.1Day.lakerep-rev",
+    "daysYear2": 359,
+    "share": 0.9836,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Don Pedro|CA",
+    "series": "Don Pedro.Flow-Res Out.Inst.1Hour.0.Calc-manual",
+    "daysYear2": 360,
+    "share": 0.9863,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Enid Lake|MS",
+    "series": "Enid Lake.Flow-Out.Inst.1Day.0.Manual",
+    "daysYear2": 363,
+    "share": 0.9945,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Folsom|CA",
+    "series": "Folsom Lake.Flow-Res Out.Ave.1Hour.1Hour.Rev-CDEC-Combined",
+    "daysYear2": 351,
+    "share": 0.9616,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Fort Gibson Lake|OK",
+    "series": "FGIB.Flow-Res Out.Ave.1Hour.1Hour.Rev-Regi-Flowgroup",
+    "daysYear2": 365,
+    "share": 1.0,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Fort Peck Lake|MT",
+    "series": "FTPK.Flow-Out.Inst.1Hour.0.Best-MRBWM",
+    "daysYear2": 172,
+    "share": 0.4712,
+    "pass": false,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Grand Lake o' the Cherokees|OK",
+    "series": "PENS.Flow-Res Out.Ave.1Hour.1Hour.Rev-Regi-Flowgroup",
+    "daysYear2": 365,
+    "share": 1.0,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Grenada Lake|MS",
+    "series": "Grenada Lake.Flow-Out.Inst.1Day.0.Manual",
+    "daysYear2": 363,
+    "share": 0.9945,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Jordan|AL",
+    "series": "Jordan.Flow-Out.Inst.1Hour.0.Raw-APCO",
+    "daysYear2": 357,
+    "share": 0.9781,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Lake Buchanan|TX",
+    "series": "BUDT2.Flow-Out.Inst.1Hour.0.LCRA-Web-Rev",
+    "daysYear2": 360,
+    "share": 0.9863,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Lake Martin|AL",
+    "series": "Martin.Flow-Out.Inst.1Hour.0.Raw-APCO",
+    "daysYear2": 357,
+    "share": 0.9781,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Lake Oahe|ND",
+    "series": "OAHE.Flow-Out.Inst.1Hour.0.Best-MRBWM",
+    "daysYear2": 172,
+    "share": 0.4712,
+    "pass": false,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Lake Oahe|SD",
+    "series": "OAHE.Flow-Out.Inst.1Hour.0.Best-MRBWM",
+    "daysYear2": 172,
+    "share": 0.4712,
+    "pass": false,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Lake Sakakawea|ND",
+    "series": "GARR.Flow-Out.Inst.1Hour.0.Best-MRBWM",
+    "daysYear2": 172,
+    "share": 0.4712,
+    "pass": false,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Lake Shelbyville|IL",
+    "series": "Lk Shelbyville-Kaskaskia.Flow-Out.Ave.~1Day.1Day.lakerep-rev",
+    "daysYear2": 359,
+    "share": 0.9836,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Lay|AL",
+    "series": "Lay.Flow-Out.Inst.1Hour.0.Raw-APCO",
+    "daysYear2": 357,
+    "share": 0.9781,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Logan Martin|AL",
+    "series": "LoganMartin.Flow-Out.Inst.1Hour.0.Raw-APCO",
+    "daysYear2": 357,
+    "share": 0.9781,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Oroville|CA",
+    "series": "Oroville Dam.Flow-Res Out.Ave.1Hour.1Hour.Rev-CDEC-Combined",
+    "daysYear2": 352,
+    "share": 0.9644,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Ouachita (L. Ouachita)|AR",
+    "series": "Blakely.Flow-Out.Inst.1Day.0.Manual",
+    "daysYear2": 364,
+    "share": 0.9973,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Possum Kingdom Lake|TX",
+    "series": "PSMT2.Flow-Out.Inst.1Hour.0.Rev-SWF-REGI",
+    "daysYear2": 365,
+    "share": 1.0,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Rend Lake|IL",
+    "series": "Rend Lk-Big Muddy.Flow-Out.Ave.~1Day.1Day.lakerep-rev",
+    "daysYear2": 359,
+    "share": 0.9836,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Sardis Lake|MS",
+    "series": "Sardis Lake.Flow-Out.Inst.1Day.0.Manual",
+    "daysYear2": 363,
+    "share": 0.9945,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Seminole|GA",
+    "series": "JimWoodruff.Flow-Out.Inst.15Minutes.0.Raw-UR",
+    "daysYear2": 364,
+    "share": 0.9973,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Smith (Lewis Smith)|AL",
+    "series": "Smith.Flow-Out.Inst.1Hour.0.Raw-APCO",
+    "daysYear2": 357,
+    "share": 0.9781,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Tuttle Creek Lake|KS",
+    "series": "TUCR.Flow-Out.Ave.1Day.1Day.Best-NWK",
+    "daysYear2": 365,
+    "share": 1.0,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Wappapello Lake|MO",
+    "series": "Wappapello Lk-St Francis.Flow-Out.Ave.~1Day.1Day.lakerep-rev",
+    "daysYear2": 359,
+    "share": 0.9836,
+    "pass": true,
+    "notFetchedYears": []
+   },
+   {
+    "lakeId": "Weiss|AL",
+    "series": "Weiss.Flow-Out.Inst.1Hour.0.Raw-APCO",
+    "daysYear2": 356,
+    "share": 0.9753,
+    "pass": true,
+    "notFetchedYears": []
+   }
+  ]
+ },
+ "D": {
+  "usableNights": 32195,
+  "holds": 0.9138,
+  "jumps": 0.0696,
+  "gaugesWithJumpsOver10pct": 29
+ },
+ "gauges": {
+  "01043500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9881,
+   "jumps": 0.006,
+   "pass": true
+  },
+  "01095503": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01111500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.994,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01115500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9881,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01116000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.994,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01122000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01127000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9881
+   ],
+   "holds": 0.9162,
+   "jumps": 0.018,
+   "pass": true
+  },
+  "01129200": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9524,
+    0.9524
+   ],
+   "holds": 0.9938,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01175500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01185500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.8214,
+    1.0
+   ],
+   "holds": 0.9869,
+   "jumps": 0.0,
+   "pass": false
+  },
+  "01197145": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.994,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01203510": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9405,
+    0.9286
+   ],
+   "holds": 0.9873,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01205500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.4107,
+   "jumps": 0.5655,
+   "pass": true
+  },
+  "01315000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9881,
+   "jumps": 0.006,
+   "pass": true
+  },
+  "01325000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.4107,
+   "jumps": 0.5476,
+   "pass": true
+  },
+  "01387000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.8214,
+    0.9167
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": false
+  },
+  "01388500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9881,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01396800": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01408029": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9524,
+   "jumps": 0.0238,
+   "pass": true
+  },
+  "01410000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01432055": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9881,
+    0.9405
+   ],
+   "holds": 0.5062,
+   "jumps": 0.4321,
+   "pass": true
+  },
+  "01449800": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01455290": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9762,
+   "jumps": 0.006,
+   "pass": true
+  },
+  "01459500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9524,
+    0.9167
+   ],
+   "holds": 0.9682,
+   "jumps": 0.0127,
+   "pass": true
+  },
+  "01471000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.994,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01483700": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9643,
+   "jumps": 0.0119,
+   "pass": true
+  },
+  "01563200": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9881,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01574500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9167
+   ],
+   "holds": 0.9814,
+   "jumps": 0.0124,
+   "pass": true
+  },
+  "01581920": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01589000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9167,
+    0.9643
+   ],
+   "holds": 0.9684,
+   "jumps": 0.019,
+   "pass": true
+  },
+  "01591610": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01592500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01595800": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.994,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01597500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "01670400": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9583,
+   "jumps": 0.0476,
+   "pass": true
+  },
+  "02016500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9702,
+   "jumps": 0.0119,
+   "pass": true
+  },
+  "02041650": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9524,
+   "jumps": 0.0298,
+   "pass": true
+  },
+  "02072000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "02098206": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9167
+   ],
+   "holds": 0.9752,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "02130910": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9702,
+   "jumps": 0.0119,
+   "pass": true
+  },
+  "02138816": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9881,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "0214196125": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.4167,
+   "jumps": 0.5476,
+   "pass": true
+  },
+  "02145910": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.6845,
+   "jumps": 0.2738,
+   "pass": true
+  },
+  "02147801": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.7679,
+   "jumps": 0.1964,
+   "pass": true
+  },
+  "02161000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9226,
+   "jumps": 0.0476,
+   "pass": true
+  },
+  "02166501": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9048,
+   "jumps": 0.0298,
+   "pass": true
+  },
+  "02168504": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "02171500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9762
+   ],
+   "holds": 0.9759,
+   "jumps": 0.006,
+   "pass": true
+  },
+  "02172002": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.0417,
+   "jumps": 0.9643,
+   "pass": true
+  },
+  "02181350": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9405,
+   "jumps": 0.0536,
+   "pass": true
+  },
+  "02223000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.8452,
+   "jumps": 0.1488,
+   "pass": true
+  },
+  "02334430": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.625,
+   "jumps": 0.3631,
+   "pass": true
+  },
+  "02339500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.2857,
+   "jumps": 0.6548,
+   "pass": true
+  },
+  "023432415": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.2619,
+   "jumps": 0.75,
+   "pass": true
+  },
+  "02350512": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.8095,
+   "jumps": 0.1488,
+   "pass": true
+  },
+  "02358000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "02382500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9524,
+   "jumps": 0.0298,
+   "pass": true
+  },
+  "02394000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.6131,
+   "jumps": 0.3869,
+   "pass": true
+  },
+  "02411590": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.8095,
+   "jumps": 0.0774,
+   "pass": true
+  },
+  "02430005": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9881,
+    1.0
+   ],
+   "holds": 0.5329,
+   "jumps": 0.4671,
+   "pass": true
+  },
+  "02485735": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.0,
+    0.25
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": false
+  },
+  "03012550": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "03042280": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9167,
+    0.9167
+   ],
+   "holds": 0.9935,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "03056000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.994,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "03058000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9762,
+   "jumps": 0.006,
+   "pass": true
+  },
+  "03072655": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9762
+   ],
+   "holds": 0.7952,
+   "jumps": 0.0663,
+   "pass": true
+  },
+  "03076100": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9643,
+    0.9286
+   ],
+   "holds": 0.761,
+   "jumps": 0.1761,
+   "pass": true
+  },
+  "03077500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9881
+   ],
+   "holds": 0.994,
+   "jumps": 0.012,
+   "pass": true
+  },
+  "03090500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9881,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "03091500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "03095500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "03101500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.994,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "03103500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "03106300": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9881,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "03128500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9286,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "03141500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "03145000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9405
+   ],
+   "holds": 0.9816,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "03151600": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9286,
+   "jumps": 0.0417,
+   "pass": true
+  },
+  "03171000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.7202,
+   "jumps": 0.0536,
+   "pass": true
+  },
+  "03184500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9762,
+   "jumps": 0.0179,
+   "pass": true
+  },
+  "03207020": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9524,
+   "jumps": 0.006,
+   "pass": true
+  },
+  "03228500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "03228805": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "03276500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9821,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "03286200": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.7976,
+    0.8929
+   ],
+   "holds": 0.9437,
+   "jumps": 0.0563,
+   "pass": false
+  },
+  "03325000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9286
+   ],
+   "holds": 0.963,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "03327500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9524,
+    0.9048
+   ],
+   "holds": 0.9423,
+   "jumps": 0.0064,
+   "pass": true
+  },
+  "03332555": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9583,
+   "jumps": 0.0119,
+   "pass": true
+  },
+  "03332605": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9167,
+   "jumps": 0.0238,
+   "pass": true
+  },
+  "03351710": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9643
+   ],
+   "holds": 0.9939,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "03353451": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.5833,
+    0.7024
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": false
+  },
+  "03360000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9167
+   ],
+   "holds": 0.9689,
+   "jumps": 0.0186,
+   "pass": true
+  },
+  "03424860": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.4881,
+   "jumps": 0.3929,
+   "pass": true
+  },
+  "03430200": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.3929,
+   "jumps": 0.5298,
+   "pass": true
+  },
+  "05058000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9762,
+    0.9762
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "05116000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.6071,
+    0.75
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": false
+  },
+  "05356000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9167,
+    0.9167
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "05405000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.7976,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": false
+  },
+  "05453520": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9643
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "05481650": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.994,
+   "jumps": 0.006,
+   "pass": true
+  },
+  "05488110": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9524,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "05507800": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.756,
+   "jumps": 0.2024,
+   "pass": true
+  },
+  "05576000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9405,
+    1.0
+   ],
+   "holds": 0.9755,
+   "jumps": 0.0061,
+   "pass": true
+  },
+  "05576250": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9048,
+    0.8571
+   ],
+   "holds": 0.9459,
+   "jumps": 0.027,
+   "pass": false
+  },
+  "05578500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.8452,
+    0.8571
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": false
+  },
+  "05592000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "05593000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "05595952": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "06038500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9643
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "06066500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "06101500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "06401500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.2976,
+    0.5
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": false
+  },
+  "06407500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.7619,
+    0.6786
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": false
+  },
+  "06411500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "06470000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.75,
+    0.6667
+   ],
+   "holds": 0.9832,
+   "jumps": 0.0,
+   "pass": false
+  },
+  "06710247": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "06713000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "06752280": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9702,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "06803486": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.8333,
+    1.0
+   ],
+   "holds": 0.974,
+   "jumps": 0.0195,
+   "pass": false
+  },
+  "06821190": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9881,
+   "jumps": 0.006,
+   "pass": true
+  },
+  "06857100": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9524,
+    1.0
+   ],
+   "holds": 0.9939,
+   "jumps": 0.0061,
+   "pass": true
+  },
+  "06865500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9643,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "06868200": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9286
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "06875900": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9881,
+    0.9881
+   ],
+   "holds": 0.994,
+   "jumps": 0.006,
+   "pass": true
+  },
+  "06887000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9167
+   ],
+   "holds": 0.9938,
+   "jumps": 0.0062,
+   "pass": true
+  },
+  "06890900": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9167,
+    0.5833
+   ],
+   "holds": 0.9603,
+   "jumps": 0.0,
+   "pass": false
+  },
+  "06891500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9167,
+    0.9881
+   ],
+   "holds": 0.9812,
+   "jumps": 0.0063,
+   "pass": true
+  },
+  "06893820": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9821,
+   "jumps": 0.006,
+   "pass": true
+  },
+  "06911000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9881
+   ],
+   "holds": 0.976,
+   "jumps": 0.024,
+   "pass": true
+  },
+  "06912500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9881
+   ],
+   "holds": 0.988,
+   "jumps": 0.012,
+   "pass": true
+  },
+  "06919020": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.6012,
+   "jumps": 0.3512,
+   "pass": true
+  },
+  "06921350": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.994,
+   "jumps": 0.006,
+   "pass": true
+  },
+  "06926000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9881
+   ],
+   "holds": 0.7964,
+   "jumps": 0.1856,
+   "pass": true
+  },
+  "07039500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9881
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "07062500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "07099970": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9881,
+   "jumps": 0.006,
+   "pass": true
+  },
+  "07130500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "07177500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9821,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "07179795": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9167,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "07182510": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9881
+   ],
+   "holds": 0.994,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "07190500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.3095,
+   "jumps": 0.7083,
+   "pass": true
+  },
+  "07191500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.3274,
+   "jumps": 0.5595,
+   "pass": true
+  },
+  "07194500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.506,
+   "jumps": 0.4762,
+   "pass": true
+  },
+  "07198000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.625,
+   "jumps": 0.369,
+   "pass": true
+  },
+  "07206000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "07227000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9167,
+    0.9405
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "07245000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.3988,
+   "jumps": 0.619,
+   "pass": true
+  },
+  "07285500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9524,
+   "jumps": 0.0357,
+   "pass": true
+  },
+  "07331600": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.6667,
+    1.0
+   ],
+   "holds": 0.5571,
+   "jumps": 0.4429,
+   "pass": false
+  },
+  "07335790": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9762,
+   "jumps": 0.0119,
+   "pass": true
+  },
+  "07339000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.5536,
+   "jumps": 0.25,
+   "pass": true
+  },
+  "07359002": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.6012,
+   "jumps": 0.375,
+   "pass": true
+  },
+  "08017410": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "08019000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.994,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "08025360": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9881
+   ],
+   "holds": 0.8982,
+   "jumps": 0.0898,
+   "pass": true
+  },
+  "08066250": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.994,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "08088610": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "08167800": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.994,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "08285500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "08287000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "08317400": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9881
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "08361000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "08382830": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.7143,
+    0.8452
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": false
+  },
+  "08384500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "09015000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9643,
+   "jumps": 0.0179,
+   "pass": true
+  },
+  "09019000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "09050700": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "09080400": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "09211200": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "09234500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.3512,
+   "jumps": 0.2798,
+   "pass": true
+  },
+  "09355500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9762
+   ],
+   "holds": 0.994,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "09426000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.6667
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": false
+  },
+  "09469500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.9048,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "09502000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.994,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "09510000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "10140100": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "10155200": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.994,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "10297010": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "10312150": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "11289650": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9881,
+   "jumps": 0.006,
+   "pass": true
+  },
+  "11446500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "11454000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "11525500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "12058790": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "12178000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.8512,
+   "jumps": 0.0119,
+   "pass": true
+  },
+  "12301933": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.7738,
+    1.0
+   ],
+   "holds": 0.9933,
+   "jumps": 0.0067,
+   "pass": false
+  },
+  "12325500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    0.5833,
+    0.5833
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": false
+  },
+  "12362500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "13077000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "13174500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.8333
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": false
+  },
+  "13183000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "13190500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9881,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "13341050": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "14092500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "14169000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    0.9286
+   ],
+   "holds": 0.9877,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "14181500": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "14208700": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 1.0,
+   "jumps": 0.0,
+   "pass": true
+  },
+  "14238000": {
+   "nights": [
+    84,
+    84
+   ],
+   "usable": [
+    1.0,
+    1.0
+   ],
+   "holds": 0.9881,
+   "jumps": 0.0,
+   "pass": true
+  }
+ }
+}

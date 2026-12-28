@@ -1,5 +1,7 @@
 # Weather Brain (`brainId: weather`)
 
+> **RETIRED 2026-12-28.** Michael decided in chat to drop this Brain (recommendation: Sector_Ops #51 comment 8127137454). It never ran in production. Nothing schedules it or uses its output. The package stays as an archive with its tests; deleting it is a separate decision. Record: `docs/cortex/sessions/2026-12-28-retire-weather-moon.md`. The text below is history.
+
 **What it is.** The Weather Brain answers, per lake for every directory lake: *what is the weather doing here, and is it changing?* It
 reads the National Weather Service only: station observations (ASOS/AWOS, the 3 nearest stations NWS lists for the lake's grid cell) and the
 NWS forecast grid. It publishes the four app tiles (Sky, Barometric Pressure with its 3 h trend, Air Temperature, Humidity) with the exact
