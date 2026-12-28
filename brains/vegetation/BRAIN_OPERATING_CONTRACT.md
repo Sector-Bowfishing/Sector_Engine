@@ -44,7 +44,7 @@ Lake ids and geometry from the Lake Registry; the manifest and agency files are 
 `NOT_VALIDATED`. The shipped observer failed lake-level gates on held-out lakes; the A4 TEST set is consumed.
 
 ## 14. PUBLISHING
-The runtime verifies the knowledge release on load: missing or tampered → refuse (exit 2). Not APPROVED → **abstain**: `--plan` reports `BLOCKED_AWAITING_APPROVED_RELEASE`; `--dry-run` needs `--allow-unapproved-release` and only writes a local file.
+The runtime verifies the knowledge release on load: missing or tampered → refuse (exit 2). Not APPROVED → **abstain**: `--plan` reports `BLOCKED_AWAITING_APPROVED_RELEASE`; `--dry-run` needs `--allow-unapproved-release` and only writes a local file. `--dry-run --scene-input DIR` (off by default) also reads local, hash-checked satellite looks and reports each lake as plants away from shore or UNKNOWN, never as "no plants"; a bad input refuses (exit 2).
 
 ## 15. PATH OWNERSHIP
 Enforced by the platform ownership table and the Publisher registration `vegetation_specs`.
