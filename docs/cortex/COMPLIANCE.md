@@ -247,6 +247,7 @@ Rows evaluated for `biological-state` only; no score, rubric or validation statu
 
 ### 2026-12-27, Sector Intelligence fresh inputs and replay ([session](sessions/2026-12-27-sector-intelligence-readiness.md))
 Rows evaluated for `sector-intelligence` only; no score, rubric or validation status changed:
-- Honest absence: PASS. A stale, unavailable or unjudged input is never stated as a fact; fewer than 3 fresh inputs abstains (tests, and SI-NOW-3b: 0 misses in 159,438 checks).
+- Honest absence: PASS. A stale, unavailable or unjudged input is never stated as a fact; fewer than 3 fresh inputs abstains (tests, and SI-NOW-3b: 0 misses).
+- Charter `abstainWhen`: PARTIAL. "Any required input stale" is not implemented (charter says required, `brain.json` says optional, INT-CON-001); owner decision.
 - RS-18 (pre-registration before scoring): PASS with a caveat. Registered on Sector_Ops #51 before scoring, on history already seen; run 1 failed and the amendment was registered before the rerun.
 - Kit V1: PASS; source digests re-recorded.

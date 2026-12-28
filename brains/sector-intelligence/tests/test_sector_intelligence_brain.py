@@ -160,6 +160,13 @@ class LakeInputs(unittest.TestCase):
         self.assertEqual(self.lake_slot(old, run_age_h=None)["status"], "STALE")
         self.assertEqual(self.lake_slot(old, run_age_h=-2.0)["status"], "STALE")                  # a run stamped in the future
 
+    def test_a_lake_slot_with_no_state_is_not_fresh(self):
+        """LakeBrainRunner writes stateType NONE, stale false when a lake has no state; a row may also hold a readiness and no slot (review of #396)."""
+        self.assertEqual(self.lake_slot({"stale": False, "stateType": "NONE", "lastUpdatedAt": bp.iso(NOW)})["status"], "STALE")
+        self.assertEqual(self.lake_slot({"stale": False, "lastUpdatedAt": bp.iso(NOW)})["status"], "STALE")
+        deps = {b: {"slot": s, "staleAfterHours": 6, "ageHours": 1.0} for b, s in zip(sib.DEPENDENCY_ORDER, ("lake", "waterTemp", "waterClarity", "wind", "biology"))}
+        self.assertEqual(sib.lake_inputs({"readiness": {"lake": "BETA"}}, deps, NOW)["lake"]["status"], "STALE")
+
     def test_an_unavailable_reading_is_never_fresh_in_either_case(self):
         """SI-NOW-3: Water Temp writes `unavailable` in lower case; two lakes without a reading were labelled fresh (2026-12-27)."""
         deps = {b: {"slot": s, "staleAfterHours": 6, "ageHours": 1.0} for b, s in zip(sib.DEPENDENCY_ORDER, ("lake", "waterTemp", "waterClarity", "wind", "biology"))}

@@ -16,8 +16,9 @@ Engine Conditions Score, which does not read this evaluation. Pilot lakes only, 
 (default off) adds the lakes with enough fresh inputs.
 
 A fact is stated only from an input that is usable NOW (`_usable`); with fewer than MIN_FRESH_INPUTS fresh inputs
-the evaluation abstains: it still publishes every input with its status, and states no fact (research/CHARTER.json
-outputDefinition.abstainWhen).
+the evaluation abstains: it still publishes every input with its status, and states no fact. That is one of the two
+abstainWhen conditions in research/CHARTER.json. The other, "any required input stale", is NOT implemented: the charter
+lists every input as required while brain.json declares them optional, and which one holds is an owner decision.
 """
 from __future__ import annotations
 

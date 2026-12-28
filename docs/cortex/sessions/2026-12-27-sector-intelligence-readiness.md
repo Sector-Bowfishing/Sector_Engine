@@ -6,12 +6,14 @@ Standards: Rehtac Cortex 3.2.0 @ 12f9635 (clean), pack sector/engine
 
 **Changed.**
 - `lake_inputs`: Lake is judged by its stale flag, an available reading and the age of the Lake Brain's last run (platform `AGE_EXEMPT_SLOTS`). No threshold, no reading (either letter case) or a future stamp is not fresh.
-- `evaluate`: facts and `inputsUsed` come only from usable inputs; below 3 fresh inputs it abstains (`CHARTER.json` abstainWhen).
+- `evaluate`: facts and `inputsUsed` come only from usable inputs; below 3 fresh inputs it abstains. This is one of two `CHARTER.json` abstainWhen conditions; "any required input stale" is not implemented and needs an owner decision.
 - `SI_EVAL_SCOPE=ready`, default off, evaluates other lakes with 3 fresh inputs. Not enabled anywhere.
 
 **Evidence.** SI-NOW-3 FAILED (14 misses in 159,438), then the amended SI-NOW-3b passed (0 misses). See `docs/brains/SI_NOW_3_RESULT.md`. Registered on Sector_Ops #51 before scoring (comments 8135280152 and 8135308086).
 
 **Not changed.** Score, rubric, validation status, contract shape, `catalog.json`, any live setting. Not deployed. Readiness stays 3 of 5 boxes (box 3 and box 6 open).
+
+**Before `SI_EVAL_SCOPE=ready` is ever enabled.** A lake that drops out keeps its old evaluation, readiness and snapshot copy (`build_updates` never clears them); more evaluated lakes feed the readiness score; the publication contract says pilots only. `EVAL_VERSION` and `BRAIN_VERSION` were not raised.
 
 **Seen, not fixed here.** Lake Brain published readings stamped ahead of its own run (Bowman-Haley ND, 2026-11-30: reading 23:00Z in a state generated 17:51Z; Laurel River KY, 2026-12-02: 06:00Z against 03:52Z). For the Lake session.
 

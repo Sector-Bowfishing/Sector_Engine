@@ -132,7 +132,7 @@ class EvaluationTests(unittest.TestCase):
             ev.eval_scope({"SI_EVAL_SCOPE": "all"})
 
     def test_ready_candidates_need_two_fresh_condition_inputs_and_skip_pilots(self):
-        two = {"slots": {"lake": {"stale": False, "lastUpdatedAt": "2026-01-01T00:00:00Z"}, "waterTemp": {"stale": False, "lastUpdatedAt": GEN}}}
+        two = {"slots": {"lake": {"stale": False, "stateType": "OBSERVED", "lastUpdatedAt": "2026-01-01T00:00:00Z"}, "waterTemp": {"stale": False, "lastUpdatedAt": GEN}}}
         one = {"slots": {"lake": two["slots"]["lake"]}}
         fleet = {"Alpha_Lake_AL": two, "Beta_Reservoir_TN": one, "Guntersville_AL": two}
         got = ev.ready_candidates(["Alpha Lake|AL", "Beta Reservoir|TN", "Guntersville|AL"], fleet, self.deps, NOW)
