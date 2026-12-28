@@ -52,4 +52,9 @@ No rule, score, rubric, band, weight, validation status or published value chang
 - **Private candidate list:** 39 lakes, 94 rows, 17 states, status `CANDIDATE`. In a dry run the tile planner publishes nothing from it, and 39 copies if it were approved and the switch were on. Closeout: `fish-brain/closeouts/2026-12-28-fish-presence-lists-2-3.md`.
 - **Review round 1 of PR 400** (text corrections needed; addressed): one grass carp row dropped, because the agency only calculated how many fish remained from 2006-2008 stockings. One other grass carp row rests on stocking alone (2014), which the rule allows. 14 rows from LIST-1 rest on two different sources, some of them not surveys; LIST-1's source documents were not saved. `CONFIRMED` is now defined to cover these. The scorer now refuses one file for both readers, long quotes, changed survey files and a skip reason its list does not have; both results are unchanged.
 - **Limits:** the agreement shows that surveys were read correctly, not that they were right; both readers are the same kind of AI model.
-- **Needs Michael:** approving the list, and everything in the design's "Turning it on".
+- **PR 400** merged as `d9686259` after a clean independent re-review and seven green checks. Not deployed.
+- **Approval (Michael, chat, 2026-12-27):** "Yes, approve it / I mark all 94 entries approved; the tile stays off and unconnected". It covers the list only.
+- **Approved private list:** the same 94 rows on 39 lakes, status `APPROVED`, version `approved-2026-12-28.1`. Dry run: 0 copies with the switch off; 0 with it on while Fish is below `BETA`; 39 with it on and Fish at `BETA`. Closeout: `fish-brain/closeouts/2026-12-28-fish-presence-list-approved.md`.
+- **Still needs Michael:** everything else in the design's "Turning it on".
+- **Status record (2026-12-28, at Michael's request):** `docs/brains/fish/STATUS_RECORD_2026-12-28.md`. Fish is at 20%; only box 1 is ticked.
+- **Reviews of PR 401:** the first commit (approval record) was clean. The status record was not: it left out that P1 and P2 of the draft bar are also unmet. Corrected here and on Sector_Ops #51.
