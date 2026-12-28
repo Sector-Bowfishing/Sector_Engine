@@ -13,7 +13,7 @@ Standards: Rehtac Cortex 3.2.0 @ 12f9635 (clean), pack sector/engine
 
 **Not changed.** Score, rubric, validation status, contract shape, `catalog.json`, any live setting. Not deployed. Readiness stays 3 of 5 boxes (box 3 and box 6 open).
 
-**Before `SI_EVAL_SCOPE=ready` is ever enabled.** A lake that drops out keeps its old evaluation, readiness and snapshot copy (`build_updates` never clears them); more evaluated lakes feed the readiness score; the publication contract says pilots only. `EVAL_VERSION` and `BRAIN_VERSION` were not raised.
+**Before `SI_EVAL_SCOPE=ready` is ever enabled.** A lake that drops out keeps its old snapshot copy, readiness and model version (`build_updates` never clears them; the lake state itself is overwritten); more evaluated lakes feed the readiness score; the publication contract says pilots only. `EVAL_VERSION` and `BRAIN_VERSION` were not raised.
 
 **Seen, not fixed here.** Lake Brain published readings stamped ahead of its own run (Bowman-Haley ND, 2026-11-30: reading 23:00Z in a state generated 17:51Z; Laurel River KY, 2026-12-02: 06:00Z against 03:52Z). For the Lake session.
 
