@@ -4,6 +4,8 @@ Same record as [Sector_Ops #51 comment 8159842725](https://github.com/Sector-Bow
 
 Standards: Rehtac Cortex 3.2.0 @ 12f9635, pack sector/engine. Research record from Claude; the owner approvals are separate comments, linked in section 4. Session started 2026-12-27 12:07 CT; this record covers up to 2026-12-28 12:16 CT.
 
+**Corrected after independent review:** the first version of box 6 and question 3 didn't say that P1 and P2 of the draft bar are also unmet.
+
 ## 1. Readiness now: Fish, 20% (1 of 5 boxes)
 
 | Box | State | Evidence |
@@ -39,7 +41,7 @@ LIST-3 was written after LIST-2 fell short, to add lakes, and has no lake minimu
 | Fish's region label against the Engine's, pilot lakes | The labels differ (`south` and `lowerMid`); all 1,140 answers compared are the same. Not changed | [note](https://github.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-8127457634) |
 | The Engine's own spawn table (what phones use) on list 1 | Contains 29 of 29 northern carp dates and 27 of 37 silver carp dates. The silver carp come from one river site, so this is a lead, not a verdict | [result](https://github.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-8127098043) |
 | Tile dry run on the approved list, nothing published | Switch off: 0 lakes. On, Fish below BETA: 0. On, Fish at BETA: 39 | [PR 401](https://github.com/Sector-Bowfishing/Sector_Engine/pull/401) |
-| Independent reviews | Final review clean on PRs 391, 395, 400 and the first commit of 401. Earlier rounds found real problems, all fixed | the PRs |
+| Independent reviews | Final review clean on PRs 391, 395, 400 and the first commit of 401. Earlier rounds found real problems, all fixed | [session record](https://github.com/Sector-Bowfishing/Sector_Engine/blob/main/docs/cortex/sessions/2026-12-27-fish-readiness.md) |
 | `test_owner_redeploy.py` on this Mac | **6 tests fail** because of this Mac's `tee`; unrelated to Fish | [session record](https://github.com/Sector-Bowfishing/Sector_Engine/blob/main/docs/cortex/sessions/2026-12-27-fish-readiness.md) |
 
 **Limits**
@@ -66,7 +68,7 @@ LIST-3 was written after LIST-2 fell short, to add lakes, and has no lake minimu
 |---|---|
 | Box 2 | A decision: a hidden Fish run writes its internal state to Firebase, and Brains that aren't ready may not write there |
 | Boxes 3 and 4 | Decisions: connecting the tile, the public `fish` key, Fish at BETA, database read access and both switches |
-| Box 6 | A decision: no bar is adopted. Two parts of the draft (P3 fishing rules, P4 Engine against Fish) haven't been measured |
+| Box 6 | A decision: no bar is adopted. Fish doesn't meet the draft either: P1 (fish in the lake) and P2 (spawn dates) were tested without enough data for a pass, P3 (fishing rules) and P4 (Engine against Fish) are unmeasured, and P6 (box 2) fails |
 | Spawn dates | Data: 30 sources refuse automated reading, so a person would have to read them |
 | "What the fish are doing tonight" | Depth failed its satellite check ([result](https://github.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-8127397017)) and Vegetation isn't validated ([result](https://github.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-8136594964)) |
 
@@ -91,7 +93,7 @@ These happen only while this session is running. Dates are targets.
 
 1. **May Fish run hidden in the live system, writing only its internal state to Firebase?** Recommend **yes**. Box 2 can't be ticked without it, and users would see nothing.
 2. **May I connect the lake-fish tile and add the `fish` key to the public conditions contract, with both switches off?** Recommend **yes**. Boxes 3 and 4 can't move without it. Turning it on would be a separate question.
-3. **Do you adopt PB-FISH-1 as Fish's bar?** Recommend **yes**. Adopting it isn't passing it: P3 and P4 are unmeasured, and box 2 has to pass too.
+3. **Do you adopt PB-FISH-1 as Fish's bar?** Recommend **yes**. Adopting it isn't passing it, and Fish doesn't pass it today: P1 and P2 had too little data, P3 and P4 are unmeasured, and P6 (box 2) fails. For P2, a species without enough records would show no spawn window.
 4. **May I remove the spare working copy left from PR 395?** Recommend **yes**. It is clean and already on main.
 
 **Dec 31:** on today's evidence Fish won't be on phones by then without yeses to 1–3, the switch-on approvals after them, and an app screen that hasn't been built.

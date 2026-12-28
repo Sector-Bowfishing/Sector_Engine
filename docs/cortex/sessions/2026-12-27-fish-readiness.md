@@ -57,3 +57,4 @@ No rule, score, rubric, band, weight, validation status or published value chang
 - **Approved private list:** the same 94 rows on 39 lakes, status `APPROVED`, version `approved-2026-12-28.1`. Dry run: 0 copies with the switch off; 0 with it on while Fish is below `BETA`; 39 with it on and Fish at `BETA`. Closeout: `fish-brain/closeouts/2026-12-28-fish-presence-list-approved.md`.
 - **Still needs Michael:** everything else in the design's "Turning it on".
 - **Status record (2026-12-28, at Michael's request):** `docs/brains/fish/STATUS_RECORD_2026-12-28.md`. Fish is at 20%; only box 1 is ticked.
+- **Reviews of PR 401:** the first commit (approval record) was clean. The status record was not: it left out that P1 and P2 of the draft bar are also unmet. Corrected here and on Sector_Ops #51.
