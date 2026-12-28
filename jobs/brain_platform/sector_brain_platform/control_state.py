@@ -120,6 +120,13 @@ def merge_decisions(prev_latest: dict, prev_recent: dict, decisions: list[dict],
     return latest, {x["decisionId"]: x for x in items[:limit]}
 
 
+def current_verdicts(manifest: dict, latest: dict | None) -> dict:
+    """The stored latestDecisions this manifest can still re-evaluate. A Brain that no longer declares any dependency never gets another
+    DEPENDENCY_CHANGED verdict, so its last one (say WAITING: "already running") would read as a current blocker for ever."""
+    return {k: d for k, d in (latest or {}).items() if d.get("trigger") != "DEPENDENCY_CHANGED"
+            or (manifest["brains"].get(d.get("brainId")) or {}).get("dependencies")}
+
+
 def runner_view(lease: dict | None, now: dt.datetime) -> dict | None:
     """Who runs this Brain's cycles (the runner lease, exports/runners/leases/{id}.json), display only. None = no lease (the cloud jobs)."""
     if not isinstance(lease, dict) or not lease.get("holder"):
@@ -151,7 +158,7 @@ def build_control_state(manifest: dict, mode: str, now: dt.datetime, *, registri
     # its earlySignature, and the newest EXECUTION_LEDGER_MAX records span less than a UTC day (at most maxPerDay x 2 extra records)
     execs = ordered[:O.EXECUTION_LEDGER_MAX] + [e for e in ordered[O.EXECUTION_LEDGER_MAX:] if e.get("earlySignature")
                                                 and (parse_time(e.get("startedAt") or "") or now - dt.timedelta(days=2)) > now - dt.timedelta(hours=24)]
-    latest, recent = merge_decisions(prev.get("latestDecisions"), prev.get("decisions"), evaluation["decisions"])
+    latest, recent = merge_decisions(current_verdicts(manifest, prev.get("latestDecisions")), prev.get("decisions"), evaluation["decisions"])
     jobs_out, scheds = build_jobs(manifest, jobs, execs, scheduler_states)
     changes = evaluation["changes"]
     day = f"{now:%Y-%m-%d}"
