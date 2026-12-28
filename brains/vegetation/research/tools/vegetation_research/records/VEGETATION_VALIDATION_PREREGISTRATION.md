@@ -135,7 +135,9 @@ No gate threshold, TEST set or validation state changes. A large lake whose real
 | R2 0.15 | 0.50 % | Keystone 1.1 % | 0.79 | 91.4 % |
 | **R2 0.20** | **1.57 %** | **Keystone 3.8 %** | **0.79** | **97.9 %** |
 
-Limits, stated now: Keystone alone still exceeds 2 % at t = 0.20, AUC stays just under the 0.80 gate, only 5 POS lakes had ≥ 30 plant cells, and most lakes had fewer than 3 accepted looks, so persistence was often not in play. On Keystone, 62 of 2,600 flagged cells read as water in the cold season, which supports the "above the waterline" explanation.
+Limits, stated now: Keystone alone still exceeds 2 % at t = 0.20, AUC stays just under the 0.80 gate, only 5 POS lakes had ≥ 30 plant cells, and most lakes had fewer than 3 accepted looks, so persistence was often not in play. On Keystone, 62 of 2,600 flagged cells read as water in the cold season, which is consistent with plants or ground above the waterline, but **not established**: the same check reads 0 of 248 flagged cells as cold-season water at Box Butte NE, a lake with surveyed plants, and no water-level or elevation data was used.
+This stage scores all interior cells (Keystone baseline 8.7 %); gate (d) uses the 0–90 m belt (11.3 % earlier), so gate (d) itself was not rescored.
+*Selection deviations, none of which saw a plant result:* the fetch stopped a lake's season after 14 tried dates or when scene cloud passed 80 %, which cut some searches short (Box Butte and Habeeb kept 2 of 4 cold looks), and scenes with a missing file were skipped.
 One scoring defect was fixed after a first run that produced no result at all (scene dates were parsed from the folder name, so every look was out of window). No rule changed.
 
 ### A8 — 2026-12-27 (before any file of this truth was opened) — single-use backtest of R0 and R2 (t = 0.20) on the Sacramento–San Joaquin Delta
@@ -156,10 +158,15 @@ One scoring defect was fixed after a first run that produced no result at all (s
 | R0 (v0.3) | 0.997 | 0.998 | 0.998 | 0.08 % | 0.991 | PASS | PASS | PASS | NOT_TESTABLE |
 | **R2 (0.20), the candidate** | 0.997 | 0.924 | 0.865 | 0.08 % | 0.912 | PASS | PASS | PASS | NOT_TESTABLE |
 
+Every PASS is on connected units of one system, not on independent lakes.
+
 **This is weaker than the table looks. Read with it:**
 * **Trees are flagged as aquatic plants.** The protocol set riparian cells aside. A post-hoc count (gates nothing) shows R0 flagged 10,835 of 10,866 readable riparian-dominated cells and R2 still flagged 10,205. Counting riparian, dry vegetation and soil as errors, precision is about 0.64 (R0) and 0.65 (R2), under the 0.80 gate. The pre-declared strict figure, where every non-positive cell is an error, is 0.48 for both.
+* **One unit decides the pooled figures.** unit01 (199.7 km²) holds 93.8 % of the positive cells and 92.7 % of the strict-water cells. The other six units that count for gate (a) have 32 to 472 positives; unit08 has only 9 strict-water cells.
+* **Mixed cells are flagged too.** 4,250 of 26,703 set-aside cells that are mostly water (16 %) were flagged by R2.
 * **R2 did not help here.** It left the FPR unchanged, removed 6 % of the riparian cells, and lost 7 points of recall (13 on floating plants). Its benefit is shown only on the A7 development lakes. It is not promoted and stays unwired.
-* About 85 % of the positive cells are emergent marsh, the easier class. 19 % of submerged-dominated cells were flagged in 2019.
+* About 85 % of the positive cells are emergent marsh, the easier class. Submerged-dominated cells flagged: 14.7 % pooled (19.3 % in 2019, 9.4 % in 2020). Shore-distance-matched FPR: 0.17 %, twice the unmatched rate.
+* unit03 (5.12 km², third largest) was known to be unreadable before the seal: a rehearsal ran the observer on the real images with a made-up plant map. No plant class had been read and no rule changed.
 * One connected tidal system in one region, and the truth is itself a classification. The 2019 file is named `201911` although its metadata states 23–28 September.
 
 **What stands:** in this system the observer separates surface plants, including floating ones, from open water. **What does not:** it cannot tell water plants from trees and other land plants inside a lake outline. No threshold, runtime default or validation state changes; Vegetation stays `NOT_VALIDATED`/`RESEARCH`.

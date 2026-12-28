@@ -2,7 +2,7 @@
 
 Standards: Rehtac Cortex 3.2.0 @ 12f9635 (clean), pack sector/engine
 
-Branch `cortex/vegetation-readiness-2026-12-27` from `e69f6ae0`. No runtime code, gate, score, rubric or validation status changed. No Firebase data read. Public imagery and one public plant map were downloaded (about 3.9 GB) after Michael approved up to 20 GB in chat.
+Branch `cortex/vegetation-readiness-2026-12-27` from `e69f6ae0`. No runtime behaviour, gate, score, rubric or validation status changed. One unused module was added. No Firebase data read. Public imagery and one public plant map were downloaded (about 3.9 GB) after Michael approved up to 20 GB in chat.
 
 ## Readiness boxes (box 5 not counted)
 | Box | State | Blocked by |
@@ -17,17 +17,17 @@ Branch `cortex/vegetation-readiness-2026-12-27` from `e69f6ae0`. No runtime code
 1. **0 lakes is a missing input, not a detection result.** `runtime/run.py` calls `publish` without `observations`. Offline `--dry-run --allow-unapproved-release`: 51 evaluated, 0 observed; reasons are NO_GEOMETRY, TOO_NARROW and NO_SCENE. The 2026-10-14 shadow run, which was given shared lake-surface passes, reported 275 PRESENT / 117 NOT_OBSERVED / 155 UNKNOWN of 547 lakes. Those statuses are unvalidated.
 2. **Gates (a) and (e) were NOT_TESTABLE.** The held-out Snohomish lakes have 0 interior positive cells. Fresh co-located truth is needed.
 3. **Gate (c) compares different places.** NLA stations are shoreline plots; the observer score uses interior cells. This was declared in amendment A4 before the test.
-4. **Gate (d) failed on Keystone OK, and the flagged cells are fixed in place.** Exploratory check on saved 2017 to 2019 cells (already-consumed lakes, belt 30 to 90 m, scenes with at least 25 % of the belt known): median single-scene plant share 11.8 %; share of cells flagged in at least half of 3 or more looks 13.4 %. A bloom or one bad scene would not repeat like this, and repeat-look voting does not fix it. **Later the same day (A7):** only 62 of its 2,600 flagged cells read as water in the cold season, which points to plants on ground above the waterline.
+4. **Gate (d) failed on Keystone OK, and the flagged cells are fixed in place.** Exploratory check on saved 2017 to 2019 cells (already-consumed lakes, belt 30 to 90 m, scenes with at least 25 % of the belt known): median single-scene plant share 11.8 %; share of cells flagged in at least half of 3 or more looks 13.4 %. A bloom or one bad scene would not repeat like this, and repeat-look voting does not fix it. **Later the same day (A7):** only 62 of its 2,600 flagged cells read as water in the cold season. This is consistent with plants or ground above the waterline, but **not established**: the same check reads 0 of 248 flagged cells as cold-season water at Box Butte NE, a lake with surveyed plants, and no water-level or elevation data was used.
 
 The 25 m outline tolerance was not isolated as a cause. Shore cells are already excluded, and an earlier report found Keystone's false share equal at 30 to 60 m and 60 to 90 m.
 
-5. **A wet-canopy rule fixes it on the used lakes (A7).** Refusing plant cells with B11 above 0.20 cut the pooled false share on no-plant lakes from 3.46 % to 1.57 % (Keystone 8.7 % to 3.8 %) and kept 97.9 % of plant cells on the plant lakes.
+5. **A wet-canopy rule reduces the false plants on the used lakes (A7).** Refusing plant cells with B11 above 0.20 cut the pooled false share on no-plant lakes from 3.46 % to 1.57 % (Keystone 8.7 % to 3.8 %) and kept 97.9 % of plant cells on the plant lakes. Keystone stays above the 2 % limit, and gate (d), which uses a different belt, was not rescored.
 6. **The sealed Delta backtest (A8) passed the three gates it could test, but the detector flags riverside trees.** Details and both precision figures are in the A8 result in the preregistration record. The rule gave no benefit there and cost recall, so it is not promoted.
 
 Readiness after this work: no box ticked.
 
 ## Changes in this branch
-- `runtime/vegetation_brain/wet_canopy.py` and its tests. Nothing calls it. The frozen observer files are unchanged.
+- `runtime/vegetation_brain/wet_canopy.py` and its tests. Nothing calls it. Before any wiring, its refused cells need a reason code. The frozen observer files are unchanged.
 - Preregistration amendments A7 and A8 with results; the Delta truth id added to `CONSUMED_TRUTH`.
 
 ## Sources: used, skipped, waiting
