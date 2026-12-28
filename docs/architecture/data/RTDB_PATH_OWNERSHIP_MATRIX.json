@@ -272,6 +272,23 @@
       "risk": "LOW"
     },
     {
+      "path": "/customer/lakes/{lakeKey}/fish",
+      "classification": "SERVE",
+      "currentOwner": null,
+      "currentWriters": [
+        "none (PLACEHOLDER: Publisher writer drafted, not wired; switch PUBLISHER_CUSTOMER_FISH=1, default off)"
+      ],
+      "currentReaders": [
+        "none (customer Engine reader drafted; no read access granted)"
+      ],
+      "measuredBytes": 0,
+      "problem": "PLACEHOLDER: declared, holds no data. Target fish confirmed in the lake (sector-customer-lake-fish-v1). CUSTOMER lane: Publisher-only writer, customer-Engine-only reader; Cortex family not yet declared (CG-3.2-5)",
+      "targetOwner": "platform.publisher-live",
+      "targetPath": "/customer/lakes/{lakeKey}/fish",
+      "migrationNeeded": false,
+      "risk": "LOW"
+    },
+    {
       "path": "/customer/wind/outlookModel",
       "classification": "SERVE",
       "currentOwner": null,
