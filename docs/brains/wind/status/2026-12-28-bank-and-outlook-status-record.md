@@ -39,7 +39,7 @@ Boxes 1 and 3 are 12 days old. I did not re-run the tool, because it reads the B
 ### 3. Merged, open, stuck
 - **Merged by other sessions:** real-water test ([#374](https://github.com/Sector-Bowfishing/Sector_Engine/pull/374)); 7-night test, Tahoe plan and record search ([#377](https://github.com/Sector-Bowfishing/Sector_Engine/pull/377)); run-order evidence ([#378](https://github.com/Sector-Bowfishing/Sector_Engine/pull/378)).
 - **Live:** NBM wind for nights 2–7, under Michael's [12-21 approval](https://github.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-7935890486), which was given in another chat. Tonight's wind is unchanged.
-- **Open:** only the PR for this record.
+- **Open:** only the PR for this record ([#407](https://github.com/Sector-Bowfishing/Sector_Engine/pull/407)).
 - **Not built:** the "could get windy" note. The 12-21 approval says it does not cover it.
 - **Stuck, Tahoe:** Dryad blocks downloads on new accounts for up to 3 weeks, so until about 01-09. Michael's last message here also mentions waiting for a reply; I read that as the data's author, and I have not seen one.
 - **Stuck, out of the wind:** no public record has enough shore spots on small lakes. The realistic fix is our own wave loggers, which cost money.
@@ -56,8 +56,8 @@ Boxes 1 and 3 are 12 days old. I did not re-run the tool, because it reads the B
 | 12-19 11:14 PM | "Does me doing all of this only cover one lake?" | A question. The answer was yes |
 | 12-19 11:15 PM | "I cant be doing this for every single lake. While we wait for his reply we need to keep moving to get wind strong. It just needs to be beneficial for bowfishing and how it can affect people who bowfish" | Direction, not an approval |
 
-- The yes answers are posted separately as an owner approval. All of them are used up.
-- **Not answered here:** I asked twice more, whether to park Tahoe and whether to turn on NBM for nights 2–7. Michael answered neither in this chat, so I record no yes for them.
+- The yes answers are posted separately as owner approvals: [download](https://github.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-8161449481), [lookup](https://github.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-8161449840), [Hawaii copy](https://github.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-8161450199). All three are used up.
+- **Not answered here:** I also asked whether to set a January 9 reminder, whether to park Tahoe, and whether to turn on NBM for nights 2–7. Michael gave no yes or no to those in this chat, so I record none.
 
 ### 5. Next steps without Michael
 Nothing is scheduled. This session works only when it is opened.
@@ -70,3 +70,5 @@ Nothing is scheduled. This session works only when it is opened.
 2. **Still run the Tahoe test when downloads open, about January 9?** *Recommend no:* it covers one lake, it probably can't prove the rule, and nothing in the app would change either way.
 
 No score, rubric, validation status, switch or customer screen was changed for this record.
+
+Posted on Sector_Ops #51: https://github.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-8161450634
