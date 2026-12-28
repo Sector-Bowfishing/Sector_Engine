@@ -20,3 +20,5 @@ Standards: Rehtac Cortex 3.2.0 @ 12f9635 (clean), pack sector/engine
 **Local test note.** 6 `tools/ops/tests` tests fail on the Mac mini on untouched main too (`tee` option), so CI is the authority for those.
 
 **Closeout.** Raw outputs are in the research home, `sector-intelligence/research/experiment-results/SI-NOW-3/`.
+
+**Correction, 2026-12-28: merging makes this code live.** Pulse runs a snapshot of Engine `origin/main` (`repositories.engineRef`), so after a merge a later `sector-intelligence-central` run uses it and writes to sector-brain, with no separate deploy. Customers do not see it (`contracts/phone/lakes-ready-v1.json` never emits it). Status record: `docs/brains/SECTOR_INTELLIGENCE_STATUS_RECORD_2026-12-28.md`.
