@@ -2,7 +2,7 @@
   "schema": "sector-hybrid-stage-v1",
   "brainId": "wind",
   "readiness": 3,
-  "note": "STAGED, not live. Nothing reads this file at runtime: it becomes live only when tools/ops/hybrid_stage.py apply writes it into the three reviewed policies in an owner-approved PR, and that PR is deployed (Orchestrator and Publisher). Wind would move like Water Clarity did: Pulse runs wind-central (brains/wind/runtime/artifact_entry.py) while it holds the lease. Wind is the hourly Brain (staleAfterHours 1.5): a sleeping or offline Mac mini means stale wind, and failover is off.",
+  "note": "APPLIED in the cutover PR (Sector_Ops #51; approvalRef owner-approval-2026-12-28/sector-ops-51-wind-on-pulse, comment 8166676138): tools/ops/hybrid_stage.py apply wrote it into the three reviewed policies and set Wind's hourly cadence; `check` verifies the live policies against it. Nothing reads this file at runtime. The move is live only once the Orchestrator and Publisher are deployed from this commit AND the owner enables wind in the execution control. Before the Orchestrator deploy, publishes/wind/_locks/ must hold no quarantine and no HELD apply lock. Pulse runs wind-central (brains/wind/runtime/artifact_entry.py) while it holds the lease. Wind is the hourly Brain (staleAfterHours 1.5): a sleeping or offline Mac mini means stale wind, and failover is off. The 7-day shadow was NOT a pass: its verdict stays INCOMPLETE and the extra check WIND-SH-C3B stays FAIL (2.68 mph against 2.408); the owner waived C3 openly. This move says nothing about Wind's accuracy.",
   "pulseJob": "wind-central",
   "leaseObject": "exports/runners/leases/wind.json",
   "artifactPrefix": "artifacts/wind/",
@@ -669,14 +669,18 @@
   "freshness": {
     "dueAfterHours": 0.75
   },
-  "blockers": [
-    "owner acceptance of the whole-directory watchdog list (deviation from D3) before the flip: done per Sector_Ops #51 comment 7093912140 (Michael accepted all 621 directory lakes in chat 2026-11-23 07:01Z, knowing the watchdog no longer limits Wind's per-lake writes to the 4 live + national lakes, only to the directory)",
-    "the 7-day shadow (Sector_Ops #49, D4), protocol wind-pulse-shadow-v1: the job is built and off (tools/ops/wind_shadow_cycle.py; Sector-Pulse `wind-shadow`). Open: Michael's yes to start it, then 7 days and a PASS report. Wind and wind-hourly must stay off for the whole window",
-    "archive continuity (D5): the Mac mini's wind-shadow archive is seeded and reads CONTINUOUS (Sector_Ops #51 comment 7831400001). Open: after the window, copy that archive to wind-central (comment 7860723380, step 5)",
-    "the app wind source decisions WS-1..WS-4 (customer-visible, separate)",
-    "W-H2 (D2): done. artifact_entry.py refuses a hand-off (--emit) without --read-rtdb (2026-11-23), and Sector-Pulse's wind-central passes --read-rtdb with the brain-rtdb-read-token credential",
-    "IAM step W-H1: done per Sector_Ops #51 comment 7093316526 (applied by Michael 2026-11-23 ~06:25Z; five bindings for wind)",
-    "Mac mini: power settings so the hourly cycle never sleeps: done per Sector_Ops #51 comment 7093316526",
-    "owner approvals for this apply PR, the Orchestrator + Publisher deploys, and the execution control enabling wind with --max-starts-per-cycle 4 (at the default 2, hourly Lake and Wind take both starts and Sector Intelligence never runs)"
-  ]
+  "blockers": [],
+  "resolvedBlockers": {
+    "confirmedBy": "the owner's approval of 2026-12-28 (Sector_Ops #51 comment 8166676138), which names this PR",
+    "items": [
+      "Whole-directory watchdog list (deviation from D3): accepted by the owner (Sector_Ops #51 comment 7093912140), knowing it bounds Wind's per-lake writes only to the directory. He accepted 621 lakes; the directory has since grown to 648 (Sector_Engine #256) and this list follows it",
+      "7-day shadow (wind-pulse-shadow-v1): WAIVED, not passed. Verdict INCOMPLETE (C3 formed no pairs; C1, C2, C4, C5 passed) and WIND-SH-C3B FAIL; docs/brains/wind/pulse-shadow-2026-12-28/REPORT.md. The owner waived C3 (Sector_Ops #51 comment 8166676138); Wind's accuracy is judged separately",
+      "Archive continuity (D5): the Mac mini's wind-shadow archive was copied to wind-central on 2026-12-28 (4,086 files, no difference). wind-shadow keeps running, so top the copy up before wind is enabled",
+      "App wind source decisions WS-1..WS-4: not needed for this hidden move. The customer wind tile keeps the Engine's forecast source; WS-1..WS-4 stay open for any customer-visible step",
+      "W-H2 (D2): artifact_entry.py refuses a hand-off (--emit) without --read-rtdb, and Sector-Pulse's wind-central passes it",
+      "IAM step W-H1: applied by the owner (Sector_Ops #51 comment 7093316526)",
+      "Mac mini power settings: done (Sector_Ops #51 comment 7093316526)",
+      "Owner approval of this PR and of the hidden cutover (Sector_Ops #51 comment 8166676138). STILL OWNER STEPS after the merge: the Orchestrator and Publisher deploys, and the execution control enabling wind with --max-starts-per-cycle 4 (at the default 2, hourly Lake and Wind take both starts and Sector Intelligence never runs)"
+    ]
+  }
 }

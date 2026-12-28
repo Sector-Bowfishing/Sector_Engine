@@ -78,6 +78,8 @@ def test_wind_gets_the_same_list_as_the_other_pulse_brains():
 def test_the_staged_fragment_merges_and_passes_the_real_loaders():
     frag = HS.load_fragment(WL.STAGE)
     r, w, c = (json.load(open(p)) for p in (HS.RUNNER_POLICY, HS.WATCHDOG_POLICY, HS.CUTOVER))
+    for d in (r["primary"], r["approvals"], w["brains"], c["brains"]):               # merged into the policies as they were before Wind's cutover
+        d.pop("wind", None)
     assert HS.verify(*HS.merged(frag, "check-only", r, w, c), "wind") == []
 
 

@@ -12,7 +12,7 @@
       "schedule": {"class": "ORCHESTRATOR_OWNED", "owner": "ORCHESTRATOR", "scheduler": "brain-orchestrator",
                    "deprecatedScheduler": {"name": "wind-hourly", "formerCron": "5 * * * *", "state": "PAUSED", "deprecatedAt": "2026-10-23", "note": "never resume: the orchestrator is the only scheduling authority (PL-15)"},
                    "exception": {"gate": "Wind live-reliability gate (30 valid live archive days; 5 of 30 on 2026-10-13) and the timed provider-forecast archive", "notReconstructable": "valid-live-day clock and retrieval-time provenance cannot be recreated after the fact", "maxMonthlyUsd": 5, "stop": "reliability gate satisfied (about 2026-11-08), then re-decide", "approvedAt": "2026-10-14"}},
-      "freshness": {"staleAfterHours": 1.5}, "fingerprint": {"outputSource": "registryProjection", "materialFields": ["version", "deploymentVersion", "readinessCounts", "staleLakeCount", "supportedLakeCount", "profiledLakeCount"]},
+      "freshness": {"staleAfterHours": 1.5, "dueAfterHours": 0.75}, "fingerprint": {"outputSource": "registryProjection", "materialFields": ["version", "deploymentVersion", "readinessCounts", "staleLakeCount", "supportedLakeCount", "profiledLakeCount"]},
       "costClass": "LOW", "resources": {"cpu": 1, "memoryGiB": 2, "tasks": 1}, "timeoutSeconds": 900, "scopes": ["current-live-lakes"], "customerPublication": false
     },
     "biological-state": {
