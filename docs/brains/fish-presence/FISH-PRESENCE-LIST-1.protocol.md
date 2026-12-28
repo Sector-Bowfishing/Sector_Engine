@@ -33,7 +33,8 @@ Neither opens Fish's private presence data. Every row carries `source` (address)
 is behind it), `year` and `quote` (at most 14 words). A row may give up to two more sources in `also`, with the same fields.
 
 ## 6. Scoring (once, after both hashes are on #51)
-A claim is `CONFIRMED` when B found it PRESENT from a different document resting on a different observation; `SAME_SOURCE` when B found
+A claim is `CONFIRMED` when B found it PRESENT in at least one source that differs from every source of the claim and rests on a different
+observation (section 8); `SAME_SOURCE` when B found
 only the same one(s), comparing every source of both rows; `NOT_FOUND`; or `CONTRADICTED`.
 - **PASS:** `CONFIRMED` / all claims is at least 0.90, with claims on at least 30 lakes in at least 3 regions. Fewer lakes or regions is
   INSUFFICIENT. Anything else is FAIL.
@@ -43,3 +44,15 @@ only the same one(s), comparing every source of both rows; `NOT_FOUND`; or `CONT
 ## 7. What the result is used for
 Whatever the verdict, only `CONFIRMED` rows may go into a candidate list for the Fish tile. Turning anything on stays Michael's decision.
 Per-lake results are private: they stay in the Fish research folder, and only counts are published.
+
+## 8. Second amendment (2026-12-28, before the lists were frozen, compared or scored)
+An independent code review found two ways the scorer was too easy. Both changes can only lower the share.
+1. A claim with two sources counted as confirmed when B found just one of them. Now B must bring a source the claim does not have.
+2. "A different observation" was a comparison of wording, so one survey described in two ways looked like two. Now a separate judge, who is not
+   told what the marks are for, marks each possible pair `SAME` or `DIFFERENT`; when unclear, `SAME`. The scorer refuses unmarked pairs.
+
+Source screen, applied to both lists before the freeze: a source whose own site refused automated reading is dropped, including a row that rests
+only on its search-result text or on someone else's copy. Records the agency itself publishes through GBIF's public API are kept. The screen can move the share either way.
+
+When this was written the Fish session had seen a summary of one of the two claim lists (18 claims on 10 of 20 lakes, before the screen) and
+nothing from the check.

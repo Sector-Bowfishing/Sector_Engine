@@ -49,6 +49,7 @@ def test_off_computes_nothing_and_withdraws_a_stored_copy_once(env):
     ({"version": ""}, "NO_LIST"), ({"reviewedAt": "2026-12-28"}, "NO_LIST"), ({"reviewedAt": "2027-01-02T00:00:00Z"}, "NO_LIST"),
     ({"reviewedAt": "2024-12-01T00:00:00Z"}, "STALE"),
     ({"lakes": [row(evidence="SAME_SOURCE")]}, "NO_CONFIRMED_SPECIES"), ({"lakes": [row("Test Lake|ZZ", "walleye")]}, "NO_CONFIRMED_SPECIES"),
+    ({"lakes": [{"lakeId": "Test Lake|ZZ", "species": [{"speciesId": "bowfin", "evidence": e} for e in ("CONFIRMED", "CONTRADICTED")]}]}, "NO_CONFIRMED_SPECIES"),
     ({"lakes": [{"lakeId": "Test Lake|ZZ", "species": "bowfin"}]}, "NO_CONFIRMED_SPECIES"),
 ])
 def test_each_failing_gate_writes_no_copy_and_withdraws_a_stored_one(over, reason):

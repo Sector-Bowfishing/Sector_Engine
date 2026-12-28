@@ -63,10 +63,10 @@ def _rows(doc) -> dict:
 
 
 def confirmed_species(row) -> list[str]:
+    """TARGET species with exactly one entry, and that entry CONFIRMED (a species listed twice is ambiguous and is not named)."""
     sp = row.get("species") if isinstance(row, dict) else None
-    named = {s.get("speciesId") for s in sp if isinstance(s, dict) and s.get("evidence") == "CONFIRMED" and isinstance(s.get("speciesId"), str)} \
-        if isinstance(sp, list) else set()
-    return [s for s in SPECIES if s in named]
+    entries = [s for s in sp if isinstance(s, dict)] if isinstance(sp, list) else []
+    return [k for k in SPECIES if [s.get("evidence") for s in entries if s.get("speciesId") == k] == ["CONFIRMED"]]
 
 
 def unknown_copy(lake_id: str, *, runner: str, publish_id: str) -> dict:
