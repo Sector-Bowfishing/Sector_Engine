@@ -170,3 +170,52 @@ Every PASS is on connected units of one system, not on independent lakes.
 * One connected tidal system in one region, and the truth is itself a classification. The 2019 file is named `201911` although its metadata states 23–28 September.
 
 **What stands:** in this system the observer separates surface plants, including floating ones, from open water. **What does not:** it cannot tell water plants from trees and other land plants inside a lake outline. No threshold, runtime default or validation state changes; Vegetation stays `NOT_VALIDATED`/`RESEARCH`.
+
+### A9 — 2026-12-27 (before any Minnesota stand geometry was read) — floating-leaf rule: development split and single-use test
+**Evidence that forced it:** A8 showed trees flagged as water plants. An exploratory look at the consumed Delta 2019–2020 cells found that the index (B8A − B11) / (B8A + B11) separates floating plants from trees (AUC 0.93) but not marsh from trees (0.66). The grid below was written knowing that result. **Candidate scope is therefore floating-leaved plants only**; a refused cell is UNKNOWN, never NO_PLANT.
+
+* **Truth:** Minnesota DNR, *Floating Leaf and Emergent Aquatic Plant Communities*, GPS-mapped stands (credit: MNDNR; internal testing only, dataset not redistributed). Only survey attributes have been read so far.
+* **Eligible lakes:** latest survey per lake with scope "Whole lake, all present communities", method "EWR/Fisheries protocol", 2018–2025, median stand date 15 Jun – 30 Sep, lake ≥ 125 acres. 213 lakes. Lakes in the earlier UMN set (Gull, Minnetonka, Winnibigoshish, Mille Lacs) are excluded by name.
+* **Split by lake:** first byte of `sha256(dowlknum)`: even = DEV, odd = TEST. In each, in order of the hash: the first 20 lakes with ≥ 20 floating acres, and the first 10 whose mapped plants cover < 1 % of the lake (all if fewer).
+* **Outline:** USGS NHD waterbody (LakePond or Reservoir) containing the survey centroid, else the one overlapping its stands most; dropped if its area differs from the DNR lake area by more than 30 %. A dropped lake is reported, not replaced.
+* **Looks:** as A8 (±21 d of the median stand date, ≥ 50 % clear, 5 nearest). Observer v0.3, persistence mode.
+* **Cells (interior, 50 m):** *floating* = ≥ 50 % of the cell in FLO stands. *No plants* = < 5 % in any stand. The rest (emergent, mixed, submerged, partial) are set aside from the gates and reported.
+* **Candidate rule F(i, n):** a PLANT cell is kept only if, over the accepted looks, the median of its plant pixels' index is ≥ i and the median of their B8A is ≥ n. i ∈ {0.25, 0.30, 0.35, 0.40, 0.45}; n ∈ {0, 0.15, 0.20, 0.25}.
+* **Choice on DEV:** admissible = DEV pooled precision ≥ 0.80, DEV FPR ≤ 2 %, and ≤ 20 % of the consumed Delta tree cells kept. Take the highest DEV pooled F1; ties → lower i, then lower n. If none is admissible, **TEST is not opened**.
+* **TEST, once, through `holdout.run_once`**, truth id `mn-dnr-flem-test-split-2018-2025`: gates (a), (b), (e) with thresholds unchanged, positives = floating cells. A cell the rule refuses counts as missed. (c) and (d) are NOT_TESTABLE. R0 is reported beside it and cannot be promoted.
+* **Also reported, never gating:** precision counting every non-floating cell as an error; precision counting only no-plant cells and partial cells with < 25 % of any stand as errors; share of emergent cells flagged; share of low-plant lakes flagged over 2 %; the largest lake's share of positives.
+* **Limits, stated now:** one state, one agency, glacial lakes. A pass supports floating plants on such lakes only and does not change the validation state, which is the owner's decision.
+
+**A9 result — 2026-12-27 (development half only). No setting of F(i, n) was admissible, so no floating-leaf rule exists and TEST was not opened.** Best tree rejection at a usable recall was F(0.40, 0): 17.5 % of Delta tree cells kept, but recall fell from 0.82 to 0.24. No setting reached precision 0.80, because one lake dominated the pooled count:
+* All 29 DEV lakes, R0: precision 0.169, recall 0.817, FPR 1.51 %. Leech Lake alone supplied 2,851 false cells.
+* 28 lakes without Leech, R0 (post-hoc): precision 0.951, recall 0.817, FPR 0.10 %. Per lake with ≥ 30 floating cells, Birch had recall 0.43.
+* **Leech is a truth defect.** Its survey was done in sections over 2019, 2020 and 2021, each labelled "whole lake". 2,380 of the 2,851 cells lie in stands mapped in 2020 and 149 in stands mapped in 2019. Against all three years, 322 stay false (FPR 0.21 %). On the same three-year truth the observer flagged only 32 % of the 9,295 cells at least half covered by any stand (mostly emergent).
+* **Leech floating plants were almost all missed:** against the three-year truth, 26 of 533 scorable floating cells were flagged (4.9 %). 527 of the 533 come from the 2020 survey and the images are from 2021, so year-to-year change is possible; the cause is not established. Counting them would cut development recall from 0.82 to 0.49.
+* **The refusal depended on that defect** (computed after the A10 run). Without Leech, 8 settings meet the written rule and F(0.40, 0) would have been chosen: precision 0.934, recall 0.237. Without all three multi-year lakes it is still admissible: 0.966 / 0.177. The rule had no recall floor. F(0.40, 0) stays dropped because recall near 0.2 cannot meet gate (a), not because its precision failed.
+
+### A10 — 2026-12-27 (TEST still unopened: no TEST stand geometry, outline or image has been read) — single-use test of the UNCHANGED observer
+**Why a new amendment:** the A9 candidate was refused, and A9's "latest survey only" truth is wrong for lakes surveyed in sections. **Disclosed:** this candidate and the truth repair were chosen after seeing the DEV half.
+* **Candidate:** R0, observer v0.3 exactly as shipped, persistence mode. No parameter was tuned on DEV.
+* **Truth repair (attributes only):** a lake is excluded if it has any other survey in `flem_summary` within 3 years of the survey used. This removes 7 TEST lakes, and Lotus, Clearwater and Leech from the DEV sample.
+* **TEST lakes:** odd hash half, A9 eligibility, after the repair: **all** lakes with ≥ 20 floating acres and **all** whose mapped plants cover < 1 % of the lake (not capped, for more evidence).
+* Outline, looks, cells, metrics, reports, truth id and limits are as in A9. Bootstrap: 2,000 resamples over lakes, 2.5th percentile of pooled F1.
+* **Gates (a), (b), (e), thresholds unchanged**, positives = floating cells, including the requirement that **each** lake with ≥ 30 floating cells reaches precision 0.80 and recall 0.70. DEV suggests that single-lake recall is the likely failure. If (a) fails on it, (a) is reported as FAIL.
+* **Known gap:** few trees stand inside these outlines, so this test says little about the tree problem found in A8.
+
+**A10 result — 2026-12-27, single use, sealed. Gate (a) FAIL. Gates (b) and (e) PASS. (c) and (d) NOT_TESTABLE. Vegetation is not validated and its status is unchanged.** Observer v0.3 unchanged; 42 lakes scored (35 plant-rich, 7 low-plant); 3 more dropped because the outline and DNR areas differ by over 30 %.
+
+| Measure | Value | Mark |
+|---|---|---|
+| Pooled precision / recall (972 **interior** floating cells) | 0.839 / 0.851 | 0.80 / 0.70 |
+| Lakes with ≥ 30 floating cells that meet both marks | **6 of 10** | all |
+| Open-water false-positive rate (30,353 cells) | 0.52 % | ≤ 2 % |
+| F1, lower bootstrap bound | 0.784 | ≥ 0.65 |
+
+* **Most floating plants were never scored.** Of 2,686 cells at least half covered by floating stands, 972 (36 %) are scorable interior cells; most of the rest touch the shore, where the observer makes no claim. **Whole-lake recall is 0.31** (827 of 2,686; computed after the run, required beside the headline by A1 item 5). Shore-matched precision and FPR were not computed.
+* **The multi-year exclusion removed a lake with very poor recall** (Leech, development half; see the A9 result). No TEST number changes, but these results do not cover such lakes; 7 TEST lakes were excluded by the same rule and not scored.
+* **Not fully in persistence mode:** Rogers and Alexander had 2 accepted looks, under the 3 needed, so a single pass was used. They hold 33 positives and 4,000 no-plant cells.
+* **Failing lakes:** precision at Ann (0.61) and Chisago (0.66); recall at Pickerel (0.645) and Middle Crooked (0.652).
+* **Stricter views, not gating:** precision 0.780 when cells with under 25 % of any stand count as errors; 0.583 when every non-floating cell does. 36 % of emergent cells were flagged. No low-plant lake was flagged over 2 %. The largest lake holds 13.9 % of the positives.
+* **Post-hoc, chooses no rule:** Ann, Peltier and Chisago hold 138 of the 159 false cells. 130 of the 159 lie within 150 m of a mapped stand. Whether they are unmapped plants, later growth or errors is **not established**. 87 of 145 missed cells are only 50–90 % covered by a stand.
+* **Protocol note:** five images were labelled as possibly not brightness-corrected; their dark-water values showed the correction was already applied. This was checked before the run.
+* The truth id is added to `CONSUMED_TRUTH`. Any later rule needs fresh truth.
