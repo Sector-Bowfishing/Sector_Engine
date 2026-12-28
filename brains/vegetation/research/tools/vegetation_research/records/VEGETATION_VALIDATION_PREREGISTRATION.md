@@ -111,3 +111,62 @@ The provisional absolute NIR floor of A1 (0.03) is calibrated **label-free** on 
 * Between 0.5 % and 2 % the state is **`UNKNOWN` (`BELOW_NOISE_TOLERANCE`)**: the share cannot be separated from the observer's tolerated false-positive rate; it is not "none".
 * Persistent **zones** (cells that are grass in ≥ 50 % of ≥ 2 looks) are the location evidence; a lake-level share is a coarse summary only.
 No gate threshold, TEST set or validation state changes. A large lake whose real vegetation is a small share (e.g. Okeechobee's marsh outside the registry polygon) will read UNKNOWN: that is the correct honest output for this evidence.
+
+### A7 — 2026-12-27 (before any imagery for it was read) — wet-canopy development protocol
+**Evidence that forced it:** gate (d) failed on Keystone OK (11.3 %). An offline check on the consumed NLA cells found the false share is spatially persistent (13.4 % of cells read plant in at least half of their looks, 2017–2019), so repeat looks cannot remove it. The suspected cause, not established, is vegetation or ground above the waterline inside the registry polygon.
+
+**Status of this stage: DEVELOPMENT on consumed lakes. It can pass no gate and changes no validation state, threshold in §5–§7, or runtime default.**
+
+* **Data:** the NLA 2017 lakes already classed POS or NEG (`nla_lake_classes.csv`, consumed). Sentinel-2 L2A from the public `sentinel-cogs` bucket. *Summer looks:* ±21 d of the 2017 visit. *Cold looks:* 1 Nov 2017 – 30 Apr 2018. A look needs ≥ 50 % of lake pixels clear by SCL (not cloud, shadow, snow or no-data); at most 5 summer and 4 cold looks per lake, least scene cloud first. Selection never sees a plant result.
+* **R0 (baseline):** observer v0.3, persistence mode, unchanged.
+* **R1 (cold-season water):** a plant cell stays PLANT only if the median over ≥ 2 cold looks of its share of SCL-water pixels is ≥ 0.5. Below that it becomes UNKNOWN; with < 2 cold looks it becomes UNKNOWN. It never becomes NO_PLANT.
+* **R2 (wet canopy):** a plant cell stays PLANT only if the median over the accepted summer looks of its plant pixels' mean B11 reflectance is ≤ t, t ∈ {0.08, 0.10, 0.12, 0.15, 0.20}. Otherwise UNKNOWN.
+* **R3:** R1 and R2 together, same grid.
+* **Admissible** only if ALL hold: pooled NEG flagged share ≤ 2 %; no single NEG lake > 5 %; lake-level POS-vs-NEG AUC no lower than R0; and ≥ 80 % of R0's plant cells are kept, pooled over POS lakes with ≥ 30 R0 plant cells. Flagged share = PLANT / known interior cells, where cells a rule turned UNKNOWN **stay in the denominator** (a refusal cannot shrink it).
+* **Choice:** among admissible settings, most POS cells kept; ties → the simpler rule (R2, then R1, then R3), then the larger t. If none is admissible the verdict is "no admissible rule" and the runtime stays at v0.3. No other rule may be added to this stage after its results are seen.
+* **Next stage:** an admissible rule is frozen, then scored **once** on truth that is not in `CONSUMED_TRUTH`, through `holdout.py`, against the unchanged §5 gates.
+
+**A7 result — 2026-12-27 (development, consumed lakes; passes no gate).** 1.87 GB read. 7 NEG and 12 POS lakes were readable (Buchanan TX, Eagle Creek IN and Hamilton AR had no usable summer look; Mead NV had no tile list). Admissible: R2 at t = 0.12, 0.15 and 0.20. R1 and every R3 setting failed the 80 % retention rule. **Chosen by the fixed rule: R2, t = 0.20** (most POS cells kept).
+
+| Rule | NEG pooled | Worst NEG lake | AUC | POS cells kept |
+|---|---|---|---|---|
+| R0 | 3.46 % | Keystone 8.7 % | 0.74 | 100 % |
+| R2 0.12 | 0.12 % | Keystone 0.2 % | 0.82 | 83.6 % |
+| R2 0.15 | 0.50 % | Keystone 1.1 % | 0.79 | 91.4 % |
+| **R2 0.20** | **1.57 %** | **Keystone 3.8 %** | **0.79** | **97.9 %** |
+
+Limits, stated now: Keystone alone still exceeds 2 % at t = 0.20, AUC stays just under the 0.80 gate, only 5 POS lakes had ≥ 30 plant cells, and most lakes had fewer than 3 accepted looks, so persistence was often not in play. On Keystone, 62 of 2,600 flagged cells read as water in the cold season, which is consistent with plants or ground above the waterline, but **not established**: the same check reads 0 of 248 flagged cells as cold-season water at Box Butte NE, a lake with surveyed plants, and no water-level or elevation data was used.
+This stage scores all interior cells (Keystone baseline 8.7 %); gate (d) uses the 0–90 m belt (11.3 % earlier), so gate (d) itself was not rescored.
+*Selection deviations, none of which saw a plant result:* the fetch stopped a lake's season after 14 tried dates or when scene cloud passed 80 %, which cut some searches short (Box Butte and Habeeb kept 2 of 4 cold looks), and scenes with a missing file were skipped.
+One scoring defect was fixed after a first run that produced no result at all (scene dates were parsed from the folder name, so every look was out of window). No rule changed.
+
+### A8 — 2026-12-27 (before any file of this truth was opened) — single-use backtest of R0 and R2 (t = 0.20) on the Sacramento–San Joaquin Delta
+* **Truth:** Khanna, Ustin, Hestir et al., Delta genus and community class maps from airborne spectroscopy, doi:10.5063/F1HH6HJX, CC BY 4.0. Truth id `delta-ca-airborne-classes-2019-2020`. Years **2019** (23–28 Sep) and **2020** (15–18 Jul), the two recent years whose metadata states whole-Delta coverage. 2018, 2021 and 2022 stay unopened. This truth is itself a classification (stated overall accuracy 89.1 % and 90.4 %), not field points.
+* **Units ("lakes"):** built from the map's extent mask only, without looking at classes: mapped (not "masked") area, opened with a 100 m radius, connected components ≥ 0.5 km², at most the 12 largest. The unit mask is the component intersected with the mapped area. Same units in both years; mask = area mapped in both years.
+* **Cells:** the observer's own 50 m interior cells. *Positive:* ≥ 50 % of the cell in surface-reaching classes (water hyacinth, pennywort, water primrose, primrose-invaded marsh, emergent marsh). *Strict open water:* ≥ 80 % water and < 5 % of all vegetation classes including submerged. All other cells (submerged, mixed, soil, dry vegetation, riparian, shadow) are ambiguous: excluded from the gates and reported separately.
+* **Looks:** Sentinel-2 L2A within ±21 d of the mid-flight date, ≥ 50 % of the unit clear by SCL, the 5 nearest in time. Observer v0.3 in persistence mode, then R2.
+* **Scoring:** precision = flagged positives ÷ (flagged positives + flagged strict water). Recall denominator = positive interior cells the baseline could read; a cell R2 refuses **counts as missed**. FPR = flagged strict water ÷ readable strict water. A unit's two years are pooled. F1 bound: 2.5th percentile of 2,000 bootstraps over units.
+* **Gates tested:** (a), (b), (e), thresholds unchanged. (c) and (d) are NOT_TESTABLE here. **R2 at 0.20 is the candidate under test; R0 is reported beside it and cannot be promoted by this run.**
+* **Also reported, never gating:** recall on floating classes only; share of submerged-dominated cells flagged; precision counting every non-positive readable cell as an error; shore-distance-matched FPR.
+* **Limits, stated now:** the units are connected parts of ONE tidal system in ONE region. Even a full pass is not three independent lakes in the sense intended by §5, supports no claim outside the Delta, and does not change the validation state, which is the owner's decision. Tide differs between flight and satellite.
+* **Single use:** through `holdout.run_once`. No re-tuning after it, whatever it shows; the truth id then joins `CONSUMED_TRUTH`.
+
+**A8 result — 2026-12-27 (sealed, single use; truth id now in `CONSUMED_TRUTH`).** 12 units; unit03 was refused in every look (`BLOOM_AMBIGUOUS`), so 11 were read. 7 units had ≥ 30 positive cells.
+
+| | Precision | Recall | Recall, floating only | Open-water FPR | F1 lower bound | (a) | (b) | (e) | (c), (d) |
+|---|---|---|---|---|---|---|---|---|---|
+| R0 (v0.3) | 0.997 | 0.998 | 0.998 | 0.08 % | 0.991 | PASS | PASS | PASS | NOT_TESTABLE |
+| **R2 (0.20), the candidate** | 0.997 | 0.924 | 0.865 | 0.08 % | 0.912 | PASS | PASS | PASS | NOT_TESTABLE |
+
+Every PASS is on connected units of one system, not on independent lakes.
+
+**This is weaker than the table looks. Read with it:**
+* **Trees are flagged as aquatic plants.** The protocol set riparian cells aside. A post-hoc count (gates nothing) shows R0 flagged 10,835 of 10,866 readable riparian-dominated cells and R2 still flagged 10,205. Counting riparian, dry vegetation and soil as errors, precision is about 0.64 (R0) and 0.65 (R2), under the 0.80 gate. The pre-declared strict figure, where every non-positive cell is an error, is 0.48 for both.
+* **One unit decides the pooled figures.** unit01 (199.7 km²) holds 93.8 % of the positive cells and 92.7 % of the strict-water cells. The other six units that count for gate (a) have 32 to 472 positives; unit08 has only 9 strict-water cells.
+* **Mixed cells are flagged too.** 4,250 of 26,703 set-aside cells that are mostly water (16 %) were flagged by R2.
+* **R2 did not help here.** It left the FPR unchanged, removed 6 % of the riparian cells, and lost 7 points of recall (13 on floating plants). Its benefit is shown only on the A7 development lakes. It is not promoted and stays unwired.
+* About 85 % of the positive cells are emergent marsh, the easier class. Submerged-dominated cells flagged: 14.7 % pooled (19.3 % in 2019, 9.4 % in 2020). Shore-distance-matched FPR: 0.17 %, twice the unmatched rate.
+* unit03 (5.12 km², third largest) was known to be unreadable before the seal: a rehearsal ran the observer on the real images with a made-up plant map. No plant class had been read and no rule changed.
+* One connected tidal system in one region, and the truth is itself a classification. The 2019 file is named `201911` although its metadata states 23–28 September.
+
+**What stands:** in this system the observer separates surface plants, including floating ones, from open water. **What does not:** it cannot tell water plants from trees and other land plants inside a lake outline. No threshold, runtime default or validation state changes; Vegetation stays `NOT_VALIDATED`/`RESEARCH`.
