@@ -87,7 +87,7 @@ def oracle_fresh(slot, state, dep, now, *, per_state_age):
     if stamp is None:
         return False
     hours = (now - stamp).total_seconds() / 3600
-    return -1 / 6 <= hours <= float(limit) + 0.05          # 0.05 h: published ages are rounded to 0.1 h
+    return -1 / 6 <= hours <= float(limit)                 # strict (SI-NOW-3b); SI-NOW-3 allowed 0.05 h, which was wrong
 
 
 def main(argv=None):

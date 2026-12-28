@@ -160,6 +160,14 @@ class LakeInputs(unittest.TestCase):
         self.assertEqual(self.lake_slot(old, run_age_h=None)["status"], "STALE")
         self.assertEqual(self.lake_slot(old, run_age_h=-2.0)["status"], "STALE")                  # a run stamped in the future
 
+    def test_an_unavailable_reading_is_never_fresh_in_either_case(self):
+        """SI-NOW-3: Water Temp writes `unavailable` in lower case; two lakes without a reading were labelled fresh (2026-12-27)."""
+        deps = {b: {"slot": s, "staleAfterHours": 6, "ageHours": 1.0} for b, s in zip(sib.DEPENDENCY_ORDER, ("lake", "waterTemp", "waterClarity", "wind", "biology"))}
+        for word in ("unavailable", "UNAVAILABLE"):
+            row = {"slots": {s: {"stale": False, "stateType": word, "lastUpdatedAt": bp.iso(NOW)} for s in ("lake", "waterTemp", "waterClarity", "wind")}}
+            got = sib.lake_inputs(row, deps, NOW)
+            self.assertEqual({got[s]["status"] for s in row["slots"]}, {"STALE"}, word)
+
     def test_a_slot_without_a_threshold_or_stamped_ahead_is_not_fresh(self):
         deps = {b: {"slot": s, "staleAfterHours": 6} for b, s in zip(sib.DEPENDENCY_ORDER, ("lake", "waterTemp", "waterClarity", "wind", "biology"))}
         del deps["wind"]["staleAfterHours"]

@@ -262,7 +262,8 @@ def lake_inputs(fleet_row: dict | None, deps: dict, now: dt.datetime) -> dict:
         # never clears its flags, so the run age is what catches it. The slot time is still published, never used as an age.
         # No threshold, no time, or a time ahead of now: freshness can't be verified, so it is not claimed (SI-NOW-1, as evaluation.py).
         age = d.get("ageHours") if slot in AGE_EXEMPT_SLOTS else bp.age_hours(last, now)      # ageHours: the Brain's last successful run
-        stale = (bool(s.get("stale")) or s.get("stateType") == "UNAVAILABLE"
+        stale = (bool(s.get("stale")) or str(s.get("stateType") or "").upper() == "UNAVAILABLE"   # Lake writes it upper case, Water Temp lower
+                
                  or sa is None or age is None or age > float(sa) or age * 3600 < -FUTURE_TOLERANCE_S)
         out[slot] = _strip({"status": "STALE" if stale else "PUBLISHED", "readiness": r,
                             "stateType": s.get("stateType"), "lastUpdatedAt": last,
