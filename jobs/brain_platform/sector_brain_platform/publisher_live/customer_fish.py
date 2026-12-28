@@ -8,7 +8,7 @@ this repository and nothing here knows where it is. Gates, all fail closed:
   1. readiness   the Fish Brain (biological-state) is BETA or higher (same rule as the level copy)
   2. list        schema fish-presence-list-v1, owner biological-state, status APPROVED, a version, and a review time that has a zone, is not in
                  the future and is at most MAX_AGE_DAYS old
-  3. lake        the lake has a row with at least one TARGET species, each with evidence CONFIRMED (two different sources agree)
+  3. lake        the lake has a row with at least one TARGET species, each with evidence CONFIRMED (what counts: CUSTOMER_BRAIN_OUTPUT_PATH_V1.md section 8)
 
 Only confirmed species are named. A species that is not listed is not known to be there; it is never reported as absent.
 """
