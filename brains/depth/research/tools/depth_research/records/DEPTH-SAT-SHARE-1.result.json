@@ -1,0 +1,522 @@
+{
+ "poolArea": {
+  "Allatoona|GA": {
+   "ratingKm2": 48.003853320000005,
+   "satelliteKm2": 41.667720318666895
+  },
+  "Buckhorn Lake|KY": {
+   "ratingKm2": 4.8967006,
+   "satelliteKm2": 2.819075821553652
+  },
+  "Enid Lake|MS": {
+   "ratingKm2": 65.2758518,
+   "satelliteKm2": 58.192669303035046
+  },
+  "Grenada Lake|MS": {
+   "ratingKm2": 144.9585252,
+   "satelliteKm2": 124.60126822923428
+  },
+  "Lake Shelbyville|IL": {
+   "ratingKm2": 44.623106476000075,
+   "satelliteKm2": 40.181461956989786
+  },
+  "Okatibbee Lake|MS": {
+   "ratingKm2": 19.8815352138,
+   "satelliteKm2": 15.713377045806213
+  },
+  "Sardis Lake|MS": {
+   "ratingKm2": 131.76576160000002,
+   "satelliteKm2": 121.85472637854836
+  }
+ },
+ "primary": {
+  "belowRatingFloor": 0,
+  "biasShare": 0.0486679998851497,
+  "ci95MaeFt": [
+   1.1548809523809527,
+   2.8714047619047625
+  ],
+  "ci95MaeShare": [
+   0.03987397804130864,
+   0.10234286466595277
+  ],
+  "criteria": {
+   "C1_withinTolerance": false,
+   "C2_beatsBaselines": false,
+   "C3_feet": false
+  },
+  "lakes": 7,
+  "maeFt": 1.999904761904762,
+  "maeShare": {
+   "generic": 0.051148541222499955,
+   "rating": 0.07026141975867875,
+   "zero": 0.09072892856768487
+  },
+  "pairs": 29,
+  "shareWithinTolerance": 0.8275862068965517,
+  "verdict": "FAIL"
+ },
+ "protocol": "DEPTH-SAT-SHARE-1",
+ "protocolSha256": "26452cb23ea558115c069843ca8041d9846ade37f7bdb179700db45b70b7b822",
+ "reportedAs": "pool surface uncertain",
+ "resultSha256": "d8378c918e7308e8dde8a739850b3d0359b2ccc647e4f8a5fd4ffbe1dfc9bf97",
+ "rows": [
+  {
+   "clamped": false,
+   "equivalentFt": 2.1,
+   "exceedPool": 23.83,
+   "exceedX": 42.31,
+   "generic": 0.02804887902292985,
+   "lake": "Allatoona|GA",
+   "observed": 0.047104370603527686,
+   "predicted": 0.02259315461136402,
+   "x": 1
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 2.56,
+   "exceedPool": 23.83,
+   "exceedX": 46.91,
+   "generic": 0.05795345564771631,
+   "lake": "Allatoona|GA",
+   "observed": 0.0570959693093458,
+   "predicted": 0.044933400775585906,
+   "x": 2
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 3.15,
+   "exceedPool": 23.83,
+   "exceedX": 51.72,
+   "generic": 0.08652529354370028,
+   "lake": "Allatoona|GA",
+   "observed": 0.07015756622863761,
+   "predicted": 0.06702073849266565,
+   "x": 3
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 5.22,
+   "exceedPool": 23.83,
+   "exceedX": 66.59,
+   "generic": 0.17314896640397495,
+   "lake": "Allatoona|GA",
+   "observed": 0.11508346261267109,
+   "predicted": 0.13184960377676613,
+   "x": 6
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 8.69,
+   "exceedPool": 23.83,
+   "exceedX": 81.23,
+   "generic": 0.2661216244296541,
+   "lake": "Allatoona|GA",
+   "observed": 0.1888533414047278,
+   "predicted": 0.2165739335693812,
+   "x": 10
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 4.38,
+   "exceedPool": 41.95,
+   "exceedX": 50.33,
+   "generic": 0.02804887902292985,
+   "lake": "Buckhorn Lake|KY",
+   "observed": 0.08395615697246654,
+   "predicted": 0.015702479338842976,
+   "x": 1
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 5.4,
+   "exceedPool": 41.95,
+   "exceedX": 53.22,
+   "generic": 0.05795345564771631,
+   "lake": "Buckhorn Lake|KY",
+   "observed": 0.10968754636840049,
+   "predicted": 0.033884297520661154,
+   "x": 2
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 6.04,
+   "exceedPool": 41.95,
+   "exceedX": 55.04,
+   "generic": 0.08652529354370028,
+   "lake": "Buckhorn Lake|KY",
+   "observed": 0.12909639384270016,
+   "predicted": 0.05413223140495868,
+   "x": 3
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 7.34,
+   "exceedPool": 41.95,
+   "exceedX": 59.14,
+   "generic": 0.17314896640397495,
+   "lake": "Buckhorn Lake|KY",
+   "observed": 0.1729267265536634,
+   "predicted": 0.128099173553719,
+   "x": 6
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 9.12,
+   "exceedPool": 41.95,
+   "exceedX": 64.98,
+   "generic": 0.2589255733965904,
+   "lake": "Buckhorn Lake|KY",
+   "observed": 0.2405273798976456,
+   "predicted": 0.2768595041322314,
+   "x": 10
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 0.39,
+   "exceedPool": 31.88,
+   "exceedX": 38.26,
+   "generic": 0.027596747379471934,
+   "lake": "Enid Lake|MS",
+   "observed": 0.015176049712697393,
+   "predicted": 0.03967761934283943,
+   "x": 1
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 0.58,
+   "exceedPool": 31.88,
+   "exceedX": 41.04,
+   "generic": 0.05741998331476457,
+   "lake": "Enid Lake|MS",
+   "observed": 0.022725510758740835,
+   "predicted": 0.07935523868567886,
+   "x": 2
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 0.92,
+   "exceedPool": 31.88,
+   "exceedX": 45.35,
+   "generic": 0.08600274522315668,
+   "lake": "Enid Lake|MS",
+   "observed": 0.03639557705030132,
+   "predicted": 0.11810291382517049,
+   "x": 3
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 2.03,
+   "exceedPool": 31.88,
+   "exceedX": 55.13,
+   "generic": 0.17061801379676084,
+   "lake": "Enid Lake|MS",
+   "observed": 0.0801643164180111,
+   "predicted": 0.22814631122132673,
+   "x": 6
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 4.14,
+   "exceedPool": 31.88,
+   "exceedX": 68.59,
+   "generic": 0.2589255733965904,
+   "lake": "Enid Lake|MS",
+   "observed": 0.16173525922510426,
+   "predicted": 0.36639801611903283,
+   "x": 10
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 0.43,
+   "exceedPool": 27.77,
+   "exceedX": 37.85,
+   "generic": 0.05741998331476457,
+   "lake": "Grenada Lake|MS",
+   "observed": 0.01793367467344116,
+   "predicted": 0.08431044109436069,
+   "x": 2
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 0.76,
+   "exceedPool": 27.77,
+   "exceedX": 43.14,
+   "generic": 0.08600274522315668,
+   "lake": "Grenada Lake|MS",
+   "observed": 0.03167498730309694,
+   "predicted": 0.12646566164154105,
+   "x": 3
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 1.64,
+   "exceedPool": 27.77,
+   "exceedX": 53.71,
+   "generic": 0.17061801379676084,
+   "lake": "Grenada Lake|MS",
+   "observed": 0.0688908385963996,
+   "predicted": 0.24776661083193746,
+   "x": 6
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 3.66,
+   "exceedPool": 27.77,
+   "exceedX": 67.42,
+   "generic": 0.2589255733965904,
+   "lake": "Grenada Lake|MS",
+   "observed": 0.15401005508592144,
+   "predicted": 0.3954494695700726,
+   "x": 10
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 1.51,
+   "exceedPool": 45.72,
+   "exceedX": 64.8,
+   "generic": 0.027596747379471934,
+   "lake": "Lake Shelbyville|IL",
+   "observed": 0.056565744136410225,
+   "predicted": 0.03770881323345352,
+   "x": 1
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 2.4,
+   "exceedPool": 45.72,
+   "exceedX": 72.2,
+   "generic": 0.05741998331476457,
+   "lake": "Lake Shelbyville|IL",
+   "observed": 0.08927675827454255,
+   "predicted": 0.07474652204668704,
+   "x": 2
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 3.32,
+   "exceedPool": 45.72,
+   "exceedX": 78.18,
+   "generic": 0.08600274522315668,
+   "lake": "Lake Shelbyville|IL",
+   "observed": 0.12222503955777009,
+   "predicted": 0.11107685052509378,
+   "x": 3
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 0.61,
+   "exceedPool": 8.82,
+   "exceedX": 30.04,
+   "generic": 0.027596747379471934,
+   "lake": "Okatibbee Lake|MS",
+   "observed": 0.061832738262609176,
+   "predicted": 0.10263330911104196,
+   "x": 1
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 1.0,
+   "exceedPool": 8.82,
+   "exceedX": 49.88,
+   "generic": 0.05741998331476457,
+   "lake": "Okatibbee Lake|MS",
+   "observed": 0.10201648829951984,
+   "predicted": 0.16280229521477432,
+   "x": 2
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 1.83,
+   "exceedPool": 8.82,
+   "exceedX": 66.3,
+   "generic": 0.08600274522315668,
+   "lake": "Okatibbee Lake|MS",
+   "observed": 0.15244159200304683,
+   "predicted": 0.2146257859522923,
+   "x": 3
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 0.61,
+   "exceedPool": 32.27,
+   "exceedX": 39.78,
+   "generic": 0.05741998331476457,
+   "lake": "Sardis Lake|MS",
+   "observed": 0.01876969925535165,
+   "predicted": 0.06234643734643735,
+   "x": 2
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 1.03,
+   "exceedPool": 32.27,
+   "exceedX": 43.42,
+   "generic": 0.08600274522315668,
+   "lake": "Sardis Lake|MS",
+   "observed": 0.03188824363595126,
+   "predicted": 0.09398034398034398,
+   "x": 3
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 2.52,
+   "exceedPool": 32.27,
+   "exceedX": 53.0,
+   "generic": 0.17061801379676084,
+   "lake": "Sardis Lake|MS",
+   "observed": 0.07860307771348679,
+   "predicted": 0.18703931203931204,
+   "x": 6
+  },
+  {
+   "clamped": false,
+   "equivalentFt": 4.31,
+   "exceedPool": 32.27,
+   "exceedX": 64.87,
+   "generic": 0.2589255733965904,
+   "lake": "Sardis Lake|MS",
+   "observed": 0.13494644135274936,
+   "predicted": 0.30896805896805896,
+   "x": 10
+  }
+ ],
+ "sensitivity": {
+  "exceedance+3pct": {
+   "belowRatingFloor": 0,
+   "biasShare": 0.04191601892612774,
+   "ci95MaeFt": [
+    1.1926666666666665,
+    2.7195714285714288
+   ],
+   "ci95MaeShare": [
+    0.040163315347405824,
+    0.09789171255210193
+   ],
+   "criteria": {
+    "C1_withinTolerance": false,
+    "C2_beatsBaselines": false,
+    "C3_feet": false
+   },
+   "lakes": 7,
+   "maeFt": 1.9341190476190475,
+   "maeShare": {
+    "generic": 0.04899384215186624,
+    "rating": 0.06816620623747886,
+    "zero": 0.09748090952670682
+   },
+   "pairs": 29,
+   "shareWithinTolerance": 0.8275862068965517,
+   "verdict": "FAIL"
+  },
+  "exceedance-3pct": {
+   "belowRatingFloor": 0,
+   "biasShare": 0.049289338641254565,
+   "ci95MaeFt": [
+    1.1016190476190477,
+    2.944214285714286
+   ],
+   "ci95MaeShare": [
+    0.03733108014642611,
+    0.10473821271394669
+   ],
+   "criteria": {
+    "C1_withinTolerance": false,
+    "C2_beatsBaselines": false,
+    "C3_feet": false
+   },
+   "lakes": 7,
+   "maeFt": 2.016309523809524,
+   "maeShare": {
+    "generic": 0.05501944918545173,
+    "rating": 0.06923977530527665,
+    "zero": 0.09010758981158
+   },
+   "pairs": 29,
+   "shareWithinTolerance": 0.8275862068965517,
+   "verdict": "FAIL"
+  },
+  "longHistoryLakesOnly": {
+   "belowRatingFloor": 0,
+   "biasShare": 0.05703011688233994,
+   "ci95MaeFt": [
+    1.3541000000000003,
+    3.2917
+   ],
+   "ci95MaeShare": [
+    0.04153363732001082,
+    0.11984896020917102
+   ],
+   "criteria": {
+    "C1_withinTolerance": false,
+    "C2_beatsBaselines": false,
+    "C3_feet": false
+   },
+   "lakes": 5,
+   "maeFt": 2.4732000000000003,
+   "maeShare": {
+    "generic": 0.05505862185297065,
+    "rating": 0.084076055724329,
+    "zero": 0.08680265701739068
+   },
+   "pairs": 21,
+   "shareWithinTolerance": 0.7619047619047619,
+   "verdict": "FAIL"
+  },
+  "pad100px": {
+   "belowRatingFloor": 0,
+   "biasShare": 0.05260655581753697,
+   "ci95MaeFt": [
+    1.1886666666666668,
+    3.028547619047619
+   ],
+   "ci95MaeShare": [
+    0.04046610103151126,
+    0.11109010624529228
+   ],
+   "criteria": {
+    "C1_withinTolerance": false,
+    "C2_beatsBaselines": false,
+    "C3_feet": false
+   },
+   "lakes": 7,
+   "maeFt": 2.0993333333333335,
+   "maeShare": {
+    "generic": 0.055087097154887237,
+    "rating": 0.07419997569106603,
+    "zero": 0.08679037263529758
+   },
+   "pairs": 29,
+   "shareWithinTolerance": 0.8275862068965517,
+   "verdict": "FAIL"
+  },
+  "pad660px": {
+   "belowRatingFloor": 0,
+   "biasShare": 0.048178403315602684,
+   "ci95MaeFt": [
+    1.1548809523809527,
+    2.8537619047619054
+   ],
+   "ci95MaeShare": [
+    0.039567116944267865,
+    0.10156487000027428
+   ],
+   "criteria": {
+    "C1_withinTolerance": false,
+    "C2_beatsBaselines": false,
+    "C3_feet": false
+   },
+   "lakes": 7,
+   "maeFt": 1.9873333333333336,
+   "maeShare": {
+    "generic": 0.05065894465295296,
+    "rating": 0.06977182318913176,
+    "zero": 0.09121852513723187
+   },
+   "pairs": 29,
+   "shareWithinTolerance": 0.8275862068965517,
+   "verdict": "FAIL"
+  }
+ },
+ "validationStatusChange": "none"
+}

@@ -1,5 +1,8 @@
 """Shared support for the Generation tests: one REAL publisher run (unchanged `publish()`) over the packaged release's catalog, answered from the
-labelled hand-built fixtures (no network), and the pinned artifact build context. The release is exercised locally, never published from."""
+labelled hand-built fixtures (no network), and the pinned artifact build context. The release is exercised locally, never published from.
+
+The packaged release refuses TVA (PERMISSION_REQUIRED: robots.txt). The TVA reader and the publisher are still tested on TVA-shaped fixtures, so
+`reader_access()` is the packaged access list with `tva` opened FOR TESTS ONLY. What the package itself refuses: test_packaged_access.py."""
 import datetime as dt
 import os
 import uuid
@@ -25,19 +28,25 @@ def knowledge():
     return _K["k"]
 
 
+def reader_access() -> dict:
+    """Test only: the packaged access list with `tva` ALLOWED, so the fixture answers are read. Never packaged."""
+    packaged = knowledge().json("source_access.json")["providers"]
+    return {**packaged, "tva": {**packaged["tva"], "status": "ALLOWED"}}
+
+
 def catalog(lakes=LAKES):
     cat = knowledge().catalog()
     return {**cat, "dams": [d for d in cat["dams"] if d["lakeId"] in lakes]}
 
 
 def fetcher(access=None, transport=None):
-    return Fetcher(access if access is not None else knowledge().access(), transport=transport or fixture_transport(FIXTURES), sleep=lambda s: None)
+    return Fetcher(access if access is not None else reader_access(), transport=transport or fixture_transport(FIXTURES), sleep=lambda s: None)
 
 
 def run(now=NOW, lakes=LAKES, writer=None, scope="bound", transport=None):
     w = writer or DryRunWriter()
     f = fetcher(transport=transport)
-    rep = publish(catalog(lakes), knowledge().access(), f, w, now, scope=scope, release=knowledge().summary())
+    rep = publish(catalog(lakes), reader_access(), f, w, now, scope=scope, release=knowledge().summary())
     return rep, w, f
 
 
