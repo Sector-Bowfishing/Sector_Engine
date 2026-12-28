@@ -148,3 +148,18 @@ One scoring defect was fixed after a first run that produced no result at all (s
 * **Also reported, never gating:** recall on floating classes only; share of submerged-dominated cells flagged; precision counting every non-positive readable cell as an error; shore-distance-matched FPR.
 * **Limits, stated now:** the units are connected parts of ONE tidal system in ONE region. Even a full pass is not three independent lakes in the sense intended by §5, supports no claim outside the Delta, and does not change the validation state, which is the owner's decision. Tide differs between flight and satellite.
 * **Single use:** through `holdout.run_once`. No re-tuning after it, whatever it shows; the truth id then joins `CONSUMED_TRUTH`.
+
+**A8 result — 2026-12-27 (sealed, single use; truth id now in `CONSUMED_TRUTH`).** 12 units; unit03 was refused in every look (`BLOOM_AMBIGUOUS`), so 11 were read. 7 units had ≥ 30 positive cells.
+
+| | Precision | Recall | Recall, floating only | Open-water FPR | F1 lower bound | (a) | (b) | (e) | (c), (d) |
+|---|---|---|---|---|---|---|---|---|---|
+| R0 (v0.3) | 0.997 | 0.998 | 0.998 | 0.08 % | 0.991 | PASS | PASS | PASS | NOT_TESTABLE |
+| **R2 (0.20), the candidate** | 0.997 | 0.924 | 0.865 | 0.08 % | 0.912 | PASS | PASS | PASS | NOT_TESTABLE |
+
+**This is weaker than the table looks. Read with it:**
+* **Trees are flagged as aquatic plants.** The protocol set riparian cells aside. A post-hoc count (gates nothing) shows R0 flagged 10,835 of 10,866 readable riparian-dominated cells and R2 still flagged 10,205. Counting riparian, dry vegetation and soil as errors, precision is about 0.64 (R0) and 0.65 (R2), under the 0.80 gate. The pre-declared strict figure, where every non-positive cell is an error, is 0.48 for both.
+* **R2 did not help here.** It left the FPR unchanged, removed 6 % of the riparian cells, and lost 7 points of recall (13 on floating plants). Its benefit is shown only on the A7 development lakes. It is not promoted and stays unwired.
+* About 85 % of the positive cells are emergent marsh, the easier class. 19 % of submerged-dominated cells were flagged in 2019.
+* One connected tidal system in one region, and the truth is itself a classification. The 2019 file is named `201911` although its metadata states 23–28 September.
+
+**What stands:** in this system the observer separates surface plants, including floating ones, from open water. **What does not:** it cannot tell water plants from trees and other land plants inside a lake outline. No threshold, runtime default or validation state changes; Vegetation stays `NOT_VALIDATED`/`RESEARCH`.
