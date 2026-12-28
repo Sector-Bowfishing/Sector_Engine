@@ -170,3 +170,18 @@ Every PASS is on connected units of one system, not on independent lakes.
 * One connected tidal system in one region, and the truth is itself a classification. The 2019 file is named `201911` although its metadata states 23–28 September.
 
 **What stands:** in this system the observer separates surface plants, including floating ones, from open water. **What does not:** it cannot tell water plants from trees and other land plants inside a lake outline. No threshold, runtime default or validation state changes; Vegetation stays `NOT_VALIDATED`/`RESEARCH`.
+
+### A9 — 2026-12-27 (before any Minnesota stand geometry was read) — floating-leaf rule: development split and single-use test
+**Evidence that forced it:** A8 showed trees flagged as water plants. An exploratory look at the consumed Delta 2019–2020 cells found that the index (B8A − B11) / (B8A + B11) separates floating plants from trees (AUC 0.93) but not marsh from trees (0.66). The grid below was written knowing that result. **Candidate scope is therefore floating-leaved plants only**; a refused cell is UNKNOWN, never NO_PLANT.
+
+* **Truth:** Minnesota DNR, *Floating Leaf and Emergent Aquatic Plant Communities*, GPS-mapped stands (credit: MNDNR; internal testing only, dataset not redistributed). Only survey attributes have been read so far.
+* **Eligible lakes:** latest survey per lake with scope "Whole lake, all present communities", method "EWR/Fisheries protocol", 2018–2025, median stand date 15 Jun – 30 Sep, lake ≥ 125 acres. 213 lakes. Lakes in the earlier UMN set (Gull, Minnetonka, Winnibigoshish, Mille Lacs) are excluded by name.
+* **Split by lake:** first byte of `sha256(dowlknum)`: even = DEV, odd = TEST. In each, in order of the hash: the first 20 lakes with ≥ 20 floating acres, and the first 10 whose mapped plants cover < 1 % of the lake (all if fewer).
+* **Outline:** USGS NHD waterbody (LakePond or Reservoir) containing the survey centroid, else the one overlapping its stands most; dropped if its area differs from the DNR lake area by more than 30 %. A dropped lake is reported, not replaced.
+* **Looks:** as A8 (±21 d of the median stand date, ≥ 50 % clear, 5 nearest). Observer v0.3, persistence mode.
+* **Cells (interior, 50 m):** *floating* = ≥ 50 % of the cell in FLO stands. *No plants* = < 5 % in any stand. The rest (emergent, mixed, submerged, partial) are set aside from the gates and reported.
+* **Candidate rule F(i, n):** a PLANT cell is kept only if, over the accepted looks, the median of its plant pixels' index is ≥ i and the median of their B8A is ≥ n. i ∈ {0.25, 0.30, 0.35, 0.40, 0.45}; n ∈ {0, 0.15, 0.20, 0.25}.
+* **Choice on DEV:** admissible = DEV pooled precision ≥ 0.80, DEV FPR ≤ 2 %, and ≤ 20 % of the consumed Delta tree cells kept. Take the highest DEV pooled F1; ties → lower i, then lower n. If none is admissible, **TEST is not opened**.
+* **TEST, once, through `holdout.run_once`**, truth id `mn-dnr-flem-test-split-2018-2025`: gates (a), (b), (e) with thresholds unchanged, positives = floating cells. A cell the rule refuses counts as missed. (c) and (d) are NOT_TESTABLE. R0 is reported beside it and cannot be promoted.
+* **Also reported, never gating:** precision counting every non-floating cell as an error; precision counting only no-plant cells and partial cells with < 25 % of any stand as errors; share of emergent cells flagged; share of low-plant lakes flagged over 2 %; the largest lake's share of positives.
+* **Limits, stated now:** one state, one agency, glacial lakes. A pass supports floating plants on such lakes only and does not change the validation state, which is the owner's decision.
