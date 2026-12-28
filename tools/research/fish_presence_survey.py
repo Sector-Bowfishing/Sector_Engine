@@ -20,7 +20,8 @@ import fish_presence as fp  # noqa: E402
 SEED = "FISH-PRESENCE-LIST-2"
 QUOTA = {"SOUTHEAST": 12, "MIDWEST": 10, "PLAINS": 9, "TEXAS": 7, "NORTHEAST": 7}
 MAX_LOOKED_AT = 40                                        # per region: the search stops here even when the quota is not met
-SKIPS = ("NO_SURVEY_FOUND", "SITE_REFUSED", "CANNOT_BE_READ", "NOT_ALL_SPECIES")
+SKIPS = ("NO_SURVEY_FOUND", "SITE_REFUSED", "CANNOT_BE_READ")
+MAX_QUOTE_WORDS = 14
 # FISH-PRESENCE-LIST-3 goes on where LIST-2 stopped, and takes only surveys that list every species caught (FISH-PRESENCE-LIST-3.protocol.md).
 LOOKED_AT_2 = {"SOUTHEAST": 23, "MIDWEST": 16, "PLAINS": 14, "TEXAS": 7, "NORTHEAST": 15}
 QUOTA_3 = {"SOUTHEAST": 5, "MIDWEST": 6, "PLAINS": 4, "TEXAS": 6, "NORTHEAST": 3}
@@ -69,7 +70,7 @@ def taken(surveys: list[dict], ordered: dict, quota: dict = QUOTA) -> dict:
                     raise SystemExit("surveys: a survey lacks its source, title, agency, file hash or a year from 2000 on")
                 out[x["lakeId"]] = g
                 got += 1
-            elif r["skip"] not in SKIPS:
+            elif r["skip"] not in SKIPS + (("NOT_ALL_SPECIES",) if quota is QUOTA_3 else ()):
                 raise SystemExit("surveys: unknown reason for a skipped lake")
     if by:
         raise SystemExit("surveys: a lake is not in the order")
@@ -82,6 +83,8 @@ def readings(rows: list[dict], lakes: dict, who: str) -> dict:
         k = (r.get("lakeId"), r.get("species"))
         if k in out or r.get("reading") not in READINGS or (r["reading"] == "NAMED" and not (str(r.get("quote") or "").strip() and str(r.get("where") or "").strip())):
             raise SystemExit(f"reader {who}: a repeated or incomplete answer")
+        if len(str(r.get("quote") or "").split()) > MAX_QUOTE_WORDS:
+            raise SystemExit(f"reader {who}: a quote is over {MAX_QUOTE_WORDS} words")
         out[k] = r["reading"] == "NAMED"
     if set(out) != {(i, s) for i in lakes for s in fp.SPECIES}:
         raise SystemExit(f"reader {who} must answer every surveyed lake and species, and nothing else")
@@ -120,7 +123,12 @@ def main(argv=None) -> int:
         files = ((a.surveys, a.surveys_sha), (a.reader_a, a.a_sha), (a.reader_b, a.b_sha))
         if any(fp.sha(p) != h for p, h in files):
             raise SystemExit("a list does not have the registered hash")
-        result = score(*(json.load(open(p, encoding="utf-8")) for p, _ in files), result, a.list)
+        if a.a_sha == a.b_sha:
+            raise SystemExit("both readers have the same file")
+        surveys, ra, rb = (json.load(open(p, encoding="utf-8")) for p, _ in files)
+        if any(fp.sha(os.path.join(os.path.dirname(a.surveys), r["file"])) != r["fileSha256"] for r in surveys if r.get("skip") is None):
+            raise SystemExit("a survey file is not the one that was registered")
+        result = score(surveys, ra, rb, result, a.list)
         print(json.dumps(result, indent=1))
     with open(a.out, "w", encoding="utf-8") as fh:
         json.dump(result, fh, indent=1, ensure_ascii=False)

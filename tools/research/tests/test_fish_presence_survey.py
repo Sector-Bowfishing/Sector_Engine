@@ -87,3 +87,36 @@ def test_list_3_goes_on_where_list_2_stopped_and_has_its_own_quota():
     assert fs.score(sv, read([], ids), read([], ids), o, 3)["verdict"] == "INSUFFICIENT"
     with pytest.raises(SystemExit):
         fs.score(sv, read(one, ids), read(one, ids), o)
+
+
+def test_a_long_quote_and_another_lists_skip_reason_are_refused():
+    full = read(CARP)
+    with pytest.raises(SystemExit):
+        fs.score(SURVEYS, [{**r, "quote": "w " * 15} for r in full], full, ORDER)
+    row = {"lakeId": fs.order_3(fs.directory())["TEXAS"][0]["lakeId"], "skip": "NOT_ALL_SPECIES"}
+    with pytest.raises(SystemExit, match="unknown reason"):
+        fs.taken([row], {"TEXAS": [row]})
+    assert fs.taken([row], {"TEXAS": [row]}, fs.QUOTA_3) == {}
+
+
+def test_command_line_scores_list_3_and_refuses_changed_or_shared_files(tmp_path):
+    (tmp_path / "s.txt").write_text("survey")
+    sv = [survey(x["lakeId"], file="s.txt", fileSha256=fp.sha(str(tmp_path / "s.txt"))) for g, q in fs.QUOTA_3.items() for x in fs.order_3(fs.directory())[g][:q]]
+    ids = [r["lakeId"] for r in sv]
+    a, b = read([(ids[0], "bowfin")], ids), read([(ids[0], "bowfin")], ids)[::-1]
+    for n, d in (("s.json", sv), ("a.json", a), ("b.json", b)):
+        (tmp_path / n).write_text(json.dumps(d))
+
+    def run(second="b.json", bad=None):
+        args = ["--list", "3", "score", "--out", str(tmp_path / "out.json")]
+        for flag, short, n in (("--surveys", "--surveys-sha", "s.json"), ("--reader-a", "--a-sha", "a.json"), ("--reader-b", "--b-sha", second)):
+            args += [flag, str(tmp_path / n), short, "0" if n == bad else fp.sha(str(tmp_path / n))]
+        return fs.main(args)
+
+    assert run() == 0 and json.loads((tmp_path / "out.json").read_text())["verdict"] == "PASS"
+    for k in ({"second": "a.json"}, {"bad": "b.json"}):
+        with pytest.raises(SystemExit):
+            run(**k)
+    (tmp_path / "s.txt").write_text("changed")
+    with pytest.raises(SystemExit, match="survey file"):
+        run()
