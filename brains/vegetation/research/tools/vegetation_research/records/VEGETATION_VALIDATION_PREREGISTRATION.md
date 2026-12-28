@@ -185,3 +185,17 @@ Every PASS is on connected units of one system, not on independent lakes.
 * **TEST, once, through `holdout.run_once`**, truth id `mn-dnr-flem-test-split-2018-2025`: gates (a), (b), (e) with thresholds unchanged, positives = floating cells. A cell the rule refuses counts as missed. (c) and (d) are NOT_TESTABLE. R0 is reported beside it and cannot be promoted.
 * **Also reported, never gating:** precision counting every non-floating cell as an error; precision counting only no-plant cells and partial cells with < 25 % of any stand as errors; share of emergent cells flagged; share of low-plant lakes flagged over 2 %; the largest lake's share of positives.
 * **Limits, stated now:** one state, one agency, glacial lakes. A pass supports floating plants on such lakes only and does not change the validation state, which is the owner's decision.
+
+**A9 result — 2026-12-27 (development half only). No setting of F(i, n) was admissible, so no floating-leaf rule exists and TEST was not opened.** Best tree rejection at a usable recall was F(0.40, 0): 17.5 % of Delta tree cells kept, but recall fell from 0.82 to 0.24. No setting reached precision 0.80, because one lake dominated the pooled count:
+* All 29 DEV lakes, R0: precision 0.169, recall 0.817, FPR 1.51 %. Leech Lake alone supplied 2,851 false cells.
+* 28 lakes without Leech, R0 (post-hoc): precision 0.951, recall 0.817, FPR 0.10 %. Per lake with ≥ 30 floating cells, Birch had recall 0.43.
+* **Leech is a truth defect.** Its survey was done in sections over 2019, 2020 and 2021, each labelled "whole lake". 2,380 of the 2,851 cells lie in stands mapped in 2020 and 149 in stands mapped in 2019. Against all three years, 322 stay false (FPR 0.21 %).
+
+### A10 — 2026-12-27 (TEST still unopened: no TEST stand geometry, outline or image has been read) — single-use test of the UNCHANGED observer
+**Why a new amendment:** the A9 candidate was refused, and A9's "latest survey only" truth is wrong for lakes surveyed in sections. **Disclosed:** this candidate and the truth repair were chosen after seeing the DEV half.
+* **Candidate:** R0, observer v0.3 exactly as shipped, persistence mode. No parameter was tuned on DEV.
+* **Truth repair (attributes only):** a lake is excluded if it has any other survey in `flem_summary` within 3 years of the survey used. This removes 7 TEST lakes, and Lotus, Clearwater and Leech from the DEV sample.
+* **TEST lakes:** odd hash half, A9 eligibility, after the repair: **all** lakes with ≥ 20 floating acres and **all** whose mapped plants cover < 1 % of the lake (not capped, for more evidence).
+* Outline, looks, cells, metrics, reports, truth id and limits are as in A9. Bootstrap: 2,000 resamples over lakes, 2.5th percentile of pooled F1.
+* **Gates (a), (b), (e), thresholds unchanged**, positives = floating cells, including the requirement that **each** lake with ≥ 30 floating cells reaches precision 0.80 and recall 0.70. DEV suggests that single-lake recall is the likely failure. If (a) fails on it, (a) is reported as FAIL.
+* **Known gap:** few trees stand inside these outlines, so this test says little about the tree problem found in A8.
