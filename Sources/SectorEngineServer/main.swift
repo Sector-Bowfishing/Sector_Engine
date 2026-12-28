@@ -169,6 +169,19 @@ if lakeLevelEligibility.enabled {
     }
 }
 
+// Which target fish live in one lake (LakeFishOutputAPI). Routed only where SECTOR_LAKE_FISH_OUTPUT=1, so a deploy with the
+// flag off exposes no new endpoint. Even then it fails closed, as /lake/level: UNKNOWN unless the Publisher's
+// CUSTOMER-lane copy can be read through the configured reader (none by default).
+let lakeFishRoute = LakeFishRoute.fromEnvironment()
+if lakeFishRoute.enabled {
+    router.get("lake/fish") { request, _ -> Response in
+        guard let lake = request.uri.queryParameters.get("lake").map({ String($0) }), !lake.isEmpty else {
+            return Response(status: .badRequest)
+        }
+        return jsonResponse(await lakeFishRoute.output(lakeId: lake))
+    }
+}
+
 // The lakes with real Brain data, for the app's lake picker (LakesReadyAPI, Sector_Engine #156, #158).
 // Routed only where SECTOR_LAKES_READY_OUTPUT=1, so a deploy with the flag off
 // exposes no new endpoint (404, as /lake/level). Even then it fails closed: it
