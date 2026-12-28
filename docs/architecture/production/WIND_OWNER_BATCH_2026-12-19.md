@@ -77,7 +77,7 @@ pulse /status | grep -A3 '"running"'
 ```
 Go on only when `running` is `[]`.
 ```bash
-cd ~/Library/"Application Support"/SectorPulse/job-data && mkdir -p wind-central && [ ! -e wind-central/archive ] && cp -Rp wind-shadow/archive wind-central/archive
+cd /Volumes/DevSSD/SectorPulse/job-data && mkdir -p wind-central && [ ! -e wind-central/archive ] && cp -Rp wind-shadow/archive wind-central/archive
 diff -rq wind-shadow/archive wind-central/archive && echo COPY-OK
 ```
 Only if it prints `COPY-OK` and nothing else:
@@ -96,7 +96,7 @@ cd ~/Sector_Engine && export WREF='<the approvalRef written in the cutover PR>'
 python3 tools/ops/watchdog.py show | jq '.state'
 python3 tools/ops/execution_control.py show > ~/control-before-wind.json
 ON=$(jq -r '[.raw.brains|to_entries[]|select(.value.enabled)|.key]+["wind"]|unique|join(",")' ~/control-before-wind.json); echo "$ON"
-sw() { python3 tools/ops/execution_control.py enable "$@" --changed-by michael --approval-ref "$WREF" --reason "Wind on Pulse after the 7-day shadow PASS" --brains "$ON" --max-starts-per-cycle 4 --confirm "RESUME RECURRING BRAIN EXECUTION"; }
+sw() { python3 tools/ops/execution_control.py enable "$@" --changed-by michael --approval-ref "$WREF" --reason "Wind on Pulse, hidden; 7-day shadow INCOMPLETE, C3 waived by the owner" --brains "$ON" --max-starts-per-cycle 4 --confirm "RESUME RECURRING BRAIN EXECUTION"; }
 sw --dry-run | jq '{state, approvalRef, limits, on: [.brains|to_entries[]|select(.value.enabled)|.key]}'
 ```
 Stop if the watchdog says `HALTED`. If the preview lists today's Brains plus `wind`, run it for real and read it back:
