@@ -2590,7 +2590,7 @@
       "id": "R-1",
       "class": "GATED",
       "title": "Delete the archived Weather and Moon packages (both retired by the owner 2026-12-28; W-1, activate Weather, is withdrawn)",
-      "recommendation": "Keep the archive for now. Before any deletion, move the lake directory that the gauge census reads and retire the Weather past-data validation tool",
+      "recommendation": "Keep the archive for now. Before any deletion, move the lake directory that the gauge census and the Fish presence tool read, take both Brains out of the foundation workflow, and retire the Weather past-data validation tool",
       "brains": [
         "weather",
         "moon"

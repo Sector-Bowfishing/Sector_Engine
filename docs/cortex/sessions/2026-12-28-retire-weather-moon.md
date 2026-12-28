@@ -38,7 +38,8 @@ does not bring back Water Temp's Weather input or its early start; only the reve
 
 Nothing was deleted. Before any deletion:
 
-- `tools/research/lake_gauge_census.py` reads `brains/moon/runtime/knowledge/lakes-directory.json`: move that file first.
+- `tools/research/lake_gauge_census.py` and `tools/research/fish_presence.py` (added to main 2026-12-28) read `brains/moon/runtime/knowledge/lakes-directory.json`: move that file first.
+- `.github/workflows/foundation-verification.yml` names `brains/moon/runtime/knowledge` and `brains/weather/runtime/knowledge`: remove both there.
 - `tools/research/weather_retro_validation.py` imports the Weather runtime, and its tests use Weather's recorded fixtures.
 - Registry, key, publication-contract, shadow-list and stable-id entries name both ids. Stable ids are never reused.
 - The Engine's own weather and moon code and the app's moon tile are separate and stay.
