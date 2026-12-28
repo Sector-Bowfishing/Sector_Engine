@@ -190,6 +190,7 @@ Every PASS is on connected units of one system, not on independent lakes.
 * All 29 DEV lakes, R0: precision 0.169, recall 0.817, FPR 1.51 %. Leech Lake alone supplied 2,851 false cells.
 * 28 lakes without Leech, R0 (post-hoc): precision 0.951, recall 0.817, FPR 0.10 %. Per lake with ≥ 30 floating cells, Birch had recall 0.43.
 * **Leech is a truth defect.** Its survey was done in sections over 2019, 2020 and 2021, each labelled "whole lake". 2,380 of the 2,851 cells lie in stands mapped in 2020 and 149 in stands mapped in 2019. Against all three years, 322 stay false (FPR 0.21 %). On the same three-year truth the observer flagged only 32 % of the 9,295 cells at least half covered by any stand (mostly emergent).
+* **Leech floating plants were almost all missed:** against the three-year truth, 26 of 533 scorable floating cells were flagged (4.9 %). 527 of the 533 come from the 2020 survey and the images are from 2021, so year-to-year change is possible; the cause is not established. Counting them would cut development recall from 0.82 to 0.49.
 * **The refusal depended on that defect** (computed after the A10 run). Without Leech, 8 settings meet the written rule and F(0.40, 0) would have been chosen: precision 0.934, recall 0.237. Without all three multi-year lakes it is still admissible: 0.966 / 0.177. The rule had no recall floor. F(0.40, 0) stays dropped because recall near 0.2 cannot meet gate (a), not because its precision failed.
 
 ### A10 — 2026-12-27 (TEST still unopened: no TEST stand geometry, outline or image has been read) — single-use test of the UNCHANGED observer
@@ -211,6 +212,7 @@ Every PASS is on connected units of one system, not on independent lakes.
 | F1, lower bootstrap bound | 0.784 | ≥ 0.65 |
 
 * **Most floating plants were never scored.** Of 2,686 cells at least half covered by floating stands, 972 (36 %) are scorable interior cells; most of the rest touch the shore, where the observer makes no claim. **Whole-lake recall is 0.31** (827 of 2,686; computed after the run, required beside the headline by A1 item 5). Shore-matched precision and FPR were not computed.
+* **The multi-year exclusion removed a lake with very poor recall** (Leech, development half; see the A9 result). No TEST number changes, but these results do not cover such lakes; 7 TEST lakes were excluded by the same rule and not scored.
 * **Not fully in persistence mode:** Rogers and Alexander had 2 accepted looks, under the 3 needed, so a single pass was used. They hold 33 positives and 4,000 no-plant cells.
 * **Failing lakes:** precision at Ann (0.61) and Chisago (0.66); recall at Pickerel (0.645) and Middle Crooked (0.652).
 * **Stricter views, not gating:** precision 0.780 when cells with under 25 % of any stand count as errors; 0.583 when every non-floating cell does. 36 % of emergent cells were flagged. No low-plant lake was flagged over 2 %. The largest lake holds 13.9 % of the positives.
