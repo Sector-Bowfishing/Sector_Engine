@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CONSUMED_TRUTH = frozenset({
     "snohomish-wa-2021-2023", "fwc-ltm-point-intercepts-2015-2023", "fwc-ltm-lake-pac-pvi-2015-2023", "epa-nla-2017", "epa-nla-2018-2019-secondary",
     "umn-mn-plants-1999-2018", "sfwmd-okeechobee-littoral-2015-2016", "sfwmd-kissimmee-littoral-2016", "umrs-pool5-2015", "carver-county-biovolume",
+    "delta-ca-airborne-classes-2019-2020",   # spent 2026-12-27, amendment A8
 })
 OBSERVER_FILES = ("observer.py", "shared.py", "contract.py", "validation.py")
 RUNTIME_PKG = os.path.abspath(os.path.join(HERE, "..", "..", "..", "runtime", "vegetation_brain"))   # observer, shared, contract live in the runtime
