@@ -125,3 +125,26 @@ No gate threshold, TEST set or validation state changes. A large lake whose real
 * **Admissible** only if ALL hold: pooled NEG flagged share ≤ 2 %; no single NEG lake > 5 %; lake-level POS-vs-NEG AUC no lower than R0; and ≥ 80 % of R0's plant cells are kept, pooled over POS lakes with ≥ 30 R0 plant cells. Flagged share = PLANT / known interior cells, where cells a rule turned UNKNOWN **stay in the denominator** (a refusal cannot shrink it).
 * **Choice:** among admissible settings, most POS cells kept; ties → the simpler rule (R2, then R1, then R3), then the larger t. If none is admissible the verdict is "no admissible rule" and the runtime stays at v0.3. No other rule may be added to this stage after its results are seen.
 * **Next stage:** an admissible rule is frozen, then scored **once** on truth that is not in `CONSUMED_TRUTH`, through `holdout.py`, against the unchanged §5 gates.
+
+**A7 result — 2026-12-27 (development, consumed lakes; passes no gate).** 1.87 GB read. 7 NEG and 12 POS lakes were readable (Buchanan TX, Eagle Creek IN and Hamilton AR had no usable summer look; Mead NV had no tile list). Admissible: R2 at t = 0.12, 0.15 and 0.20. R1 and every R3 setting failed the 80 % retention rule. **Chosen by the fixed rule: R2, t = 0.20** (most POS cells kept).
+
+| Rule | NEG pooled | Worst NEG lake | AUC | POS cells kept |
+|---|---|---|---|---|
+| R0 | 3.46 % | Keystone 8.7 % | 0.74 | 100 % |
+| R2 0.12 | 0.12 % | Keystone 0.2 % | 0.82 | 83.6 % |
+| R2 0.15 | 0.50 % | Keystone 1.1 % | 0.79 | 91.4 % |
+| **R2 0.20** | **1.57 %** | **Keystone 3.8 %** | **0.79** | **97.9 %** |
+
+Limits, stated now: Keystone alone still exceeds 2 % at t = 0.20, AUC stays just under the 0.80 gate, only 5 POS lakes had ≥ 30 plant cells, and most lakes had fewer than 3 accepted looks, so persistence was often not in play. On Keystone, 62 of 2,600 flagged cells read as water in the cold season, which supports the "above the waterline" explanation.
+One scoring defect was fixed after a first run that produced no result at all (scene dates were parsed from the folder name, so every look was out of window). No rule changed.
+
+### A8 — 2026-12-27 (before any file of this truth was opened) — single-use backtest of R0 and R2 (t = 0.20) on the Sacramento–San Joaquin Delta
+* **Truth:** Khanna, Ustin, Hestir et al., Delta genus and community class maps from airborne spectroscopy, doi:10.5063/F1HH6HJX, CC BY 4.0. Truth id `delta-ca-airborne-classes-2019-2020`. Years **2019** (23–28 Sep) and **2020** (15–18 Jul), the two recent years whose metadata states whole-Delta coverage. 2018, 2021 and 2022 stay unopened. This truth is itself a classification (stated overall accuracy 89.1 % and 90.4 %), not field points.
+* **Units ("lakes"):** built from the map's extent mask only, without looking at classes: mapped (not "masked") area, opened with a 100 m radius, connected components ≥ 0.5 km², at most the 12 largest. The unit mask is the component intersected with the mapped area. Same units in both years; mask = area mapped in both years.
+* **Cells:** the observer's own 50 m interior cells. *Positive:* ≥ 50 % of the cell in surface-reaching classes (water hyacinth, pennywort, water primrose, primrose-invaded marsh, emergent marsh). *Strict open water:* ≥ 80 % water and < 5 % of all vegetation classes including submerged. All other cells (submerged, mixed, soil, dry vegetation, riparian, shadow) are ambiguous: excluded from the gates and reported separately.
+* **Looks:** Sentinel-2 L2A within ±21 d of the mid-flight date, ≥ 50 % of the unit clear by SCL, the 5 nearest in time. Observer v0.3 in persistence mode, then R2.
+* **Scoring:** precision = flagged positives ÷ (flagged positives + flagged strict water). Recall denominator = positive interior cells the baseline could read; a cell R2 refuses **counts as missed**. FPR = flagged strict water ÷ readable strict water. A unit's two years are pooled. F1 bound: 2.5th percentile of 2,000 bootstraps over units.
+* **Gates tested:** (a), (b), (e), thresholds unchanged. (c) and (d) are NOT_TESTABLE here. **R2 at 0.20 is the candidate under test; R0 is reported beside it and cannot be promoted by this run.**
+* **Also reported, never gating:** recall on floating classes only; share of submerged-dominated cells flagged; precision counting every non-positive readable cell as an error; shore-distance-matched FPR.
+* **Limits, stated now:** the units are connected parts of ONE tidal system in ONE region. Even a full pass is not three independent lakes in the sense intended by §5, supports no claim outside the Delta, and does not change the validation state, which is the owner's decision. Tide differs between flight and satellite.
+* **Single use:** through `holdout.run_once`. No re-tuning after it, whatever it shows; the truth id then joins `CONSUMED_TRUTH`.
