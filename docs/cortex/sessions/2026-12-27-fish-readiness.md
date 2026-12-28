@@ -37,3 +37,12 @@ No rule, score, rubric, band, weight, validation status or published value chang
 **FISH-SPAWN-LIST-2:** frozen at 18 records, hashes posted on Sector_Ops #51 (comment 8127565254), scored once. No species passes or fails; none reaches the 20 records a verdict needs. Result: #51 comment 8127593843. Closeout: `fish-brain/closeouts/2026-12-27-fish-spawn-backtest.md` (0 findings).
 
 **Species presence:** Fish has presence records for the five pilot lakes only. The draft practical bar (PR 336, not adopted) asks for a frozen sample of at least 30 lakes, so it cannot be measured until such a list is built.
+
+## 2026-12-28 (UTC): which target fish live in a lake
+**Direction (Michael, chat, 2026-12-27):** "Yes, lake fish first", with a checked 30-lake list and the tile switched off.
+
+- **FISH-PRESENCE-LIST-1:** registered, amended twice before the freeze, scored once. **INSUFFICIENT:** claims on 19 of 40 lakes, 30 needed. Of 43 claims, 14 were confirmed by a different survey (8 lakes), 23 were found again only in the same survey, 6 were not found and none was contradicted. Closeout: `fish-brain/closeouts/2026-12-28-fish-presence-list-1.md`. Per-lake rows are private.
+- **Tile:** `customer_fish.py` (not wired) and `GET /lake/fish` (no route by default). Design: `CUSTOMER_BRAIN_OUTPUT_PATH_V1.md` §8. It serves nothing from a list that is not `APPROVED`; no approved list exists.
+- **Review round 1:** the scorer could confirm a claim from its own second source, and compared surveys by wording. Both fixed before the freeze; a species listed twice is no longer named.
+- **Not run here:** the Swift build and tests (this Mac's Swift tools are mismatched); CI ran them. Six `test_owner_redeploy.py` tests fail on this Mac because its `tee` lacks an option; unrelated to this change.
+- **Needs Michael:** whether one official survey, checked by a second reader, is enough to show a fish; and everything in the design's "Turning it on".
