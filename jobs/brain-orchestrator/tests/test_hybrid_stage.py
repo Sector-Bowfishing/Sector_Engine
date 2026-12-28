@@ -26,7 +26,7 @@ pytestmark = [pytest.mark.watchdog]
 NOW = dt.datetime(2026, 11, 20, 12, 0, tzinfo=dt.timezone.utc)
 STAGED = ()
 APPLIED = ("lake-brain", "water-temp", "sector-intelligence", "wind")
-WIND_REF = "owner-approval-PENDING/wind-cutover"
+WIND_REF = "owner-approval-2026-12-28/sector-ops-51-wind-on-pulse"
 LAKE_REF = "owner-approval-2026-11-12/sector-ops-51-lake-on-pulse"
 WT_REF = "owner-approval-2026-11-16/sector-ops-51-b1-b5"
 WT_ORD = "owner-approval-2026-11-15/sector-ops-51#WT-ORD"

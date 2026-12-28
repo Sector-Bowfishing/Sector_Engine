@@ -1,6 +1,8 @@
 # Wind onto Pulse (b6): cutover plan (PREP, Sector_Ops #51)
 
-**Status: plan only.** Nothing in this document has been run against production, deployed, granted or enabled. Every gated step is Michael's. This plan follows the Owner approval "Wind and Water Temp cutover PREP" (Sector_Ops #51, 2026-11-15), and its pattern is the Lake move (Engine #168, `docs/architecture/production/LAKE_CUTOVER_B1_B7_PULSE_V1.md`).
+**Status (2026-12-28): Michael approved the hidden cutover (Sector_Ops #51 comment 8166676138), and the flip PR (Sector_Engine #389) applies it.** The 7-day comparison was **waived, not passed**: its verdict stays INCOMPLETE, and the extra check WIND-SH-C3B stays FAIL. Merging the flip changes nothing live: the deploys (M5), the first publish (M6) and the execution control (M7) are still Michael's steps. The text below is the plan as written before the approval.
+
+**Original status: plan only.** Nothing in this document had been run against production, deployed, granted or enabled. Every gated step is Michael's. This plan follows the Owner approval "Wind and Water Temp cutover PREP" (Sector_Ops #51, 2026-11-15), and its pattern is the Lake move (Engine #168, `docs/architecture/production/LAKE_CUTOVER_B1_B7_PULSE_V1.md`).
 
 Identity, bucket and IAM details stay in the private Sector_Ops #51 (step W-H1), not in this public repository.
 
