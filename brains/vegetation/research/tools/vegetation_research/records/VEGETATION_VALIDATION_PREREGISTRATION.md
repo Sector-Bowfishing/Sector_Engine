@@ -111,3 +111,17 @@ The provisional absolute NIR floor of A1 (0.03) is calibrated **label-free** on 
 * Between 0.5 % and 2 % the state is **`UNKNOWN` (`BELOW_NOISE_TOLERANCE`)**: the share cannot be separated from the observer's tolerated false-positive rate; it is not "none".
 * Persistent **zones** (cells that are grass in ≥ 50 % of ≥ 2 looks) are the location evidence; a lake-level share is a coarse summary only.
 No gate threshold, TEST set or validation state changes. A large lake whose real vegetation is a small share (e.g. Okeechobee's marsh outside the registry polygon) will read UNKNOWN: that is the correct honest output for this evidence.
+
+### A7 — 2026-12-27 (before any imagery for it was read) — wet-canopy development protocol
+**Evidence that forced it:** gate (d) failed on Keystone OK (11.3 %). An offline check on the consumed NLA cells found the false share is spatially persistent (13.4 % of cells read plant in at least half of their looks, 2017–2019), so repeat looks cannot remove it. The suspected cause, not established, is vegetation or ground above the waterline inside the registry polygon.
+
+**Status of this stage: DEVELOPMENT on consumed lakes. It can pass no gate and changes no validation state, threshold in §5–§7, or runtime default.**
+
+* **Data:** the NLA 2017 lakes already classed POS or NEG (`nla_lake_classes.csv`, consumed). Sentinel-2 L2A from the public `sentinel-cogs` bucket. *Summer looks:* ±21 d of the 2017 visit. *Cold looks:* 1 Nov 2017 – 30 Apr 2018. A look needs ≥ 50 % of lake pixels clear by SCL (not cloud, shadow, snow or no-data); at most 5 summer and 4 cold looks per lake, least scene cloud first. Selection never sees a plant result.
+* **R0 (baseline):** observer v0.3, persistence mode, unchanged.
+* **R1 (cold-season water):** a plant cell stays PLANT only if the median over ≥ 2 cold looks of its share of SCL-water pixels is ≥ 0.5. Below that it becomes UNKNOWN; with < 2 cold looks it becomes UNKNOWN. It never becomes NO_PLANT.
+* **R2 (wet canopy):** a plant cell stays PLANT only if the median over the accepted summer looks of its plant pixels' mean B11 reflectance is ≤ t, t ∈ {0.08, 0.10, 0.12, 0.15, 0.20}. Otherwise UNKNOWN.
+* **R3:** R1 and R2 together, same grid.
+* **Admissible** only if ALL hold: pooled NEG flagged share ≤ 2 %; no single NEG lake > 5 %; lake-level POS-vs-NEG AUC no lower than R0; and ≥ 80 % of R0's plant cells are kept, pooled over POS lakes with ≥ 30 R0 plant cells. Flagged share = PLANT / known interior cells, where cells a rule turned UNKNOWN **stay in the denominator** (a refusal cannot shrink it).
+* **Choice:** among admissible settings, most POS cells kept; ties → the simpler rule (R2, then R1, then R3), then the larger t. If none is admissible the verdict is "no admissible rule" and the runtime stays at v0.3. No other rule may be added to this stage after its results are seen.
+* **Next stage:** an admissible rule is frozen, then scored **once** on truth that is not in `CONSUMED_TRUTH`, through `holdout.py`, against the unchanged §5 gates.
