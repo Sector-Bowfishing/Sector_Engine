@@ -673,7 +673,7 @@
   "resolvedBlockers": {
     "confirmedBy": "the owner's approval of 2026-12-28 (Sector_Ops #51 comment 8166676138), which names this PR",
     "items": [
-      "Whole-directory watchdog list (deviation from D3): accepted by the owner (Sector_Ops #51 comment 7093912140), knowing it bounds Wind's per-lake writes only to the directory",
+      "Whole-directory watchdog list (deviation from D3): accepted by the owner (Sector_Ops #51 comment 7093912140), knowing it bounds Wind's per-lake writes only to the directory. He accepted 621 lakes; the directory has since grown to 648 (Sector_Engine #256) and this list follows it",
       "7-day shadow (wind-pulse-shadow-v1): WAIVED, not passed. Verdict INCOMPLETE (C3 formed no pairs; C1, C2, C4, C5 passed) and WIND-SH-C3B FAIL; docs/brains/wind/pulse-shadow-2026-12-28/REPORT.md. The owner waived C3 (Sector_Ops #51 comment 8166676138); Wind's accuracy is judged separately",
       "Archive continuity (D5): the Mac mini's wind-shadow archive was copied to wind-central on 2026-12-28 (4,086 files, no difference). wind-shadow keeps running, so top the copy up before wind is enabled",
       "App wind source decisions WS-1..WS-4: not needed for this hidden move. The customer wind tile keeps the Engine's forecast source; WS-1..WS-4 stay open for any customer-visible step",

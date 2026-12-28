@@ -10,4 +10,5 @@ Branch: cortex/wind-cutover-2026-12-28 (PR 389) · Host: Mac mini (hourly helper
 - **Mac mini:** the `wind-shadow` archive was copied to `wind-central` on the SSD job-data path (4,086 files, `diff -rq` clean). `wind-shadow` keeps running until the switch-on, so the copy needs a top-up first. The bucket continuity check (`wind_archive_continuity.py`) was not re-run.
 - **Not done, still owner steps:** the Orchestrator and Publisher deploys, the first publish (`tools/ops/wind_first_publish.py`), and enabling wind in the execution control with `--max-starts-per-cycle 4`.
 - **Not changed:** scores, rubrics, validation status, customer switches, `wind-hourly` (paused), failover (off).
-- **Undo:** before Wind has run, revert the PR and redeploy. Once Wind has run, switch Wind off only.
+- **Undo:** revert the PR (and redeploy) only if Wind has never been enabled or granted a lease. After that, switch Wind off only: a policy without Wind would trip on its leftover lease and halt every Brain.
+- **Review:** an independent agent found the plan's old "any step" rollback text unsafe, and that the cited lake-list acceptance named 621 lakes, not today's 648. Both corrected here.

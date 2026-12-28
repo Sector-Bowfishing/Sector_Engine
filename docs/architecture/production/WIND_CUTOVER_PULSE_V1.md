@@ -105,8 +105,8 @@ The cloud plan would restart the legacy `wind-hourly` writer to compare against,
 10. **M8/M9:** the watched first publish, then a 6-cycle watch.
 11. **B6-equivalent:** retire the `wind-hourly` direct writer after 3 clean days, with `CUTOVER_COMPLETE`.
 
-**Halt and roll back (any step):**
-- `execution_control.py brain --brain wind --disable`;
-- revert the flip PR and redeploy the Orchestrator and the Publisher;
+**Halt and roll back** (corrected 2026-12-28):
+- **At any step:** `execution_control.py brain --brain wind --disable`. This stops Wind only.
+- **Only if Wind has never been enabled or granted a lease:** revert the flip PR and redeploy the Orchestrator and the Publisher. After the first grant, never do this: the lease and grant stay in the bucket, a policy without Wind trips `LEASE_OUTSIDE_POLICY`, and the watchdog halts **every** Brain;
 - the Publisher's own rollback, for a bad publish;
 - remove the W-H1 bindings using the same condition files.

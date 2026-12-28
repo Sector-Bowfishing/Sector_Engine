@@ -156,10 +156,10 @@
     },
     "sector-intelligence": {
       "directory": "brains/sector-intelligence",
-      "status": "PASS",
+      "status": "FAIL",
       "proofs": {
         "P01": "PASS",
-        "P02": "PASS",
+        "P02": "FAIL",
         "P03": "PASS",
         "P04": "PASS",
         "P05": "PASS",
@@ -182,7 +182,7 @@
         "passed": 30,
         "failed": 0
       },
-      "summary": "51 passed"
+      "summary": "50 passed, 1 failed"
     },
     "vegetation": {
       "directory": "brains/vegetation",
