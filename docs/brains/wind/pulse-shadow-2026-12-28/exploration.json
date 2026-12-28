@@ -1,0 +1,152 @@
+{
+ "analysisFilesMissing": [],
+ "atLakeExcludingCalm": {
+  "biasMph": 0.36379739003189093,
+  "maeMph": 2.5026659988325,
+  "pairs": 1084
+ },
+ "atStationExcludingCalm": {
+  "biasMph": 0.0810873706991115,
+  "maeMph": 2.2926931592323574,
+  "pairs": 1084
+ },
+ "label": "EXPLORATORY, after the failed check; no pass mark",
+ "nbmForecastAtStation_thisWeek": {
+  "1": {
+   "biasMph": 0.37727534996557915,
+   "maeMph": 2.5961847259204673,
+   "pairs": 1317
+  },
+  "12": {
+   "biasMph": 0.24458599571438727,
+   "maeMph": 2.663308965133464,
+   "pairs": 1247
+  },
+  "3": {
+   "biasMph": 0.36335535049642964,
+   "maeMph": 2.6126792928092306,
+   "pairs": 1307
+  },
+  "6": {
+   "biasMph": 0.3174844953377421,
+   "maeMph": 2.616791896903188,
+   "pairs": 1295
+  }
+ },
+ "observed15mphShare": 0.041474654377880185,
+ "observedCalmShare": 0.1674347158218126,
+ "observedMeanMph": 6.868236274351329,
+ "perStation": {
+  "15M": {
+   "atLake": {
+    "biasMph": 3.175899674472513,
+    "maeMph": 3.7798017435320603,
+    "pairs": 168
+   },
+   "atStation": {
+    "biasMph": 2.967251630819733,
+    "maeMph": 3.500740592206747,
+    "pairs": 168
+   }
+  },
+  "4A6": {
+   "atLake": {
+    "biasMph": 2.4699491069713897,
+    "maeMph": 3.2056475548649552,
+    "pairs": 164
+   },
+   "atStation": {
+    "biasMph": 0.8260586862509671,
+    "maeMph": 1.886696889793084,
+    "pairs": 164
+   }
+  },
+  "8A1": {
+   "atLake": {
+    "biasMph": 0.9973903137385055,
+    "maeMph": 2.4018266494404386,
+    "pairs": 164
+   },
+   "atStation": {
+    "biasMph": 1.508080306796505,
+    "maeMph": 2.50009714439807,
+    "pairs": 164
+   }
+  },
+  "9A4": {
+   "atLake": {
+    "biasMph": 1.5381335440054555,
+    "maeMph": 2.320339752431169,
+    "pairs": 164
+   },
+   "atStation": {
+    "biasMph": 0.5595798833858223,
+    "maeMph": 1.3796698108939174,
+    "pairs": 164
+   }
+  },
+  "DCU": {
+   "atLake": {
+    "biasMph": 0.41810515478495436,
+    "maeMph": 2.5030689661267074,
+    "pairs": 162
+   },
+   "atStation": {
+    "biasMph": 0.5534323198473997,
+    "maeMph": 2.445198316665768,
+    "pairs": 162
+   }
+  },
+  "HSV": {
+   "atLake": {
+    "biasMph": -0.29637318062513884,
+    "maeMph": 2.621480774499145,
+    "pairs": 162
+   },
+   "atStation": {
+    "biasMph": -1.9628266969747623,
+    "maeMph": 2.8565147256098915,
+    "pairs": 162
+   }
+  },
+  "MSL": {
+   "atLake": {
+    "biasMph": -0.43185794957447593,
+    "maeMph": 2.470791024859264,
+    "pairs": 162
+   },
+   "atStation": {
+    "biasMph": -0.6550445519772433,
+    "maeMph": 2.701627423920535,
+    "pairs": 162
+   }
+  },
+  "SNH": {
+   "atLake": {
+    "biasMph": -0.8362303379035569,
+    "maeMph": 2.094080492997812,
+    "pairs": 156
+   },
+   "atStation": {
+    "biasMph": 0.3983101506808215,
+    "maeMph": 1.7165415119590197,
+    "pairs": 156
+   }
+  }
+ },
+ "sameAnalysis_atStation_vs_station": {
+  "biasMph": 0.5382223092964956,
+  "maeMph": 2.3795285111168014,
+  "pairs": 1302
+ },
+ "sealedAtLake_minus_sameAnalysisAtStation": {
+  "biasMph": 0.3632802796394259,
+  "maeMph": 1.4333751107976898,
+  "pairs": 1302
+ },
+ "sealedAtLake_vs_station": {
+  "biasMph": 0.9015025889359216,
+  "maeMph": 2.6822503400418047,
+  "pairs": 1302
+ }
+}

@@ -111,3 +111,111 @@ The provisional absolute NIR floor of A1 (0.03) is calibrated **label-free** on 
 * Between 0.5 % and 2 % the state is **`UNKNOWN` (`BELOW_NOISE_TOLERANCE`)**: the share cannot be separated from the observer's tolerated false-positive rate; it is not "none".
 * Persistent **zones** (cells that are grass in ≥ 50 % of ≥ 2 looks) are the location evidence; a lake-level share is a coarse summary only.
 No gate threshold, TEST set or validation state changes. A large lake whose real vegetation is a small share (e.g. Okeechobee's marsh outside the registry polygon) will read UNKNOWN: that is the correct honest output for this evidence.
+
+### A7 — 2026-12-27 (before any imagery for it was read) — wet-canopy development protocol
+**Evidence that forced it:** gate (d) failed on Keystone OK (11.3 %). An offline check on the consumed NLA cells found the false share is spatially persistent (13.4 % of cells read plant in at least half of their looks, 2017–2019), so repeat looks cannot remove it. The suspected cause, not established, is vegetation or ground above the waterline inside the registry polygon.
+
+**Status of this stage: DEVELOPMENT on consumed lakes. It can pass no gate and changes no validation state, threshold in §5–§7, or runtime default.**
+
+* **Data:** the NLA 2017 lakes already classed POS or NEG (`nla_lake_classes.csv`, consumed). Sentinel-2 L2A from the public `sentinel-cogs` bucket. *Summer looks:* ±21 d of the 2017 visit. *Cold looks:* 1 Nov 2017 – 30 Apr 2018. A look needs ≥ 50 % of lake pixels clear by SCL (not cloud, shadow, snow or no-data); at most 5 summer and 4 cold looks per lake, least scene cloud first. Selection never sees a plant result.
+* **R0 (baseline):** observer v0.3, persistence mode, unchanged.
+* **R1 (cold-season water):** a plant cell stays PLANT only if the median over ≥ 2 cold looks of its share of SCL-water pixels is ≥ 0.5. Below that it becomes UNKNOWN; with < 2 cold looks it becomes UNKNOWN. It never becomes NO_PLANT.
+* **R2 (wet canopy):** a plant cell stays PLANT only if the median over the accepted summer looks of its plant pixels' mean B11 reflectance is ≤ t, t ∈ {0.08, 0.10, 0.12, 0.15, 0.20}. Otherwise UNKNOWN.
+* **R3:** R1 and R2 together, same grid.
+* **Admissible** only if ALL hold: pooled NEG flagged share ≤ 2 %; no single NEG lake > 5 %; lake-level POS-vs-NEG AUC no lower than R0; and ≥ 80 % of R0's plant cells are kept, pooled over POS lakes with ≥ 30 R0 plant cells. Flagged share = PLANT / known interior cells, where cells a rule turned UNKNOWN **stay in the denominator** (a refusal cannot shrink it).
+* **Choice:** among admissible settings, most POS cells kept; ties → the simpler rule (R2, then R1, then R3), then the larger t. If none is admissible the verdict is "no admissible rule" and the runtime stays at v0.3. No other rule may be added to this stage after its results are seen.
+* **Next stage:** an admissible rule is frozen, then scored **once** on truth that is not in `CONSUMED_TRUTH`, through `holdout.py`, against the unchanged §5 gates.
+
+**A7 result — 2026-12-27 (development, consumed lakes; passes no gate).** 1.87 GB read. 7 NEG and 12 POS lakes were readable (Buchanan TX, Eagle Creek IN and Hamilton AR had no usable summer look; Mead NV had no tile list). Admissible: R2 at t = 0.12, 0.15 and 0.20. R1 and every R3 setting failed the 80 % retention rule. **Chosen by the fixed rule: R2, t = 0.20** (most POS cells kept).
+
+| Rule | NEG pooled | Worst NEG lake | AUC | POS cells kept |
+|---|---|---|---|---|
+| R0 | 3.46 % | Keystone 8.7 % | 0.74 | 100 % |
+| R2 0.12 | 0.12 % | Keystone 0.2 % | 0.82 | 83.6 % |
+| R2 0.15 | 0.50 % | Keystone 1.1 % | 0.79 | 91.4 % |
+| **R2 0.20** | **1.57 %** | **Keystone 3.8 %** | **0.79** | **97.9 %** |
+
+Limits, stated now: Keystone alone still exceeds 2 % at t = 0.20, AUC stays just under the 0.80 gate, only 5 POS lakes had ≥ 30 plant cells, and most lakes had fewer than 3 accepted looks, so persistence was often not in play. On Keystone, 62 of 2,600 flagged cells read as water in the cold season, which is consistent with plants or ground above the waterline, but **not established**: the same check reads 0 of 248 flagged cells as cold-season water at Box Butte NE, a lake with surveyed plants, and no water-level or elevation data was used.
+This stage scores all interior cells (Keystone baseline 8.7 %); gate (d) uses the 0–90 m belt (11.3 % earlier), so gate (d) itself was not rescored.
+*Selection deviations, none of which saw a plant result:* the fetch stopped a lake's season after 14 tried dates or when scene cloud passed 80 %, which cut some searches short (Box Butte and Habeeb kept 2 of 4 cold looks), and scenes with a missing file were skipped.
+One scoring defect was fixed after a first run that produced no result at all (scene dates were parsed from the folder name, so every look was out of window). No rule changed.
+
+### A8 — 2026-12-27 (before any file of this truth was opened) — single-use backtest of R0 and R2 (t = 0.20) on the Sacramento–San Joaquin Delta
+* **Truth:** Khanna, Ustin, Hestir et al., Delta genus and community class maps from airborne spectroscopy, doi:10.5063/F1HH6HJX, CC BY 4.0. Truth id `delta-ca-airborne-classes-2019-2020`. Years **2019** (23–28 Sep) and **2020** (15–18 Jul), the two recent years whose metadata states whole-Delta coverage. 2018, 2021 and 2022 stay unopened. This truth is itself a classification (stated overall accuracy 89.1 % and 90.4 %), not field points.
+* **Units ("lakes"):** built from the map's extent mask only, without looking at classes: mapped (not "masked") area, opened with a 100 m radius, connected components ≥ 0.5 km², at most the 12 largest. The unit mask is the component intersected with the mapped area. Same units in both years; mask = area mapped in both years.
+* **Cells:** the observer's own 50 m interior cells. *Positive:* ≥ 50 % of the cell in surface-reaching classes (water hyacinth, pennywort, water primrose, primrose-invaded marsh, emergent marsh). *Strict open water:* ≥ 80 % water and < 5 % of all vegetation classes including submerged. All other cells (submerged, mixed, soil, dry vegetation, riparian, shadow) are ambiguous: excluded from the gates and reported separately.
+* **Looks:** Sentinel-2 L2A within ±21 d of the mid-flight date, ≥ 50 % of the unit clear by SCL, the 5 nearest in time. Observer v0.3 in persistence mode, then R2.
+* **Scoring:** precision = flagged positives ÷ (flagged positives + flagged strict water). Recall denominator = positive interior cells the baseline could read; a cell R2 refuses **counts as missed**. FPR = flagged strict water ÷ readable strict water. A unit's two years are pooled. F1 bound: 2.5th percentile of 2,000 bootstraps over units.
+* **Gates tested:** (a), (b), (e), thresholds unchanged. (c) and (d) are NOT_TESTABLE here. **R2 at 0.20 is the candidate under test; R0 is reported beside it and cannot be promoted by this run.**
+* **Also reported, never gating:** recall on floating classes only; share of submerged-dominated cells flagged; precision counting every non-positive readable cell as an error; shore-distance-matched FPR.
+* **Limits, stated now:** the units are connected parts of ONE tidal system in ONE region. Even a full pass is not three independent lakes in the sense intended by §5, supports no claim outside the Delta, and does not change the validation state, which is the owner's decision. Tide differs between flight and satellite.
+* **Single use:** through `holdout.run_once`. No re-tuning after it, whatever it shows; the truth id then joins `CONSUMED_TRUTH`.
+
+**A8 result — 2026-12-27 (sealed, single use; truth id now in `CONSUMED_TRUTH`).** 12 units; unit03 was refused in every look (`BLOOM_AMBIGUOUS`), so 11 were read. 7 units had ≥ 30 positive cells.
+
+| | Precision | Recall | Recall, floating only | Open-water FPR | F1 lower bound | (a) | (b) | (e) | (c), (d) |
+|---|---|---|---|---|---|---|---|---|---|
+| R0 (v0.3) | 0.997 | 0.998 | 0.998 | 0.08 % | 0.991 | PASS | PASS | PASS | NOT_TESTABLE |
+| **R2 (0.20), the candidate** | 0.997 | 0.924 | 0.865 | 0.08 % | 0.912 | PASS | PASS | PASS | NOT_TESTABLE |
+
+Every PASS is on connected units of one system, not on independent lakes.
+
+**This is weaker than the table looks. Read with it:**
+* **Trees are flagged as aquatic plants.** The protocol set riparian cells aside. A post-hoc count (gates nothing) shows R0 flagged 10,835 of 10,866 readable riparian-dominated cells and R2 still flagged 10,205. Counting riparian, dry vegetation and soil as errors, precision is about 0.64 (R0) and 0.65 (R2), under the 0.80 gate. The pre-declared strict figure, where every non-positive cell is an error, is 0.48 for both.
+* **One unit decides the pooled figures.** unit01 (199.7 km²) holds 93.8 % of the positive cells and 92.7 % of the strict-water cells. The other six units that count for gate (a) have 32 to 472 positives; unit08 has only 9 strict-water cells.
+* **Mixed cells are flagged too.** 4,250 of 26,703 set-aside cells that are mostly water (16 %) were flagged by R2.
+* **R2 did not help here.** It left the FPR unchanged, removed 6 % of the riparian cells, and lost 7 points of recall (13 on floating plants). Its benefit is shown only on the A7 development lakes. It is not promoted and stays unwired.
+* About 85 % of the positive cells are emergent marsh, the easier class. Submerged-dominated cells flagged: 14.7 % pooled (19.3 % in 2019, 9.4 % in 2020). Shore-distance-matched FPR: 0.17 %, twice the unmatched rate.
+* unit03 (5.12 km², third largest) was known to be unreadable before the seal: a rehearsal ran the observer on the real images with a made-up plant map. No plant class had been read and no rule changed.
+* One connected tidal system in one region, and the truth is itself a classification. The 2019 file is named `201911` although its metadata states 23–28 September.
+
+**What stands:** in this system the observer separates surface plants, including floating ones, from open water. **What does not:** it cannot tell water plants from trees and other land plants inside a lake outline. No threshold, runtime default or validation state changes; Vegetation stays `NOT_VALIDATED`/`RESEARCH`.
+
+### A9 — 2026-12-27 (before any Minnesota stand geometry was read) — floating-leaf rule: development split and single-use test
+**Evidence that forced it:** A8 showed trees flagged as water plants. An exploratory look at the consumed Delta 2019–2020 cells found that the index (B8A − B11) / (B8A + B11) separates floating plants from trees (AUC 0.93) but not marsh from trees (0.66). The grid below was written knowing that result. **Candidate scope is therefore floating-leaved plants only**; a refused cell is UNKNOWN, never NO_PLANT.
+
+* **Truth:** Minnesota DNR, *Floating Leaf and Emergent Aquatic Plant Communities*, GPS-mapped stands (credit: MNDNR; internal testing only, dataset not redistributed). Only survey attributes have been read so far.
+* **Eligible lakes:** latest survey per lake with scope "Whole lake, all present communities", method "EWR/Fisheries protocol", 2018–2025, median stand date 15 Jun – 30 Sep, lake ≥ 125 acres. 213 lakes. Lakes in the earlier UMN set (Gull, Minnetonka, Winnibigoshish, Mille Lacs) are excluded by name.
+* **Split by lake:** first byte of `sha256(dowlknum)`: even = DEV, odd = TEST. In each, in order of the hash: the first 20 lakes with ≥ 20 floating acres, and the first 10 whose mapped plants cover < 1 % of the lake (all if fewer).
+* **Outline:** USGS NHD waterbody (LakePond or Reservoir) containing the survey centroid, else the one overlapping its stands most; dropped if its area differs from the DNR lake area by more than 30 %. A dropped lake is reported, not replaced.
+* **Looks:** as A8 (±21 d of the median stand date, ≥ 50 % clear, 5 nearest). Observer v0.3, persistence mode.
+* **Cells (interior, 50 m):** *floating* = ≥ 50 % of the cell in FLO stands. *No plants* = < 5 % in any stand. The rest (emergent, mixed, submerged, partial) are set aside from the gates and reported.
+* **Candidate rule F(i, n):** a PLANT cell is kept only if, over the accepted looks, the median of its plant pixels' index is ≥ i and the median of their B8A is ≥ n. i ∈ {0.25, 0.30, 0.35, 0.40, 0.45}; n ∈ {0, 0.15, 0.20, 0.25}.
+* **Choice on DEV:** admissible = DEV pooled precision ≥ 0.80, DEV FPR ≤ 2 %, and ≤ 20 % of the consumed Delta tree cells kept. Take the highest DEV pooled F1; ties → lower i, then lower n. If none is admissible, **TEST is not opened**.
+* **TEST, once, through `holdout.run_once`**, truth id `mn-dnr-flem-test-split-2018-2025`: gates (a), (b), (e) with thresholds unchanged, positives = floating cells. A cell the rule refuses counts as missed. (c) and (d) are NOT_TESTABLE. R0 is reported beside it and cannot be promoted.
+* **Also reported, never gating:** precision counting every non-floating cell as an error; precision counting only no-plant cells and partial cells with < 25 % of any stand as errors; share of emergent cells flagged; share of low-plant lakes flagged over 2 %; the largest lake's share of positives.
+* **Limits, stated now:** one state, one agency, glacial lakes. A pass supports floating plants on such lakes only and does not change the validation state, which is the owner's decision.
+
+**A9 result — 2026-12-27 (development half only). No setting of F(i, n) was admissible, so no floating-leaf rule exists and TEST was not opened.** Best tree rejection at a usable recall was F(0.40, 0): 17.5 % of Delta tree cells kept, but recall fell from 0.82 to 0.24. No setting reached precision 0.80, because one lake dominated the pooled count:
+* All 29 DEV lakes, R0: precision 0.169, recall 0.817, FPR 1.51 %. Leech Lake alone supplied 2,851 false cells.
+* 28 lakes without Leech, R0 (post-hoc): precision 0.951, recall 0.817, FPR 0.10 %. Per lake with ≥ 30 floating cells, Birch had recall 0.43.
+* **Leech is a truth defect.** Its survey was done in sections over 2019, 2020 and 2021, each labelled "whole lake". 2,380 of the 2,851 cells lie in stands mapped in 2020 and 149 in stands mapped in 2019. Against all three years, 322 stay false (FPR 0.21 %). On the same three-year truth the observer flagged only 32 % of the 9,295 cells at least half covered by any stand (mostly emergent).
+* **Leech floating plants were almost all missed:** against the three-year truth, 26 of 533 scorable floating cells were flagged (4.9 %). 527 of the 533 come from the 2020 survey and the images are from 2021, so year-to-year change is possible; the cause is not established. Counting them would cut development recall from 0.82 to 0.49.
+* **The refusal depended on that defect** (computed after the A10 run). Without Leech, 8 settings meet the written rule and F(0.40, 0) would have been chosen: precision 0.934, recall 0.237. Without all three multi-year lakes it is still admissible: 0.966 / 0.177. The rule had no recall floor. F(0.40, 0) stays dropped because recall near 0.2 cannot meet gate (a), not because its precision failed.
+
+### A10 — 2026-12-27 (TEST still unopened: no TEST stand geometry, outline or image has been read) — single-use test of the UNCHANGED observer
+**Why a new amendment:** the A9 candidate was refused, and A9's "latest survey only" truth is wrong for lakes surveyed in sections. **Disclosed:** this candidate and the truth repair were chosen after seeing the DEV half.
+* **Candidate:** R0, observer v0.3 exactly as shipped, persistence mode. No parameter was tuned on DEV.
+* **Truth repair (attributes only):** a lake is excluded if it has any other survey in `flem_summary` within 3 years of the survey used. This removes 7 TEST lakes, and Lotus, Clearwater and Leech from the DEV sample.
+* **TEST lakes:** odd hash half, A9 eligibility, after the repair: **all** lakes with ≥ 20 floating acres and **all** whose mapped plants cover < 1 % of the lake (not capped, for more evidence).
+* Outline, looks, cells, metrics, reports, truth id and limits are as in A9. Bootstrap: 2,000 resamples over lakes, 2.5th percentile of pooled F1.
+* **Gates (a), (b), (e), thresholds unchanged**, positives = floating cells, including the requirement that **each** lake with ≥ 30 floating cells reaches precision 0.80 and recall 0.70. DEV suggests that single-lake recall is the likely failure. If (a) fails on it, (a) is reported as FAIL.
+* **Known gap:** few trees stand inside these outlines, so this test says little about the tree problem found in A8.
+
+**A10 result — 2026-12-27, single use, sealed. Gate (a) FAIL. Gates (b) and (e) PASS. (c) and (d) NOT_TESTABLE. Vegetation is not validated and its status is unchanged.** Observer v0.3 unchanged; 42 lakes scored (35 plant-rich, 7 low-plant); 3 more dropped because the outline and DNR areas differ by over 30 %.
+
+| Measure | Value | Mark |
+|---|---|---|
+| Pooled precision / recall (972 **interior** floating cells) | 0.839 / 0.851 | 0.80 / 0.70 |
+| Lakes with ≥ 30 floating cells that meet both marks | **6 of 10** | all |
+| Open-water false-positive rate (30,353 cells) | 0.52 % | ≤ 2 % |
+| F1, lower bootstrap bound | 0.784 | ≥ 0.65 |
+
+* **Most floating plants were never scored.** Of 2,686 cells at least half covered by floating stands, 972 (36 %) are scorable interior cells; most of the rest touch the shore, where the observer makes no claim. **Whole-lake recall is 0.31** (827 of 2,686; computed after the run, required beside the headline by A1 item 5). Shore-matched precision and FPR were not computed.
+* **The multi-year exclusion removed a lake with very poor recall** (Leech, development half; see the A9 result). No TEST number changes, but these results do not cover such lakes; 7 TEST lakes were excluded by the same rule and not scored.
+* **Not fully in persistence mode:** Rogers and Alexander had 2 accepted looks, under the 3 needed, so a single pass was used. They hold 33 positives and 4,000 no-plant cells.
+* **Failing lakes:** precision at Ann (0.61) and Chisago (0.66); recall at Pickerel (0.645) and Middle Crooked (0.652).
+* **Stricter views, not gating:** precision 0.780 when cells with under 25 % of any stand count as errors; 0.583 when every non-floating cell does. 36 % of emergent cells were flagged. No low-plant lake was flagged over 2 %. The largest lake holds 13.9 % of the positives.
+* **Post-hoc, chooses no rule:** Ann, Peltier and Chisago hold 138 of the 159 false cells. 130 of the 159 lie within 150 m of a mapped stand. Whether they are unmapped plants, later growth or errors is **not established**. 87 of 145 missed cells are only 50–90 % covered by a stand.
+* **Protocol note:** five images were labelled as possibly not brightness-corrected; their dark-water values showed the correction was already applied. This was checked before the run.
+* The truth id is added to `CONSUMED_TRUTH`. Any later rule needs fresh truth.

@@ -487,6 +487,21 @@ def build(m=None, **kw):
     return C.build_control_state(m, "PRE_PRODUCTION", NOW, **args)
 
 
+@pytest.mark.parametrize("decision", ["WAITING", "MANUAL_APPROVAL"])
+def test_a_removed_dependency_leaves_no_blocker_behind(decision):
+    """Water Temp lost its only dependency when Weather was retired: its last DEPENDENCY_CHANGED verdict is never evaluated again, so a stored
+    WAITING / MANUAL_APPROVAL must not stay a blocker. A Brain that still has dependencies keeps its stored verdict."""
+    m = committed_manifest()
+    assert not m["brains"]["water-temp"]["dependencies"] and m["brains"]["sector-intelligence"]["dependencies"]
+    row = lambda b: {"brainId": b, "trigger": "DEPENDENCY_CHANGED", "decision": decision, "reasonCode": "X", "reason": "left over", "since": "2026-12-27T00:00:00Z", "decisionId": "d-" + b}
+    prev = {"latestDecisions": {"wt": row("water-temp")}}
+    st = build(m=m, prev=prev)
+    assert not [b for b in st.get("blockers", {}).values() if b["reason"] == "left over"]
+    assert "wt" not in st["latestDecisions"] and st["brains"]["water-temp"].get("currentBlocker") != "left over"
+    kept = {"si": row("sector-intelligence")}
+    assert C.current_verdicts(m, kept) == kept and C.current_verdicts(m, None) == {}
+
+
 def test_every_committed_manifest_brain_is_published_to_the_control_state():
     """The Ops Engine Canvas draws only the Brains the control state publishes, so a Brain added to the manifest but missing here
     is silently absent from the canvas (Weather, Generation and Moon were, 2026-11-23). Adding a Brain to the manifest must add it here."""

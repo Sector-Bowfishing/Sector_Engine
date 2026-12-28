@@ -16,7 +16,8 @@ def depth_state(mode="shiftOnly", resolvable=False, eff_available=False, age_h=2
           "referenceZones": {"shareUnder3Ft": shares[0], "share3To6Ft": shares[1], "share6To10Ft": shares[2]},
           "freshness": {"stale": stale}, "provenance": {"generatedAt": (NOW - dt.timedelta(hours=age_h)).isoformat()}}
     if eff_available:
-        st["effectiveZones"] = {"available": True, "shareUnder3Ft": {"lo": 0.30, "hi": 0.40}, "share3To6Ft": {"lo": 0.25, "hi": 0.35}, "share6To10Ft": {"lo": 0.15, "hi": 0.25}}
+        st["effectiveZones"] = {"available": True, "shiftFt": -1.0, "shares": {"dry": {"lo": 0.0, "hi": 0.02}, "under3": {"lo": 0.30, "hi": 0.40},      # Depth's real shape
+                                                              "threeToSix": {"lo": 0.25, "hi": 0.35}, "sixToTen": {"lo": 0.15, "hi": 0.25}, "deeper": {"lo": 0.05, "hi": 0.2}}}
     return st
 
 

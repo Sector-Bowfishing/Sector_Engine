@@ -161,19 +161,20 @@
       "recommendation": "After A-1 merge and A-2 deploy from main: add --publish-engineering-status to the orchestrator's scheduled arguments. Existing writer and /control ownership; no IAM, identity or Ops rules change"
     },
     {
-      "id": "W-1",
+      "id": "R-1",
       "class": "GATED",
-      "title": "Activate the Weather Brain (registered DISABLED 2026-11-22)",
-      "recommendation": "Owner steps in docs/brains/WEATHER_BRAIN_PLAN.md section 6: approve the thresholds release, register the Weather path families in the Cortex Firebase registry, deploy the weather-brain job, set the manifest executionTarget and activityState ACTIVE, then enable weather in the execution control with an approvalRef",
+      "title": "Delete the archived Weather and Moon packages (both retired by the owner 2026-12-28; W-1, activate Weather, is withdrawn)",
+      "recommendation": "Keep the archive for now. Before any deletion, move the lake directory that the gauge census and the Fish presence tool read, take both Brains out of the foundation workflow, and retire the Weather past-data validation tool",
       "brains": [
-        "weather"
+        "weather",
+        "moon"
       ]
     },
     {
       "id": "G-2",
       "class": "APPROVAL",
       "title": "Approve a Generation knowledge release (dam catalog + source-access list) before any Generation write",
-      "recommendation": "Approve only after D-G and the pre-registered week-long schedule comparison; the candidate generation-knowledge-candidate-2026-11-22.1 stays unapproved",
+      "recommendation": "Approve only after D-G and the pre-registered week-long schedule comparison; the candidate generation-knowledge-candidate-2026-12-27.1 stays unapproved",
       "brains": [
         "generation"
       ]
@@ -181,8 +182,8 @@
     {
       "id": "D-G",
       "class": "DECISION_REQUIRED",
-      "title": "TVA robots.txt and the iOS 'TVA blocks automated access' note; SWPA (energy.gov) robots.txt and terms",
-      "recommendation": "Read both robots.txt files from a session that can reach them; if either forbids automated use, ask the operator (owner source-access rule)",
+      "title": "TVA permission: the TVA site's robots file disallows all automated reading (read by Michael 2026-11-23, Sector_Ops #51 comment 7094313281). SWPA (energy.gov): record the 2026-11-23 check in a release",
+      "recommendation": "TVA stays PERMISSION_REQUIRED in the knowledge release until TVA answers in writing; Michael sends the request",
       "brains": [
         "generation"
       ]

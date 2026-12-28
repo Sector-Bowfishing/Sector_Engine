@@ -1,5 +1,7 @@
 # Moon and Night Light Brain — plan
 
+> **RETIRED 2026-12-28.** Michael decided in chat to drop this Brain (recommendation: Sector_Ops #51 comment 8127137454). It never ran in production. Nothing schedules it or uses its output. The package stays as an archive with its tests; deleting it is a separate decision. Record: `docs/cortex/sessions/2026-12-28-retire-weather-moon.md`. The text below is history.
+
 **Decision.** Owner, chat 2026-11-22 19:37Z, recorded on Sector_Ops #51: build it, everything approved. This document is the plan and the record of what was built. The package is `brains/moon` (`brainId` `moon`).
 
 **Runtime effect of merging: none.** The Brain is registered in the control manifest as `PARKED` with `executionTarget.kind: none`, it is absent from the execution control (`/control/executionControlV1`; absent means disabled), it has no live writer, and `run.py --write` refuses. Customer publication is off.

@@ -32,6 +32,7 @@ def switched_on(manifest, brains=("weather", "moon")):
     """The configuration change the owner checklist makes (MOON/WEATHER plan): ACTIVE + the planned Cloud Run job, started by the orchestrator."""
     m = copy.deepcopy(manifest)
     for b in brains:
+        m["brains"][b].pop("retirement", None)                                 # un-retiring is the first step of any revival
         t = m["brains"][b]["executionTarget"]
         m["brains"][b]["activityState"] = "ACTIVE"
         m["brains"][b]["executionTarget"] = {"kind": "cloud-run-job", "job": t["plannedJob"], "startedByOrchestrator": True, "scoped": False}
@@ -82,8 +83,17 @@ def test_dispatch_also_refuses_them_until_cortex_registers_them():
     assert {d["brainId"] for d in deferred} == set(NEW) and all("UNREGISTERED_BRAIN" in d["why"] for d in deferred)
 
 
+def test_a_retired_brain_gets_no_executor_even_with_its_target_switched_on():
+    live = O.load_manifest()
+    m = switched_on(live, NEW)
+    for b in ("weather", "moon"):
+        m["brains"][b]["retirement"] = live["brains"][b]["retirement"]
+    assert set(OR.planned_executors(m)) == {"generation"}
+
+
 def test_a_partial_switch_does_not_add_an_executor():
     m = copy.deepcopy(O.load_manifest())
+    m["brains"]["weather"].pop("retirement")
     m["brains"]["weather"]["executionTarget"]["kind"] = "cloud-run-job"         # kind alone: no job, startedByOrchestrator still false
     assert OR.planned_executors(m) == {}
     m["brains"]["weather"]["executionTarget"].update({"job": "some-other-job", "startedByOrchestrator": True})

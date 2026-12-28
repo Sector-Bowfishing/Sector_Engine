@@ -115,6 +115,7 @@ EXECUTORS["sector-intelligence"] = intelligence_executor()
 # joins EXECUTORS only when the control manifest gives that Brain exactly this target (kind, job) with startedByOrchestrator true, which is a
 # reviewed manifest change made after the owner creates the job. Today all three are executionTarget kind none, so none is added and the
 # orchestrator never plans, starts or leases them. Turning one on is configuration only: docs/brains/<BRAIN>_PLAN.md "how to turn it on".
+# Weather and Moon were RETIRED on 2026-12-28: while the manifest carries their `retirement` block, no target can switch them on.
 PLANNED_EXECUTORS = {
     "weather": {"kind": "cloud-run-job", "job": "weather-brain"},                    # brains/weather/deploy/deploy-job.sh
     "moon": {"kind": "cloud-run-job", "job": "moon-brain"},                          # brains/moon/deploy/deploy-job.sh
@@ -123,10 +124,13 @@ PLANNED_EXECUTORS = {
 
 
 def planned_executors(manifest: dict) -> dict:
-    """The PLANNED_EXECUTORS whose Brain the manifest has switched on to exactly that target; {} for a Brain still kind none (fail closed)."""
+    """The PLANNED_EXECUTORS whose Brain the manifest has switched on to exactly that target; {} for a Brain still kind none or retired (fail closed)."""
     out = {}
     for b, ex in PLANNED_EXECUTORS.items():
-        t = ((manifest.get("brains") or {}).get(b) or {}).get("executionTarget") or {}
+        entry = (manifest.get("brains") or {}).get(b) or {}
+        if entry.get("retirement"):
+            continue
+        t = entry.get("executionTarget") or {}
         if t.get("kind") == ex["kind"] and t.get("job") == ex["job"] and t.get("startedByOrchestrator") is True:
             out[b] = dict(ex)
     return out

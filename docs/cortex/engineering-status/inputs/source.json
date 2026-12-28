@@ -66,7 +66,10 @@
       "D-D"
     ],
     "weather": [
-      "W-1"
+      "R-1"
+    ],
+    "moon": [
+      "R-1"
     ],
     "generation": [
       "G-2",
@@ -776,13 +779,13 @@
         },
         "operationalReadiness": {
           "status": "BLOCKED",
-          "label": "REGISTERED_DISABLED",
-          "evidence": "control manifest PARKED, executionTarget kind none, absent from the execution control (disabled); no live writer; run.py --write refuses"
+          "label": "RETIRED",
+          "evidence": "retired by the owner 2026-12-28; control manifest retirement block, PARKED, executionTarget none; the orchestrator refuses an executor while retired"
         },
         "productionActivation": {
           "status": "BLOCKED",
-          "label": "NOT_ENABLED",
-          "evidence": "owner decision 2026-11-22 (Sector_Ops #51) approved building it; enabling execution is a separate owner decision"
+          "label": "RETIRED",
+          "evidence": "never ran in production; owner decided 2026-12-28 to drop it; the package is kept as an archive"
         },
         "customerConsumable": {
           "status": "NOT_APPLICABLE",
@@ -806,8 +809,7 @@
         "Weather Brain cloud-cover contract (MOON-INP-001)"
       ],
       "nextWork": [
-        "Map the Weather Brain contract to the cloud input when it exists",
-        "Owner decision to enable execution"
+        "None: retired 2026-12-28. Deleting the archived package is a separate owner decision (R-1)"
       ],
       "operations": {
         "scientificValidation": {
@@ -821,6 +823,7 @@
         },
         "scores": [],
         "limitations": [
+          "Retired 2026-12-28: archive only",
           "Every night is MOON_ONLY until the Weather Brain publishes cloud cover (no cloud value is assumed)",
           "No per-lake skyglow input: the Engine's default city glow 0.3 is used",
           "Registered disabled: not scheduled, no live writer",
@@ -852,13 +855,13 @@
         },
         "operationalReadiness": {
           "status": "NOT_VERIFIED",
-          "label": "REGISTERED_DISABLED",
-          "evidence": "offline tests on recorded NWS fixtures (Engine adapter recordings 2026-11-06) and hand-built cases; no live dry run from this repository yet"
+          "label": "RETIRED",
+          "evidence": "retired by the owner 2026-12-28; control manifest retirement block, PARKED, executionTarget none; the orchestrator refuses an executor while retired"
         },
         "productionActivation": {
           "status": "BLOCKED",
-          "label": "REGISTERED_DISABLED",
-          "evidence": "control manifest activityState PARKED, executionTarget none, absent from /control/executionControlV1; no cloud job; run.py --write refuses (W-1)"
+          "label": "RETIRED",
+          "evidence": "never ran in production; owner decided 2026-12-28 to drop it; the package is kept as an archive"
         },
         "customerConsumable": {
           "status": "NOT_APPLICABLE",
@@ -882,8 +885,7 @@
         "Change-signal check against NWS surface analyses and observed rain (WX-002)"
       ],
       "nextWork": [
-        "First full-directory dry run (request count, BLOCKED count)",
-        "Owner activation steps W-1"
+        "None: retired 2026-12-28. Deleting the archived package is a separate owner decision (R-1)"
       ],
       "operations": {
         "scientificValidation": {
@@ -897,6 +899,7 @@
         },
         "scores": [],
         "limitations": [
+          "Retired 2026-12-28: archive only",
           "No pressure forecast (the NWS grid has no pressure layer)",
           "Registered DISABLED: produces nothing until the owner activation steps",
           "Outside NWS coverage a lake is BLOCKED",
@@ -924,7 +927,7 @@
         "approvedMemoryRelease": {
           "status": "BLOCKED",
           "label": "CANDIDATE_RELEASE_AWAITING_APPROVAL",
-          "evidence": "generation-knowledge-candidate-2026-11-22.1 verified; approval NOT_RECORDED; runtime abstains"
+          "evidence": "generation-knowledge-candidate-2026-12-27.1 verified; approval NOT_RECORDED; runtime abstains"
         },
         "operationalReadiness": {
           "status": "BLOCKED",
@@ -963,7 +966,7 @@
       ],
       "nextWork": [
         "Cortex release adding Generation as a target Brain and moving dam releases from Lake (CG-3.1-20)",
-        "TVA and SWPA access checks (GEN-ACCESS-001)",
+        "TVA written permission; record the SWPA access check in a release (GEN-ACCESS-001)",
         "CWMS release-series probe pass (GEN-BIND-001)"
       ],
       "operations": {
@@ -973,13 +976,13 @@
         },
         "knowledgeRelease": {
           "state": "CANDIDATE",
-          "releaseId": "generation-knowledge-candidate-2026-11-22.1",
+          "releaseId": "generation-knowledge-candidate-2026-12-27.1",
           "approval": "NOT_RECORDED"
         },
         "scores": [],
         "limitations": [
           "Approved path abstains until an APPROVED release",
-          "17 of 401 dam lakes readable from bound, allowed sources today (TVA); the rest are pending discovery, access checks or operator permission",
+          "0 of 427 dam lakes readable from bound, allowed sources today: the 17 bound lakes use TVA, whose robots.txt forbids automated reading; the rest are pending discovery, access checks or operator permission",
           "No capability score (not scored)"
         ]
       }

@@ -40,7 +40,8 @@ class Recorder(WR.DryRunWriter):
 
 
 class _Approved:
-    """The packaged release marked APPROVED for this test only, over the support catalog (four lakes answered by fixtures)."""
+    """The packaged release marked APPROVED for this test only, over the support catalog and test-only access
+    list (four lakes answered by fixtures)."""
 
     def __init__(self, k):
         self._k = k
@@ -51,7 +52,7 @@ class _Approved:
         return GS.catalog()
 
     def access(self):
-        return self._k.access()
+        return GS.reader_access()
 
     def summary(self):
         return {**self._k.summary(), "approvalStatus": "APPROVED"}
