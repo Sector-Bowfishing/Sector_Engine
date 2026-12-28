@@ -1,0 +1,76 @@
+"""FISH-PRESENCE-LIST-2 order and scorer. Every survey and reading here is made up."""
+import json
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import fish_presence as fp  # noqa: E402
+import fish_presence_survey as fs  # noqa: E402
+
+ORDER = fs.order(fs.directory())
+
+
+def survey(lake, **k):
+    return {"lakeId": lake, "source": "https://a.example/x", "title": "Survey", "agency": "Agency", "year": 2020, "fileSha256": "0"} | k
+
+
+SURVEYS = [survey(x["lakeId"]) for g, q in fs.QUOTA.items() for x in ORDER[g][:q]]
+IDS = [r["lakeId"] for r in SURVEYS]
+
+
+def read(named, ids=IDS):
+    return [{"lakeId": i, "species": s, "reading": "NAMED", "quote": "q", "where": "p1"} if (i, s) in named else
+            {"lakeId": i, "species": s, "reading": "NOT_NAMED"} for i in ids for s in fp.SPECIES]
+
+
+CARP = [(i, "common_carp") for i in IDS]
+
+
+def test_order_is_fixed_and_leaves_out_lakes_already_used():
+    assert ORDER == fs.order(fs.directory())
+    ids = [x["lakeId"] for v in ORDER.values() for x in v]
+    used = {x["lakeId"] for x in fp.draw(fs.directory())} | fp.PILOTS
+    assert len(ids) == len(set(ids)) and not set(ids) & used
+    assert all(fs.QUOTA[g] <= len(v) <= fs.MAX_LOOKED_AT for g, v in ORDER.items())
+
+
+def test_verdicts():
+    n = len(CARP)
+    assert fs.score(SURVEYS, read(CARP), read(CARP), ORDER)["verdict"] == "PASS"
+    cut = int(n * 0.9) - 1
+    r = fs.score(SURVEYS, read(CARP), read(CARP[:cut]), ORDER)
+    assert r["verdict"] == "FAIL" and (r["confirmed"], r["claims"]) == (cut, n)
+    assert fs.score(SURVEYS, read(CARP[:29]), read(CARP[:29]), ORDER)["verdict"] == "INSUFFICIENT"
+    assert fs.score(SURVEYS, read([]), read(CARP), ORDER)["namedOnlyByB"] == n
+
+
+def test_a_skipped_lake_needs_a_reason_and_the_next_one_is_taken():
+    g = ORDER["SOUTHEAST"]
+    q = fs.QUOTA["SOUTHEAST"]
+    rest = [r for r in SURVEYS if r["lakeId"] not in {x["lakeId"] for x in g}]
+    good = [{"lakeId": g[0]["lakeId"], "skip": "NO_SURVEY_FOUND"}] + [survey(x["lakeId"]) for x in g[1:q + 1]] + rest
+    assert len(fs.taken(good, ORDER)) == len(SURVEYS)
+    for bad in (good[1:], [dict(good[0], skip="HARD")] + good[1:], good + [survey(g[q + 1]["lakeId"])], good + [good[0]],
+                good + [survey("Nowhere|XX")], [survey(good[0]["lakeId"], year=1999)] + good[1:], good[:3] + good[4:]):
+        with pytest.raises(SystemExit):
+            fs.taken(bad, ORDER)
+
+
+def test_a_region_may_run_out_of_lakes():
+    g = ORDER["TEXAS"]
+    rest = [r for r in SURVEYS if r["lakeId"] not in {x["lakeId"] for x in g}]
+    assert len(fs.taken(rest + [{"lakeId": x["lakeId"], "skip": "SITE_REFUSED"} for x in g], ORDER)) == len(rest)
+
+
+def test_incomplete_readings_are_refused():
+    full = read(CARP)
+    for bad in (full[1:], full + full[:1], [dict(full[0], reading="MAYBE")] + full[1:], [{**r, "quote": ""} for r in full]):
+        with pytest.raises(SystemExit):
+            fs.score(SURVEYS, bad, full, ORDER)
+
+
+def test_result_names_no_lake():
+    text = json.dumps(fs.score(SURVEYS, read(CARP), read(CARP), ORDER))
+    assert not any(i in text for i in IDS)
