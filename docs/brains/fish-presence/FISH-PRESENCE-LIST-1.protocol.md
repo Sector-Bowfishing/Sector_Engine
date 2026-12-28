@@ -1,7 +1,7 @@
 # FISH-PRESENCE-LIST-1: which target fish live in 40 lakes (pre-registration)
 
 Written 2026-12-28 (UTC), registered on Sector_Ops #51 **before any lake source is read**. Direction: Michael's chat of 2026-12-27, "Yes, lake
-fish first". Research only: it changes no score, rubric, validation status or live setting and shows nothing to users.
+fish first". Amended once before any source was read: a row may give up to three sources. Research only: it changes no score, rubric, validation status or live setting and shows nothing to users.
 
 ## 1. Question
 When Fish says a target species lives in a lake, is it right? The draft bar (PB-FISH-1 P1, not adopted) asks for at least 90% right over
@@ -30,11 +30,11 @@ source that refuses automated reading (listed as blocked, never bypassed). Scien
 2. **Check.** Different agents B, who never see the claims or that claims exist for a lake, answer all 320 lake-species pairs:
    `PRESENT` with a source, `ABSENT` (a source says it is not there, never took hold or is gone), or `NOT_FOUND`.
 Neither opens Fish's private presence data. Every row carries `source` (address), `title`, `observation` (which survey, specimen or statement
-is behind it), `year` and `quote` (at most 14 words).
+is behind it), `year` and `quote` (at most 14 words). A row may give up to two more sources in `also`, with the same fields.
 
 ## 6. Scoring (once, after both hashes are on #51)
 A claim is `CONFIRMED` when B found it PRESENT from a different document resting on a different observation; `SAME_SOURCE` when B found
-only the same one; `NOT_FOUND`; or `CONTRADICTED`.
+only the same one(s), comparing every source of both rows; `NOT_FOUND`; or `CONTRADICTED`.
 - **PASS:** `CONFIRMED` / all claims is at least 0.90, with claims on at least 30 lakes in at least 3 regions. Fewer lakes or regions is
   INSUFFICIENT. Anything else is FAIL.
 - An unconfirmed claim counts against the pass even though it may be true. This makes the bar harder than plain precision, on purpose.

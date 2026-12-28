@@ -25,6 +25,7 @@ PILOTS = {"Guntersville|AL", "Wheeler|AL", "Wilson|AL", "Pickwick Lake|TN", "Lak
 REGIONS = {"SOUTHEAST": (14, "AL AR FL GA KY LA MS NC SC TN VA WV"), "MIDWEST": (10, "IL IN IA MI MN MO OH WI"),
            "PLAINS": (6, "KS NE ND SD OK"), "TEXAS": (5, "TX"), "NORTHEAST": (5, "CT DE MA MD ME NH NJ NY PA RI VT")}
 SINCE = 2000
+MAX_SOURCES = 3
 PASS_SHARE, MIN_LAKES, MIN_REGIONS = 0.90, 30, 3
 FINDINGS = ("PRESENT", "ABSENT", "NOT_FOUND")
 
@@ -75,6 +76,15 @@ def independent(claim: dict, found: dict) -> bool:
     return bool(text(claim, "observation")) and bool(text(found, "observation")) and text(claim, "observation") != text(found, "observation")
 
 
+def sources(row: dict) -> list[dict]:
+    """The row's own source, then up to two more in `also`."""
+    return [row] + list(row.get("also") or [])
+
+
+def confirmed(claim: dict, found: dict) -> bool:
+    return any(independent(c, f) for c in sources(claim) for f in sources(found))
+
+
 def validate(rows: list[dict], lakes: set[str], what: str) -> None:
     seen = set()
     for r in rows:
@@ -85,10 +95,13 @@ def validate(rows: list[dict], lakes: set[str], what: str) -> None:
         if what == "check" and r.get("finding") not in FINDINGS:
             raise SystemExit("check: unknown finding")
         if what == "claims" or r["finding"] != "NOT_FOUND":
-            if not all(str(r.get(k) or "").strip() for k in ("source", "title", "observation", "quote")):
-                raise SystemExit(f"{what}: a row lacks its source, title, observation or quote")
-            if (what == "claims" or r["finding"] == "PRESENT") and not (isinstance(r.get("year"), int) and SINCE <= r["year"] <= 2026):
-                raise SystemExit(f"{what}: a row has no year from {SINCE} on")
+            if len(sources(r)) > MAX_SOURCES:
+                raise SystemExit(f"{what}: a row has more than {MAX_SOURCES} sources")
+            for x in sources(r):
+                if not all(str(x.get(k) or "").strip() for k in ("source", "title", "observation", "quote")):
+                    raise SystemExit(f"{what}: a source lacks its address, title, observation or quote")
+                if (what == "claims" or r["finding"] == "PRESENT") and not (isinstance(x.get("year"), int) and SINCE <= x["year"] <= 2026):
+                    raise SystemExit(f"{what}: a source has no year from {SINCE} on")
 
 
 def score(lakes: list[dict], claims: list[dict], check: list[dict]) -> dict:
@@ -101,7 +114,7 @@ def score(lakes: list[dict], claims: list[dict], check: list[dict]) -> dict:
     rows = []
     for c in claims:
         f = by[(c["lakeId"], c["species"])]
-        how = {"ABSENT": "CONTRADICTED", "NOT_FOUND": "NOT_FOUND"}.get(f["finding"]) or ("CONFIRMED" if independent(c, f) else "SAME_SOURCE")
+        how = {"ABSENT": "CONTRADICTED", "NOT_FOUND": "NOT_FOUND"}.get(f["finding"]) or ("CONFIRMED" if confirmed(c, f) else "SAME_SOURCE")
         rows.append((c["lakeId"], c["species"], how))
     n, tally = len(rows), collections.Counter(h for *_, h in rows)
     claimed = {lk for lk, *_ in rows}

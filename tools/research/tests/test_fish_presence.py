@@ -54,6 +54,16 @@ def test_the_same_source_is_not_a_confirmation(same):
     assert r["tally"]["SAME_SOURCE"] == 1 and r["strictShare"] == 0 and r["shareCountingSameSource"] == 1
 
 
+def test_a_second_different_source_confirms_and_a_fourth_is_refused():
+    i = LAKES[0]["lakeId"]
+    same = found(i, source="https://a.example/x")
+    other = {k: v for k, v in found(i).items() if k in ("source", "title", "observation", "quote", "year")}
+    assert fp.score(LAKES, [claim(i)], checks([same | {"also": [other]}]))["tally"]["CONFIRMED"] == 1
+    for bad in ([other] * 3, [other | {"year": 1990}], [other | {"quote": ""}]):
+        with pytest.raises(SystemExit):
+            fp.score(LAKES, [claim(i)], checks([same | {"also": bad}]))
+
+
 def test_absent_contradicts_and_too_few_lakes_is_insufficient():
     i = LAKES[0]["lakeId"]
     r = fp.score(LAKES, [claim(i)], checks([found(i, finding="ABSENT", year=None)]))
