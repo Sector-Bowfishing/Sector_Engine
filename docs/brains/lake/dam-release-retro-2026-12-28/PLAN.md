@@ -9,6 +9,12 @@ Owner direction: Michael, chat, 2026-12-28 UTC: fold Generation into Lake and te
 - Both go through `lake_gauge_census.Fetcher`: `robots.txt` is read first, a disallowed path is never requested, redirects are not followed, one request a second per host. If a path is disallowed, that part ends NOT_RUN.
 - Never contacted: TVA, Reclamation RISE, the USGS OGC API. SWPA publishes only the current week, so it has no past data to test.
 
+### Amendment 1 (2026-12-28, before any value was read)
+The first fetch failed on request format, so only one file (USGS daily means, unopened) was saved. Two request details change; no lake, date, mark or rule does.
+- CWMS gets the `Accept` header it requires (it answered 406).
+- WaterServices redirects instantaneous values older than about 120 days to its own archive host, `nwis.waterservices.usgs.gov`. The tool now asks that host directly, after reading its `robots.txt`.
+- A host that fails 4 times in a row is left alone until the next run.
+
 ## Lakes (`targets.json`, built offline from the stored 2026-11-01 survey)
 401 surveyed dam lakes: 204 with a current USGS discharge gauge within 15 km below the dam (198 different gauges), 30 with an observed operator outflow series, 14 with both.
 One series per lake, by a fixed order: hourly, then sub-hourly, then daily; average before instantaneous; reviewed before raw. Forecast, model and computed series are excluded.

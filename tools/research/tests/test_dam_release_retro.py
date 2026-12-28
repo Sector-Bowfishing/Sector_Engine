@@ -111,3 +111,21 @@ def test_a_robots_disallow_stops_the_read():
     with pytest.raises(R.lgc.Refused, match="ROBOTS_DISALLOWED"):
         R.lgc.Fetcher(R.RULES, transport=t, sleep=lambda s: None).get(R.CWMS, {"name": "x"})
     assert calls == ["https://cwms-data.usace.army.mil/robots.txt"]
+
+
+def test_old_instantaneous_values_come_from_the_archive_host():
+    today = dt.date(2026, 12, 28)
+    assert R.iv_url(dt.date(2026, 9, 8), today) == R.IV and R.iv_url(dt.date(2026, 8, 8), today) == R.IV_ARCHIVE
+
+
+def test_a_failing_host_is_left_alone_after_four_errors(tmp_path, monkeypatch):
+    asked = []
+
+    def t(url, headers):
+        asked.append(url)
+        return (200, b"User-agent: *\nAllow: /") if url.endswith("robots.txt") else (406, b"")
+    monkeypatch.setattr(R, "_transport", t)
+    monkeypatch.setitem(R.RULES["fetch"], "minSecondsBetweenRequestsPerHost", 0.0)
+    assert R.fetch(str(tmp_path)) == 1
+    for host in ("cwms-data.usace.army.mil", "nwis.waterservices.usgs.gov"):
+        assert len([u for u in asked if host in u and "robots" not in u]) == 4

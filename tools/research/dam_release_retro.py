@@ -33,10 +33,15 @@ MIN_ALL, MIN_NEAR, NEAR_KM, CLASS_PASS = 10, 8, 5.0, 0.80
 NIGHT_PASS, RECORD_PASS = 0.90, 0.90
 CWMS, IV, DV = ("https://cwms-data.usace.army.mil/cwms-data/timeseries", "https://waterservices.usgs.gov/nwis/iv/",
                 "https://waterservices.usgs.gov/nwis/dv/")
-RULES = {"hosts": {"waterservices.usgs.gov": {"terms": "US Government public domain"}, "cwms-data.usace.army.mil": {"terms": "US Government work"}},
+CWMS_ACCEPT = "application/json;version=2"                                     # CWMS answers 406 without a version it knows
+IV_ARCHIVE, IV_RECENT_DAYS = "https://nwis.waterservices.usgs.gov/nwis/iv/", 115   # WaterServices redirects older instantaneous values here
+MAX_CONSECUTIVE_ERRORS = 4
+RULES = {"hosts": {"waterservices.usgs.gov": {"terms": "US Government public domain"},
+                   "nwis.waterservices.usgs.gov": {"terms": "US Government public domain (WaterServices archive host)"},
+                   "cwms-data.usace.army.mil": {"terms": "US Government work"}},
          "notBefore": "2026-12-28T00:00:00Z", "notBeforeReason": "plan written 2026-12-28",
          "fetch": {"userAgent": "dam-release-research/1.0 (read-only public data)", "minSecondsBetweenRequestsPerHost": 1.0, "maxRequests": 600,
-                   "timeoutSeconds": 180, "neverHosts": ["tva.com", "data.usbr.gov", "api.waterdata.usgs.gov", "api.water.usgs.gov"]}}
+                   "timeoutSeconds": 90, "neverHosts": ["tva.com", "data.usbr.gov", "api.waterdata.usgs.gov", "api.water.usgs.gov"]}}
 
 
 def _transport(url: str, headers: dict):
@@ -160,6 +165,10 @@ def night(values: list, day: dt.date, off: int) -> dict | None:
     return {"evening": e, "mean": round(m, 2), "holds": hit(e, m), "jump": bool(jump)}
 
 
+def iv_url(first: dt.date, today: dt.date) -> str:
+    return IV if (today - first).days <= IV_RECENT_DAYS else IV_ARCHIVE
+
+
 def sample_days():
     y, m = 2024, 12
     for _ in range(24):
@@ -179,19 +188,25 @@ def fetch(store: str) -> int:
     T = json.load(open(TARGETS))
     f = lgc.Fetcher(RULES, transport=_transport)
     off = {t["gauge"]: offset_hours(t["lon"]) for t in T if t["gauge"]}
-    sites, errors = sorted(off), []
+    sites, errors, streak = sorted(off), [], collections.Counter()
 
-    def once(name, url, params, reduce):
+    def once(name, url, params, reduce, accept=None):
+        host = url.split("/")[2]
         p = os.path.join(store, name + ".json.gz")
         if os.path.exists(p):
             return
+        if streak[host] >= MAX_CONSECUTIVE_ERRORS:                               # a host that keeps failing is left alone until the next run
+            errors.append({"name": name, "error": f"not requested: {host} failed {MAX_CONSECUTIVE_ERRORS} times in a row"})
+            return
         try:
-            status, body = f.get(url, params)
+            status, body = f.get(url, params, accept=accept)
             if status != 200:
                 raise RuntimeError(f"HTTP {status}")
             _save(p, {"url": f.log[-1]["url"], "fetchedAt": f.last_fetched_at.isoformat(timespec="seconds"), "sha256": lgc.sha256_bytes(body),
                       "bytes": len(body), "data": reduce(body)})
+            streak[host] = 0
         except Exception as e:  # noqa: BLE001 - recorded, and retried by the next fetch
+            streak[host] += 1
             errors.append({"name": name, "error": str(e)[:300]})
             print("ERROR", name, str(e)[:200], file=sys.stderr)
 
@@ -209,7 +224,7 @@ def fetch(store: str) -> int:
         for i, (a, b) in enumerate(years, 1):
             once(f"cwms-y{i}-" + hashlib.sha256(t["operatorSeries"].encode()).hexdigest()[:12], CWMS,
                  {"name": t["operatorSeries"], "office": t["office"], "unit": "EN", "begin": f"{a}T00:00:00Z", "end": f"{b + dt.timedelta(days=2)}T00:00:00Z",
-                  "page-size": 50000}, cwms)
+                  "page-size": 50000}, cwms, CWMS_ACCEPT)
     for days in sample_days():
         for c in range(0, len(sites), 50):
             chunk = sites[c:c + 50]
@@ -221,7 +236,7 @@ def fetch(store: str) -> int:
                     v = sorted((dt.datetime.fromisoformat(a).astimezone(UTC), b) for a, b in got.get(s, []))
                     out[s] = {str(d): night(v, d, off[s]) for d in days}
                 return out
-            once(f"iv-{days[0]:%Y%m}-{c:03d}", IV, {"format": "json", "sites": ",".join(chunk), "startDT": f"{days[0]}T00:00Z",
+            once(f"iv-{days[0]:%Y%m}-{c:03d}", iv_url(days[0], dt.datetime.now(UTC).date()), {"format": "json", "sites": ",".join(chunk), "startDT": f"{days[0]}T00:00Z",
                                                     "endDT": f"{days[-1] + dt.timedelta(days=2)}T00:00Z", "parameterCd": "00060", "siteStatus": "all"}, nights)
     _save(os.path.join(store, "fetch-report.json.gz"), {"robots": f.robots_report(), "requests": f.count, "errors": errors})
     print(json.dumps({"requests": f.count, "errors": len(errors), "robots": {h: r["state"] for h, r in f.robots_report().items()}}))
