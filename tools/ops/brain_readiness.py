@@ -327,6 +327,8 @@ def assess(ev: dict, now: dt.datetime, manifest: dict | None = None, frozen: dic
     frozen = frozen_scores() if frozen is None else frozen
     rows = []
     for bid, brain in sorted(manifest["brains"].items()):
+        if brain.get("retirement"):                      # retired by the owner: an archive, not a Brain that is "not ready"
+            continue
         reg = (ev["brains"] or {}).get(bid) or {}
         reg = reg if isinstance(reg, dict) else {}
         g = {"codeLive": gate_code_live(bid, brain, ev), "runsClean": gate_runs_clean(bid, brain, ev, now, run_history),

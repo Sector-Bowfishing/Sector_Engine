@@ -356,3 +356,8 @@ def test_cli_takes_the_run_history_and_ops_status_files(tmp_path):
     doc, marks = cli(tmp_path, {"jobs": {}}, "--run-history", str(hist))
     assert doc["evidenceSources"]["runHistory"]["used"] is False and marks["water-temp"] == "?"
     assert "evidenceSources" not in cli(tmp_path, {"jobs": {}})[0]
+
+
+def test_retired_brains_are_not_counted():
+    ids = {r["brainId"] for r in BR.assess(BR.read_evidence({}), NOW, frozen={})}                 # the committed manifest
+    assert not ids & {"weather", "moon"} and {"generation", "depth", "wind"} <= ids

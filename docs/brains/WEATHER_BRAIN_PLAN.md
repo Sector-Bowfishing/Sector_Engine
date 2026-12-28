@@ -1,5 +1,7 @@
 # Weather Brain plan
 
+> **RETIRED 2026-12-28.** Michael decided in chat to drop this Brain (recommendation: Sector_Ops #51 comment 8127137454). It never ran in production. Nothing schedules it or uses its output. The package stays as an archive with its tests; deleting it is a separate decision. Record: `docs/cortex/sessions/2026-12-28-retire-weather-moon.md`. The text below is history.
+
 Owner decision: chat 2026-11-22 19:37Z, recorded on Sector_Ops #51: build the Weather Brain; real measured or official forecast data only,
 never invented estimates. Package: `brains/weather` (`brainId: weather`). Status: **CALIBRATION, registered DISABLED, customer
 publication off.** Merging the package changes nothing at runtime (§6 step 0).
