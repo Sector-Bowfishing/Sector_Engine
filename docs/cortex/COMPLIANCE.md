@@ -244,3 +244,9 @@ Rows evaluated for `biological-state` only; no score, rubric or validation statu
 - Honest absence (missing Depth or Vegetation): PASS for the adapters (`test_missing_depth_vegetation.py`, `test_contracts_in.py`). A withheld band is UNKNOWN and dry surface is not deep water. The lake run does not consume either input yet.
 - Kit V1: PASS, outcomes unchanged; only the source digests were re-recorded.
 - RS-18 (pre-registration before data read): PASS. Both protocols were registered on Sector_Ops #51 before scoring or collection (comments 8127074154 and 8127098043).
+
+### 2026-12-27, Sector Intelligence fresh inputs and replay ([session](sessions/2026-12-27-sector-intelligence-readiness.md))
+Rows evaluated for `sector-intelligence` only; no score, rubric or validation status changed:
+- Honest absence: PASS. A stale, unavailable or unjudged input is never stated as a fact; fewer than 3 fresh inputs abstains (tests, and SI-NOW-3b: 0 misses in 159,438 checks).
+- RS-18 (pre-registration before scoring): PASS with a caveat. Registered on Sector_Ops #51 before scoring, on history already seen; run 1 failed and the amendment was registered before the rerun.
+- Kit V1: PASS; source digests re-recorded.
