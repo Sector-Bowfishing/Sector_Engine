@@ -55,9 +55,9 @@ Research home: `vegetation/analysis/readiness-2026-12-27/` (scripts, results, se
 ## Continuation, same day: Minnesota floating plants (A9, A10)
 The "Not downloaded" and "Next" entries above describe the first part of the session. The owner then accepted the Minnesota DNR licence in chat, for internal testing only, with credit and no redistribution. Credit: Minnesota Department of Natural Resources. USGS NHD (public domain) supplied the lake outlines; its robots.txt returns 404.
 
-1. **Floating-only rule (A9): refused.** On 29 development lakes no setting met the marks, so the test half was not opened for it. The setting that rejected enough trees cut recall from 0.82 to 0.24.
+1. **Floating-only rule (A9): refused.** On 29 development lakes no setting met the marks, so the test half was not opened for it. That outcome depended on the Leech defect below: without Leech, F(0.40, 0) would have qualified. It stays dropped for its low recall. The setting that rejected enough trees cut recall from 0.82 to 0.24.
 2. **Leech Lake truth defect.** Its survey was split over three years but labelled "whole lake" each year. It supplied 2,851 false cells on the 2021 survey alone, 322 against all three years.
-3. **Unchanged observer (A10): gate (a) FAIL, (b) and (e) PASS.** On 42 unseen lakes, pooled precision was 0.839 and recall 0.851, but 4 of 10 plant-rich lakes missed a per-lake mark. The candidate and the truth repair were chosen after seeing the development half.
+3. **Unchanged observer (A10): gate (a) FAIL, (b) and (e) PASS.** On 42 unseen lakes, pooled precision was 0.839 and recall 0.851 **on interior cells only**. Whole-lake recall is 0.31, because 64 % of floating cells were not scorable, mostly for touching the shore. Of the 10 lakes with at least 30 scorable floating cells, 4 missed a per-lake mark. The candidate and the truth repair were chosen after seeing the development half.
 4. **Limits.** One state and mostly floating plants. The riverside-tree problem from A8 was barely tested here and is still open.
 
 Readiness: still no box ticked; validation status unchanged. Evidence: research home `vegetation/analysis/floating-2026-12-27/`.

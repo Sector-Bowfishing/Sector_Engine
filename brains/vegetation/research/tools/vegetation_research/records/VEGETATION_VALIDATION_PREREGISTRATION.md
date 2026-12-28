@@ -189,7 +189,8 @@ Every PASS is on connected units of one system, not on independent lakes.
 **A9 result — 2026-12-27 (development half only). No setting of F(i, n) was admissible, so no floating-leaf rule exists and TEST was not opened.** Best tree rejection at a usable recall was F(0.40, 0): 17.5 % of Delta tree cells kept, but recall fell from 0.82 to 0.24. No setting reached precision 0.80, because one lake dominated the pooled count:
 * All 29 DEV lakes, R0: precision 0.169, recall 0.817, FPR 1.51 %. Leech Lake alone supplied 2,851 false cells.
 * 28 lakes without Leech, R0 (post-hoc): precision 0.951, recall 0.817, FPR 0.10 %. Per lake with ≥ 30 floating cells, Birch had recall 0.43.
-* **Leech is a truth defect.** Its survey was done in sections over 2019, 2020 and 2021, each labelled "whole lake". 2,380 of the 2,851 cells lie in stands mapped in 2020 and 149 in stands mapped in 2019. Against all three years, 322 stay false (FPR 0.21 %).
+* **Leech is a truth defect.** Its survey was done in sections over 2019, 2020 and 2021, each labelled "whole lake". 2,380 of the 2,851 cells lie in stands mapped in 2020 and 149 in stands mapped in 2019. Against all three years, 322 stay false (FPR 0.21 %). On the same three-year truth the observer flagged only 32 % of the 9,295 cells at least half covered by any stand (mostly emergent).
+* **The refusal depended on that defect** (computed after the A10 run). Without Leech, 8 settings meet the written rule and F(0.40, 0) would have been chosen: precision 0.934, recall 0.237. Without all three multi-year lakes it is still admissible: 0.966 / 0.177. The rule had no recall floor. F(0.40, 0) stays dropped because recall near 0.2 cannot meet gate (a), not because its precision failed.
 
 ### A10 — 2026-12-27 (TEST still unopened: no TEST stand geometry, outline or image has been read) — single-use test of the UNCHANGED observer
 **Why a new amendment:** the A9 candidate was refused, and A9's "latest survey only" truth is wrong for lakes surveyed in sections. **Disclosed:** this candidate and the truth repair were chosen after seeing the DEV half.
@@ -204,11 +205,13 @@ Every PASS is on connected units of one system, not on independent lakes.
 
 | Measure | Value | Mark |
 |---|---|---|
-| Pooled precision / recall (972 floating cells) | 0.839 / 0.851 | 0.80 / 0.70 |
+| Pooled precision / recall (972 **interior** floating cells) | 0.839 / 0.851 | 0.80 / 0.70 |
 | Lakes with ≥ 30 floating cells that meet both marks | **6 of 10** | all |
 | Open-water false-positive rate (30,353 cells) | 0.52 % | ≤ 2 % |
 | F1, lower bootstrap bound | 0.784 | ≥ 0.65 |
 
+* **Most floating plants were never scored.** Of 2,686 cells at least half covered by floating stands, 972 (36 %) are scorable interior cells; most of the rest touch the shore, where the observer makes no claim. **Whole-lake recall is 0.31** (827 of 2,686; computed after the run, required beside the headline by A1 item 5). Shore-matched precision and FPR were not computed.
+* **Not fully in persistence mode:** Rogers and Alexander had 2 accepted looks, under the 3 needed, so a single pass was used. They hold 33 positives and 4,000 no-plant cells.
 * **Failing lakes:** precision at Ann (0.61) and Chisago (0.66); recall at Pickerel (0.645) and Middle Crooked (0.652).
 * **Stricter views, not gating:** precision 0.780 when cells with under 25 % of any stand count as errors; 0.583 when every non-floating cell does. 36 % of emergent cells were flagged. No low-plant lake was flagged over 2 %. The largest lake holds 13.9 % of the positives.
 * **Post-hoc, chooses no rule:** Ann, Peltier and Chisago hold 138 of the 159 false cells. 130 of the 159 lie within 150 m of a mapped stand. Whether they are unmapped plants, later growth or errors is **not established**. 87 of 145 missed cells are only 50–90 % covered by a stand.
