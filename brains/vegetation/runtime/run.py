@@ -32,7 +32,7 @@ def main(argv=None) -> int:
     ap.add_argument("--allow-unapproved-release", action="store_true", help="--dry-run only: exercise an unapproved release locally (never publishes)")
     ap.add_argument("--scene-input", metavar="DIR", help="--dry-run only: folder of local satellite looks with its scene-input.json (default: none)")
     a = ap.parse_args(argv)
-    if a.plan and a.scene_input:
+    if a.plan and a.scene_input is not None:
         ap.error("--scene-input needs --dry-run")
     k = K.load()                                                                  # verify first: missing/tampered -> KnowledgeReleaseError
     if a.plan:
@@ -44,7 +44,7 @@ def main(argv=None) -> int:
     if not (k.approved or a.allow_unapproved_release):
         K.require_approved(k)
     fleet, now, seen = k.json("fleet.json"), datetime.now(timezone.utc), {}
-    if a.scene_input:
+    if a.scene_input is not None:
         observations, contexts = SI.load(os.path.join(a.scene_input, SI.INDEX), now.date())
         SI.check_lakes(observations, fleet)
         seen = {"observations": observations, "contexts": contexts}

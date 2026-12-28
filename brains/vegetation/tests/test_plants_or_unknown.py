@@ -37,6 +37,15 @@ def test_no_cell_is_ever_no_plant(kw):
     v = plants_or_unknown(looks(**kw))
     assert O.presence(v)[0] in ("PRESENT", "UNKNOWN")
     assert v.state is None or not (v.state == O.NO_PLANT).any()
+    assert v.cells is None                                                         # the detector's own cells still say "no plant" and do not travel on
+
+
+def test_the_note_and_the_reason_do_not_pass_on_none_seen():
+    clear = plants_or_unknown(looks())
+    hidden = plants_or_unknown(looks(cloud=H.patch((10, 90), (10, 54))))           # over half the lake unread: the detector itself says UNKNOWN
+    assert O.presence(looks(cloud=H.patch((10, 90), (10, 54))))[0] == "UNKNOWN"
+    assert O.presence(clear) == O.presence(hidden) == ("UNKNOWN", ABSENCE_NOT_CLAIMED)
+    assert clear.notes[-1].endswith("UNKNOWN does not mean the lake has no plants")
 
 
 def test_a_few_plant_cells_below_the_presence_rule_are_not_a_claim():

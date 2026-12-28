@@ -4,7 +4,8 @@
 
 LAKES.json: [{"lakeId", "key", "referenceDate"}]. The folder holds `<key>_mask.npz` and `<key>_<YYYY-MM-DD>.npz`, as the 2026-12-27 fetchers wrote them.
 `vegetation_brain.scene_input` reads the result. A look's reflectance offset counts as confirmed when the saved metadata says, for every source image,
-that it was removed (`boa`) or never added (processing baseline below 04.00): the rule the A9 and A10 scorers used."""
+that it was removed (`boa`) or never added (processing baseline below 04.00). On the A9 and A10 looks this
+agrees with those scorers' own rule; it is stricter where the metadata is missing."""
 from __future__ import annotations
 
 import glob

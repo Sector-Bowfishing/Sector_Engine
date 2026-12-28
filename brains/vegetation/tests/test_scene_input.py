@@ -28,6 +28,7 @@ def write_looks(d, key, days, *, plant=None, water_swir=0.003, mask=None, **meta
     np.savez(d / f"{key}_mask.npz", mask=H.lake_mask() if mask is None else mask)
     for day in days:
         scl, red, nir, swir = H.scene_arrays(plant=plant, swir_water=water_swir)
+        scl[0, 0] = day.day                                                        # off the lake: makes each synthetic look a different file
         np.savez(d / f"{key}_{day}.npz", scl=scl, red=dn(red), nir=dn(nir), swir=dn(swir), **meta)
 
 
@@ -68,7 +69,9 @@ def scene0(**kw):
     (scene0(date="2025-08-02"), "after the run date"),
     (scene0(date="soon"), "ValueError"),
     (scene0(collection="sentinel-2-c1-l2a"), "one collection"),
-    (scene0(id="2025-07-20"), "distinct ids"),
+    (scene0(id="2025-07-20"), "same id"),
+    (scene0(date="2025-07-20"), "same date"),
+    (lambda i: i["lakes"][0]["scenes"][0].update({k: i["lakes"][0]["scenes"][1][k] for k in ("file", "sha256")}), "same file"),
     (lambda i: i.update(schema="other"), "schema"),
     (lambda i: i["lakes"].append(i["lakes"][0]), "listed twice"),
     (lambda i: i["lakes"][0].update(referenceDate="2025-08-02"), "after the run date"),
@@ -88,13 +91,32 @@ def test_bad_pixels_refuse(tmp_path):
         SI.load(make(tmp_path, mask=np.ones((50, 50), bool)), TODAY)
     with pytest.raises(SI.SceneInputError, match="boolean"):
         SI.load(make(tmp_path, mask=np.ones((100, 100))), TODAY)
+
+
+@pytest.mark.parametrize("damage", ["text", "empty", "deflate"])
+def test_a_damaged_file_with_a_matching_hash_refuses(tmp_path, damage):
     path = make(tmp_path)
-    (tmp_path / "a_mask.npz").write_bytes(b"not an array file")
+    f = tmp_path / "a_mask.npz"
+    if damage == "deflate":
+        np.savez_compressed(f, mask=np.random.default_rng(0).random((100, 100)) > 0.5)
+        raw = bytearray(f.read_bytes())
+        raw[200:400] = b"\xff" * 200
+        f.write_bytes(bytes(raw))
+    else:
+        f.write_bytes(b"not an array file" if damage == "text" else b"")
     index = json.loads((tmp_path / SI.INDEX).read_text())
-    index["lakes"][0]["mask"]["sha256"] = SI.hashlib.sha256(b"not an array file").hexdigest()
+    index["lakes"][0]["mask"]["sha256"] = SI.hashlib.sha256(f.read_bytes()).hexdigest()
     (tmp_path / SI.INDEX).write_text(json.dumps(index))
     with pytest.raises(SI.SceneInputError, match="not a usable array file"):
         SI.load(path, TODAY)
+
+
+def test_a_confirmed_offset_never_vouches_for_the_collection_that_carries_one(tmp_path):
+    def as_c1(i):
+        for s in i["lakes"][0]["scenes"]:
+            s.update(collection="sentinel-2-c1-l2a", offsetConfirmed=True)
+    with pytest.raises(SI.SceneInputError, match="expected ~1000-1100"):
+        SI.load(make(tmp_path, edit=as_c1), TODAY)
 
 
 @pytest.mark.parametrize("meta,confirmed", [
@@ -146,8 +168,9 @@ def test_the_flag_is_off_by_default_and_adds_only_the_given_lakes(tmp_path):
 
 
 def test_refusals_write_nothing(tmp_path):
-    r, _, dumped = dry(tmp_path, "--scene-input", str(tmp_path / "nowhere"))
-    assert r.returncode == 2 and "REFUSED" in r.stderr and dumped is None
+    for missing in (str(tmp_path / "nowhere"), ""):                                # an empty value (an unset shell variable) is not "off"
+        r, _, dumped = dry(tmp_path, "--scene-input", missing)
+        assert r.returncode == 2 and "REFUSED" in r.stderr and dumped is None
     d = tmp_path / "in"
     d.mkdir()
     make(d, lakes=(("Not A Lake|ZZ", "a", BED),))

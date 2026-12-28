@@ -10,6 +10,7 @@ import io
 import json
 import os
 import zipfile
+import zlib
 from datetime import date
 
 import numpy as np
@@ -40,20 +41,20 @@ def _arrays(root: str, ref: dict, names: tuple) -> dict:
     try:
         with np.load(io.BytesIO(raw), allow_pickle=False) as z:
             return {n: z[n] for n in names}
-    except (KeyError, ValueError, OSError, zipfile.BadZipFile) as e:
+    except (KeyError, ValueError, OSError, EOFError, zlib.error, zipfile.BadZipFile) as e:
         raise SceneInputError(f"{f}: not a usable array file ({e})") from None
 
 
 def _scene(root: str, s: dict, mask: np.ndarray, today: date) -> O.Scene | None:
     """-> the scene, or None when its reflectance offset is neither confirmed by the provider's metadata nor checkable (no open water in the lake).
-    A confirmed look is not re-checked against its pixels: haze alone can lift real, offset-free water past the pixel limit."""
+    `offsetConfirmed` means "the pixels carry no offset", so it only settles the offset-free `sentinel-2-l2a` collection. A confirmed look is not re-checked against its pixels: haze alone can lift real, offset-free water past the pixel limit."""
     when = date.fromisoformat(s["date"])
     if when > today:
         raise SceneInputError(f"{s['file']}: dated {when}, after the run date {today}")
     a = _arrays(root, s, BANDS)
     if any(a[b].shape != mask.shape for b in BANDS):
         raise SceneInputError(f"{s['file']}: bands are not on the mask's grid")
-    if s["offsetConfirmed"] is not True:
+    if not (s["offsetConfirmed"] is True and s["collection"] == "sentinel-2-l2a"):
         water = mask & (a["scl"] == O.C.SCL_WATER) & (a["swir"] > 0)
         if not water.any():
             return None
@@ -78,8 +79,11 @@ def load(index_path: str, today: date, *, root: str | None = None) -> tuple[dict
             if reference > today:
                 raise SceneInputError(f"{lid}: reference date {reference} is after the run date {today}")
             collections = {s["collection"] for s in lake["scenes"]}
-            if len(collections) > 1 or len({s["id"] for s in lake["scenes"]}) != len(lake["scenes"]):
-                raise SceneInputError(f"{lid}: looks must share one collection and have distinct ids")
+            if len(collections) > 1:
+                raise SceneInputError(f"{lid}: looks must share one collection")
+            for k in ("id", "date", "file", "sha256"):              # one look listed twice would pass for repeated evidence
+                if len({s[k] for s in lake["scenes"]}) != len(lake["scenes"]):
+                    raise SceneInputError(f"{lid}: two looks have the same {k}")
             mask = _arrays(root, lake["mask"], ("mask",))["mask"]
             if mask.dtype != bool or mask.ndim != 2:
                 raise SceneInputError(f"{lid}: the lake mask must be a 2-D boolean array")
