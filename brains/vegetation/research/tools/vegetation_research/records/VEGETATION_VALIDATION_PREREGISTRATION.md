@@ -199,3 +199,18 @@ Every PASS is on connected units of one system, not on independent lakes.
 * Outline, looks, cells, metrics, reports, truth id and limits are as in A9. Bootstrap: 2,000 resamples over lakes, 2.5th percentile of pooled F1.
 * **Gates (a), (b), (e), thresholds unchanged**, positives = floating cells, including the requirement that **each** lake with ≥ 30 floating cells reaches precision 0.80 and recall 0.70. DEV suggests that single-lake recall is the likely failure. If (a) fails on it, (a) is reported as FAIL.
 * **Known gap:** few trees stand inside these outlines, so this test says little about the tree problem found in A8.
+
+**A10 result — 2026-12-27, single use, sealed. Gate (a) FAIL. Gates (b) and (e) PASS. (c) and (d) NOT_TESTABLE. Vegetation is not validated and its status is unchanged.** Observer v0.3 unchanged; 42 lakes scored (35 plant-rich, 7 low-plant); 3 more dropped because the outline and DNR areas differ by over 30 %.
+
+| Measure | Value | Mark |
+|---|---|---|
+| Pooled precision / recall (972 floating cells) | 0.839 / 0.851 | 0.80 / 0.70 |
+| Lakes with ≥ 30 floating cells that meet both marks | **6 of 10** | all |
+| Open-water false-positive rate (30,353 cells) | 0.52 % | ≤ 2 % |
+| F1, lower bootstrap bound | 0.784 | ≥ 0.65 |
+
+* **Failing lakes:** precision at Ann (0.61) and Chisago (0.66); recall at Pickerel (0.645) and Middle Crooked (0.652).
+* **Stricter views, not gating:** precision 0.780 when cells with under 25 % of any stand count as errors; 0.583 when every non-floating cell does. 36 % of emergent cells were flagged. No low-plant lake was flagged over 2 %. The largest lake holds 13.9 % of the positives.
+* **Post-hoc, chooses no rule:** Ann, Peltier and Chisago hold 138 of the 159 false cells. 130 of the 159 lie within 150 m of a mapped stand. Whether they are unmapped plants, later growth or errors is **not established**. 87 of 145 missed cells are only 50–90 % covered by a stand.
+* **Protocol note:** five images were labelled as possibly not brightness-corrected; their dark-water values showed the correction was already applied. This was checked before the run.
+* The truth id is added to `CONSUMED_TRUTH`. Any later rule needs fresh truth.
