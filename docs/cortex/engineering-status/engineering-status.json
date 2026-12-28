@@ -15,8 +15,8 @@
     "evaluatedAt": "2026-10-23",
     "session": "docs/cortex/sessions/2026-10-23-research-automation.md",
     "productionBasis": "Production columns are judged from the code at the recorded deployed commit 7dae7051 (orchestrator image sha256:cb2e6922) or marked NOT_VERIFIED; no live image or bucket was inspected. The deployed lake-brain image (brain-jobs:a6622f99) is from feat/lake-consolidated, not main, so Lake production is NOT_VERIFIED.",
-    "sourceDigest": "sha256:90168ff0b9efa9dc66aa1753d7336a9921551c41cee54a1e091d930ce7b8cfa4",
-    "certificationDigest": "sha256:90168ff0b9efa9dc66aa1753d7336a9921551c41cee54a1e091d930ce7b8cfa4",
+    "sourceDigest": "sha256:e76091ac132489f078cc87a8fabf71bdbfa8acdb46a96f98d9fb1d39aa1d6657",
+    "certificationDigest": "sha256:e76091ac132489f078cc87a8fabf71bdbfa8acdb46a96f98d9fb1d39aa1d6657",
     "certificationCurrent": true,
     "verificationCommit": "3e8a3857"
   },
@@ -540,7 +540,7 @@
         "approvedMemoryRelease": {
           "status": "BLOCKED",
           "label": "CANDIDATE_RELEASE_AWAITING_APPROVAL",
-          "evidence": "generation-knowledge-candidate-2026-11-22.1 verified; approval NOT_RECORDED; runtime abstains"
+          "evidence": "generation-knowledge-candidate-2026-12-27.1 verified; approval NOT_RECORDED; runtime abstains"
         },
         "operationalReadiness": {
           "status": "BLOCKED",
@@ -579,7 +579,7 @@
       ],
       "nextWork": [
         "Cortex release adding Generation as a target Brain and moving dam releases from Lake (CG-3.1-20)",
-        "TVA and SWPA access checks (GEN-ACCESS-001)",
+        "TVA written permission; record the SWPA access check in a release (GEN-ACCESS-001)",
         "CWMS release-series probe pass (GEN-BIND-001)"
       ],
       "operations": {
@@ -589,7 +589,7 @@
         },
         "knowledgeRelease": {
           "state": "CANDIDATE",
-          "releaseId": "generation-knowledge-candidate-2026-11-22.1",
+          "releaseId": "generation-knowledge-candidate-2026-12-27.1",
           "approval": "NOT_RECORDED"
         },
         "customerEligibility": {
@@ -603,7 +603,7 @@
         "scores": [],
         "limitations": [
           "Approved path abstains until an APPROVED release",
-          "17 of 401 dam lakes readable from bound, allowed sources today (TVA); the rest are pending discovery, access checks or operator permission",
+          "0 of 427 dam lakes readable from bound, allowed sources today: the 17 bound lakes use TVA, whose robots.txt forbids automated reading; the rest are pending discovery, access checks or operator permission",
           "No capability score (not scored)"
         ]
       }
@@ -2602,7 +2602,7 @@
       "id": "G-2",
       "class": "APPROVAL",
       "title": "Approve a Generation knowledge release (dam catalog + source-access list) before any Generation write",
-      "recommendation": "Approve only after D-G and the pre-registered week-long schedule comparison; the candidate generation-knowledge-candidate-2026-11-22.1 stays unapproved",
+      "recommendation": "Approve only after D-G and the pre-registered week-long schedule comparison; the candidate generation-knowledge-candidate-2026-12-27.1 stays unapproved",
       "brains": [
         "generation"
       ]
@@ -2610,8 +2610,8 @@
     {
       "id": "D-G",
       "class": "DECISION_REQUIRED",
-      "title": "TVA robots.txt and the iOS 'TVA blocks automated access' note; SWPA (energy.gov) robots.txt and terms",
-      "recommendation": "Read both robots.txt files from a session that can reach them; if either forbids automated use, ask the operator (owner source-access rule)",
+      "title": "TVA permission: the TVA site's robots file disallows all automated reading (read by Michael 2026-11-23, Sector_Ops #51 comment 7094313281). SWPA (energy.gov): record the 2026-11-23 check in a release",
+      "recommendation": "TVA stays PERMISSION_REQUIRED in the knowledge release until TVA answers in writing; Michael sends the request",
       "brains": [
         "generation"
       ]

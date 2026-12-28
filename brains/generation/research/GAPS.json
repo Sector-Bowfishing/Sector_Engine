@@ -82,13 +82,13 @@
   {
    "id": "GEN-ACCESS-001",
    "type": "readiness",
-   "title": "TVA robots.txt and the iOS 'TVA blocks automated access' note; SWPA (energy.gov) robots.txt and terms",
+   "title": "Written permission from TVA (its robots.txt disallows all automated reading, read 2026-11-23); record the 2026-11-23 SWPA (energy.gov) check in a release",
    "whyItMatters": "The owner rule allows documented official services; a page whose robots.txt or terms forbid automated use needs permission first.",
    "bowfisherDecision": "Whether TVA and SWPA schedules may be read.",
    "currentEvidence": [
     "brains/generation/runtime/knowledge/source_access.json"
    ],
-   "stopCondition": "Stop when both are read and recorded, or permission is requested.",
+   "stopCondition": "Stop when TVA has answered in writing and the SWPA status is recorded.",
    "expectedOutput": "source_access.json statuses confirmed in a new release.",
    "humanOrFieldValidationRequired": {
     "required": false,

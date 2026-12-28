@@ -11,6 +11,7 @@ Shapes follow the upstream sessions' own documents (Depth: docs/brains/depth/DEP
 from __future__ import annotations
 
 import datetime as dt
+import math
 
 import features as ft
 
@@ -53,65 +54,111 @@ M_TO_FT = 3.28084
 # Biological depth classes in feet: LT_0_5M [0, 1.64) · M0_5_1_5 [1.64, 4.92) · M1_5_3 [4.92, 9.84) · GT_3M [9.84, inf)
 DEPTH_CLASS_FT = {"LT_0_5M": (0.0, 0.5 * M_TO_FT), "M0_5_1_5": (0.5 * M_TO_FT, 1.5 * M_TO_FT), "M1_5_3": (1.5 * M_TO_FT, 3.0 * M_TO_FT), "GT_3M": (3.0 * M_TO_FT, float("inf"))}
 MAX_DEPTH_STATE_AGE_H = 48.0
+MAX_CLOCK_SKEW_H = 1.0
+ZONE_SHIFT_ROUNDING_FT = 0.05                         # Depth publishes the zone shift to 0.1 ft
+SHARE_SUM_TOLERANCE = 0.01                            # Depth rounds each share to 3 decimals
 
 
 def _num(v):
-    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    try:
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    except OverflowError:
+        return None
+
+
+def _dict(v) -> dict:
+    return v if isinstance(v, dict) else {}
 
 
 def normalize_depth(state: dict | None, now: dt.datetime) -> dict:
     """Depth Brain `sector-brain-depth-state-v1` -> {status, shares, sharesBasis, shift...}. Shares are used only when they are valid for the CURRENT level."""
     if not isinstance(state, dict) or state.get("stateSchema") != "sector-brain-depth-state-v1":
         return {"status": "NOT_PUBLISHED", "reason": "no recognised Depth state"}
-    fr = state.get("freshness") or {}
+    fr = _dict(state.get("freshness"))
     if fr.get("stale"):
         return {"status": "STALE", "reason": "Depth state reports itself stale"}
-    gen = (state.get("provenance") or {}).get("generatedAt") or fr.get("generatedAt")
+    gen = _dict(state.get("provenance")).get("generatedAt") or fr.get("generatedAt")
     try:
         age = (now - dt.datetime.fromisoformat(str(gen).replace("Z", "+00:00"))).total_seconds() / 3600.0
     except Exception:
         return {"status": "STALE", "reason": "no generatedAt"}
+    if age < -MAX_CLOCK_SKEW_H:
+        return {"status": "STALE", "reason": "generatedAt is in the future"}
     if age > MAX_DEPTH_STATE_AGE_H:
         return {"status": "STALE", "reason": f"state is {age:.0f} h old"}
-    ed = state.get("effectiveDepth") or {}
+    ed = _dict(state.get("effectiveDepth"))
     if ed.get("mode") not in ("shiftOnly", "zoned"):
         return {"status": "PUBLISHED", "mode": ed.get("mode", "unknown"), "shares": None, "sharesBasis": None, "reason": "effective depth is unknown/refused by the Depth Brain"}
     out = {"status": "DEGRADED" if ed.get("confidence") == "LOW" else "PUBLISHED", "mode": ed["mode"], "shiftFt": _num(ed.get("shiftFt")),
            "uncertaintyFt": _num(ed.get("uncertaintyFt")), "confidence": ed.get("confidence"), "resolvable": bool(ed.get("resolvable")),
            "shares": None, "sharesBasis": None}
-    ez, rz = state.get("effectiveZones") or {}, state.get("referenceZones") or {}
-    if ez.get("available") is True and all(isinstance(ez.get(k), dict) for k in ("shareUnder3Ft", "share3To6Ft", "share6To10Ft")):
-        out["shares"] = {"under3": ez["shareUnder3Ft"], "3to6": ez["share3To6Ft"], "6to10": ez["share6To10Ft"]}        # (lo, hi) bounds
-        out["sharesBasis"] = "effective"
-    elif out["resolvable"] is False and all(_num(rz.get(k)) is not None for k in ("shareUnder3Ft", "share3To6Ft", "share6To10Ft")):
-        # the level is within the shift uncertainty of the reference pool, so the survey's reference shares still describe today
-        pt = lambda x: {"lo": float(x), "hi": float(x)}                                                                 # noqa: E731
-        out["shares"] = {"under3": pt(rz["shareUnder3Ft"]), "3to6": pt(rz["share3To6Ft"]), "6to10": pt(rz["share6To10Ft"])}
-        out["sharesBasis"] = "reference(level not resolvably different)"
+    ez, rz = _dict(state.get("effectiveZones")), _dict(state.get("referenceZones"))
+    if ez.get("available") is True:
+        # Depth publishes {band: {lo, hi}} under `shares` and leaves out a band it cannot resolve (`withheldBands`): that band stays None here.
+        # `dry` is reference surface now out of the water; it is never counted as any depth class.
+        bands = _dict(ez.get("shares"))
+        shares = {k: _bnd(bands.get(b)) for k, b in DEPTH_BANDS.items()}
+        if any(v is not None for v in shares.values()) and sum(v[0] for v in shares.values() if v) <= 1.0 + SHARE_SUM_TOLERANCE:
+            out["shares"], out["sharesBasis"] = shares, "effective"
+            out["withheldBands"] = sorted(k for k, v in shares.items() if v is None)
+            # While the pool is (or, within the uncertainty, may be) above the pool the bands are measured from, newly flooded ground 0 to
+            # shift + uncertainty ft deep is in no published band. The shift is the bands' own: Depth measures it from the SURVEY pool, which can
+            # differ from effectiveDepth.shiftFt (directory pool).
+            zone_shift, unc = _num(ez.get("shiftFt")), out["uncertaintyFt"]
+            if zone_shift is None or unc is None or not (math.isfinite(zone_shift) and math.isfinite(unc)):
+                out["floodedToFt"] = float("inf")
+            else:
+                out["floodedToFt"] = max(0.0, zone_shift + abs(unc) + ZONE_SHIFT_ROUNDING_FT)
+    elif ed.get("resolvable") is False and not ez.get("reason") and all(_share(rz.get(k)) is not None for k in ("shareUnder3Ft", "share3To6Ft", "share6To10Ft")):
+        # the level is within the shift uncertainty of the reference pool, so the survey's reference shares still describe today (nothing is dry);
+        # a stated refusal of the zones (unverified pool, incompatible datum, wrong rating pool) refuses the reference shares too
+        u3, m36, m610 = (float(rz[k]) for k in ("shareUnder3Ft", "share3To6Ft", "share6To10Ft"))
+        if u3 + m36 + m610 <= 1.0 + SHARE_SUM_TOLERANCE:
+            deeper = max(0.0, 1.0 - (u3 + m36 + m610))
+            out["shares"] = {"under3": (u3, u3), "3to6": (m36, m36), "6to10": (m610, m610), "deeper": (deeper, deeper)}
+            out["sharesBasis"] = "reference(level not resolvably different)"
     return out
 
 
+# our band key -> the key in Depth's effectiveZones.shares (brains/depth zones.effective_zones)
+DEPTH_BANDS = {"under3": "under3", "3to6": "threeToSix", "6to10": "sixToTen", "deeper": "deeper"}
+
+
+def _share(x):
+    v = _num(x)
+    return v if v is not None and 0.0 <= v <= 1.0 else None
+
+
 def _bnd(x):
-    return (float(x["lo"]), float(x["hi"])) if isinstance(x, dict) and "lo" in x and "hi" in x else None
+    """(lo, hi) from a published {lo, hi} share bound, or None when it is missing or not a share range."""
+    lo, hi = (_share(x.get("lo")), _share(x.get("hi"))) if isinstance(x, dict) else (None, None)
+    return (lo, hi) if lo is not None and hi is not None and lo <= hi else None
+
+
+# Bands each Biological class can overlap. A class is a lower and upper bound because the classes straddle the 3/6/10 ft edges: only a band that lies
+# wholly inside the class can raise the lower bound (deeper than 10 ft lies wholly inside GT_3M; no other band lies wholly inside a class).
+DEPTH_CLASS_BANDS = {"LT_0_5M": (("under3",), ()),               # [0, 1.64) ft lies inside [0, 3)
+                     "M0_5_1_5": (("under3", "3to6"), ()),       # [1.64, 4.92) ft straddles 3 ft
+                     "M1_5_3": (("3to6", "6to10"), ()),          # [4.92, 9.84) ft straddles 6 ft
+                     "GT_3M": (("6to10", "deeper"), ("deeper",))}
 
 
 def depth_availability(depth: dict, depth_class: str) -> dict:
-    """Bounds on the share of lake surface in a Biological depth class, from 3/6/10 ft contour shares. The classes straddle the share edges, so the answer is
-    a LOWER and UPPER bound, never an interpolated point. UNKNOWN if the Depth Brain cannot support shares for today's level."""
+    """Bounds on the share of lake surface in a Biological depth class, from 3/6/10 ft contour shares: a LOWER and UPPER bound, never an interpolated
+    point. UNKNOWN if the Depth Brain cannot support shares for today's level, or withholds a band the class needs. Effective shares are of the
+    reference-pool surface (Depth's basis), so a class that newly flooded ground can reach is UNKNOWN while the pool is above the reference."""
     if depth.get("status") not in ("PUBLISHED", "DEGRADED") or not depth.get("shares"):
         return {"state": UNKNOWN, "reason": depth.get("reason") or "no depth shares valid for the current level"}
-    u3, m36, m610 = (_bnd(depth["shares"][k]) for k in ("under3", "3to6", "6to10"))
-    if None in (u3, m36, m610):
-        return {"state": UNKNOWN, "reason": "malformed share bounds"}
-    deeper_lo = max(0.0, 1.0 - (u3[1] + m36[1] + m610[1]))
-    deeper_hi = min(1.0, 1.0 - (u3[0] + m36[0] + m610[0]))
-    lo_hi = {"LT_0_5M": (0.0, u3[1]),                       # [0,1.64) is inside [0,3): the lower bound cannot be resolved
-             "M0_5_1_5": (0.0, min(1.0, u3[1] + m36[1])),    # [1.64,4.92) straddles the 3 ft edge and lies inside [0,6)
-             "M1_5_3": (0.0, min(1.0, m36[1] + m610[1])),    # [4.92,9.84) straddles the 6 ft edge and lies inside [3,10)
-             "GT_3M": (deeper_lo, min(1.0, deeper_hi + m610[1]))}.get(depth_class)
-    if lo_hi is None:
+    if depth_class not in DEPTH_CLASS_BANDS:
         return {"state": UNKNOWN, "reason": f"unknown depth class {depth_class!r}"}
-    return {"state": "BOUNDED", "lower": round(lo_hi[0], 4), "upper": round(lo_hi[1], 4), "basis": depth.get("sharesBasis"), "confidence": depth.get("confidence")}
+    if DEPTH_CLASS_FT[depth_class][0] < depth.get("floodedToFt", 0.0):
+        return {"state": UNKNOWN, "reason": "the pool is above the reference level: newly flooded ground at this depth is not in Depth's shares"}
+    over, inside = DEPTH_CLASS_BANDS[depth_class]
+    missing = [b for b in over if depth["shares"].get(b) is None]
+    if missing:
+        return {"state": UNKNOWN, "reason": f"the Depth Brain withholds or lacks a usable bound for: {', '.join(missing)}"}
+    return {"state": "BOUNDED", "lower": round(sum(depth["shares"][b][0] for b in inside), 4),
+            "upper": round(min(1.0, sum(depth["shares"][b][1] for b in over)), 4), "basis": depth.get("sharesBasis"), "confidence": depth.get("confidence")}
 
 
 # ---------------------------------------------------------------- Vegetation
