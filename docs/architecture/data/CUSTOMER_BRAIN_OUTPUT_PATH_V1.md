@@ -160,7 +160,8 @@ Direction: Michael's chat of 2026-12-27 ("Yes, lake fish first"; the tile switch
 - **Copy:** `/customer/lakes/{k}/fish`, schema `sector-customer-lake-fish-v1`, planned by `customer_fish.py` (`PUBLISHER_CUSTOMER_FISH=1`,
   default off). **Not wired** into the Publisher job, so the switch does nothing yet.
 - **Source:** Fish's reviewed presence list (`fish-presence-list-v1`), which must be `APPROVED` and reviewed within 730 days. Only species
-  whose evidence is `CONFIRMED` (two different sources) are named. The list is private and is not in this repository.
+  whose evidence is `CONFIRMED` are named: one official survey names the fish in that lake and a second reader read the same independently
+  (Michael, chat, 2026-12-27). The list is private and is not in this repository.
 - **Engine:** `GET /lake/fish?lake=<lakeId>` (`LakeFishOutputAPI`), routed only where `SECTOR_LAKE_FISH_OUTPUT=1`. It answers `AVAILABLE` with
   the species, or `UNKNOWN` with a reason the app never shows. A species that is not named is not known to be there, not absent.
 - **Not a `/conditions` tile yet:** `tileSources` and the flag keys are a public contract, so adding a `fish` key is left for Michael.
