@@ -1,0 +1,90 @@
+{
+ "protocolId": "VEG-AWAY-1",
+ "writtenAt": "2026-12-29",
+ "brain": "vegetation",
+ "plan": "VEGETATION_VALIDATION_PREREGISTRATION.md, amendment A11",
+ "publicTrail": "Sector-Bowfishing/Sector_Ops#51",
+ "ownerAnswers": {
+  "Q1_foundMarkOnAllLakesTogether": null,
+  "Q2_sayWaterPlants": null,
+  "reference": null
+ },
+ "answerRule": "true = yes, false = no. Both need Michael's own answer before anything is anchored, selected or downloaded. No = the existing, stricter rule. Only these three values may change after review; the rules hash (every other field) must stay the same.",
+ "candidate": {
+  "what": "observer v0.3 unchanged, persistence mode, shown through the plants-or-unknown view (PR 408)",
+  "observerFingerprint": "b9d45e1c11e0848063c2f9b07ab8e89b7cea1752e84d8c1135d1b24d6cfc3efc",
+  "viewSha256": "dc078e281f9e4385a19718b19171637e4f685b6252d143030b25071475e3354a"
+ },
+ "scorerSha256": "04255dad04c9d8ec834de953ba6a2fb1555007b448a405988b8ed33f0524513e",
+ "truth": {
+  "id": "mn-dnr-flem-unopened-2017-2025",
+  "path": "sources/mn-dnr-floating-emergent/biota_floating_leaf_emergent_pub.gpkg",
+  "sha256": "53c206ab6afa8a5ae785c7f2b1c9d92ff6d690c32d7963c55c18a1c0fbc82407",
+  "credit": "Minnesota Department of Natural Resources; internal testing only, not redistributed"
+ },
+ "outlines": {
+  "path": "sources/usgs-nhd-minnesota/NHD_H_Minnesota_State_GPKG.zip",
+  "sha256": "7cf0def9c4c8be893915d130873db817f1519ca9c8da0d2f97a353fbf48a15d6",
+  "member": "NHD_H_Minnesota_State_GPKG.gpkg",
+  "maxAreaDifference": 0.3
+ },
+ "usedLakeLists": {
+  "analysis/floating-2026-12-27/dev/lakes.json": "f2f0dfec2bcc5ba4a392eb6389c431f6afb5be32463d8489c343d5e4f2b07422",
+  "analysis/floating-2026-12-27/test/lakes.json": "27fbcdb666a57c1fec61ab0ed95580d91d2d44c782badfb6722bdefcf9201ff8"
+ },
+ "fetchScripts": {
+  "analysis/floating-2026-12-27/a9_fetch.py": "9722e79ddbe7b8b01a34498495ddb0a2f8e7a3b5c06200994844626388d9c60f",
+  "analysis/readiness-2026-12-27/a7_fetch.py": "5aae2c44dbd375bc1c505656612eff631d1b7e430162f2083a9e3ed55ad972cb"
+ },
+ "selection": {
+  "surveyScope": "Whole lake, all present communities",
+  "method": "EWR/Fisheries protocol",
+  "firstYear": 2017,
+  "lastYear": 2025,
+  "seasonStart": [6, 15],
+  "seasonEnd": [9, 30],
+  "minLakeAcres": 125,
+  "minFloatingAcres": 20,
+  "lowPlantShareBelow": 0.01,
+  "otherSurveyWithinYears": 3,
+  "lakeNumberDigits": 6,
+  "excludedNames": ["gull", "minnetonka", "winnibigoshish", "mille lacs"]
+ },
+ "looks": {
+  "windowDays": 21,
+  "minClearShare": 0.5,
+  "max": 5,
+  "downloadCapGB": 6
+ },
+ "cells": {
+  "positiveShare": 0.5,
+  "noPlantShareBelow": 0.05,
+  "faintShareBelow": 0.25,
+  "shoreBinsM": [0, 15, 30, 45, 60, 90, 150, 300]
+ },
+ "marks": {
+  "minPrecision": 0.8,
+  "minRecall": 0.7,
+  "judgedLakeMinPositives": 30,
+  "maxOpenWaterFalseShare": 0.02,
+  "minF1LowerBound": 0.65,
+  "bootstrapResamples": 2000,
+  "bootstrapSeed": 20261229
+ },
+ "sample": {
+  "minLakesRead": 25,
+  "minJudgedLakes": 8,
+  "minPositiveCells": 300,
+  "minNoPlantCells": 10000
+ },
+ "sealDir": "validation/VEG-AWAY-1",
+ "disclosures": [
+  "The detector also marks trees and other land plants. On the Sacramento Delta it flagged 10,835 of 10,866 tree-dominated cells (A8, unchanged detector). Few trees stand inside these Minnesota outlines, so this test can neither show nor clear that fault.",
+  "Spots touching the shore are never scored and stay unknown. In A10 only 36 % of floating-plant cells could be scored, and whole-lake recall was 0.31.",
+  "The test covers Minnesota lakes of at least 125 acres that have at least 20 mapped acres of floating plants, plus a few low-plant lakes. It says nothing about rivers, reservoirs, other states, or lakes where the plants are mostly standing or under water.",
+  "\"Right\" is measured against spots where the survey maps almost nothing. Marks on partly covered spots, and on mostly standing plants when floating plants are tested, are set aside from the marks and shown beside the verdict.",
+  "Two rules differ from A10, whatever the answers: a low F1 bound on a sample below the minimums makes the test INCONCLUSIVE instead of FAIL, and the smaller version shows nothing on a lake with fewer than 3 plant cells, which hides any false marks there (the plants there count as missed).",
+  "UNKNOWN never means that a lake has no plants.",
+  "Questions 1 and 2 were put to the owner after the A10 results were known."
+ ]
+}
