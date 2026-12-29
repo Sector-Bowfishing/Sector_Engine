@@ -172,6 +172,32 @@ Rules: the allowed origin is echoed in `Access-Control-Allow-Origin`, never `*`,
 
 `/lakes/ready` was added 2026-11-12 (owner approval, Sector_Ops #51 ~07:00Z) so the website map's ready-lakes picker (Web `NEXT_PUBLIC_MAP_LAKE_DOCK`, default off) can read it. The route itself stays behind `LakesReadyConfig` (off by default): with it off, `GET /lakes/ready` is still 404; only the CORS preflight answers.
 
+## Engine implementation note: Sector Intelligence and Fish (Sector_Engine, 2026-12-29)
+*Added in the Engine repo only; not part of the shared spec text above.* Approval: Sector_Ops #51 comment 8173827447, item 2. Code: `Sources/SectorEngine/API/ConditionsBrainFeed.swift`.
+
+Two more optional top-level keys on `GET /conditions`. They are not tiles: no `conditions_tiles_v1` flag, no `tileSources` entry, no effect on the score. `/conditions/batch` and `/lakes/ready` do not carry them.
+
+| Key | Engine switch (default off, on only when `1`) | Copy read |
+|---|---|---|
+| `sectorIntelligence` | `SECTOR_CONDITIONS_INTELLIGENCE_OUTPUT` | `customer/lakes/{k}/intelligence` (`sector-customer-intelligence-v1`) |
+| `fish` | `SECTOR_CONDITIONS_FISH_OUTPUT` | `customer/lakes/{k}/fish` (`sector-customer-lake-fish-v1`) |
+
+```json
+"sectorIntelligence": {"lakeId":"…","brainId":"sector-intelligence","status":"AVAILABLE","validationStatus":"NOT_VALIDATED","readiness":"BETA",
+  "evaluationStatus":"EVALUATED_PILOT","evaluationVersion":"intelligence-eval-v1","brainVersion":"…","evaluatedAt":"…","oldestInputAt":"…",
+  "inputsFresh":4,"inputsDegraded":1,
+  "inputs":{"lake":"PUBLISHED","waterTemp":"PUBLISHED","waterClarity":"PUBLISHED","wind":"PUBLISHED","biology":"DEGRADED"}},
+"fish": {"lakeId":"…","brainId":"biological-state","status":"AVAILABLE","validationStatus":"NOT_VALIDATED","reviewedAt":"…",
+  "species":[{"id":"common_carp","name":"Common carp"}]}
+```
+
+- **Off:** nothing is read and the response bytes are unchanged.
+- **On:** a key is present only for a resolved lake whose copy is `AVAILABLE`, for that exact lake, and fresh (`evaluatedAt` at most 24 h old; `reviewedAt` at most 730 days). Otherwise the key is left out; there is no reason code and no placeholder.
+- **`inputs.biology` gives away private information.** `NOT_PUBLISHED` means the lake has no fish-presence record; any other value means it has one. CORTEX_GAPS (CG-3.2-5) calls per-lake presence private, so Michael must decide on this before `SECTOR_CONDITIONS_INTELLIGENCE_OUTPUT` goes on.
+- **`oldestInputAt` is optional.** If it is there but unreadable, later than `evaluatedAt`, or over 7 days before it, the whole object is left out. `sectorIntelligence` has no rating and no advice, because the Brain makes none.
+- **Time:** both reads start with the request and get 1 s from then. A slower read is dropped. The 5-minute response cache applies, so a key can appear or go up to 5 minutes late.
+- **A species that is not named is not known to be in the lake.** It is never reported as absent.
+
 ## Engine implementation note: tile wiring (Sector_Engine, wiring PR)
 *Added in the Engine repo only; not part of the shared spec text above.* Code: `Sources/SectorEngine/Conditions/ConditionsTileWiring.swift`.
 Every flag defaults to `off`; with every flag off no new source is called and `/conditions` is byte-for-byte today's.

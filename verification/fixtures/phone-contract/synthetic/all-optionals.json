@@ -161,6 +161,19 @@
    "why": "<redacted>"
   }
  ],
+ "fish": {
+  "brainId": "biological-state",
+  "lakeId": "<redacted>",
+  "reviewedAt": "2026-11-01T00:00:00Z",
+  "species": [
+   {
+    "id": "<redacted>",
+    "name": "<redacted>"
+   }
+  ],
+  "status": "AVAILABLE",
+  "validationStatus": "NOT_VALIDATED"
+ },
  "gates": [
   {
    "cap": 62,
@@ -1235,6 +1248,27 @@
   "state": "AL"
  },
  "score": 60,
+ "sectorIntelligence": {
+  "brainId": "sector-intelligence",
+  "brainVersion": "<redacted>",
+  "evaluatedAt": "2026-11-06T11:00:00Z",
+  "evaluationStatus": "EVALUATED_PILOT",
+  "evaluationVersion": "intelligence-eval-v1",
+  "inputs": {
+   "biology": "DEGRADED",
+   "lake": "PUBLISHED",
+   "waterClarity": "PUBLISHED",
+   "waterTemp": "PUBLISHED",
+   "wind": "PUBLISHED"
+  },
+  "inputsDegraded": 1,
+  "inputsFresh": 4,
+  "lakeId": "<redacted>",
+  "oldestInputAt": "2026-11-06T10:00:00Z",
+  "readiness": "BETA",
+  "status": "AVAILABLE",
+  "validationStatus": "NOT_VALIDATED"
+ },
  "spawnNeedsDisclaimer": false,
  "spawnSpeciesName": "<redacted>",
  "tonight": {

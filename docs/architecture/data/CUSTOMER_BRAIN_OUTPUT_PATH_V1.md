@@ -165,10 +165,29 @@ Direction: Michael's chat of 2026-12-27 ("Yes, lake fish first"; the tile switch
   grass carp only, an official record of stocking in that lake from 2010 on, found by both sides. The list is private and is not in this repository.
 - **Engine:** `GET /lake/fish?lake=<lakeId>` (`LakeFishOutputAPI`), routed only where `SECTOR_LAKE_FISH_OUTPUT=1`. It answers `AVAILABLE` with
   the species, or `UNKNOWN` with a reason the app never shows. A species that is not named is not known to be there, not absent.
-- **Not a `/conditions` tile yet:** `tileSources` and the flag keys are a public contract, so adding a `fish` key is left for Michael.
+- **In `/conditions`:** the optional `fish` object, behind `SECTOR_CONDITIONS_FISH_OUTPUT=1` (default off; Michael, Sector_Ops #51 comment 8173827447,
+  item 2). It is not a tile: no flag key and no `tileSources` entry. Shape: CONDITIONS_CONSOLIDATION_SPEC_V1.md, "Sector Intelligence and Fish".
 - **List approved** (Michael, chat, 2026-12-27): 39 lakes, version `approved-2026-12-28.1`. It stays private until the tile is on.
-- **Turning it on still needs Michael:** Fish at `BETA`; the Publisher wiring; the reader and its access; both switches, which make per-lake
+- **Turning it on still needs Michael:** Fish at `BETA`; the Publisher wiring; the reader and its access; the switches, which make per-lake
   presence public; the Cortex family; and an app screen.
+
+### Sector Intelligence: that a lake was evaluated, and on which inputs (2026-12-29, draft)
+Direction: Michael, Sector_Ops #51 comment 8173827447, item 2 (the app feed; the app shows nothing new). It follows §3 and §6.
+
+- **Copy:** `/customer/lakes/{k}/intelligence`, schema `sector-customer-intelligence-v1`, planned by `customer_intelligence.py`
+  (`PUBLISHER_CUSTOMER_INTELLIGENCE=1`, default off). **Not wired** into the Publisher job, so the switch does nothing yet.
+- **Source:** `/lakes/{k}/states/intelligence` (`intelligence-evaluation-v1`), which exists as an evaluation for the five pilot lakes. No copy when the
+  Brain abstained, when the evaluation is over 24 h old, or for a lake with an inventory only.
+- **What is left out:** `drivers`, `limitingFactors` and the inputs' values. They restate other Brains (a modeled water temperature, a level at a lake
+  that is not validated, which fish are recorded there), and copying them would go around those Brains' own customer rules.
+- **Engine:** `SectorIntelligenceOutputAPI`, used only for the optional `sectorIntelligence` object in `/conditions`, behind
+  `SECTOR_CONDITIONS_INTELLIGENCE_OUTPUT=1` (default off).
+- **Writes nothing today, even if wired and on:** every customer copy needs its Brain at `BETA`, and Sector Intelligence is at `CALIBRATION`.
+- **`inputs.biology` gives away private information:** `NOT_PUBLISHED` means the lake has no fish-presence record, and any other value means it has one.
+  CG-3.2-5 calls per-lake presence private, so Michael must decide on this before `SECTOR_CONDITIONS_INTELLIGENCE_OUTPUT` goes on.
+- **Turning it on still needs Michael:** `BETA`, or a decision to serve it at `CALIBRATION` (a change to the copy and the reader); the Publisher
+  wiring; the reader and its access; both switches; and the Cortex family. The Brain's own state says `customerPath.consumesThisEvaluation: false`,
+  which its contract fixes, so that statement has to change first.
 
 ## 9. `GET /lakes/ready`: which lakes have Brain data (Sector_Engine #156, #158)
 The app's lake picker (iOS_Sector #227) lists only **ready** lakes. The app may not read the Brain database, and `/conditions`
