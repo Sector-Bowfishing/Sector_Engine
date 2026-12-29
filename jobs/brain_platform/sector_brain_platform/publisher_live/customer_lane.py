@@ -9,6 +9,7 @@ Switches (passed in as `env`; this package never reads the environment, test_pub
   lake-brain     -> level       PUBLISHER_CUSTOMER_LAKE_LEVEL
   water-clarity  -> clarity     PUBLISHER_CUSTOMER_CLARITY
   water-temp     -> waterTemp   PUBLISHER_CUSTOMER_WATER_TEMP
+  sector-intelligence -> intelligence  PUBLISHER_CUSTOMER_INTELLIGENCE  (Sector_Ops #51 comments 8173827447 item 2 and 8195598974)
   "1" = on. Any other value = off: nothing new is computed and every stored copy of that kind is withdrawn once with status UNKNOWN.
   ABSENT = not configured: the lane does nothing at all for that Brain (no read, no write), which is the default and today's behaviour.
 
@@ -24,6 +25,7 @@ import re
 from ..keys import lake_key
 from . import customer_clarity as CL
 from . import customer_copies as CC
+from . import customer_intelligence as IN
 from . import customer_lake_level as LV
 from . import customer_water_temp as WT
 
@@ -32,6 +34,7 @@ LANE = {
     "lake-brain": ("level", "PUBLISHER_CUSTOMER_LAKE_LEVEL"),
     "water-clarity": (CL.COPY, CC.SWITCHES[CL.COPY]),
     "water-temp": (WT.COPY, CC.SWITCHES[WT.COPY]),
+    IN.BRAIN_ID: (IN.COPY, IN.SWITCH),
 }
 SCHEMA = "sector-customer-lane-pass-v1"
 _KEY = re.compile(r"^customer/lakes/([^/]+)/([A-Za-z]+)$")
@@ -102,6 +105,8 @@ def plan(brain_id: str, updates: dict, previous: dict, *, readiness, runner: str
             return CC.withdraw(previous, lambda lid: LV.unknown_copy(lid, source_release=source_release, now=now))
         return LV.plan(updates, previous, readiness=readiness, eligible=LV.eligible_lake_ids() if eligible is None else eligible,
                        source_release=source_release, now=now)
+    if name == IN.COPY:
+        return IN.plan(updates, previous, readiness=readiness, runner=runner, publish_id=publish_id, now=now, env=env)
     mod = CL if name == CL.COPY else WT
     return mod.plan(updates, previous, readiness=readiness, runner=runner, publish_id=publish_id, now=now, env=env,
                     stored_stale_hours=stored_stale_hours)

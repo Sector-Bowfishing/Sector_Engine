@@ -113,7 +113,7 @@ The size or direction of any gap between Depth and the images is never a fault. 
 
 | Source | Host | Terms and robots.txt | Download |
 |---|---|---|---|
-| Sentinel-2 L2A: scene classes, short-wave infrared, green | `sentinel-cogs.s3.us-west-2.amazonaws.com` | Copernicus Sentinel data, free and open; credit line "Contains modified Copernicus Sentinel data". **The exact terms are not recorded in this repo, and the host is not in `tools/research/sources.json`.** Vegetation research found no robots.txt there on 2026-12-27; the tool checks again before its first request | Counted lakes about 7.8 GB (up to 314 images); development lakes about 2.2 GB (up to 100); lists and descriptions about 0.2 GB. The tool stops at 20 GB |
+| Sentinel-2 L2A: scene classes, short-wave infrared, green | `sentinel-cogs.s3.us-west-2.amazonaws.com` | Copernicus Sentinel data, free and open; credit line "Contains modified Copernicus Sentinel data [Year]". Terms, account and robots.txt (404, so no crawling rules) are recorded in Cortex 3.2.1, `open-data-host-sentinel-cogs-2026-12-29.md`, and the host is in `tools/research/sources.json` (2026-12-29). The tool checks robots.txt again before its first request | Counted lakes about 7.8 GB (up to 314 images); development lakes about 2.2 GB (up to 100); lists and descriptions about 0.2 GB. The tool stops at 20 GB |
 | Army Corps daily lake levels (CWMS) | None: files already on the mini, fixed by hash | Registered as `usace-cwms` | 0 |
 | Ratings and lake outlines | None: already stored, fixed by hash | As in the first test | 0 |
 

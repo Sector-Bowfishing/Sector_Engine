@@ -56,10 +56,11 @@ def wt_beta():
     return u
 
 
-def test_only_three_brains_have_a_copy_and_each_has_its_own_switch():
+def test_only_four_brains_have_a_copy_and_each_has_its_own_switch():
     assert LN.LANE == {"lake-brain": ("level", "PUBLISHER_CUSTOMER_LAKE_LEVEL"),
                        "water-clarity": ("clarity", "PUBLISHER_CUSTOMER_CLARITY"),
-                       "water-temp": ("waterTemp", "PUBLISHER_CUSTOMER_WATER_TEMP")}
+                       "water-temp": ("waterTemp", "PUBLISHER_CUSTOMER_WATER_TEMP"),
+                       "sector-intelligence": ("intelligence", "PUBLISHER_CUSTOMER_INTELLIGENCE")}
 
 
 @pytest.mark.parametrize("env", [None, {}, {"PUBLISHER_CUSTOMER_CLARITY": "1"}, {"OTHER": "1"}])

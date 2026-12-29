@@ -70,7 +70,7 @@ COMMIT="$(git -C "$REPO_ROOT" rev-parse --short=12 HEAD)"
 # configured = the job never reads or writes customer/ (the default). 1 = on (needs the owner's flip); 0 = off, withdrawing any stored copy once.
 # A switch already set on the live job is carried when not passed (below), so once set it stays 0 or 1; "unset" is only for a job that never had it.
 CUSTOMER_ENV=""
-for v in PUBLISHER_CUSTOMER_LAKE_LEVEL PUBLISHER_CUSTOMER_CLARITY PUBLISHER_CUSTOMER_WATER_TEMP; do
+for v in PUBLISHER_CUSTOMER_LAKE_LEVEL PUBLISHER_CUSTOMER_CLARITY PUBLISHER_CUSTOMER_WATER_TEMP PUBLISHER_CUSTOMER_INTELLIGENCE; do
   [[ -z "${!v+x}" ]] && continue
   [[ "${!v}" == "0" || "${!v}" == "1" ]] || { echo "$v must be 0 or 1 (or unset)" >&2; exit 2; }
   CUSTOMER_ENV="$CUSTOMER_ENV,$v=${!v}"
@@ -91,7 +91,7 @@ passed = set(sys.argv[1].split(",")) - {""}
 c = json.load(sys.stdin)["spec"]["template"]["spec"]["template"]["spec"]["containers"][0]
 env = {e["name"]: e.get("value") for e in c.get("env", [])}
 out = ""
-for k in ("PUBLISHER_CUSTOMER_LAKE_LEVEL", "PUBLISHER_CUSTOMER_CLARITY", "PUBLISHER_CUSTOMER_WATER_TEMP"):
+for k in ("PUBLISHER_CUSTOMER_LAKE_LEVEL", "PUBLISHER_CUSTOMER_CLARITY", "PUBLISHER_CUSTOMER_WATER_TEMP", "PUBLISHER_CUSTOMER_INTELLIGENCE"):
     if k in env and k not in passed:
         if env[k] not in ("0", "1"):
             sys.exit(f"the live job has {k}={env[k]!r}; pass {k}=0 or {k}=1 explicitly")
