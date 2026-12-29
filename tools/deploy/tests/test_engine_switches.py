@@ -36,6 +36,16 @@ def test_wind_switch_matches_the_engine():
     assert set(re.findall(r'"([^"]+)"', re.search(r"static let allowed: Set<String> = \[([^\]]*)\]", src).group(1))) == {S.SWITCHES["SECTOR_WIND_FORECAST_MODEL"][1]}
 
 
+def test_brain_feed_switches_match_the_engine():
+    src = read("Sources", "SectorEngine", "API", "ConditionsBrainFeed.swift")
+    names = re.search(r'intelligenceKey = "(\w+)", fishKey = "(\w+)"', src).groups()
+    assert [S.SWITCHES[n] for n in names] == [("0", "1"), ("0", "1")]
+    assert 'env[intelligenceKey] == "1"' in src and 'env[fishKey] == "1"' in src            # unset, "0" and anything else are off
+    for n in names:
+        with pytest.raises(S.Refused):
+            S.check_approval({n: "1"}, "")
+
+
 def test_parse_and_canonical_order():
     assert S.parse("") == S.parse("  ") == {}
     got = S.parse(" ENGINE_USGS_SITE_API=shadow , ENGINE_USGS_FLOW_API=legacy")

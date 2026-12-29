@@ -1,6 +1,6 @@
 {
   "contractId": "sector-phone-conditions-v1",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "frozenOn": "2026-11-06",
   "purpose": "What released apps decode from GET /conditions. Every Engine change must keep these keys, types and meanings (Sector_Ops #53, rule 1). Additive fields are allowed; nothing here may be removed, renamed, retyped or made null.",
   "source": {
@@ -179,7 +179,35 @@
     "clarityGauges[].distanceMiles": {"type": "number", "required": false},
     "clarityGauges[].latitude": {"type": "number", "required": true},
     "clarityGauges[].longitude": {"type": "number", "required": true},
-    "clarityGauges[].driving": {"type": "bool", "required": true}
+    "clarityGauges[].driving": {"type": "bool", "required": true},
+    "sectorIntelligence": {"type": "object", "required": false},
+    "sectorIntelligence.lakeId": {"type": "string", "required": true},
+    "sectorIntelligence.brainId": {"type": "string", "required": true},
+    "sectorIntelligence.status": {"type": "string", "required": true},
+    "sectorIntelligence.validationStatus": {"type": "string", "required": true},
+    "sectorIntelligence.readiness": {"type": "string", "required": true},
+    "sectorIntelligence.evaluationStatus": {"type": "string", "required": true},
+    "sectorIntelligence.evaluationVersion": {"type": "string", "required": true},
+    "sectorIntelligence.brainVersion": {"type": "string", "required": true},
+    "sectorIntelligence.evaluatedAt": {"type": "date", "required": true},
+    "sectorIntelligence.oldestInputAt": {"type": "date", "required": false},
+    "sectorIntelligence.inputsFresh": {"type": "int", "required": true},
+    "sectorIntelligence.inputsDegraded": {"type": "int", "required": true},
+    "sectorIntelligence.inputs": {"type": "object", "required": true},
+    "sectorIntelligence.inputs.lake": {"type": "string", "required": true},
+    "sectorIntelligence.inputs.waterTemp": {"type": "string", "required": true},
+    "sectorIntelligence.inputs.waterClarity": {"type": "string", "required": true},
+    "sectorIntelligence.inputs.wind": {"type": "string", "required": true},
+    "sectorIntelligence.inputs.biology": {"type": "string", "required": true},
+    "fish": {"type": "object", "required": false},
+    "fish.lakeId": {"type": "string", "required": true},
+    "fish.brainId": {"type": "string", "required": true},
+    "fish.status": {"type": "string", "required": true},
+    "fish.validationStatus": {"type": "string", "required": true},
+    "fish.reviewedAt": {"type": "date", "required": true},
+    "fish.species": {"type": "array", "required": true},
+    "fish.species[].id": {"type": "string", "required": true},
+    "fish.species[].name": {"type": "string", "required": true}
   },
   "meanings": {
     "water": "Nearest USGS gauge, gage height 00065 in ft (or tide/NWPS stage). NOT a lake elevation. A Brain lake level must go in a NEW field.",
@@ -193,6 +221,8 @@
     "weather.cloudCover": "Percent 0-100 (Sky tile).",
     "moonIllumination": "Fraction 0-1 lit, tonight.",
     "band": "The app re-derives the band from score; the server string is informational.",
-    "factors[].key": "Unknown keys are dropped by the app, so new factor keys are additive-safe."
+    "factors[].key": "Unknown keys are dropped by the app, so new factor keys are additive-safe.",
+    "sectorIntelligence": "Added in 1.1.0 (2026-12-29). No released app reads it; every one skips it (Sector_Ops #51 comment 8176686462). Absent unless the Engine switch SECTOR_CONDITIONS_INTELLIGENCE_OUTPUT=1 and a fresh copy exists. It states what was evaluated, never a rating.",
+    "fish": "Added in 1.1.0 (2026-12-29). As above, switch SECTOR_CONDITIONS_FISH_OUTPUT=1. A species that is not named is not known to be in the lake, never absent."
   }
 }

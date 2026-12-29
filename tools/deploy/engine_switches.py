@@ -27,6 +27,8 @@ SWITCHES = {
     "ENGINE_USGS_FLOW_API": ("legacy", "shadow"),                          # Sources/SectorEngine/Hydrology/USGSDischarge.swift
     "ENGINE_USGS_SITE_API": ("legacy", "shadow"),                          # Sources/SectorEngine/Fetchers/USGSSiteSeries.swift
     "SECTOR_WIND_FORECAST_MODEL": ("best_match", "ncep_nbm_conus"),        # Sources/SectorEngine/Forecast/ConditionsForecast.swift
+    "SECTOR_CONDITIONS_INTELLIGENCE_OUTPUT": ("0", "1"),                   # Sources/SectorEngine/API/ConditionsBrainFeed.swift
+    "SECTOR_CONDITIONS_FISH_OUTPUT": ("0", "1"),                           # the same file
 }
 APPROVAL = re.compile(r"https://github\.com/Sector-Bowfishing/Sector_Ops/issues/(?:51|53)#issuecomment-[0-9]+", re.IGNORECASE)
 
