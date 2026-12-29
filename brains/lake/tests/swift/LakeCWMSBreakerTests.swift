@@ -204,7 +204,9 @@ final class LakeCWMSBreakerTests: XCTestCase {
         let without = await run(limits: Self.noLimits) { _, _, _, _ in .silent }
         print("CWMS down: \(with.minutes) min, before \(without.minutes) min; \(with.summary)")
         XCTAssertGreaterThan(without.minutes, 60, "the outage this limit is for")
-        XCTAssertLessThan(with.minutes, 17)
+        // Three lanes share one breaker, so which lane's failures trip it first varies from run to run: 16.3 min (28 failed attempts)
+        // and 17.9 min (32) were both seen on CI for the same code. 20 min is still a tenth of the unlimited run and a third of the job's limit.
+        XCTAssertLessThan(with.minutes, 20)
         XCTAssertEqual(with.stats.stops, 1); XCTAssertEqual(with.stats.recoveries, 0)
         // A request that was not sent ends like one that timed out three times: same states, flags, errors and files.
         XCTAssertEqual(try encoded(with), try encoded(without))
