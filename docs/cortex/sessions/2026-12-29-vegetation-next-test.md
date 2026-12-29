@@ -12,7 +12,7 @@ Branch `cortex/vegetation-next-test-2026-12-29` from `ee75d97f`. Written by the 
 | `vegetation_research/records/VEGETATION_VALIDATION_PREREGISTRATION.md`, amendment A11 | The plan, with both answers to each question fixed in advance |
 | `vegetation_research/records/VEG-AWAY-1.protocol.json` | The numbers that decide the result. The answers are empty, and every step after `status` refuses until they are filled in |
 | `vegetation_research/away_test.py` | Selection, outlines, scorer, the development estimate and the single run (run ledger plus seal) |
-| `tests/test_away_test.py` | 55 tests on made-up lakes, including the whole single run |
+| `tests/test_away_test.py` | 69 tests on made-up lakes, including the whole single run |
 | `requirements.txt` | `rasterio`, `scipy`, `shapely`, `pyproj` for these research tools only, so CI runs the tests. Not in the production image |
 
 ## Results
@@ -20,8 +20,8 @@ Branch `cortex/vegetation-next-test-2026-12-29` from `ee75d97f`. Written by the 
 |---|---|
 | A10 figures with the new scorer (already-used lakes) | All match exactly: pooled, 42 lakes, F1 bound 0.7835, gates, whole-lake recall 0.308 |
 | A10 lake list and outlines with the new code (already-used lakes) | Same 45 picked, same 3 dropped, all 42 masks identical |
-| Vegetation tests | 279 passed (224 before) |
-| Each guard broken on purpose, one at a time, in a private copy (38 cases) | A test fails every time |
+| Vegetation tests | 293 passed (224 before) |
+| Each guard broken on purpose, one at a time, in a private copy (47 cases: the first 38, then 9 after the re-review) | A test fails every time. The hash-pin test was not switched off; instead the pinned hashes were renewed for each break, so that test passed and something else had to catch the break |
 
 **Chance of passing, development only, from 68 used lakes** (details and limits in A11):
 
@@ -51,6 +51,8 @@ The review was clean, with fixes to make before anchoring. No mark changed.
 
 The reviewer counted 738 standing-plant spots; the scorer gives 740. The shares are the same to the whole percent.
 
+The re-review at `72c89ab7` was clean and found three breaks the tests missed. Tests now cover them: the low-plant rule uses all mapped plants and not only floating ones, the "other wording" label in the report, and which scene classes count as clear (cirrus does not). The plan also gained two run rules: after an image refusal that lake's images are all cleared and fetched again, and scoring starts only after every fetch has finished. The scorer, the protocol and the rules hash did not change.
+
 ## Downloads the real run needs
 | What | Host | Size | Covered? |
 |---|---|---|---|
@@ -62,7 +64,7 @@ The reviewer counted 738 standing-plant spots; the scorer gives 740. The shares 
 1. Fill in the three `ownerAnswers` values in the protocol file, and nothing else. `away_test status` must still print the rules hash in A11. Review and merge.
 2. `python -m vegetation_research.away_test anchor-text`, and post the text on Sector_Ops #51.
 3. `away_test select`.
-4. Images, into `vegetation/analysis/VEG-AWAY-1/lakes` (`$OUT`): `a9_fetch.py $OUT 1.25 s0 0/4` to `s3 3/4`, and `a9_fetch.py $OUT 1 big big`.
+4. Images, into `vegetation/analysis/VEG-AWAY-1/lakes` (`$OUT`): `a9_fetch.py $OUT 1.25 s0 0/4` to `s3 3/4`, and `a9_fetch.py $OUT 1 big big`. Wait until all five have finished. If the scorer later refuses an image, clear all of that lake's images (not its mask or the byte records) and fetch them again; never pick one to delete.
 5. `away_test score --out <new folder outside the repository>`. It posts its own start and result on #51.
 6. Add the truth id to `CONSUMED_TRUTH`, whatever the result.
 
@@ -76,7 +78,7 @@ The reviewer counted 738 standing-plant spots; the scorer gives 740. The shares 
 ## Not verified
 * Whether 2017 images exist for the 15 lakes surveyed that year. Checking means contacting the image host for fresh lakes, so it was left for the run.
 * The live posts to #51 and the image fetch were not exercised. The ledger was tested against a stand-in for #51.
-* The changes made after the independent review have not been reviewed again.
+* The changes made after the re-review (tests, two plan sentences, this record) have not been reviewed.
 
 ## Next
 Michael's two answers. Closeout: `vegetation/closeouts/2026-12-29-vegetation-next-test.md` in the research home.

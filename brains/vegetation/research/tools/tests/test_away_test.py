@@ -168,6 +168,13 @@ def test_the_report_shows_the_shoreline_the_trees_and_the_existing_gates_beside_
     json.dumps(rep)
 
 
+def test_the_other_wording_is_labelled_with_its_own_name_and_numbers():
+    rows = [lake(f"l{i}", standing=(40, 10)) for i in range(30)]      # floating 40 spots a lake, water plants 80
+    for v, name, spots in ((STRICT, "water plants", 80), (POOLED, "water plants", 80), (STRICT_WATER, "floating plants", 40), (POOLED_WATER, "floating plants", 40)):
+        other = T.report(rows, P, v)["otherWordingNumbersOnlyNoVerdict"]
+        assert (other["wording"], other["positives"]) == (name, spots * 30)
+
+
 def test_shore_matched_share_weights_open_water_by_where_the_plants_are():
     r = lake()
     r["counts"].update(noneByShore=[0, 0, 100, 0, 0, 0, 0, 900], falseByShore=[0, 0, 10, 0, 0, 0, 0, 0], none=1000, falseMarks=10)
@@ -233,6 +240,18 @@ def test_the_smaller_version_hides_a_lake_with_too_few_spots_and_that_counts_as_
     assert seen["detectorCells"] == 2 and seen["flagged"] == 0
 
 
+@pytest.mark.parametrize("scene_class", range(12))
+def test_only_these_scene_classes_count_as_clear(tmp_path, scene_class):
+    """2 dark, 4 plants, 5 bare, 6 water and 7 unclassified are clear; no data, saturated, shadow, clouds, cirrus (10) and snow are not."""
+    np.savez(tmp_path / "a_2020-08-01.npz", scl=np.full((4, 4), scene_class, "uint8"))
+    args = str(tmp_path), {"dow": "a", "ref": "2020-08-01"}, np.ones((4, 4), bool), P
+    if scene_class in (2, 4, 5, 6, 7):
+        assert len(T.checked_looks(*args)) == 1
+    else:
+        with pytest.raises(T.NotReady, match="0.00000 clear"):
+            T.checked_looks(*args)
+
+
 # ---- made-up survey, outlines and looks
 shapely = pytest.importorskip("shapely")
 pyproj = pytest.importorskip("pyproj")
@@ -283,6 +302,11 @@ def test_a_lake_surveyed_again_within_three_years_is_left_out_for_that_reason_al
         rows += [rec(f"gap{gap}", year=2022 - gap), rec(f"gap{gap}", year=2022)]
     rows += [rec("before", year=2015), rec("before", year=2018), rec("after", year=2019), rec("after", year=2022, scope="Partial")]
     assert {r["dow"] for r in T.pick_lakes(survey(tmp_path / "s.gpkg", rows), set(), P)} == {"gap4"}
+
+
+def test_a_low_plant_lake_has_little_of_any_plant_not_only_of_floating_plants(tmp_path):
+    rows = [rec("under", floating=0, total=2.9), rec("limit", floating=0, total=3), rec("reeds", floating=0, total=100)]                # 1 % of 300 acres is 3
+    assert {r["dow"]: r["kind"] for r in T.pick_lakes(survey(tmp_path / "s.gpkg", rows), set(), P)} == {"under": "low"}
 
 
 def test_a_sister_basin_of_a_used_lake_is_not_fresh(tmp_path):
