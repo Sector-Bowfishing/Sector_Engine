@@ -1,0 +1,5 @@
+# Research-tool extras (never installed into the production image). Production deps: ../../runtime/requirements.txt
+rasterio>=1.4
+scipy>=1.13
+shapely>=2.0,<3
+pyproj>=3.6
