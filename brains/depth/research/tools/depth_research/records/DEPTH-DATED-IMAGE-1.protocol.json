@@ -1,0 +1,797 @@
+{
+ "protocolId": "DEPTH-DATED-IMAGE-1",
+ "status": "DRAFT until reviewed and anchored on Sector_Ops #51; any change after the anchor needs a new id",
+ "registeredAt": "2026-12-29",
+ "brain": "depth",
+ "gap": "DEPTH-VAL-001",
+ "publicTrail": "Sector-Bowfishing/Sector_Ops#51",
+ "plan": "docs/brains/depth/DEPTH_DATED_IMAGE_1_PLAN.md",
+ "claim": "At lakes where Depth's release would publish shares from the operator's rating: when the level stands about 3 or 6 ft below pool, the share of the pool surface that is dry is Depth's S(s) = (A(P) - A(P-s)) / A(P), within +/-0.13, and Depth says it better than 'nothing is dry' and better than 'the same as a typical other rated lake'.",
+ "edgesFt": [
+  3,
+  6,
+  10
+ ],
+ "levels": {
+  "maxDailyStepFt": 0.25,
+  "halfWidthFt": 0.5,
+  "note": "Stored daily values. A day counts only if the day before and the day after are within maxDailyStepFt, and it belongs to a step only within halfWidthFt of pool minus the step."
+ },
+ "sets": {
+  "counted": {
+   "window": [
+    "2022-01-01",
+    "2026-09-30"
+   ],
+   "growPadPx": 100,
+   "variantPadsPx": [
+    50,
+    150
+   ],
+   "lakes": {
+    "Beaver|AR": {
+     "path": "datasets/binding/history/cwms_SWL_Beaver_Dam-Headwater.Elev.Inst._1Day.0.MN-Elev.csv.gz",
+     "edgesFt": [
+      3,
+      6
+     ],
+     "steadyDays": {
+      "0": 215,
+      "3": 106,
+      "6": 61,
+      "10": 0
+     },
+     "sha256": "b28d522a910be4fe182d4bd032ac75a2df5f3b7a27255b264ca8319cc7967b81",
+     "outlineOverRated": 0.99
+    },
+    "Brookville Lake|IN": {
+     "path": "datasets/binding/history/cwms_LRL_Brookville.Elev.Inst.1Hour.0.lrldlb-comp.csv.gz",
+     "edgesFt": [
+      3
+     ],
+     "steadyDays": {
+      "0": 430,
+      "3": 54,
+      "6": 39,
+      "10": 0
+     },
+     "sha256": "3725d1cabc54fb32277ac3afe37acdc9cc4969d0d4c8fd0a44e37f7f2b898121",
+     "outlineOverRated": 0.83
+    },
+    "Bull Shoals Lake|AR": {
+     "path": "datasets/binding/history/cwms_SWL_Bull_Shoals_Dam-Headwater.Elev.Inst._1Day.0.MN-Elev.csv.gz",
+     "edgesFt": [
+      3,
+      6
+     ],
+     "steadyDays": {
+      "0": 191,
+      "3": 121,
+      "6": 59,
+      "10": 0
+     },
+     "sha256": "c1745b8fb4159f5a2bf690a1f28ae6a9ea46057b99cce734e893a7f0721fccf2",
+     "outlineOverRated": 0.95
+    },
+    "Caesar Creek Lake|OH": {
+     "path": "datasets/binding/history/cwms_LRL_CaesarCreek.Elev.Inst.1Hour.0.lrldlb-comp.csv.gz",
+     "edgesFt": [
+      3
+     ],
+     "steadyDays": {
+      "0": 552,
+      "3": 382,
+      "6": 0,
+      "10": 0
+     },
+     "sha256": "b1640127065bca47ca71f34d52e7b1cd4f8362396021758d4139833912599992",
+     "outlineOverRated": 0.94
+    },
+    "Cave Run Lake|KY": {
+     "path": "datasets/binding/history/cwms_LRL_CaveRun.Elev.Inst.0.0.lrldlb-rev.csv.gz",
+     "edgesFt": [
+      6
+     ],
+     "steadyDays": {
+      "0": 455,
+      "3": 32,
+      "6": 127,
+      "10": 0
+     },
+     "sha256": "dd0ef44f1fef01a33018fd5659850a89520a32ac8cbea66c024bdc05f6a8db50",
+     "outlineOverRated": 0.98
+    },
+    "Cherry Creek Reservoir|CO": {
+     "path": "datasets/binding/history/cwms_NWDM_CHCR.Elev.Inst.1Hour.0.Best-NWO.csv.gz",
+     "edgesFt": [
+      3
+     ],
+     "steadyDays": {
+      "0": 232,
+      "3": 592,
+      "6": 0,
+      "10": 0
+     },
+     "sha256": "5527b0d422f4285998aa3730094f7cc7a55e05b3879cd7344d9e969ad4e05b82",
+     "outlineOverRated": 1.01
+    },
+    "Clearwater Lake|MO": {
+     "path": "datasets/binding/history/cwms_SWL_Clearwater_Dam-Headwater.Elev.Inst._1Day.0.MN-Elev.csv.gz",
+     "edgesFt": [
+      3
+     ],
+     "steadyDays": {
+      "0": 215,
+      "3": 447,
+      "6": 0,
+      "10": 0
+     },
+     "sha256": "6b5948ce57533f796591fe45c92d64a349507b2e7c6bdd77f9fee84c6f6a420c",
+     "outlineOverRated": 0.94
+    },
+    "Cochiti Lake|NM": {
+     "path": "datasets/binding/history/cwms_SPA_Cochiti.Elev.Inst._1Day.0.MRS.csv.gz",
+     "edgesFt": [
+      3
+     ],
+     "steadyDays": {
+      "0": 369,
+      "3": 117,
+      "6": 0,
+      "10": 0
+     },
+     "sha256": "10b85a727d5a940a042f28ec8330262c8071bbfe4129eb16a3474b8bdf883d20",
+     "outlineOverRated": 1.09
+    },
+    "El Dorado Lake|KS": {
+     "path": "datasets/binding/history/cwms_SWT_ELDR.Elev.Inst.1Hour.0.Ccp-Rev.csv.gz",
+     "edgesFt": [
+      3,
+      6
+     ],
+     "steadyDays": {
+      "0": 409,
+      "3": 195,
+      "6": 100,
+      "10": 0
+     },
+     "sha256": "4269b7210da4f5d5f0f74ca0596b03f52ffcf4f0b64ad3712f7fda0f210cddb6",
+     "outlineOverRated": 0.92
+    },
+    "Green River Lake|KY": {
+     "path": "datasets/binding/history/cwms_LRL_Green.Elev.Inst.1Hour.0.lrldlb-comp.csv.gz",
+     "edgesFt": [
+      6
+     ],
+     "steadyDays": {
+      "0": 398,
+      "3": 21,
+      "6": 59,
+      "10": 0
+     },
+     "sha256": "602132ce701d705a42b3b7d6a7fd65ae961ed7b5c762489135e264412421e25b",
+     "outlineOverRated": 1.03
+    },
+    "Greers Ferry|AR": {
+     "path": "datasets/binding/history/cwms_SWL_GreersFerry_Dam-Headwater.Elev.Inst._1Day.0.MN-Elev.csv.gz",
+     "edgesFt": [
+      3,
+      6
+     ],
+     "steadyDays": {
+      "0": 227,
+      "3": 68,
+      "6": 96,
+      "10": 0
+     },
+     "sha256": "5e2f08fd58cbab4ba35af7e2c5c7682536b2f4fb59fabd936099d805842d5917",
+     "outlineOverRated": 0.98
+    },
+    "Kanopolis Lake|KS": {
+     "path": "datasets/binding/history/cwms_NWDM_KANS.Elev.Inst.1Hour.0.Best-NWK.csv.gz",
+     "edgesFt": [
+      3
+     ],
+     "steadyDays": {
+      "0": 205,
+      "3": 182,
+      "6": 0,
+      "10": 0
+     },
+     "sha256": "6dbdbae5b280e52b4f4ad190a2726aec2647c3d64cd63dd2c11a0f42dbcd8bba",
+     "outlineOverRated": 1.16
+    },
+    "Keystone Lake|OK": {
+     "path": "datasets/binding/history/cwms_SWT_KEYS.Elev.Inst._1Hour.0.Rev-Regi-Interlaced.csv.gz",
+     "edgesFt": [
+      3
+     ],
+     "steadyDays": {
+      "0": 187,
+      "3": 90,
+      "6": 0,
+      "10": 0
+     },
+     "sha256": "e5919bc3ccce7474f599ae6d8f24b7cff5fe36e2d9494a6a6bff6c547d451de2",
+     "outlineOverRated": 1.43
+    },
+    "Lake Eufaula|OK": {
+     "path": "datasets/binding/history/cwms_SWT_EUFA.Elev.Inst.1Hour.0.Ccp-Rev.csv.gz",
+     "edgesFt": [
+      3
+     ],
+     "steadyDays": {
+      "0": 368,
+      "3": 187,
+      "6": 9,
+      "10": 0
+     },
+     "sha256": "19ded9ce1e4fdc01a7ed00a350ce98cbdbb32f9136c8284ac73d865d3e13d83e",
+     "outlineOverRated": 1.08
+    },
+    "Lake Milton|OH": {
+     "path": "datasets/binding/history/cwms_LRP_Milton-Lake.Elev.Inst.15Minutes.0.OBS.csv.gz",
+     "edgesFt": [
+      6
+     ],
+     "steadyDays": {
+      "0": 862,
+      "3": 38,
+      "6": 45,
+      "10": 0
+     },
+     "sha256": "8300409521bc510b317471a03cd6e23c1ac9b33d9e8579e8ca2db28a4ae5da7c",
+     "outlineOverRated": 0.93
+    },
+    "Lake Texoma|TX": {
+     "path": "datasets/binding/history/cwms_SWT_DENI.Elev.Inst.1Hour.0.Ccp-Rev.csv.gz",
+     "edgesFt": [
+      3
+     ],
+     "steadyDays": {
+      "0": 341,
+      "3": 155,
+      "6": 0,
+      "10": 0
+     },
+     "sha256": "6bb4d8e5f8b2e86b915f93319356bda13d8b742d63705c151e5d6792b59c5fef",
+     "outlineOverRated": 0.79
+    },
+    "Lanier (Sidney Lanier)|GA": {
+     "path": "datasets/binding/history/cwms_SAM_Buford.Elev.Inst._1Day.0.Raw-USGS.csv.gz",
+     "edgesFt": [
+      3,
+      6
+     ],
+     "steadyDays": {
+      "0": 324,
+      "3": 156,
+      "6": 103,
+      "10": 0
+     },
+     "sha256": "03cf52611b9681444d843359ea77843e4ad200d814535c748103b5865c388d6c",
+     "outlineOverRated": 1.0
+    },
+    "Melvern Lake|KS": {
+     "path": "datasets/binding/history/cwms_NWDM_MELN.Elev.Inst.1Hour.0.Best-NWK.csv.gz",
+     "edgesFt": [
+      3
+     ],
+     "steadyDays": {
+      "0": 520,
+      "3": 111,
+      "6": 0,
+      "10": 0
+     },
+     "sha256": "2b6c0ae23f43ce1e3e07abb5225b60e516d35adbad7de0923205d34ec878aa32",
+     "outlineOverRated": 0.91
+    },
+    "Milford Lake|KS": {
+     "path": "datasets/binding/history/cwms_NWDM_MILD.Elev.Inst.1Hour.0.Best-NWK.csv.gz",
+     "edgesFt": [
+      3
+     ],
+     "steadyDays": {
+      "0": 509,
+      "3": 440,
+      "6": 0,
+      "10": 0
+     },
+     "sha256": "d8a227702f4c0275e9822478a788edcd677d00b04cbc3b08ff5ee25c40fe2869",
+     "outlineOverRated": 0.94
+    },
+    "Norfork|AR": {
+     "path": "datasets/binding/history/cwms_SWL_Norfork_Dam-Headwater.Elev.Inst._1Day.0.MN-Elev.csv.gz",
+     "edgesFt": [
+      3
+     ],
+     "steadyDays": {
+      "0": 423,
+      "3": 69,
+      "6": 1,
+      "10": 0
+     },
+     "sha256": "d29f5772f5e477cf90b20ea44c8e1b7d2f02eb952068e8971c8a5cb47007ebe4",
+     "outlineOverRated": 0.87
+    },
+    "Patoka Lake|IN": {
+     "path": "datasets/binding/history/cwms_LRL_Patoka.Elev.Inst.0.0.lrldlb-raw.csv.gz",
+     "edgesFt": [
+      3
+     ],
+     "steadyDays": {
+      "0": 253,
+      "3": 150,
+      "6": 0,
+      "10": 0
+     },
+     "sha256": "f66fdf57555ce8cfa3c59c418e3ccc6f4823663793259ee9648e7aad07f9c07b",
+     "outlineOverRated": 1.05
+    },
+    "Perry Lake|KS": {
+     "path": "datasets/binding/history/cwms_NWDM_PERY.Elev.Inst.1Hour.0.Best-NWK.csv.gz",
+     "edgesFt": [
+      3
+     ],
+     "steadyDays": {
+      "0": 323,
+      "3": 70,
+      "6": 0,
+      "10": 0
+     },
+     "sha256": "30528ef2cb4de371ea73eca2d2379366a0a14b09b254ad346263bc1bd4501749",
+     "outlineOverRated": 1.05
+    },
+    "Possum Kingdom Lake|TX": {
+     "path": "datasets/binding/history/cwms_SWF_PSMT2.Elev.Inst._1Day.0.Decodes-Rev.csv.gz",
+     "edgesFt": [
+      3,
+      6
+     ],
+     "steadyDays": {
+      "0": 437,
+      "3": 190,
+      "6": 173,
+      "10": 0
+     },
+     "sha256": "757b937fc7900e88734e9c284db62042fed34a32919dc3e1c6b952f84112170a",
+     "outlineOverRated": 0.92
+    },
+    "Sam Rayburn Reservoir|TX": {
+     "path": "datasets/binding/history/cwms_SWF_JSPT2.Elev.Inst._1Day.0.Decodes-Rev.csv.gz",
+     "edgesFt": [
+      3,
+      6
+     ],
+     "steadyDays": {
+      "0": 179,
+      "3": 162,
+      "6": 159,
+      "10": 18
+     },
+     "sha256": "599ba7cbeb2ab05c93221f1336d673ff4fe31714d6a3eb3a0e4bd3d068011e27",
+     "outlineOverRated": 1.0
+    },
+    "Shenango River Lake|PA": {
+     "path": "datasets/binding/history/cwms_LRP_Shenango-Lake.Elev.Inst.1Hour.0.OBS.csv.gz",
+     "edgesFt": [
+      3,
+      6
+     ],
+     "steadyDays": {
+      "0": 187,
+      "3": 128,
+      "6": 47,
+      "10": 0
+     },
+     "sha256": "cabf5a8a3f56bcfa42694b74cd6126c88daeca9c75db477325b3744ce6338483",
+     "outlineOverRated": 0.98
+    },
+    "Table Rock Lake|MO": {
+     "path": "datasets/binding/history/cwms_SWL_Table_Rock_Dam-Headwater.Elev.Inst._1Day.0.MN-Elev.csv.gz",
+     "edgesFt": [
+      3
+     ],
+     "steadyDays": {
+      "0": 248,
+      "3": 134,
+      "6": 39,
+      "10": 0
+     },
+     "sha256": "93e4808cf1635704c22479c7211b44de8bee846a5bfdae029fa8700f4961af7a",
+     "outlineOverRated": 0.98
+    },
+    "Tuttle Creek Lake|KS": {
+     "path": "datasets/binding/history/cwms_NWDM_TUCR.Elev.Inst.1Hour.0.Best-NWK.csv.gz",
+     "edgesFt": [
+      3
+     ],
+     "steadyDays": {
+      "0": 241,
+      "3": 149,
+      "6": 26,
+      "10": 1
+     },
+     "sha256": "e3c9f14a5600dc106224734ce5c3b9c95f20356ee423bd696b3d131af43ecfa3",
+     "outlineOverRated": 1.1
+    },
+    "Weiss|AL": {
+     "path": "datasets/binding/history/cwms_SAM_Weiss.Elev.Inst.1Hour.0.Raw-APCO.csv.gz",
+     "edgesFt": [
+      3
+     ],
+     "steadyDays": {
+      "0": 732,
+      "3": 415,
+      "6": 1,
+      "10": 0
+     },
+     "sha256": "6546e351dce213ab29978f6ca3da31958f6409e35154e2963c11582cc7de630d",
+     "outlineOverRated": 0.85
+    },
+    "West Point|GA": {
+     "path": "datasets/binding/history/cwms_SAM_WestPoint.Elev.Inst.15Minutes.0.Raw-USGS.csv.gz",
+     "edgesFt": [
+      3,
+      6,
+      10
+     ],
+     "steadyDays": {
+      "0": 253,
+      "3": 142,
+      "6": 111,
+      "10": 156
+     },
+     "sha256": "58b96220aba16c336fd0232cf282be9dac38ae93c159913b164e389af8b756e3",
+     "outlineOverRated": 0.87
+    },
+    "Wilson Lake|KS": {
+     "path": "datasets/binding/history/cwms_NWDM_WILN.Elev.Inst.1Hour.0.Best-NWK.csv.gz",
+     "edgesFt": [
+      3,
+      6
+     ],
+     "steadyDays": {
+      "0": 195,
+      "3": 252,
+      "6": 53,
+      "10": 0
+     },
+     "sha256": "57513ec090b04b1831ea1a7970cd1fc1b71086a7a239b624049126e06aa2bfba",
+     "outlineOverRated": 0.91
+    }
+   }
+  },
+  "seen": {
+   "use": "development and the attribution question only; never counted",
+   "window": [
+    "2013-04-11",
+    "2026-09-30"
+   ],
+   "growPadPx": 330,
+   "variantPadsPx": [],
+   "lakes": {
+    "Allatoona|GA": {
+     "path": "datasets/binding/history/cwms_SAM_Allatoona.Elev.Inst.1Hour.0.Raw-USGS.csv.gz",
+     "sha256": "3ec56f87a708f95fdaae7845551c7e444191176ea330b570345eb082dc102d5b",
+     "edgesFt": [
+      3,
+      6,
+      10
+     ],
+     "steadyDays": {
+      "0": 1028,
+      "3": 139,
+      "6": 156,
+      "10": 65
+     }
+    },
+    "Enid Lake|MS": {
+     "path": "datasets/binding/history/cwms_MVK_Enid_Lake.Elev.Inst.1Day.0.Manual.csv.gz",
+     "sha256": "5749bd4a928e679ac99b0c0528ae05d635eb560993ceab2b6e79f476cdd6f651",
+     "edgesFt": [
+      3,
+      6,
+      10
+     ],
+     "steadyDays": {
+      "0": 299,
+      "3": 138,
+      "6": 133,
+      "10": 81
+     }
+    },
+    "Grenada Lake|MS": {
+     "path": "datasets/binding/history/cwms_MVK_Grenada_Lake.Elev.Inst.1Day.0.Manual.csv.gz",
+     "sha256": "0632c64e61a4df61007967f97275edda9906b35c360fed3910a159fffcf61c6b",
+     "edgesFt": [
+      3,
+      6,
+      10
+     ],
+     "steadyDays": {
+      "0": 271,
+      "3": 106,
+      "6": 145,
+      "10": 48
+     }
+    },
+    "Lake Shelbyville|IL": {
+     "path": "datasets/binding/history/cwms_MVS_Lk_Shelbyville-Kaskaskia.Elev.Inst._1Day.0.datman-rev.csv.gz",
+     "sha256": "21bd1dd34dfe07b29fa5153517028c5be2e3a65e9327e8f1214c6d32f13e4863",
+     "edgesFt": [
+      3,
+      6
+     ],
+     "steadyDays": {
+      "0": 1253,
+      "3": 214,
+      "6": 70,
+      "10": 0
+     }
+    },
+    "Okatibbee Lake|MS": {
+     "path": "datasets/plan/history/composite/Okatibbee_Lake_MS.csv.gz",
+     "sha256": "76ed2d2472cb901d2d69708da30c3811bbcf134528d79e9fde54cf8f4a5a2ed0",
+     "edgesFt": [
+      3,
+      6
+     ],
+     "steadyDays": {
+      "0": 400,
+      "3": 518,
+      "6": 62,
+      "10": 0
+     }
+    },
+    "Sardis Lake|MS": {
+     "path": "datasets/binding/history/cwms_MVK_Sardis_Lake.Elev.Inst.1Day.0.Manual.csv.gz",
+     "sha256": "9da5393dd8ae4d6f75956df90c4ffb3fead4fc97ccda3e0b72e686ecbecc1a56",
+     "edgesFt": [
+      3,
+      6,
+      10
+     ],
+     "steadyDays": {
+      "0": 324,
+      "3": 129,
+      "6": 91,
+      "10": 34
+     }
+    }
+   },
+   "missedPoints": [
+    {
+     "lake": "Enid Lake|MS",
+     "edgeFt": 6,
+     "oldGap": 0.148
+    },
+    {
+     "lake": "Enid Lake|MS",
+     "edgeFt": 10,
+     "oldGap": 0.205
+    },
+    {
+     "lake": "Grenada Lake|MS",
+     "edgeFt": 6,
+     "oldGap": 0.179
+    },
+    {
+     "lake": "Grenada Lake|MS",
+     "edgeFt": 10,
+     "oldGap": 0.241
+    },
+    {
+     "lake": "Sardis Lake|MS",
+     "edgeFt": 10,
+     "oldGap": 0.174
+    }
+   ]
+  }
+ },
+ "selection": {
+  "folders": [
+   "datasets/binding/history",
+   "datasets/plan/history/cwms",
+   "datasets/binding2/history"
+  ],
+  "excludeVersions": "RUL|Guide|GC-|fct|test|Historic|Ave|Temp",
+  "excludeOffices": [
+   "USBR-TSC"
+  ],
+  "minLevelDays": 1500,
+  "minPoolDays": 90,
+  "minEdgeDays": 45,
+  "maxEdgePixelShare": 0.3,
+  "note": "Lakes the packaged release would publish rating shares for, minus the 7 of DEPTH-SAT-SHARE-1. Reclamation tables are out because their level source (RISE) disallows automated reading. Decided from ratings, outlines and level files already on the mini; no image was looked at. The file with the most days in the window is used. maxEdgePixelShare keeps lakes whose shoreline pixels are at most 30% of their area (Buckhorn was 55%)."
+ },
+ "images": {
+  "platforms": [
+   "landsat-8",
+   "landsat-9"
+  ],
+  "maxSceneCloudPct": 60,
+  "minClearOutline": 0.95,
+  "quota": {
+   "pool": 6,
+   "step": 4
+  },
+  "triesPerImage": 3,
+  "readFailuresBeforeSkip": 3,
+  "rule": "Tier 1 scenes with the whole outline inside, in the lake's most common map zone, on a steady day inside a step. Order: least scene cloud, then earliest date, then id. Take the first scenes whose cloud band shows at least 95% of the outline clear, one per date, until the quota or three tries per image."
+ },
+ "measure": {
+  "minPoolImages": 3,
+  "minStepImages": 2,
+  "minClearShare": 0.9,
+  "coreWetShare": 0.5,
+  "minCoreWet": 0.95,
+  "maxPoolSpread": 0.1,
+  "water": "MNDWI above 0 (green brighter than SWIR1). Check run: the USGS water bit in QA_PIXEL.",
+  "clear": "QA_PIXEL bits 0-5 all zero (fill, dilated cloud, cirrus, cloud, shadow, snow)",
+  "rule": "Pool surface: water in more than half of the clear at-pool images, grown from the outline up to growPadPx pixels beyond its box. An image is dropped if under 90% of that surface is clear, or under 95% of the always-wet core looks like water (the core: water in at least half of the clear images at every step, the lowest included). A lake is dropped if its at-pool images differ by more than 0.10 of the surface. Dry share = 1 - median wet share at the step / median wet share at pool. No rating is used."
+ },
+ "marks": {
+  "toleranceAbs": 0.13,
+  "minShareWithin": 0.9,
+  "maxMaeFt": 0.5,
+  "minPairs": 20,
+  "minLakes": 10,
+  "minBigPairs": 5,
+  "minBigLakes": 4,
+  "flagAreaDiff": 0.25,
+  "maxFlaggedLakeShare": 0.2,
+  "minResampleWins": 0.95,
+  "resamples": 2000,
+  "C1": "at least 90% of pairs within +/-0.13 (unchanged)",
+  "C1b": "the same 90% on the pairs where the rated or the seen share is above 0.13, the only pairs that can miss by saying too much or too little (new, stricter)",
+  "C2": "lake-balanced mean share error below both guesses: nothing dry, and the median of all other rated lakes (unchanged)",
+  "C3": "lake-balanced mean depth-equivalent error at most 0.5 ft (unchanged)",
+  "verdicts": "FAIL if C1, C1b or C2 fails, and FAIL is final. PASS_ALL = C1, C1b, C2 and C3. PASS_SHARE_ONLY = C1, C1b and C2. INCONCLUSIVE is decided before any rating is used when there are under 20 pairs or 10 lakes. After that, only a PASS can become INCONCLUSIVE: when a check run (USGS water bit, 50 or 150 px growth, without flagged lakes) does not pass, when fewer than 5 pairs from 4 lakes can miss, when over 20% of lakes are flagged, or when Depth beats both guesses in under 95% of 2,000 lake resamples.",
+  "flagged": "a lake whose satellite pool area is more than 25% off its rated pool area"
+ },
+ "attribution": {
+  "rule": "For each point the first test missed: MISS_GONE if the dated gap is within 0.13 and at most half the old gap; STILL_MISSES if it is above 0.13; otherwise UNCLEAR. MOSTLY_THE_METHOD if at least 2 of the 3 lakes are MISS_GONE and none STILL_MISSES; NOT_THE_METHOD if at least 2 are STILL_MISSES and none MISS_GONE; otherwise UNCLEAR.",
+  "note": "Three lakes, already seen. It explains the first result; it never changes it or the counted verdict."
+ },
+ "source": {
+  "hosts": [
+   "planetarycomputer.microsoft.com",
+   "landsateuwest.blob.core.windows.net"
+  ],
+  "collection": "landsat-c2-l2",
+  "bands": [
+   "qa_pixel",
+   "green",
+   "swir16"
+  ],
+  "search": "https://planetarycomputer.microsoft.com/api/stac/v1/search",
+  "token": "https://planetarycomputer.microsoft.com/api/sas/v1/token/landsat-c2-l2",
+  "pageLimit": 500,
+  "fields": [
+   "id",
+   "geometry",
+   "properties.datetime",
+   "properties.platform",
+   "properties.eo:cloud_cover",
+   "properties.landsat:collection_category",
+   "properties.proj:epsg",
+   "properties.proj:code",
+   "assets.qa_pixel.href",
+   "assets.green.href",
+   "assets.swir16.href"
+  ],
+  "userAgent": "Sector-DepthResearch/1.0 (read-only public imagery)",
+  "levels": "none downloaded: every level file is already on the mini and hash-pinned here",
+  "estimate": {
+   "countedGB": 2.2,
+   "seenGB": 0.8,
+   "worstCaseGB": 10,
+   "imagesKeptAtMost": {
+    "counted": 344,
+    "seen": 100
+   },
+   "scenesTriedAtMost": {
+    "counted": 1032,
+    "seen": 300
+   },
+   "basis": "lake windows computed from the outlines; 1.5 bytes per pixel per water band and 0.1 for the cloud band are assumptions; worst case is every try used at 2 bytes per pixel"
+  }
+ },
+ "shared": {
+  "polygons": {
+   "path": "datasets/geometry/engine_polygons_599.geojson.gz",
+   "sha256": "b17e06cc43dbb8c6f8fceb2467ced630c471f70ffb27970538361a46cb8bb7ba"
+  }
+ },
+ "curves": {
+  "path": "brains/depth/runtime/knowledge/stage_area_curves.json",
+  "sha256": "ce0b7c9875570fbd0a1a9629a616b38f04f83445ef52bf947849619a1fc279cd"
+ },
+ "firstResult": {
+  "path": "brains/depth/research/tools/depth_research/records/DEPTH-SAT-SHARE-1.result.json",
+  "sha256": "4f0c1dae5d496b462a392ed817ea1691a035688273961ed5576a1e0aeaccfeb4"
+ },
+ "simulation": {
+  "passesPer8Days": 1.3,
+  "errors": {
+   "small": {
+    "image": 0.005,
+    "hiddenShallow": 0.1,
+    "stillWet": 0.1,
+    "levelFt": 0.05,
+    "clear": 0.35
+   },
+   "expected": {
+    "image": 0.01,
+    "hiddenShallow": 0.25,
+    "stillWet": 0.2,
+    "levelFt": 0.1,
+    "clear": 0.25
+   },
+   "large": {
+    "image": 0.02,
+    "hiddenShallow": 0.4,
+    "stillWet": 0.35,
+    "levelFt": 0.2,
+    "clear": 0.15
+   }
+  },
+  "depths": {
+   "right: every rating exact": {
+    "how": "factor",
+    "by": 1.0
+   },
+   "right: ratings off by a typical 25% per lake": {
+    "how": "scatter",
+    "by": 0.37
+   },
+   "wrong: ratings belong to other lakes": {
+    "how": "swap"
+   },
+   "wrong: every lake has 0.4x the rated dry share": {
+    "how": "factor",
+    "by": 0.4
+   },
+   "wrong: 0.4x at 3 lakes in 7, as in the first test": {
+    "how": "some",
+    "by": 0.4,
+    "share": 0.43
+   },
+   "wrong: every lake has half the rated dry share": {
+    "how": "factor",
+    "by": 0.5
+   },
+   "wrong: every lake has twice the rated dry share": {
+    "how": "factor",
+    "by": 2.0
+   },
+   "wrong: every lake has 0.75x the rated dry share": {
+    "how": "factor",
+    "by": 0.75
+   }
+  },
+  "record": "DEPTH-DATED-IMAGE-1.simulation.json",
+  "note": "Assumed errors, not measured ones. hiddenShallow and stillWet are per-lake upper limits (uniform from 0); image and levelFt are standard deviations; clear is the chance that a pass is clear over the whole lake; passesPer8Days allows for overlapping orbits."
+ },
+ "conduct": [
+  "Nobody opens a counted image or works out a counted share before the evaluate step. The download prints image counts only.",
+  "The seen lakes run first. If they expose a fault, this protocol is withdrawn and a new id is registered before any counted image is downloaded. The tool refuses to evaluate with code that differs from the seen-lakes run.",
+  "The counted lakes and dates are used up by the evaluate step, whatever it says. A later test on them must say so and can't be called fresh.",
+  "No lake, image or mark is added, removed or changed after the anchor."
+ ],
+ "disclosures": [
+  "Level files, ratings and outlines of the counted lakes were read to choose lakes and steps. No satellite value of any counted lake was compared with a rating. Lake research computed wetness summaries for lakes in one satellite tile in October; some counted lakes are among them, and those numbers were not opened for this plan.",
+  "A right Depth can FAIL: with large satellite errors the simulation fails an exact rating about 1 time in 4. FAIL still stands as FAIL; it means not supported, not proven wrong.",
+  "Whether each lake fits inside one Landsat scene was not checked, because scene outlines were not downloaded. Lakes that don't fit drop out before scoring.",
+  "Counted dates start after the 1984-2021 wetness summary ends.",
+  "Most counted pairs are at 3 ft. Only one is at 10 ft, so a pass says nothing about 10 ft, where the first test missed most.",
+  "The +/-0.13 tolerance is wide next to a typical dry share at 3 ft (0.03 to 0.19), so C1 alone is weak. C1b and C2 carry the test.",
+  "Water hidden by trees and plants, and ponds or wet mud left on dry ground, both make the satellite's dry share too small. They would make a right Depth look too high. The test can't separate that from an old rating.",
+  "C3 is out of reach for this satellite unless those two errors are small (see the simulation), so PASS_ALL is unlikely even for a right Depth.",
+  "A rating wrong by a quarter everywhere, or badly wrong at some lakes only, can still get PASS_SHARE_ONLY.",
+  "The rated area of Philpott Lake VA in the packaged file is about 3 acres, a unit fault; its shares are not affected. It is not in this test.",
+  "Steps at one lake are not independent; averages and resamples are by lake."
+ ],
+ "limits": "Tests how much of the pool surface goes dry, never where and never a measured depth. It cannot meet the frozen field bar, and no verdict changes Depth's validation status. That is Michael's decision."
+}
