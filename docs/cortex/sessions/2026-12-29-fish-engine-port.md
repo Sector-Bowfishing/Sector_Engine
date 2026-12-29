@@ -18,6 +18,7 @@ Branch `cortex/fish-engine-port-2026-12-29` from `73edb6aa`. Asked for by Michae
 | `ops-check` | 0 findings |
 | `mission-audit --repo` | 1 finding, already known (`LEGACY_COMBINED`, `brains/fish`) |
 | `data-check` | exits 4 on unregistered paths; none is in the new files |
+| Certification record re-collected (all Brains, all suites run) | only the source digest changed |
 | Linux build and tests | CI on the pull request |
 
 ## Decision required
