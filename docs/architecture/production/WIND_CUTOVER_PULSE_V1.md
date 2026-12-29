@@ -1,6 +1,8 @@
 # Wind onto Pulse (b6): cutover plan (PREP, Sector_Ops #51)
 
-**Status: plan only.** Nothing in this document has been run against production, deployed, granted or enabled. Every gated step is Michael's. This plan follows the Owner approval "Wind and Water Temp cutover PREP" (Sector_Ops #51, 2026-11-15), and its pattern is the Lake move (Engine #168, `docs/architecture/production/LAKE_CUTOVER_B1_B7_PULSE_V1.md`).
+**Status (2026-12-28): Michael approved the hidden cutover (Sector_Ops #51 comment 8166676138), and the flip PR (Sector_Engine #389) applies it.** The 7-day comparison was **waived, not passed**: its verdict stays INCOMPLETE, and the extra check WIND-SH-C3B stays FAIL. Merging the flip changes nothing live: the deploys (M5), the first publish (M6) and the execution control (M7) are still Michael's steps. The text below is the plan as written before the approval.
+
+**Original status: plan only.** Nothing in this document had been run against production, deployed, granted or enabled. Every gated step is Michael's. This plan follows the Owner approval "Wind and Water Temp cutover PREP" (Sector_Ops #51, 2026-11-15), and its pattern is the Lake move (Engine #168, `docs/architecture/production/LAKE_CUTOVER_B1_B7_PULSE_V1.md`).
 
 Identity, bucket and IAM details stay in the private Sector_Ops #51 (step W-H1), not in this public repository.
 
@@ -103,8 +105,8 @@ The cloud plan would restart the legacy `wind-hourly` writer to compare against,
 10. **M8/M9:** the watched first publish, then a 6-cycle watch.
 11. **B6-equivalent:** retire the `wind-hourly` direct writer after 3 clean days, with `CUTOVER_COMPLETE`.
 
-**Halt and roll back (any step):**
-- `execution_control.py brain --brain wind --disable`;
-- revert the flip PR and redeploy the Orchestrator and the Publisher;
+**Halt and roll back** (corrected 2026-12-28):
+- **At any step:** `execution_control.py brain --brain wind --disable`. This stops Wind only.
+- **Only if Wind has never been enabled or granted a lease:** revert the flip PR and redeploy the Orchestrator and the Publisher. After the first grant, never do this: the lease and grant stay in the bucket, a policy without Wind trips `LEASE_OUTSIDE_POLICY`, and the watchdog halts **every** Brain;
 - the Publisher's own rollback, for a bad publish;
 - remove the W-H1 bindings using the same condition files.

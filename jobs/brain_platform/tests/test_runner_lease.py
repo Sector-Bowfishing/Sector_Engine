@@ -26,10 +26,11 @@ def test_committed_policy_makes_only_water_clarity_lake_and_water_temp_pulse_pri
     """Sector_Ops #51 O4 (owner, 2026-11-06): water-clarity primary = pulse; lake-brain primary = pulse (owner, Sector_Ops #51, 2026-11-12, Lake on
     Pulse); water-temp primary = pulse (Water Temp on Pulse flip, ahead of Wind by WT-ORD); failover OFF. Every other Brain stays on the cloud."""
     p = RL.load_policy()
-    assert p["defaultPrimary"] == "cloud" and p["primary"] == {"water-clarity": "pulse", "lake-brain": "pulse", "water-temp": "pulse", "sector-intelligence": "pulse"}
+    assert p["defaultPrimary"] == "cloud" and p["primary"] == {"water-clarity": "pulse", "lake-brain": "pulse", "water-temp": "pulse", "sector-intelligence": "pulse",
+                                                            "wind": "pulse"}
     assert p["failover"] == {"enabled": False, "brains": [], "approvalRef": None}
     assert RL.primary(p, "water-clarity") == "pulse" and RL.primary(p, "lake-brain") == "pulse" and RL.primary(p, "water-temp") == "pulse"
-    assert all(RL.primary(p, b) == "cloud" for b in ("wind", "fish")) and RL.primary(p, "sector-intelligence") == "pulse"
+    assert all(RL.primary(p, b) == "cloud" for b in ("biological-state", "fish")) and RL.primary(p, "wind") == "pulse" and RL.primary(p, "sector-intelligence") == "pulse"
     assert not any(RL.failover_enabled(p, b) for b in ("water-clarity", "wind", "lake-brain", "water-temp", "sector-intelligence"))
 
 
@@ -50,7 +51,7 @@ def test_committed_policy_with_pulse_primary_never_lets_the_cloud_start_water_cl
     assert RL.cloud_may_start(RL.orchestrator_view(s), p, "water-clarity", m(60)) == (False, "PRIMARY_PULSE_FAILOVER_OFF")
     with pytest.raises(RL.LeaseBusy, match="failover to cloud is OFF"):
         RL.grant(RL.orchestrator_view(s), p, "water-clarity", "cloud", "c2", m(60))
-    assert RL.cloud_may_start(RL.orchestrator_view(s), p, "wind", T0) == (True, "CLOUD_PRIMARY")
+    assert RL.cloud_may_start(RL.orchestrator_view(s), p, "biological-state", T0) == (True, "CLOUD_PRIMARY")
 
 
 def test_only_the_policy_primary_gets_a_first_lease(s):

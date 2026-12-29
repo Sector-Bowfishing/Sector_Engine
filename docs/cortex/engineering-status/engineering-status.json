@@ -15,8 +15,8 @@
     "evaluatedAt": "2026-10-23",
     "session": "docs/cortex/sessions/2026-10-23-research-automation.md",
     "productionBasis": "Production columns are judged from the code at the recorded deployed commit 7dae7051 (orchestrator image sha256:cb2e6922) or marked NOT_VERIFIED; no live image or bucket was inspected. The deployed lake-brain image (brain-jobs:a6622f99) is from feat/lake-consolidated, not main, so Lake production is NOT_VERIFIED.",
-    "sourceDigest": "sha256:870e01d0c26ec17a708fc9e5899732d0d16f4205f689aee7ca373394630007de",
-    "certificationDigest": "sha256:870e01d0c26ec17a708fc9e5899732d0d16f4205f689aee7ca373394630007de",
+    "sourceDigest": "sha256:105b359ff850497c9f1a2b3b9474a519cde7f04b2105b1156dcc4329ad2fe322",
+    "certificationDigest": "sha256:105b359ff850497c9f1a2b3b9474a519cde7f04b2105b1156dcc4329ad2fe322",
     "certificationCurrent": true,
     "verificationCommit": "3e8a3857"
   },
@@ -2590,7 +2590,7 @@
       "id": "R-1",
       "class": "GATED",
       "title": "Delete the archived Weather and Moon packages (both retired by the owner 2026-12-28; W-1, activate Weather, is withdrawn)",
-      "recommendation": "Keep the archive for now. Before any deletion, move the lake directory that the gauge census reads and retire the Weather past-data validation tool",
+      "recommendation": "Keep the archive for now. Before any deletion, move the lake directory that the gauge census and the Fish presence tool read, take both Brains out of the foundation workflow, and retire the Weather past-data validation tool",
       "brains": [
         "weather",
         "moon"

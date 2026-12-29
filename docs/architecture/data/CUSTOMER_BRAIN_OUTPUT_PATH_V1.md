@@ -166,8 +166,9 @@ Direction: Michael's chat of 2026-12-27 ("Yes, lake fish first"; the tile switch
 - **Engine:** `GET /lake/fish?lake=<lakeId>` (`LakeFishOutputAPI`), routed only where `SECTOR_LAKE_FISH_OUTPUT=1`. It answers `AVAILABLE` with
   the species, or `UNKNOWN` with a reason the app never shows. A species that is not named is not known to be there, not absent.
 - **Not a `/conditions` tile yet:** `tileSources` and the flag keys are a public contract, so adding a `fish` key is left for Michael.
-- **Turning it on needs Michael:** an approved list, which makes per-lake presence public; Fish at `BETA`; the Publisher wiring; the reader
-  and its access; both switches; the Cortex family; and an app screen.
+- **List approved** (Michael, chat, 2026-12-27): 39 lakes, version `approved-2026-12-28.1`. It stays private until the tile is on.
+- **Turning it on still needs Michael:** Fish at `BETA`; the Publisher wiring; the reader and its access; both switches, which make per-lake
+  presence public; the Cortex family; and an app screen.
 
 ## 9. `GET /lakes/ready`: which lakes have Brain data (Sector_Engine #156, #158)
 The app's lake picker (iOS_Sector #227) lists only **ready** lakes. The app may not read the Brain database, and `/conditions`
