@@ -22,6 +22,7 @@ import json
 import re
 
 import brain_platform as bp
+from sector_brain_platform.control import AGE_EXEMPT_SLOTS   # path set up by brain_platform
 
 BRAIN_ID = "sector-intelligence"
 SLOT = "intelligence"
@@ -29,6 +30,7 @@ BRAIN_VERSION = "sector-intelligence-brain-0.1.0"
 DISPLAY_NAME = "Sector Intelligence"
 QUESTION = "What does everything Sector knows mean for the bowfisher?"
 
+FUTURE_TOLERANCE_S = 10 * 60    # a state stamped more than 10 min ahead of now is not fresh (SI-NOW-1, Sector_Ops #51)
 DEPENDENCY_ORDER = ["lake-brain", "water-temp", "water-clarity", "wind", "biological-state"]
 
 # Engine-owned vocabularies (Ops shows any value verbatim and colours the ones it knows).
@@ -254,9 +256,18 @@ def lake_inputs(fleet_row: dict | None, deps: dict, now: dt.datetime) -> dict:
         if not s and not r:
             out[slot] = {"status": "NOT_PUBLISHED"}
             continue
-        age = bp.age_hours(last, now)
         sa = d.get("staleAfterHours")
-        stale = bool(s.get("stale")) or (sa is not None and (age is None or age > float(sa)))
+        # A slot's `lastUpdatedAt` is its publication time for every Brain except the AGE_EXEMPT_SLOTS (Lake writes the profile's update time
+        # there). For those, currency is the Brain's own `stale` verdict plus the age of the Brain's last successful run: a Brain that stops
+        # never clears its flags, so the run age is what catches it. The slot time is still published, never used as an age.
+        # No threshold, no time, or a time ahead of now: freshness can't be verified, so it is not claimed (SI-NOW-1, as evaluation.py).
+        age = d.get("ageHours") if slot in AGE_EXEMPT_SLOTS else bp.age_hours(last, now)      # ageHours: the Brain's last successful run
+        # UNAVAILABLE (Lake upper case, Water Temp lower) or NONE (Lake, a lake with no state). An age-exempt slot must also name its state type:
+        # with no slot time to fall back on, nothing else would catch an empty one.
+        kind = str(s.get("stateType") or "").upper()
+        no_reading = kind in ("UNAVAILABLE", "NONE") or (slot in AGE_EXEMPT_SLOTS and not kind)
+        stale = (bool(s.get("stale")) or no_reading
+                 or sa is None or age is None or age > float(sa) or age * 3600 < -FUTURE_TOLERANCE_S)
         out[slot] = _strip({"status": "STALE" if stale else "PUBLISHED", "readiness": r,
                             "stateType": s.get("stateType"), "lastUpdatedAt": last,
                             "modelVersion": versions.get(slot)})

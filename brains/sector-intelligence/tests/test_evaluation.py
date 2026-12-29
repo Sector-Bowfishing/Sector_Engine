@@ -84,13 +84,59 @@ class EvaluationTests(unittest.TestCase):
         snap = snapshot(); del snap["wind"]
         snap["waterTemperature"]["provenance"]["generatedAt"] = bp.iso(NOW - dt.timedelta(hours=30))
         e = self.evaluate(snap, presence=None)
-        self.assertEqual(e["inputs"]["wind"]["status"], "NOT_PUBLISHED"); self.assertNotIn("wind", e["inputsUsed"])
+        self.assertEqual(e["inputs"]["wind"]["status"], "NOT_PUBLISHED"); self.assertNotIn("inputsUsed", e)       # 2 fresh: abstains
+        self.assertIn("ABSTAINED", e["provenance"]["qualityFlags"])
         self.assertEqual(e["inputs"]["waterTemp"]["status"], "STALE"); self.assertTrue(e["inputs"]["waterTemp"]["stale"])
         self.assertEqual(e["inputs"]["biology"]["status"], "NOT_PUBLISHED")
         self.assertEqual(e["degradedInputs"], ["biology", "waterTemp", "wind"])
         self.assertTrue(e["freshness"]["evidenceStale"]); self.assertFalse(e["freshness"]["stale"])
         self.assertIn("DEGRADED_INPUTS", e["provenance"]["qualityFlags"])
         self.assertEqual(e["synthesis"]["inputsFresh"], 2)
+
+    def test_a_stale_input_is_never_stated_or_counted_as_used(self):
+        snap = snapshot()
+        snap["waterTemperature"]["provenance"]["generatedAt"] = bp.iso(NOW - dt.timedelta(hours=1834))
+        e = self.evaluate(snap)
+        self.assertEqual(e["synthesis"]["inputsFresh"], 3)                        # lake, clarity, wind
+        self.assertNotIn("waterTemp", {d["slot"] for d in e["drivers"]}); self.assertNotIn("waterTemp", e["inputsUsed"])
+        self.assertNotIn("water-temp@1.0", {s["sourceId"] for s in e["provenance"]["sources"]})
+        self.assertEqual(e["inputs"]["waterTemp"]["status"], "STALE")             # still published, labelled, with its reason
+        self.assertTrue(any(f.startswith("waterTemp: state is 1834") for f in e["limitingFactors"]))
+        self.assertNotIn("ABSTAINED", e["provenance"]["qualityFlags"])
+
+    def test_evidence_stale_and_unavailable_inputs_are_not_stated(self):
+        for field, change in (("waterTemperature", {"evidenceStale": True}), ("wind", {"kind": "unavailable"})):
+            snap = snapshot(); snap[field].update(change)
+            slot = {"waterTemperature": "waterTemp", "wind": "wind"}[field]
+            e = self.evaluate(snap)
+            self.assertEqual(e["inputs"][slot]["status"], "DEGRADED")
+            self.assertNotIn(slot, {d["slot"] for d in e["drivers"]}); self.assertNotIn(slot, e["inputsUsed"])
+
+    def test_abstains_below_three_fresh_inputs(self):
+        old = bp.iso(NOW - dt.timedelta(hours=100))
+        for stale, abstains in ((["wind"], False), (["wind", "waterClarity"], True)):   # 3 fresh, then 2 (biology is DEGRADED here)
+            snap = snapshot()
+            for f in stale:
+                snap[f]["provenance"]["generatedAt"] = old
+            e = self.evaluate(snap)
+            self.assertEqual(e["synthesis"]["inputsFresh"], 4 - len(stale))
+            self.assertEqual("ABSTAINED" in e["provenance"]["qualityFlags"], abstains)
+            self.assertEqual(not e.get("drivers"), abstains); self.assertEqual(not e.get("inputsUsed"), abstains)
+            self.assertEqual(any(f.startswith("abstained: 2 of 5") for f in e["limitingFactors"]), abstains)
+            self.assertEqual(len(e["inputs"]), 5)
+
+    def test_scope_defaults_to_the_pilots_and_refuses_unknown_values(self):
+        self.assertEqual(ev.eval_scope({}), "pilots"); self.assertEqual(ev.eval_scope({"SI_EVAL_SCOPE": ""}), "pilots")
+        self.assertEqual(ev.eval_scope({"SI_EVAL_SCOPE": "ready"}), "ready")
+        with self.assertRaises(ValueError):
+            ev.eval_scope({"SI_EVAL_SCOPE": "all"})
+
+    def test_ready_candidates_need_two_fresh_condition_inputs_and_skip_pilots(self):
+        two = {"slots": {"lake": {"stale": False, "stateType": "OBSERVED", "lastUpdatedAt": "2026-01-01T00:00:00Z"}, "waterTemp": {"stale": False, "lastUpdatedAt": GEN}}}
+        one = {"slots": {"lake": two["slots"]["lake"]}}
+        fleet = {"Alpha_Lake_AL": two, "Beta_Reservoir_TN": one, "Guntersville_AL": two}
+        got = ev.ready_candidates(["Alpha Lake|AL", "Beta Reservoir|TN", "Guntersville|AL"], fleet, self.deps, NOW)
+        self.assertEqual(got, ["Alpha Lake|AL"])
 
     def test_future_stamped_state_is_not_fresh(self):
         snap = snapshot()
@@ -150,6 +196,9 @@ class EvaluationTests(unittest.TestCase):
         snap = snapshot(); snap["wind"]["provenance"]["generatedAt"] = bp.iso(NOW)
         e2 = self.evaluate(snap)
         self.assertNotEqual(ev.inputs_fingerprint({"a": e1}), ev.inputs_fingerprint({"a": e2}))
+        snap["wind"]["provenance"]["generatedAt"] = bp.iso(NOW - dt.timedelta(hours=90)); e3 = self.evaluate(snap)
+        snap["wind"]["provenance"]["generatedAt"] = bp.iso(NOW - dt.timedelta(hours=80)); e4 = self.evaluate(snap)
+        self.assertNotEqual(ev.inputs_fingerprint({"a": e3}), ev.inputs_fingerprint({"a": e4}))     # a stale, unused input still counts
 
 
 if __name__ == "__main__":
