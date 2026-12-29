@@ -5,6 +5,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 import types
 
@@ -67,6 +68,25 @@ def test_the_jobs_output_and_exit_code_are_kept(tmp_path, capsys):
     assert (r.returncode, r.stdout, r.stderr) == (4, "out\n", "err\n")
     seen = capsys.readouterr()
     assert (seen.out, seen.err) == ("", "err\n")
+
+
+@pytest.mark.parametrize("error", [BrokenPipeError(32, "Broken pipe"), OSError(28, "No space left on device"), ValueError("I/O operation on closed file")])
+def test_a_stderr_that_cannot_be_written_does_not_block_the_job(tmp_path, monkeypatch, error):
+    class Broken:
+        def write(self, _):
+            raise error
+
+        def flush(self):
+            raise error
+    job = tmp_path / "Job"                                                         # 400 kB on stderr: more than a pipe holds
+    job.write_text("#!/bin/sh\ni=0; while [ $i -lt 4000 ]; do printf '%0100d\\n' $i >&2; i=$((i+1)); done; echo done\n"); job.chmod(0o755)
+    result = []
+    monkeypatch.setattr(sys, "stderr", Broken())
+    t = threading.Thread(target=lambda: result.append(SE.run_job([str(job)])), daemon=True)
+    t.start(); t.join(30)
+    monkeypatch.undo()
+    assert result, "the job is blocked on its stderr"
+    assert (result[0].returncode, result[0].stdout, len(result[0].stderr.splitlines())) == (0, "done\n", 4000)
 
 
 def test_no_database_writer_in_the_shared_entry():

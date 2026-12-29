@@ -62,8 +62,11 @@ def run_job(command: list[str]) -> subprocess.CompletedProcess:
         def pass_on():
             for line in p.stderr:
                 errors.append(line)
-                sys.stderr.write(line)
-                sys.stderr.flush()
+                try:
+                    sys.stderr.write(line)
+                    sys.stderr.flush()
+                except (OSError, ValueError):   # our stderr is closed or full: keep reading, or the job blocks on a full pipe
+                    pass
         reader = threading.Thread(target=pass_on, daemon=True)
         reader.start()
         out = p.stdout.read()

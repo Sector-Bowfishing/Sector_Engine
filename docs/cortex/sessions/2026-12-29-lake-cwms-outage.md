@@ -12,19 +12,23 @@ Counted from the reviewed bindings (294 lakes, 98 batches of three):
 
 ## Change
 `CWMSBreaker` (one per run, shared by live levels, guides, operator levels, daily history and backfill):
-1. **CWMS does not answer.** After 12 failed attempts in a row over at least 4 CWMS locations, requests fail at once, except every 10th, which is sent as a single 5 s probe. Any answer ends this. No lake uses more than 3 locations, so one lake with dead series cannot cause it.
-2. **CWMS answers only some requests**, so the streak keeps ending. After 300 s lost to failures in a run, each later request gets one attempt of 5 s instead of three of 20 s.
+1. **CWMS does not answer.** After 12 failed attempts in a row over at least 4 CWMS locations, requests fail at once, except every 20th, which is sent as a probe: one attempt with its usual timeout (20 s), so a CWMS that comes back slowly is noticed too. Any answer ends this. No lake uses more than 3 locations, so one lake with dead series cannot cause this rule or the next.
+2. **CWMS answers only some requests**, so the streak keeps ending. After 300 s lost to failures over at least 4 locations, each request gets one attempt of 5 s instead of three of 20 s. The count starts again when a probe is answered and after 20 answers in a row. Once failures have cost 900 s in the run it no longer restarts.
 
 A 404 or any other permanent error is an answer. The operator-level requests (`cwmsLevel`) used a separate client; they now go through the same path, still one attempt of 30 s.
 
 | Virtual time, every daily history due | Before | After |
 |---|---|---|
 | CWMS healthy | 9.5 min | 9.5 min, same requests |
-| CWMS down for the whole run | 202 min | 14 min |
-| CWMS down, back after 8 min | not measured | 13 min, noticed within a minute |
-| Half of all attempts fail | 83 min | 21 min |
+| CWMS down for the whole run | 202 min | 16 min |
+| CWMS down, back after 8 min | 17 min, 307 of 322 requests answered | 14 min, 158 answered |
+| The same, but answers then take 6 s | 33 min, 307 answered | 23 min, 158 answered |
+| CWMS 3 min down, 1 min up, repeating | 37 min, 288 answered | 20 min, 144 answered |
+| Half of all attempts fail | 83 min, 283 answered | 21 min, 159 answered |
 
-The least favourable pattern (failures one at a time, never enough in a row) stays under about 43 minutes. The cost of rule 2: in the half case 159 of 322 requests were answered instead of 283.
+- **The cost** is in the last column: fewer CWMS answers than a run that waits. A lake that missed its reading or daily history is asked for again in the next hourly run.
+- **Probes:** every 10th request instead of every 20th would answer 228 instead of 158 in the 8-minute cases, but a run without any answer would take about 22 minutes instead of 16.
+- **No firm upper limit.** The figures assume that a failed attempt costs at most its timeout. In the HTTP client that timeout ends when the response headers arrive. A body that then stalls is cut off only after 120 s without data, for each attempt, and a body that keeps trickling is not cut off at all. The breaker counts the time of such a failure once it ends, but cannot shorten it. The client was not changed.
 
 ## What a skipped lake publishes
 A skipped request ends as `.exhausted`, like one that timed out three times. The fleet test compares every lake's state, errors and history file with and without the breaker during a full outage. They are the same apart from the text of the reason.
@@ -38,13 +42,13 @@ The 18 lakes: Arkabutla MS, Bay Springs MS, Broken Bow OK, Catahoula LA, Don Ped
 The HADS pulls had the same gap: 60 to 480 s of waiting per refused request, with no limit per run. `HADSGate` now allows 300 s of 429 waiting per run and then sends no further HADS request in that run. It did not cause this incident.
 
 ## Log
-A stopped run used to lose its log: Swift buffers stdout in a pipe, and `swift_artifact_entry.py` held all output until the job ended. CWMS retries, breaker changes and HADS 429s now go to stderr, and the wrapper passes stderr on as it arrives. A finished run ends with one line of counts for CWMS and one for HADS. Water Temperature shares the wrapper; exit codes and the stdout tail are unchanged.
+A stopped run used to lose its log: Swift buffers stdout in a pipe, and `swift_artifact_entry.py` held all output until the job ended. CWMS retries, breaker changes and HADS 429s now go to stderr, and the wrapper passes stderr on as it arrives. If the wrapper's own stderr cannot be written, it keeps reading, so the job never blocks on a full pipe. A finished run ends with one line of counts for CWMS and one for HADS. Water Temperature shares the wrapper; exit codes and the stdout tail are unchanged.
 
 No score, rubric, contract, validation status, binding or lake list changed. No request was sent to CWMS or to the HADS archive.
 
 ## Checks
-- Lake Swift suite: 305 tests, 0 failures, network denied. This Mac's command line tools have no XCTest, so the test files were compiled unchanged against a small local stand-in. The real XCTest run is CI.
-- The fleet tests take all 294 lakes through the real `evaluateLake` with the real CWMS reader, a fake transport and a virtual clock. Seven deliberately broken versions (four of the CWMS rules, three of the HADS limit) each fail the tests.
+- Lake Swift suite: 310 tests, 0 failures, network denied. This Mac's command line tools have no XCTest, so the test files were compiled unchanged against a small local stand-in. The real XCTest run is CI.
+- The fleet tests take all 294 lakes through the real `evaluateLake` with the real CWMS reader, a fake transport and a virtual clock. Deliberately broken versions of each CWMS rule, of the HADS limit and of the wrapper each fail the tests.
 - Python suites for the platform, orchestrator, publisher, runner, deploy, Lake and Water Temperature: 0 failures. Certification re-collected, outcomes unchanged.
 
 ## Standing memory checks (Lake; Water Temperature for the shared wrapper)
@@ -64,5 +68,5 @@ No score, rubric, contract, validation status, binding or lake list changed. No 
 - `LocalLakeBrainArchive.write` is not atomic, so a stop during a write could cut a file short.
 
 ## Next
-Owner steps: merge, then build and switch the Mac mini's Lake binary. The limits are in the binary; the wrapper follows main.
+Owner steps: merge, then build and switch the Mac mini's Lake binary. The limits are in the binary. The wrapper changes only after a git fetch of the Engine checkout that Pulse reads, and that fetch brings in everything on main, not only this change.
 Owner decision: whether the 18 CWMS-only lakes should keep showing their last level, marked stale, during an outage. That changes the state contract.

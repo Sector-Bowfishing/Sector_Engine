@@ -17,10 +17,10 @@ private final class LaneClock: @unchecked Sendable {
 
 /// CWMS as a function of (location, attempt number of that URL, run time) → does this attempt get an answer?
 private final class FakeCWMS: @unchecked Sendable {
-    enum Answer { case ok, silent, notFound }
+    enum Answer { case ok, silent, notFound, slow(TimeInterval) }
     private let lock = NSLock()
     private var attempts: [String: Int] = [:]
-    private var urlLog: [String] = [], timeoutLog: [TimeInterval] = [], waitLog: [TimeInterval] = [], lineLog: [String] = []
+    private var urlLog: [String] = [], callLog: [(url: String, timeout: TimeInterval, at: TimeInterval)] = [], timeoutLog: [TimeInterval] = [], waitLog: [TimeInterval] = [], lineLog: [String] = []
     private var okAt: [TimeInterval] = []
     let answer: @Sendable (_ location: String, _ url: String, _ attempt: Int, _ t: TimeInterval) -> Answer
     let level: [String: Double]
@@ -30,6 +30,7 @@ private final class FakeCWMS: @unchecked Sendable {
     }
     var urls: [String] { lock.withLock { urlLog } }
     var timeouts: [TimeInterval] { lock.withLock { timeoutLog } }
+    var calls: [(url: String, timeout: TimeInterval, at: TimeInterval)] { lock.withLock { callLog } }
     var waits: [TimeInterval] { lock.withLock { waitLog } }
     var lines: [String] { lock.withLock { lineLog } }
     var answeredAt: [TimeInterval] { lock.withLock { okAt } }
@@ -48,14 +49,17 @@ private final class FakeCWMS: @unchecked Sendable {
                 let (location, id) = Self.parse(url)
                 let clock = LaneClock.current!
                 let n = lock.withLock { () -> Int in
-                    attempts[url, default: 0] += 1; urlLog.append(url); timeoutLog.append(timeout)
+                    attempts[url, default: 0] += 1; urlLog.append(url); timeoutLog.append(timeout); callLog.append((url, timeout, clock.t))
                     return attempts[url]!
                 }
+                var seconds = 0.5
                 switch answer(location, url, n, clock.t) {
+                case .slow(let s) where s >= timeout: clock.t += timeout; return .failure(.timeout)
                 case .silent: clock.t += timeout; return .failure(.timeout)
                 case .notFound: clock.t += 0.5; return .success(CWMSResponse(status: 404, body: Data(), retryAfter: nil))
+                case .slow(let s): seconds = s; fallthrough
                 case .ok:
-                    clock.t += 0.5
+                    clock.t += seconds
                     lock.withLock { okAt.append(clock.t) }
                     return .success(CWMSResponse(status: 200, body: cwmsPage(now: now, ft: level[id] ?? 600), retryAfter: nil))
                 }
@@ -200,7 +204,7 @@ final class LakeCWMSBreakerTests: XCTestCase {
         let without = await run(limits: Self.noLimits) { _, _, _, _ in .silent }
         print("CWMS down: \(with.minutes) min, before \(without.minutes) min; \(with.summary)")
         XCTAssertGreaterThan(without.minutes, 60, "the outage this limit is for")
-        XCTAssertLessThan(with.minutes, 16)
+        XCTAssertLessThan(with.minutes, 17)
         XCTAssertEqual(with.stats.stops, 1); XCTAssertEqual(with.stats.recoveries, 0)
         // A request that was not sent ends like one that timed out three times: same states, flags, errors and files.
         XCTAssertEqual(try encoded(with), try encoded(without))
@@ -216,7 +220,7 @@ final class LakeCWMSBreakerTests: XCTestCase {
             }
         }
         XCTAssertEqual(with.results.keys.filter(Self.onlyCWMS).count, 18)
-        XCTAssertTrue(with.cwms.lines.contains { $0.contains("CWMS does not answer, only every 10th request is sent") })
+        XCTAssertTrue(with.cwms.lines.contains { $0.contains("CWMS does not answer, only every 20th request is sent") })
     }
 
     // MARK: one dead series
@@ -227,7 +231,10 @@ final class LakeCWMSBreakerTests: XCTestCase {
         let f = await run { l, _, _, _ in l == dead ? .silent : .ok }
         XCTAssertEqual(f.stats.stops, 0); XCTAssertEqual(f.stats.skipped, 0)
         let others = { (u: String) in FakeCWMS.parse(u).location != dead }
-        XCTAssertEqual(f.cwms.urls.filter(others).sorted(), healthy.cwms.urls.filter(others).sorted())
+        // The same requests with the same timeouts: Hartwell's failures alone cost over 300 s, and the other lakes do not pay for it.
+        let sent = { (f: Fleet) in f.cwms.calls.filter { others($0.url) }.map { "\($0.url) \($0.timeout)" }.sorted() }
+        XCTAssertEqual(sent(f), sent(healthy))
+        XCTAssertGreaterThan(f.stats.failedSeconds, CWMSBreaker.Limits().failedSeconds)
         for (id, r) in f.results where id != "Lake Hartwell|SC" { XCTAssertEqual(r.errors, healthy.results[id]?.errors, id) }
         XCTAssertEqual(f.results["Lake Hartwell|SC"]?.state?.provenance.sources?.first?.sourceId, "usgs:02187010:00062")
     }
@@ -257,7 +264,9 @@ final class LakeCWMSBreakerTests: XCTestCase {
     func testCWMSIsUsedAgainWhenItRecoversMidRun() async {
         let back: TimeInterval = 8 * 60
         let f = await run { _, _, _, t in t < back ? .silent : .ok }
-        print("CWMS back after 8 min: \(f.minutes) min; \(f.summary)")
+        let before = await run(limits: Self.noLimits) { _, _, _, t in t < back ? .silent : .ok }
+        print("CWMS back after 8 min: \(f.minutes) min, before \(before.minutes) min; \(f.summary); before \(before.summary)")
+        XCTAssertLessThan(f.minutes, before.minutes)
         XCTAssertEqual(f.stats.stops, 1); XCTAssertEqual(f.stats.recoveries, 1)
         XCTAssertLessThan(f.minutes, 16)
         XCTAssertLessThan(f.cwms.answeredAt.min() ?? .infinity, back + 60, "a probe notices it within a minute")
@@ -266,6 +275,32 @@ final class LakeCWMSBreakerTests: XCTestCase {
         assertNoStoredHistoryLost(f)
         // The last lakes of the directory are read from CWMS again.
         XCTAssertEqual(f.results["Lake Washington|WA"]?.state?.kind, .observed)
+    }
+
+    func testACWMSThatComesBackSlowlyIsUsedAgain() async {
+        let back: TimeInterval = 8 * 60
+        let f = await run { _, _, _, t in t < back ? .silent : .slow(6) }
+        let before = await run(limits: Self.noLimits) { _, _, _, t in t < back ? .silent : .slow(6) }
+        print("CWMS back after 8 min, 6 s answers: \(f.minutes) min, before \(before.minutes) min; \(f.summary); before \(before.summary)")
+        XCTAssertLessThan(f.minutes, before.minutes)
+        XCTAssertEqual(f.stats.recoveries, 1)
+        XCTAssertGreaterThan(f.stats.answered, 80)
+        XCTAssertLessThan(f.minutes, 30)
+        let first = f.cwms.answeredAt.min() ?? .infinity
+        XCTAssertLessThan(first, back + 90)
+        // Lakes of the batch that was running when the probe was answered may still have been skipped; from then on nothing is shortened.
+        XCTAssertTrue(f.cwms.calls.filter { $0.at > first + 60 }.allSatisfy { $0.timeout >= 20 })
+        XCTAssertEqual(f.results["Lake Washington|WA"]?.state?.kind, .observed)
+    }
+
+    func testACWMSThatComesAndGoesDoesNotUseUpTheRun() async {
+        let f = await run { _, _, _, t in t.truncatingRemainder(dividingBy: 240) < 180 ? .silent : .ok }      // 3 min down, 1 min up
+        let before = await run(limits: Self.noLimits) { _, _, _, t in t.truncatingRemainder(dividingBy: 240) < 180 ? .silent : .ok }
+        print("CWMS 3 min down, 1 min up: \(f.minutes) min, before \(before.minutes) min; \(f.summary); before \(before.summary)")
+        XCTAssertLessThan(f.minutes, before.minutes)
+        XCTAssertGreaterThan(f.stats.recoveries, 0)
+        XCTAssertLessThan(f.minutes, 30)
+        assertNoStoredHistoryLost(f)
     }
 
     // MARK: half of the requests fail
@@ -283,7 +318,7 @@ final class LakeCWMSBreakerTests: XCTestCase {
         XCTAssertLessThan(with.minutes, 25)
         XCTAssertLessThan(with.minutes, without.minutes)
         XCTAssertGreaterThan(Double(with.stats.answered), 0.4 * Double(with.stats.requests))
-        XCTAssertTrue(with.cwms.lines.contains { $0.contains("from here each CWMS request gets one attempt of 5 s") })
+        XCTAssertTrue(with.cwms.lines.contains { $0.contains("each CWMS request now gets one attempt of 5 s") })
         assertNoStoredHistoryLost(with)
         for (id, r) in with.results where !Self.onlyCWMS(id) { XCTAssertNotNil(r.state?.currentElevationFt, id) }
     }
@@ -308,16 +343,47 @@ final class LakeCWMSBreakerTests: XCTestCase {
         XCTAssertEqual(down.calls, 91, "the stop ends D's retries, and E is not sent")
     }
 
-    func testEveryTenthRequestIsAProbeOfOneShortAttempt() async {
+    func testAProbeIsOneAttemptWithTheUsualTimeout() async {
         let b = CWMSBreaker(log: { _ in })
         let down = ScriptedCWMS([.failure(.timeout)])
         for l in ["A", "B", "C", "D"] { _ = await get(b, down, location: l) }
         XCTAssertEqual(down.calls, 12)
-        for _ in 0..<30 { _ = await get(b, down, location: "E") }
-        XCTAssertEqual(down.calls, 15); XCTAssertEqual(Array(down.timeouts.suffix(3)), [5, 5, 5])
+        for _ in 0..<60 { _ = await get(b, down, location: "E") }
+        XCTAssertEqual(down.calls, 15); XCTAssertEqual(Array(down.timeouts.suffix(3)), [20, 20, 20])
         let up = ScriptedCWMS([ScriptedCWMS.ok()])
-        for _ in 0..<12 { _ = await get(b, up, location: "E") }
-        XCTAssertEqual(up.calls, 3); XCTAssertEqual(up.timeouts, [5, 20, 20], "after the probe CWMS is read as usual")
+        for _ in 0..<22 { _ = await get(b, up, location: "E") }
+        XCTAssertEqual(up.calls, 3); XCTAssertEqual(up.timeouts, [20, 20, 20], "after the probe CWMS is read as usual")
+    }
+
+    func testShortAttemptsNeedFailuresAtSeveralLocations() async {
+        let b = CWMSBreaker(log: { _ in })
+        for l in ["A", "B", "C"] { _ = await b.failed(location: l, seconds: 400) }
+        var pass = await b.admit()
+        XCTAssertEqual(pass, .normal, "1200 s lost at three locations, as many as one lake can have")
+        _ = await b.failed(location: "D", seconds: 1)
+        pass = await b.admit()
+        XCTAssertEqual(pass, .short(5))
+    }
+
+    func testShortAttemptsEndAfterTwentyAnswersInARow() async {
+        let b = CWMSBreaker(log: { _ in })
+        for l in ["A", "B", "C", "D"] { _ = await b.failed(location: l, seconds: 100) }
+        for _ in 0..<19 { await b.answered() }
+        _ = await b.failed(location: "A", seconds: 1)                                         // not in a row: starts over
+        for _ in 0..<19 { await b.answered() }
+        var pass = await b.admit()
+        XCTAssertEqual(pass, .short(5))
+        await b.answered()
+        pass = await b.admit()
+        XCTAssertEqual(pass, .normal)
+    }
+
+    func testAfterFifteenMinutesOfFailuresShortAttemptsStayForTheRun() async {
+        let b = CWMSBreaker(log: { _ in })
+        for l in ["A", "B", "C", "D"] { _ = await b.failed(location: l, seconds: 225) }
+        for _ in 0..<50 { await b.answered() }
+        let pass = await b.admit()
+        XCTAssertEqual(pass, .short(5))
     }
 
     func testAnOperatorLevelRequestGoesThroughTheBreaker() async {

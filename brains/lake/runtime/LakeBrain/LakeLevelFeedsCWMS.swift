@@ -117,10 +117,13 @@ enum CWMSFetch: Equatable, Sendable {
 /// While CWMS answers, nothing changes: the same requests, retries and timeouts. Two rules, for two kinds of outage:
 ///
 ///  1. CWMS does not answer: `streakAttempts` failed attempts in a row, over at least `streakLocations` CWMS locations. Later requests fail
-///     at once, except that every `probeEvery`th is sent as a probe. Any answer ends it. The location rule is what keeps one lake with
+///     at once, except that every `probeEvery`th is sent as a probe: one attempt with its usual timeout, so that a CWMS that comes back
+///     slowly is noticed too. Any answer ends it. The location rule is what keeps one lake with
 ///     dead series from stopping CWMS for the others: no binding uses more than 3 locations (LakeCWMSBreakerTests checks that).
 ///  2. CWMS answers only some requests (for example one of its addresses is down), so the streak keeps ending: once failures have cost
-///     `failedSeconds` in total, each later request of the run gets one attempt of `shortTimeout` instead of three of 20 s.
+///     `failedSeconds`, over at least `streakLocations` locations, each request gets one attempt of `shortTimeout` instead of three of
+///     20 s. That count starts again when a probe is answered and after `answersToClear` answers in a row, so neither a past outage nor
+///     one silent lake shortens the requests of a CWMS that works. Once failures have cost `runSeconds` in the run it no longer restarts.
 ///
 /// An answer is any response that is not in `CWMSRetryPolicy.transientStatus`, so a 404 is an answer and never counts as a failure.
 /// A request that is not sent ends as `.exhausted`, exactly like one that timed out three times: same fallback, flags and WARNING.
@@ -131,15 +134,22 @@ actor CWMSBreaker {
         var streakLocations = 4
         /// About five exhausted requests. A usual run takes 5 to 11 minutes and is killed at 60.
         var failedSeconds: TimeInterval = 300
+        /// Three such outages in one run.
+        var runSeconds: TimeInterval = 900
+        /// When half of the attempts fail, this many answers in a row are a one in a million chance.
+        var answersToClear = 20
         /// CWMS answers in about 0.5 s when healthy.
         var shortTimeout: TimeInterval = 5
-        var probeEvery = 10
+        /// A probe can cost 20 s. Every 20th keeps a run without any CWMS answer near 16 minutes; every 10th would make it about 22.
+        var probeEvery = 20
     }
 
     enum Pass: Equatable, Sendable {
         case normal
-        /// One attempt with this timeout.
-        case single(TimeInterval)
+        /// One attempt with at most this timeout.
+        case short(TimeInterval)
+        /// One attempt with the request's own timeout.
+        case probe
         case skip
     }
 
@@ -161,36 +171,46 @@ actor CWMSBreaker {
     private var streak = 0
     private var locations: Set<String> = []
     private var sinceProbe = 0
+    /// Failures since the count last started again: what they cost, and where.
+    private var recentSeconds: TimeInterval = 0
+    private var recentLocations: Set<String> = []
+    private var answersInRow = 0
     private let log: @Sendable (String) -> Void
 
     init(limits: Limits = Limits(), log: @escaping @Sendable (String) -> Void) { self.limits = limits; self.log = log }
 
-    private var overBudget: Bool { stats.failedSeconds >= limits.failedSeconds }
+    private var overBudget: Bool { recentSeconds >= limits.failedSeconds && recentLocations.count >= limits.streakLocations }
 
     /// How the next request may be sent.
     func admit() -> Pass {
         stats.requests += 1
-        guard stopped else { return overBudget ? .single(limits.shortTimeout) : .normal }
+        guard stopped else { return overBudget ? .short(limits.shortTimeout) : .normal }
         sinceProbe += 1
         guard sinceProbe >= limits.probeEvery else { stats.skipped += 1; return .skip }
         sinceProbe = 0
         stats.probes += 1
-        return .single(limits.shortTimeout)
+        return .probe
     }
 
     func answered() {
         stats.answered += 1
         streak = 0; locations = []
-        guard stopped else { return }
-        stopped = false
-        stats.recoveries += 1
-        log("\(summary); CWMS answers again")
+        answersInRow += 1
+        if stopped {
+            stopped = false
+            stats.recoveries += 1
+            log("\(summary); CWMS answers again")
+        } else if answersInRow < limits.answersToClear { return }
+        guard stats.failedSeconds < limits.runSeconds else { return }
+        if overBudget { log("\(summary); CWMS requests get their usual attempts again") }
+        recentSeconds = 0; recentLocations = []
     }
 
     /// A failed attempt that took `seconds`. Returns whether the same request may still be retried.
     func failed(location: String, seconds: TimeInterval) -> Bool {
         stats.failedAttempts += 1
-        lost(seconds)
+        answersInRow = 0
+        charge(seconds, at: location)
         if !stopped {
             streak += 1; locations.insert(location)
             if streak >= limits.streakAttempts, locations.count >= limits.streakLocations {
@@ -202,11 +222,13 @@ actor CWMSBreaker {
         return !stopped && !overBudget
     }
 
-    /// Time that failures cost: a failed attempt, or the wait before its retry.
-    func lost(_ seconds: TimeInterval) {
+    /// Time that a failure at `location` cost: the failed attempt, or the wait before its retry.
+    func charge(_ seconds: TimeInterval, at location: String) {
         let was = overBudget
         stats.failedSeconds += max(0, seconds)
-        if !was, overBudget { log("\(summary); from here each CWMS request gets one attempt of \(Int(limits.shortTimeout)) s in this run") }
+        recentSeconds += max(0, seconds)
+        recentLocations.insert(location)
+        if !was, overBudget { log("\(summary); each CWMS request now gets one attempt of \(Int(limits.shortTimeout)) s") }
     }
 
     /// The counts on one line for the job log.
@@ -224,7 +246,8 @@ enum CWMSRequest {
         var policy = policy
         switch await breaker?.admit() ?? .normal {
         case .normal: break
-        case .single(let timeout): policy.maxAttempts = 1; policy.attemptTimeout = min(policy.attemptTimeout, timeout)
+        case .probe: policy.maxAttempts = 1
+        case .short(let timeout): policy.maxAttempts = 1; policy.attemptTimeout = min(policy.attemptTimeout, timeout)
         case .skip: return .exhausted("CWMS \(label): skipped, CWMS is not answering this run", attempts: 0)
         }
         var last = "unreachable"
@@ -257,7 +280,7 @@ enum CWMSRequest {
             guard mayRetry, attempt < policy.maxAttempts else { break }
             let wait = policy.delay(beforeRetry: attempt, retryAfter: retryAfter, jitter: transport.jitter())
             transport.log("CWMS \(label): attempt \(attempt)/\(policy.maxAttempts) \(last); retrying in \(String(format: "%.1f", wait)) s")
-            await breaker?.lost(wait)
+            await breaker?.charge(wait, at: location)
             await transport.sleep(wait)
         }
         return .exhausted("CWMS \(label): \(last) after \(made) attempts", attempts: made)
