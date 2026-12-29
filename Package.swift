@@ -36,6 +36,9 @@ let package = Package(
                 .product(name: "Hummingbird", package: "hummingbird"),
             ],
             path: "Sources/SectorEngineServer"),
+        // Fish Intelligence: the iPhone map's fish engines, moved here unchanged (Sector_Ops #53, step 5). A library only: no server, job or
+        // Brain imports it yet, and FishIntelligenceTests holds it to the iPhone's own answers.
+        .target(name: "FishIntelligence", dependencies: ["SectorEngine"], path: "Sources/FishIntelligence", exclude: ["PORT.md"]),
         // Clarity Fusion Stage 2's historical replay; not built into the image.
         .executableTarget(name: "ClarityReplay", dependencies: ["SectorEngine"], path: "Sources/ClarityReplay"),
         // Specialist Brains with a Swift runtime live in their canonical Brain packages (brains/<dir>/runtime), as their own targets on top of the
@@ -57,6 +60,8 @@ let package = Package(
             path: "Sources/ClarityPrecompute"),
         .testTarget(name: "SectorEngineTests", dependencies: ["SectorEngine", .product(name: "AsyncHTTPClient", package: "async-http-client")],
                     path: "Tests/SectorEngineTests"),
+        .testTarget(name: "FishIntelligenceTests", dependencies: ["FishIntelligence"], path: "Tests/FishIntelligenceTests",
+                    exclude: ["Fixtures"]),
         .testTarget(name: "LakeBrainTests", dependencies: ["SectorEngine", "LakeBrain"], path: "brains/lake/tests/swift"),
         .testTarget(name: "WaterTemperatureBrainTests", dependencies: ["SectorEngine", "WaterTemperatureBrain"], path: "brains/water-temperature/tests/swift"),
     ]
