@@ -109,6 +109,11 @@ public struct ConditionsResponse: Codable, Equatable {
     /// The Water Temp Brain's copy (spec §4). Present only when the `waterTemp` tile served it. Never replaces
     /// `waterTempModel`, `waterTemp` or `waterTempState`. Additive.
     public var waterTempBrain: WaterTempBrainOutput? = nil
+    /// Sector Intelligence's evaluation of the resolved lake (ConditionsBrainFeed). Present only when its switch is on and a
+    /// fresh customer copy passes every check. Never an input to the score. Additive.
+    public var sectorIntelligence: SectorIntelligenceDTO? = nil
+    /// The target fish confirmed in the resolved lake (ConditionsBrainFeed). Same rule, its own switch. Additive.
+    public var fish: LakeFishDTO? = nil
 }
 
 /// Canonical lake identity from the engine's directory — the authority the two
@@ -444,6 +449,9 @@ public enum SectorEngineAPI {
         // Per-tile flags (conditions_tiles_v1) are read concurrently with everything else; every tile defaults to off.
         let flagsTask = Task { await TileFlagsStore.shared.current() }
         let started = Date()
+        // Sector Intelligence and Fish copies (ConditionsBrainFeed). Both switches default to off: then this is nil and nothing
+        // is read.
+        let brainFeed = providers.brainFeed.start(lakeId: context.lakeId, reader: providers.reader, now: providers.now())
 
         // Fire the gauge snapshot and the 7-night forecast concurrently — they're
         // independent, and the forecast's own snapshot fetch coalesces onto this
@@ -577,6 +585,7 @@ public enum SectorEngineAPI {
             resolved[.windOutlookModel] = entry
         }
         response.tileSources = await TileSources.build(facts, flags: flags, context: context, resolved: resolved)
+        await ConditionsBrainFeed.apply(brainFeed, to: &response)
         return response
     }
 

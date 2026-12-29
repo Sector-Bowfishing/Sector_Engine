@@ -58,6 +58,8 @@ struct ConditionsTileProviders: Sendable {
     var log: @Sendable (String) -> Void
     /// The existing lake-level gates (`SECTOR_LAKE_LEVEL_OUTPUT` + the validated list); `lakeLevel` needs them AND the flag.
     var lakeLevelEligibility: LakeLevelEligibility = .fromEnvironment()
+    /// The switches for the optional `sectorIntelligence` and `fish` objects (both off by default). They are not tiles.
+    var brainFeed: ConditionsBrainFeed = .fromEnvironment()
 
     /// The production sources. The reader comes from `BrainOutputReaderConfig` (none by default).
     static let live = ConditionsTileProviders(
