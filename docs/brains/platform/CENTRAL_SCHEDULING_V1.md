@@ -16,7 +16,7 @@ limits decide; a cycle can evaluate everything and start nothing.
 | Lake | TIME 26 h | Cloud Run job `lake-brain` (`--scope pilots`), started by the orchestrator (`lake-brain-ledger-daily` scheduler is **deprecated, PAUSED**) | daily prospective ledger |
 | Water Temp | TIME 6 h | `water-temp-brain` (5 pilot lakes) | sensor + model |
 | Water Clarity | TIME 26 h | `water-clarity-brain` (2 pilot lakes); satellite pipeline stays PAUSED | C1 publisher |
-| Fish | EVENT | in-process | when its inputs change (own plan check) |
+| Fish | EVENT | in-process | when its knowledge version changes, or about once a day (own plan check: last publish at least 22 h old) |
 | Intelligence | EVENT | in-process | when a dependency materially changes |
 | Depth | SHADOW 24 h | shadow lane in the orchestrator | candidate release; approved path abstains |
 | Vegetation | SHADOW 168 h | shadow lane in the orchestrator | candidate release; no live feed |
