@@ -567,7 +567,15 @@ final class LakeBrainUSGSWaterDataTests: XCTestCase {
         XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: l, ogc: l).verdict, "agree")
         let newer = LakeUSGSShadow.compareLive(legacy: l, ogc: feed([("2026-11-22T10:00:00Z", 745.10), ("2026-11-22T11:00:00Z", 745.12), ("2026-11-22T12:30:00Z", 745.2)]))
         XCTAssertEqual(newer.verdict, "agree"); XCTAssertEqual(newer.reason, "ogc-newer"); XCTAssertEqual(newer.tsDelta, 5400)
-        XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: l, ogc: feed([("2026-11-22T11:00:00Z", 745.12), ("2026-11-22T13:30:00Z", 745.2)])).reason, "ogc-newer-over-2h")
+        let late = LakeUSGSShadow.compareLive(legacy: l, ogc: feed([("2026-11-22T11:00:00Z", 745.12), ("2026-11-22T13:30:00Z", 745.2)]))
+        XCTAssertEqual(late.verdict, "agree"); XCTAssertEqual(late.reason, "legacy-late-over-2h"); XCTAssertEqual(late.tsDelta, 9000)
+        XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: l, ogc: feed([("2026-11-22T11:00:00Z", 745.13), ("2026-11-22T13:30:00Z", 745.2)])).reason, "ogc-newer-over-2h",
+                       "a shared reading differs by 0.01 ft: within the usual tolerance, but the late rule needs identical values")
+        XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: l, ogc: feed([("2026-11-22T10:00:00Z", 745.10), ("2026-11-22T13:30:00Z", 745.2)])).reason, "ogc-newer-over-2h",
+                       "legacy's newest reading is not shared")
+        XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: l, ogc: feed([("2026-11-22T13:30:00Z", 745.2)])).reason, "ogc-newer-over-2h", "nothing shared")
+        XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: l, ogc: feed([("2026-11-22T10:00:00Z", 745.11), ("2026-11-22T11:00:00Z", 745.12), ("2026-11-22T14:00:00Z", 745.2)])).reason,
+                       "ogc-newer-over-2h", "an older shared reading differs")
         XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: l, ogc: feed([("2026-11-22T10:00:00Z", 745.10)])).reason, "ogc-older")
         XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: l, ogc: feed([("2026-11-22T10:00:00Z", 745.10), ("2026-11-22T11:00:00Z", 745.14)])).reason, "latest-delta")
         XCTAssertEqual(LakeUSGSShadow.compareLive(legacy: .failed("x"), ogc: l).verdict, "legacy-unavailable")
