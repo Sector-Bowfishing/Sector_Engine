@@ -247,9 +247,31 @@ def test_the_committed_policy_matches_the_approved_o6_scope():
                                             "approvalRef": "owner-approval-2026-11-16/sector-ops-51-b1-b5", "lakesScopeRef": scope},
                              "sector-intelligence": {"holder": "pulse", "lakes": SI_LAKES,
                                                      "approvalRef": "owner-approval-2026-11-16/sector-ops-51-b1-b5"},
-                             "wind": {"holder": "pulse", "lakes": SI_LAKES, "approvalRef": "owner-approval-2026-12-28/sector-ops-51-wind-on-pulse"}}
+                             "wind": {"holder": "pulse", "lakes": SI_LAKES, "approvalRef": "owner-approval-2026-12-28/sector-ops-51-wind-on-pulse"},
+                             # Fish runs in the cloud orchestrator and writes directly (never a lease, never the central Publisher), so no lakes list.
+                             "biological-state": {"holder": "cloud", "approvalRef": pol["brains"]["biological-state"]["approvalRef"]}}
     assert BL.problems(pol, SI_LAKES) == []
     assert pol["approvalRef"].startswith("owner-approval-")
+
+
+def test_the_committed_policy_lets_fish_be_on_and_still_halts_for_an_unnamed_brain():
+    # Found in review of Sector_Engine#409: with Fish missing from the policy, switching it on would have halted every Brain at the next cycle.
+    pol = WD.load_policy()
+
+    def control_trips(*on):
+        control = {"state": "ENABLED", "brains": {b: {"enabled": True} for b in on}}
+        res = WD.evaluate(pol, store=MemoryObjectStore(), executions={}, control=control, now=NOW)
+        return [t.detail for t in res.trips if t.kind == "CONTROL_OUTSIDE_POLICY"]
+
+    assert control_trips(*pol["brains"]) == [] and "biological-state" in pol["brains"]
+    assert control_trips("biological-state", "depth") == ["execution control enables ['depth']"]
+
+
+def test_a_pulse_lease_for_fish_trips():
+    s = MemoryObjectStore()
+    put(s, "exports/runners/leases/biological-state.json", {"holder": "pulse"})
+    res = WD.evaluate(WD.load_policy(), store=s, executions={}, control={}, now=NOW)
+    assert "LEASE_OUTSIDE_POLICY" in {t.kind for t in res.trips}
 
 
 # --------------------------------------------------------------------------------------------------------- through the real cycle (orchestrate.main)
