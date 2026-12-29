@@ -42,7 +42,7 @@ top-level keys. iOS and Android keep the raw body in their on-device cache and p
   directly with `swiftc`, with a stub in place of the network client, and seven test files ran on a small XCTest stand-in: 107 tests, 0 failures. Removing three gates made the new tests fail. The full suite runs in CI.
 - **Python (local, offline):** brain_platform 1288, brain-orchestrator 403, brain-publisher 62, brain-scores 43, tools/deploy 164, tools/runner 10, tools/cutover 35,
   Sector Intelligence 135 and Fish 614 (2 skipped) passed. tools/architecture and verification are in the PR.
-- **Cortex:** `ops-check` 0 findings. `data-check` has one finding more than main (587 against 586): the new path has no registered family, like every other customer copy (CG-3.2-6).
+- **Cortex:** `ops-check` 0 findings. `data-check` has one finding more than main (586 against 585): the new path has no registered family, like every other customer copy (CG-3.2-6).
   `research-check` is unchanged (88). `mission-audit` has 4 findings, all on Brain packages this change does not touch.
 
 ## For Michael, before this can show a value
