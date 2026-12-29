@@ -31,11 +31,15 @@ DEPTH-DATED-IMAGE-1 (Landsat, two Microsoft hosts) was replaced before it was an
   - The seven rules that could still be removed unnoticed now have tests.
 - **What the tests cover now:** I broke 128 named rules one at a time and every break makes a test fail. Two of them are caught only by the tests that need rasterio. This is a list of named rules, not proof that every line is covered.
 - **Not covered in CI:** four tests that open real image files need rasterio, which CI does not have. I ran them with the system Python (rasterio 1.4.3), a small stand-in for pytest and a local web server. All four pass.
-- **A fourth independent review is needed** before the protocol is anchored.
+- **Fourth independent review (`53e3e2a9`): clean.** Changed after it, at the reviewer's request:
+  - Protocol and plan wording: the 3,000 m measurement is cut at Beaver, Sam Rayburn and Tuttle Creek; a short-wave 0 is accepted as water; dry ground dark in both bands would make the dry share too small.
+  - One new test: a download can't start in a folder that already exists.
+  - This record, and the certification record.
+  - No scoring code, pass mark, lake or limit changed.
 
 ## Still open
 
-- **Blocked on:** Michael's yes to the download, the Cortex entry for the host (CG-3.2-7), its terms and robots.txt, registration, independent review, and the anchor on #51.
+- **Blocked on:** Michael's yes to the download, the Cortex entry for the host (CG-3.2-7), its terms and robots.txt, registration, and the anchor on #51.
 - **Not verified:** the tool has never contacted the real bucket. The half-size green copy, tile coverage and image counts come from records and formulas.
 - **Unchanged:** Depth's runtime, scores, validation status, field bar, DEPTH-VAL-001 (open), Firebase and everything users see.
 - **Found, not fixed:** in `stage_area_curves.json`, Philpott Lake VA has a pool area of about 3 acres instead of about 2,880, a unit fault. Its shares are not affected. It is not in this test.

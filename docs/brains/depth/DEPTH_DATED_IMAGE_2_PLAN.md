@@ -50,7 +50,7 @@ When a lake stands about 3 or 6 ft below pool, the share of the pool surface tha
 | Tiles | Only the tiles the shoreline needs, joined on one 20 m grid. Each pixel takes all its bands from the first scene that has data there |
 | Cloud | Scene classes: no data, defective, cloud, cloud shadow, thin cirrus and snow don't count. At least 95% of the lake outline must be clear, then 90% of the measured pool surface. Images whose always-wet water doesn't look like water are dropped |
 | Water | Green brighter than short-wave infrared (MNDWI above 0). The producer's own water class is a check run |
-| Very dark values | In these files 0 means no data and 1 means too dark to measure. Open water is often at 1 in short-wave infrared, so 1 or less with green above 1 counts as water. If both bands are at 1 or less, the pixel counts as not seen. Both shares are reported. If over 1% of clear land is 0, the band is missing and the image is refused |
+| Very dark values | In these files 0 means no data and 1 means too dark to measure. Open water is often at 1 in short-wave infrared, so 1 or less with green above 1 counts as water. If both bands are at 1 or less, the pixel counts as not seen. Both shares are reported. A short-wave value of 0 with green above 1 also counts as water, although 0 means no data. The only limit on that is the missing-band check: if over 1% of clear land is 0, the image is refused |
 | Minimum per lake | 3 good images at pool, 2 at a depth step |
 | Minimum for a verdict | 20 pairs from 10 lakes, checked before any Depth number is used |
 
@@ -125,7 +125,9 @@ Each set of lakes is downloaded once under this protocol. The run ledger records
 
 **Lakes that need joined tiles:** 5 of the 27 (Bull Shoals, El Dorado, Eufaula, Lanier, Texoma). Tile names were worked out by formula and match the names stored for other lakes. If an orbit covers only part of a lake, it has fewer images or drops out before scoring.
 
-**Lakes where the growth margin is cut short:** a second tile is never added just for the margin, because that would cost dates. On one side the tiles reach less than the 4,500 m limit past the outline at Beaver (2,791 m), Sam Rayburn (2,485 m) and Tuttle Creek (1,120 m), and less than 9,900 m at the development lakes Allatoona (8,717 m) and Okatibbee (4,179 m). Pool surface beyond that is not seen, so the growth checks are weaker there.
+**Lakes where the growth margin is cut short:** a second tile is never added just for the margin, because that would cost dates. On one side the tiles reach less than the 4,500 m limit past the outline at Beaver (2,791 m), Sam Rayburn (2,485 m) and Tuttle Creek (1,120 m), and less than 9,900 m at the development lakes Allatoona (8,717 m) and Okatibbee (4,179 m). Pool surface beyond that is not seen.
+
+At Beaver, Sam Rayburn and Tuttle Creek this cuts the main 3,000 m measurement too, so their dry share can come out too high or too low. The growth checks would not notice. On that side the 3,000 and 4,500 m runs see the same area, and at Tuttle Creek the 1,500 m run does too. These three lakes hold 5 of the 38 pairs.
 
 **Not checked: the offset.** The water rule needs both bands of a scene to carry the same offset. That is an assumption. Six stored Vegetation images from this bucket say the offset was not applied, but their values show it was, so the flag can be wrong.
 

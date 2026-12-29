@@ -946,6 +946,10 @@ def test_the_whole_download_with_a_fake_network_feeds_the_measurement(tmp_path, 
     with pytest.raises(PRL.LedgerRefusal):
         D.fetch("seen", str(tmp_path / "img"), "1")                                             # not anchored on #51 yet
     issue.post(ledger().post_anchor_text())
+    (tmp_path / "used" / "seen").mkdir(parents=True)
+    with pytest.raises(SystemExit, match="must be new"):
+        D.fetch("seen", str(tmp_path / "used"), "1")                                            # files of unknown origin could be taken for this download's
+    assert not [e for e in ledger().entries() if e["step"] == D.FETCH["seen"]]                  # and the refusal claims nothing
     real, stops = D.fetch_lake, [SystemExit("the line went down")]
     monkeypatch.setattr(D, "fetch_lake", lambda *a: (_ for _ in ()).throw(stops.pop()) if stops else real(*a))
     with pytest.raises(SystemExit, match="line went down"):
