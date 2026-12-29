@@ -4,8 +4,8 @@
   "reportId": "sector-engine-engineering-status-2026-10-22.1",
   "standards": {
     "framework": "Rehtac Cortex",
-    "version": "3.2.0",
-    "pin": "12f9635",
+    "version": "3.2.1",
+    "pin": "74c334e",
     "pack": "sector/engine"
   },
   "source": {
@@ -15,8 +15,8 @@
     "evaluatedAt": "2026-10-23",
     "session": "docs/cortex/sessions/2026-10-23-research-automation.md",
     "productionBasis": "Production columns are judged from the code at the recorded deployed commit 7dae7051 (orchestrator image sha256:cb2e6922) or marked NOT_VERIFIED; no live image or bucket was inspected. The deployed lake-brain image (brain-jobs:a6622f99) is from feat/lake-consolidated, not main, so Lake production is NOT_VERIFIED.",
-    "sourceDigest": "sha256:8c4c521a56cec2f729d190a83b79d58af8abeef9a09312935524737869fc29c8",
-    "certificationDigest": "sha256:8c4c521a56cec2f729d190a83b79d58af8abeef9a09312935524737869fc29c8",
+    "sourceDigest": "sha256:38fc484f1de40f17cb623c8edef518a115ae3b85bc5b1bd494de12b44f34478d",
+    "certificationDigest": "sha256:38fc484f1de40f17cb623c8edef518a115ae3b85bc5b1bd494de12b44f34478d",
     "certificationCurrent": true,
     "verificationCommit": "3e8a3857"
   },
