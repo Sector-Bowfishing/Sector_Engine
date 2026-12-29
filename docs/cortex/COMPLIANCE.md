@@ -249,10 +249,11 @@ Rows evaluated for `biological-state` only; no score, rubric or validation statu
 ## 2026-12-28 addendum: Fish daily refresh (sessions/2026-12-28-fish-daily-refresh.md)
 
 Rows evaluated for `biological-state` only; no score, rubric or validation status changed:
-- BR-21 (execution declaration): PARTIAL. `refresh` names the daily re-verify and republish and `ops-check --repo` has 0 findings, but the trigger stays EVENT while the daily part is time-based, and `schedule_policy()` does not check it (it checks only SCHEDULE). Same pattern as Sector Intelligence; owner decision before merge.
+- BR-21 (execution declaration): PARTIAL. `refresh` names the daily re-verify and republish and `ops-check --repo` has 0 findings, but the trigger stays EVENT while the daily part is time-based, and `schedule_policy()` does not check it (it checks only SCHEDULE). Same pattern as Sector Intelligence. Michael approved the daily run (Sector_Ops #51 comment 8173827447, item 1).
 - BR-10, BR-11 (standing memory checks 1–6): PASS, evidence in the session record. The release's approval stays NOT_RECORDED (INTERNAL mode).
 - BA-04 (legacy combined identity): PASS. Fish stays on its existing direct writer; it was not made CENTRAL and not moved to Pulse.
-- BR-18: PASS. `brains/fish/tests` 614 passed, 2 skipped; `jobs/brain-orchestrator/tests` 401 passed.
+- BR-18: PASS. `brains/fish/tests` 614 passed, 2 skipped; `jobs/brain-orchestrator/tests` 403 passed; `jobs/brain_platform` 1256 passed (2026-12-29, after merging main `d07222ad`).
+- Watchdog policy (PL-16): PASS. `watchdog-policy.json` names `biological-state`, holder `cloud`, approved by Michael 2026-12-28 23:44 CT (Sector_Ops #51 comment 8175806592). Tests use the committed policy: Fish on is clean, an unnamed Brain still trips, a Pulse lease for Fish trips.
 
 ### 2026-12-27, Sector Intelligence fresh inputs and replay ([session](sessions/2026-12-27-sector-intelligence-readiness.md))
 Rows evaluated for `sector-intelligence` only; no score, rubric or validation status changed:

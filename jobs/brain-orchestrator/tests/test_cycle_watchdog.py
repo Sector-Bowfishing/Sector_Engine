@@ -249,7 +249,7 @@ def test_the_committed_policy_matches_the_approved_o6_scope():
                                                      "approvalRef": "owner-approval-2026-11-16/sector-ops-51-b1-b5"},
                              "wind": {"holder": "pulse", "lakes": SI_LAKES, "approvalRef": "owner-approval-2026-12-28/sector-ops-51-wind-on-pulse"},
                              # Fish runs in the cloud orchestrator and writes directly (never a lease, never the central Publisher), so no lakes list.
-                             "biological-state": {"holder": "cloud", "approvalRef": pol["brains"]["biological-state"]["approvalRef"]}}
+                             "biological-state": {"holder": "cloud", "approvalRef": "owner-approval-2026-12-28/sector-ops-51-fish-daily-refresh"}}
     assert BL.problems(pol, SI_LAKES) == []
     assert pol["approvalRef"].startswith("owner-approval-")
 

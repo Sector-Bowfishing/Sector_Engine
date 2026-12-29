@@ -1118,7 +1118,7 @@ enum LakeUSGSShadow {
         return describe(e, verdict: verdict, legacy: FeedResult(observations: obs, error: nil))
     }
 
-    /// Live series: same latest timestamp or OGC newer by ≤ 2 h; the value at legacy's latest timestamp within `tolerance`; ≥ 99 % of
+    /// Live series: same latest timestamp or OGC newer by ≤ 2 h (more only under `legacyLateAgrees`); the value at legacy's latest timestamp within `tolerance`; ≥ 99 % of
     /// common timestamps within `tolerance`. A failed legacy read never counts against OGC. Exception for a newest legacy reading
     /// that v1 lacks: `offGridLatestAgrees`.
     static func compareLive(legacy: FeedResult, ogc: FeedResult, ogcFailure: LakeUSGSReadFailure? = nil, tolerance: Double = 0.01) -> Verdict {
@@ -1138,7 +1138,9 @@ enum LakeUSGSShadow {
             Verdict(verdict: verdict, reason: reason, legacyN: l.count, ogcN: o.count, maxAbsDelta: maxD, tsDelta: ts)
         }
         if ts < 0 { return v("disagree", "ogc-older") }
-        if ts > 2 * 3600 { return v("disagree", "ogc-newer-over-2h") }
+        if ts > 2 * 3600 {
+            return legacyLateAgrees(legacy: l, ogc: o) ? v("agree", "legacy-late-over-2h") : v("disagree", "ogc-newer-over-2h")
+        }
         guard let atLatest = ov[ll.at] else {
             return offGridLatestAgrees(legacy: l, ogc: o, tolerance: tolerance)
                 ? v("agree", "legacy-latest-off-grid") : v("disagree", "legacy-latest-missing-in-ogc")
@@ -1147,6 +1149,20 @@ enum LakeUSGSShadow {
         let within = common.filter { $0 <= tolerance + 1e-9 }.count
         if Double(within) < 0.99 * Double(common.count) { return v("disagree", "common-points") }
         return v("agree", ts == 0 ? "-" : "ogc-newer")
+    }
+
+    /// Owner approval (Michael, 2026-12-28 22:08 CT, item 4; Sector_Ops #51 comment 8173827447): when v1 is more than 2 h ahead of
+    /// legacy and every shared reading is identical, that measures how late legacy is, not whether v1 is right, so it agrees. 12-29:
+    /// Crater Lake OR, Fern Ridge OR, Higgins Lake MI and Long Pond MA, legacy 2 h 10 min to 3 h behind, 0.00 ft on every shared reading.
+    /// Holds only when ALL hold: at least one shared reading; every shared reading equal (no tolerance); and legacy's newest reading is
+    /// one of them. Readings only legacy has, older than its newest, are allowed: v1's window starts later when it is ahead. Applies from
+    /// the next run on; past days stay as recorded.
+    static func legacyLateAgrees(legacy l: [LevelObservation], ogc o: [LevelObservation]) -> Bool {
+        guard let ll = l.last else { return false }
+        let ov = Dictionary(o.map { ($0.at, $0.ft) }, uniquingKeysWith: { _, b in b })
+        guard let atLatest = ov[ll.at], abs(atLatest - ll.ft) <= 1e-9 else { return false }
+        for x in l { if let y = ov[x.at], abs(y - x.ft) > 1e-9 { return false } }
+        return true
     }
 
     /// Fern Ridge OR 14168000 (2026-12-20 to 12-23): legacy has a few readings off the quarter-hour (07:50, 22:40) that v1 never lists,
