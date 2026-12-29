@@ -245,3 +245,11 @@ Rows evaluated for `biological-state` only; no score, rubric or validation statu
 - Honest absence (missing Depth or Vegetation): PASS for the adapters (`test_missing_depth_vegetation.py`, `test_contracts_in.py`). A withheld band is UNKNOWN and dry surface is not deep water. The lake run does not consume either input yet.
 - Kit V1: PASS, outcomes unchanged; only the source digests were re-recorded.
 - RS-18 (pre-registration before data read): PASS. Both protocols were registered on Sector_Ops #51 before scoring or collection (comments 8127074154 and 8127098043).
+
+## 2026-12-28 addendum: Fish daily refresh (sessions/2026-12-28-fish-daily-refresh.md)
+
+Rows evaluated for `biological-state` only; no score, rubric or validation status changed:
+- BR-21 (execution declaration): PASS. Trigger stays EVENT; `refresh` now names the daily re-verify and republish; `ops-check --repo` 0 findings.
+- BR-10, BR-11 (standing memory checks 1–6): PASS, evidence in the session record. The release's approval stays NOT_RECORDED (INTERNAL mode).
+- BA-04 (legacy combined identity): PASS. Fish stays on its existing direct writer; it was not made CENTRAL and not moved to Pulse.
+- BR-18: PASS. `brains/fish/tests` 612 passed, 2 skipped; `jobs/brain-orchestrator/tests` 401 passed.

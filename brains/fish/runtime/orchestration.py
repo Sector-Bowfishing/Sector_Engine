@@ -6,7 +6,9 @@ failure isolation. This module only answers the brain-side questions the orchest
   * what makes my published state stale?
   * given what is published now and what is upstream, is a run warranted (and why)?
 
-Species knowledge is version-driven, not time-driven: it never goes stale by age.
+Species knowledge is version-driven, not time-driven: it never goes stale by age. The published COPY is still refreshed once a day
+(`REFRESH_AFTER_HOURS`): the run re-reads the private release, re-verifies every hash and republishes the same knowledge, so
+`lastSuccessfulRun` shows that Fish still runs and its release still verifies. It says nothing new about any fish.
 The per-lake state is fingerprint-driven (`bio_state.state_fingerprint`): no change in material inputs means no work.
 """
 from __future__ import annotations
@@ -39,8 +41,13 @@ DESCRIPTOR = {
 }
 
 
-def plan(published: dict | None, pointer: dict, brain_version: str) -> dict:
-    """Decide whether the species-knowledge publish is warranted. Pure: no I/O."""
+REFRESH_AFTER_HOURS = 24.0
+
+
+def plan(published: dict | None, pointer: dict, brain_version: str, published_age_hours: float | None = None) -> dict:
+    """Decide whether the species-knowledge publish is warranted. Pure: no I/O.
+    `published_age_hours`: hours since the published `lastSuccessfulRun`; None (unknown) never triggers the daily refresh. The age stays in the
+    reason on purpose: the orchestrator fingerprints the reasons, and an identical reason after a failed refresh would never be retried."""
     reasons = []
     if not published:
         reasons.append("nothing published yet")
@@ -53,6 +60,8 @@ def plan(published: dict | None, pointer: dict, brain_version: str) -> dict:
             reasons.append(f"brain version {published.get('version')} -> {brain_version}")
         if (published.get("health") or "HEALTHY") != "HEALTHY":
             reasons.append(f"last publish health {published.get('health')}")
+        if published_age_hours is not None and published_age_hours >= REFRESH_AFTER_HOURS:
+            reasons.append(f"daily refresh: last publish {published_age_hours} h ago >= {REFRESH_AFTER_HOURS:g} h (knowledge unchanged unless another reason says so)")
     return {"component": "speciesKnowledge", "action": "PUBLISH" if reasons else "SKIP",
             "reasons": reasons or ["published state matches upstream; nothing to do"]}
 
