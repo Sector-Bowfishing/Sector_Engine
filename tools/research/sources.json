@@ -132,6 +132,20 @@
    "status": "ACTIVE",
    "registeredAt": "2026-12-19",
    "registeredBy": "reviewed in repository"
+  },
+  {
+   "id": "sentinel-2-l2a-cogs",
+   "hosts": [
+    "sentinel-cogs.s3.us-west-2.amazonaws.com"
+   ],
+   "openData": true,
+   "license": "Copernicus Sentinel data: free to use, adapt and share, no warranty; credit line 'Contains modified Copernicus Sentinel data [Year]'. Legal notice: https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice (read 2026-12-29)",
+   "purpose": "parts of public Sentinel-2 L2A images (scene classes, green, short-wave infrared) on dates with a known lake level",
+   "rationale": "DEPTH-DATED-IMAGE-2: checks how much of a lake bed is dry at low water. Public bucket, no account and no payment; robots.txt answers 404 (2026-12-29), so it states no crawling rules. Host allowed by Cortex 3.2.1 (CG-3.2-7). Registration alone approves no download: each needs the owner's yes",
+   "adapter": "file",
+   "status": "ACTIVE",
+   "registeredAt": "2026-12-29",
+   "registeredBy": "reviewed in repository"
   }
  ]
 }
