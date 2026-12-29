@@ -79,7 +79,7 @@ A Brain keeps four things, and only the first one is needed to run:
 
 | Item | Today | After |
 |---|---|---|
-| Pulse job data on the SSD (all Brains) | 14.9 | about 3.9 |
+| Pulse job data on the SSD (all Brains) | 14.9 | about 3.8 |
 | Brain research files on the SSD | 21.5 | about 17.1 |
 | Old Pulse `job-data` on the internal disk | 14.67 | 0, after the checked off-Mac copy |
 | `~/Sector/transfer` on the internal disk | 4.81 | 0, after the checked off-Mac copy |
