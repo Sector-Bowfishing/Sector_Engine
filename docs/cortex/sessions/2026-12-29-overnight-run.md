@@ -4,7 +4,9 @@ Standards: Rehtac Cortex 3.2.0 @ 12f9635 (clean), pack sector/engine
 Request: Michael, chat, 2026-12-29 ~00:43 CT. Approvals: Sector_Ops #51 comments 8173827447 (items 1, 2, 5, 6), 8175806592, 8177025633. Start note: 8177089375.
 Nothing was deployed, no switch was changed, and no IAM, score, rubric, validation status or knowledge release changed.
 
-## Merged tonight
+## Merged
+#409 was merged at 06:22Z by the Mac mini helper, just before this run started. This run merged the other three.
+
 | PR | What | State after merge |
 |---|---|---|
 | #409 (`ee75d97f`) | Fish once a day in the hourly cloud job; Fish on the watchdog list | Off until the owner deploys and switches it on |
@@ -17,27 +19,27 @@ Nothing was deployed, no switch was changed, and no IAM, score, rubric, validati
   - `shared/mac-mini-internal-2026-12-29/transfer`: 7,218 files, 4,798,047,287 bytes
   - `shared/mac-mini-internal-2026-12-29/job-data`: 24,745 files, 1,014,936,561 bytes
   - `wind-brain/pulse-wind-bakeoff-2026-12-29/internal`: 12,874 files, 13,350,493,332 bytes
-- **Then removed from the internal disk:** the same files, one at a time. Each was hashed (SHA-256) again just before removal and had to equal the verified list. Free space went from 48.7 to 66.6 GiB.
+- **Then removed from the internal disk:** the same files. Each was hashed (SHA-256) again just before its own removal and had to equal the verified list. Free space went from 48.7 to 66.6 GiB.
 - **Not copied, hashed or removed:** internal `job-data/wind-hourly` (8,796 files) and `job-data/wind-shadow` (4,164 files), and their SSD copies. They may hold sealed H2 forecasts. Not before 2027-01-01.
 - **Wind raw station readings (MADIS) on the SSD:** 3,560 files, 7,045,089,084 bytes, dated 2026-10-12 to 12-14, removed the same way. Each had a matching verified copy in the bucket.
-  - **Coverage check:** 309,708 tracked wind values in raw. 9,863 had no exact match in `normalized/`: 3,092 are repeats of a report that was kept, 248 have another value kept for the same station and time, and 6,523 are absent.
+  - **Coverage check:** 309,708 tracked wind values in raw. 9,863 had no exact match in the collector's `observations/` files: 3,092 are repeats of a report that was kept, 248 have another value kept for the same station and time, and 6,523 are absent.
   - **Three days kept raw** because nearly all the absent values are there: 10-23, 11-08 and 12-08.
-  - **Only in the bucket now:** 15.1 million wind values from 1,266 stations no test tracks, and non-wind readings.
+  - **Not in `observations/`:** 15.1 million wind values from 1,266 stations no test tracks, and non-wind readings, counted over all 3,728 raw files. For the 3,560 removed files these are now only in the bucket.
 - **Not trimmed:** Wind's older forecast raw (`noaa`, `open-meteo`, `rrfs`, early date folders, about 3.5 GB). Checking its coverage would open sealed forecasts.
 - **This was one trim.** Nothing repeats the 14-day window yet.
-- **Records:** hash lists, coverage results and removal logs are in `/Volumes/DevSSD/Research/helper-state/trim-2026-12-29/` and in the bucket under `shared/mac-mini-internal-2026-12-29/_records/`.
+- **Records:** hash lists, coverage results and removal logs are in `/Volumes/DevSSD/Research/helper-state/trim-2026-12-29/`. The bucket has copies under `shared/mac-mini-internal-2026-12-29/_records/`, except the two TVA lists.
 
 ## TVA archive (approval item 6)
 15,083 local files were copied to `gs://sector-water-temp-archive/water-temp` without overwriting: 1,720 objects before, 16,803 after, all 15,083 matched by MD5. The five daily files for 2026-12-29 were still growing and were left out.
 
-The archive programs read, merge and replace files, so `roles/storage.objectCreator` is not enough. `roles/storage.objectUser` on the two buckets is the smallest standard role that works. It also allows deleting. The grant alone changes nothing: the Pulse jobs need a catalog change before they write there.
+Pulse's write access is an owner step, on Sector_Ops #51. Access alone changes nothing: the Pulse jobs need a catalog change before they write there.
 
 ## Wind is on but has not run
-- **What happened:** Wind was due in the 06:50Z, 07:50Z, 08:50Z and 09:50Z cycles. Each logged `HOLD wind runner lease: GRANT_FAILED:StorageError`. No lease, run or artifact exists.
-- **Cause:** the bucket rule `orchestrator-runner-lease-wind` names only `brain-writer`. The Orchestrator runs as `brain-orchestrator`, which the same rule names for lake-brain, water-temp, water-clarity and sector-intelligence. Every other Wind rule matches those Brains.
-- **Effect:** none on other Brains. A failed grant writes nothing, so the watchdog has nothing to trip on.
-- **Fix:** an IAM command for the owner. Wind was left on. This session has no owner identity to switch it off, and nothing is gained by doing so.
-- **Lesson:** the hybrid cutover command template still names `brain-writer`. The next Brain moved to Pulse needs both accounts.
+- **What happened:** Wind was due in the 06:50Z, 07:50Z, 08:50Z and 09:50Z cycles. Each time the Orchestrator could not write Wind's lease, so Wind never ran. No lease, run or artifact exists.
+- **Cause and fix:** a missing cloud permission. The details and the owner's command are on Sector_Ops #51.
+- **Effect:** none on other Brains. Each failed turn leaves one small grant record. These count toward Wind's daily run limit and loosen the watchdog's "more artifacts than grants" check by the same number, so the fix should not wait for days.
+- **Wind was left on.** The owner did not give this session an identity for the execution control.
+- **Wind's saved archive on the Mac mini** was last topped up at 03:07Z. The first run after the fix starts with that gap.
 
 ## Lake is slow
-`lake-central` took 5 to 11 minutes until 2026-12-29 00:55Z, then 16 to 60. It timed out at 60 minutes at 05:55Z and 08:55Z. The process was asleep with no open connection. The likely cause is `hadsDaily` in `LakeLevelFeedsFleet.swift`: after a 429 from the IEM archive it waits 60, 120, 240 and 480 s for each request, and about 40 lakes use that source. **Not proven:** the run logs no per-source times, and no test request was sent. A timeout is retried up to four times and does not count toward Pulse's hand-off stop. Lake levels refresh every few hours instead of hourly while this lasts. Nothing was changed.
+`lake-central` took 5 to 11 minutes until 2026-12-29 00:55Z, then 16 to 60. It timed out at 60 minutes at 05:55Z and 08:55Z. The process was asleep with no open connection. The likely cause is `hadsDaily` in `LakeLevelFeedsFleet.swift`: after a 429 from the IEM archive it waits 60, 120, 240 and 480 s for each request, and 34 lakes use that source. **Not proven:** the run logs no per-source times, and no test request was sent. A timeout is retried up to four times and does not count toward Pulse's hand-off stop. Lake levels refresh every few hours instead of hourly while this lasts. Nothing was changed.
