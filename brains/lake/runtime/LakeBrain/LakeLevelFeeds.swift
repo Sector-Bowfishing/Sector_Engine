@@ -102,11 +102,14 @@ public final class PublicLakeLevelFeeds: LakeLevelFeeds, @unchecked Sendable {
     /// NWS forecast rain at the lake (LakeRainSignal.swift); one grid lookup per cell per run.
     let rain = LakeRainSignalClient.live()
     let cwmsPolicy: CWMSRetryPolicy
+    /// Shared by every CWMS request of this run.
+    let cwmsBreaker: CWMSBreaker
 
     public init(sharedArchive: @escaping (String) -> LakeBrainArchive? = { _ in nil }) {
         self.sharedArchive = sharedArchive
         self.cwmsTransport = .live()
         self.cwmsPolicy = CWMSRetryPolicy()
+        self.cwmsBreaker = CWMSBreaker(log: cwmsTransport.log)
         self.fleet = LakeFleetClients()
         self.usgsStage = LakeUSGSStageClient.live()
     }
@@ -123,10 +126,12 @@ public final class PublicLakeLevelFeeds: LakeLevelFeeds, @unchecked Sendable {
 
     /// `usgsMode` / `usgsWaterData`: tests pin the USGS switch and the v1 client instead of reading the environment.
     init(sharedArchive: @escaping (String) -> LakeBrainArchive? = { _ in nil }, cwmsTransport: CWMSTransport, cwmsPolicy: CWMSRetryPolicy = CWMSRetryPolicy(),
+         cwmsLimits: CWMSBreaker.Limits = CWMSBreaker.Limits(),
          usgsMode: LakeUSGSAPIMode = .fromEnvironment(), usgsWaterData: LakeUSGSWaterDataClient = .live()) {
         self.sharedArchive = sharedArchive
         self.cwmsTransport = cwmsTransport
         self.cwmsPolicy = cwmsPolicy
+        self.cwmsBreaker = CWMSBreaker(limits: cwmsLimits, log: cwmsTransport.log)
         self.fleet = LakeFleetClients(usgsMode: usgsMode, waterData: usgsWaterData)
         self.usgsStage = LakeUSGSStageClient.live(mode: usgsMode, waterData: usgsWaterData)
     }
@@ -387,6 +392,12 @@ public final class PublicLakeLevelFeeds: LakeLevelFeeds, @unchecked Sendable {
 
     // MARK: CWMS
 
+    /// What CWMS cost this run, on one line for the job log.
+    public func cwmsSummary() async -> String { await cwmsBreaker.summary }
+
+    /// The CWMS location of a series or level id, which starts with it ("SAS" + "Hartwell.Elev-Pool…" → "SAS Hartwell").
+    static func cwmsLocation(office: String, id: String) -> String { "\(office) \(id.prefix { $0 != "." })" }
+
     func cwms(office: String, name: String, begin: Date, end: Date) async -> FeedResult {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime]
@@ -403,7 +414,8 @@ public final class PublicLakeLevelFeeds: LakeLevelFeeds, @unchecked Sendable {
             c?.queryItems = q
             guard let url = c?.url?.absoluteString else { return .failed("CWMS \(office) \(name): bad request URL") }
             let fetched = await CWMSRequest.get(url, accept: "application/json;version=2", label: "\(office) \(name)",
-                                                transport: cwmsTransport, policy: cwmsPolicy)
+                                                transport: cwmsTransport, policy: cwmsPolicy,
+                                                breaker: cwmsBreaker, location: Self.cwmsLocation(office: office, id: name))
             guard case .ok(let data, _) = fetched else {
                 let why = fetched.failure ?? "CWMS \(office) \(name) unreachable"
                 return out.isEmpty ? .failed(why) : FeedResult(observations: LakeLevelSeries.merge(out), error: "CWMS page fetch failed: \(why)")

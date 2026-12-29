@@ -69,6 +69,9 @@ enum LakeFeedHTTP {
     }
 
     static let feetPerMetre = 3.280839895
+
+    /// A progress line for the job log. On stderr, which is not buffered: the line survives a run that is killed.
+    @Sendable static func logLine(_ s: String) { FileHandle.standardError.write(Data("\(s)\n".utf8)) }
 }
 
 // MARK: - Access2Water
@@ -151,9 +154,8 @@ actor HADSGate {
     private let clock: LakeUSGSShadowClock
     private let log: @Sendable (String) -> Void
 
-    /// `log` goes to stderr by default: it is not buffered, so the lines survive a run that is killed.
     init(backoffBudget: TimeInterval = HADSGate.defaultBackoffBudget, clock: LakeUSGSShadowClock = .system,
-         log: @escaping @Sendable (String) -> Void = { FileHandle.standardError.write(Data("\($0)\n".utf8)) }) {
+         log: @escaping @Sendable (String) -> Void = LakeFeedHTTP.logLine) {
         self.backoffBudget = backoffBudget
         self.clock = clock
         self.log = log
@@ -574,8 +576,11 @@ extension PublicLakeLevelFeeds {
             let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]
             let path = id.addingPercentEncoding(withAllowedCharacters: CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? id
             let url = "\(cwmsBase)/levels/\(path)/timeseries?office=\(office)&unit=ft&begin=\(f.string(from: start.addingTimeInterval(-36 * 3600)))&end=\(f.string(from: end))"
-            guard let r = await LakeFeedHTTP.get(url, accept: "application/json;version=2", timeout: 30), r.isSuccess,
-                  let raw = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any],
+            // One attempt of 30 s, as before; the breaker counts it with the run's other CWMS requests.
+            guard case .ok(let body, _) = await CWMSRequest.get(url, accept: "application/json;version=2", label: "\(office) \(id)", transport: cwmsTransport,
+                                                                policy: CWMSRetryPolicy(maxAttempts: 1, attemptTimeout: 30), breaker: cwmsBreaker,
+                                                                location: Self.cwmsLocation(office: office, id: id)),
+                  let raw = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
                   (raw["units"] as? String ?? "ft").lowercased() == "ft" else { return nil }
             var best: (Date, Double)?
             for row in (raw["values"] as? [[Any?]]) ?? [] {
