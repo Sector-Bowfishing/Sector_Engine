@@ -480,7 +480,7 @@ def test_a_customer_copy_failure_is_reported_and_never_undoes_the_publication(tm
 def test_customer_switches_are_read_only_when_set_and_no_switch_means_no_lane():
     assert J.customer_env({}) == {} and J.make_customer_lane({}, lambda b: None, runner_for=lambda b: "cloud") is None
     env = J.customer_env({"PUBLISHER_CUSTOMER_CLARITY": "1", "PUBLISHER_CUSTOMER_WIND_MODEL": "1", "OTHER": "x"})
-    assert env == {"PUBLISHER_CUSTOMER_CLARITY": "1"}                                       # only the three wired copies
+    assert env == {"PUBLISHER_CUSTOMER_CLARITY": "1"}                                       # only the wired copies
     assert J.make_customer_lane(env, lambda b: None, runner_for=lambda b: "pulse")("wind", object()) is None
 
 
