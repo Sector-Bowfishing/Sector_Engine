@@ -1,11 +1,12 @@
 {
- "protocolId": "DEPTH-DATED-IMAGE-1",
+ "protocolId": "DEPTH-DATED-IMAGE-2",
  "status": "DRAFT until reviewed and anchored on Sector_Ops #51; any change after the anchor needs a new id",
  "registeredAt": "2026-12-29",
+ "replaces": "DEPTH-DATED-IMAGE-1, a draft on Landsat images from two Microsoft hosts. It was never anchored and never run. It was replaced because its image addresses need a signed token, which may count as a credential. The pass marks and the counted lakes are the same.",
  "brain": "depth",
  "gap": "DEPTH-VAL-001",
  "publicTrail": "Sector-Bowfishing/Sector_Ops#51",
- "plan": "docs/brains/depth/DEPTH_DATED_IMAGE_1_PLAN.md",
+ "plan": "docs/brains/depth/DEPTH_DATED_IMAGE_2_PLAN.md",
  "claim": "At lakes where Depth's release would publish shares from the operator's rating: when the level stands about 3 or 6 ft below pool, the share of the pool surface that is dry is Depth's S(s) = (A(P) - A(P-s)) / A(P), within +/-0.13, and Depth says it better than 'nothing is dry' and better than 'the same as a typical other rated lake'.",
  "edgesFt": [
   3,
@@ -23,10 +24,10 @@
     "2022-01-01",
     "2026-09-30"
    ],
-   "growPadPx": 100,
-   "variantPadsPx": [
-    50,
-    150
+   "growPadM": 3000,
+   "variantPadsM": [
+    1500,
+    4500
    ],
    "lakes": {
     "Beaver|AR": {
@@ -41,6 +42,15 @@
       "6": 61,
       "10": 0
      },
+     "zone": 15,
+     "tiles": [
+      [
+       "15SUA"
+      ],
+      [
+       "15SVA"
+      ]
+     ],
      "sha256": "b28d522a910be4fe182d4bd032ac75a2df5f3b7a27255b264ca8319cc7967b81",
      "outlineOverRated": 0.99
     },
@@ -56,6 +66,15 @@
       "6": 59,
       "10": 0
      },
+     "zone": 15,
+     "tiles": [
+      [
+       "15SVA"
+      ],
+      [
+       "15SWA"
+      ]
+     ],
      "sha256": "c1745b8fb4159f5a2bf690a1f28ae6a9ea46057b99cce734e893a7f0721fccf2",
      "outlineOverRated": 0.95
     },
@@ -70,6 +89,12 @@
       "6": 0,
       "10": 0
      },
+     "zone": 16,
+     "tiles": [
+      [
+       "16SGJ"
+      ]
+     ],
      "sha256": "b1640127065bca47ca71f34d52e7b1cd4f8362396021758d4139833912599992",
      "outlineOverRated": 0.94
     },
@@ -84,6 +109,12 @@
       "6": 0,
       "10": 0
      },
+     "zone": 13,
+     "tiles": [
+      [
+       "13SED"
+      ]
+     ],
      "sha256": "5527b0d422f4285998aa3730094f7cc7a55e05b3879cd7344d9e969ad4e05b82",
      "outlineOverRated": 1.01
     },
@@ -98,6 +129,12 @@
       "6": 0,
       "10": 0
      },
+     "zone": 15,
+     "tiles": [
+      [
+       "15SXB"
+      ]
+     ],
      "sha256": "6b5948ce57533f796591fe45c92d64a349507b2e7c6bdd77f9fee84c6f6a420c",
      "outlineOverRated": 0.94
     },
@@ -112,6 +149,12 @@
       "6": 0,
       "10": 0
      },
+     "zone": 13,
+     "tiles": [
+      [
+       "13SCV"
+      ]
+     ],
      "sha256": "10b85a727d5a940a042f28ec8330262c8071bbfe4129eb16a3474b8bdf883d20",
      "outlineOverRated": 1.09
     },
@@ -127,6 +170,15 @@
       "6": 100,
       "10": 0
      },
+     "zone": 14,
+     "tiles": [
+      [
+       "14SPH"
+      ],
+      [
+       "14SPG"
+      ]
+     ],
      "sha256": "4269b7210da4f5d5f0f74ca0596b03f52ffcf4f0b64ad3712f7fda0f210cddb6",
      "outlineOverRated": 0.92
     },
@@ -141,6 +193,12 @@
       "6": 59,
       "10": 0
      },
+     "zone": 16,
+     "tiles": [
+      [
+       "16SFG"
+      ]
+     ],
      "sha256": "602132ce701d705a42b3b7d6a7fd65ae961ed7b5c762489135e264412421e25b",
      "outlineOverRated": 1.03
     },
@@ -156,6 +214,12 @@
       "6": 96,
       "10": 0
      },
+     "zone": 15,
+     "tiles": [
+      [
+       "15SWV"
+      ]
+     ],
      "sha256": "5e2f08fd58cbab4ba35af7e2c5c7682536b2f4fb59fabd936099d805842d5917",
      "outlineOverRated": 0.98
     },
@@ -170,6 +234,12 @@
       "6": 0,
       "10": 0
      },
+     "zone": 14,
+     "tiles": [
+      [
+       "14SNH"
+      ]
+     ],
      "sha256": "6dbdbae5b280e52b4f4ad190a2726aec2647c3d64cd63dd2c11a0f42dbcd8bba",
      "outlineOverRated": 1.16
     },
@@ -184,6 +254,12 @@
       "6": 0,
       "10": 0
      },
+     "zone": 14,
+     "tiles": [
+      [
+       "14SQF"
+      ]
+     ],
      "sha256": "e5919bc3ccce7474f599ae6d8f24b7cff5fe36e2d9494a6a6bff6c547d451de2",
      "outlineOverRated": 1.43
     },
@@ -198,6 +274,15 @@
       "6": 9,
       "10": 0
      },
+     "zone": 15,
+     "tiles": [
+      [
+       "15STV"
+      ],
+      [
+       "15STU"
+      ]
+     ],
      "sha256": "19ded9ce1e4fdc01a7ed00a350ce98cbdbb32f9136c8284ac73d865d3e13d83e",
      "outlineOverRated": 1.08
     },
@@ -212,6 +297,12 @@
       "6": 45,
       "10": 0
      },
+     "zone": 17,
+     "tiles": [
+      [
+       "17TMF"
+      ]
+     ],
      "sha256": "8300409521bc510b317471a03cd6e23c1ac9b33d9e8579e8ca2db28a4ae5da7c",
      "outlineOverRated": 0.93
     },
@@ -226,6 +317,15 @@
       "6": 0,
       "10": 0
      },
+     "zone": 14,
+     "tiles": [
+      [
+       "14SPC"
+      ],
+      [
+       "14SQC"
+      ]
+     ],
      "sha256": "6bb4d8e5f8b2e86b915f93319356bda13d8b742d63705c151e5d6792b59c5fef",
      "outlineOverRated": 0.79
     },
@@ -241,6 +341,15 @@
       "6": 103,
       "10": 0
      },
+     "zone": 17,
+     "tiles": [
+      [
+       "17SKU"
+      ],
+      [
+       "17SKT"
+      ]
+     ],
      "sha256": "03cf52611b9681444d843359ea77843e4ad200d814535c748103b5865c388d6c",
      "outlineOverRated": 1.0
     },
@@ -255,6 +364,12 @@
       "6": 0,
       "10": 0
      },
+     "zone": 15,
+     "tiles": [
+      [
+       "15STC"
+      ]
+     ],
      "sha256": "2b6c0ae23f43ce1e3e07abb5225b60e516d35adbad7de0923205d34ec878aa32",
      "outlineOverRated": 0.91
     },
@@ -269,6 +384,12 @@
       "6": 0,
       "10": 0
      },
+     "zone": 14,
+     "tiles": [
+      [
+       "14SPJ"
+      ]
+     ],
      "sha256": "d8a227702f4c0275e9822478a788edcd677d00b04cbc3b08ff5ee25c40fe2869",
      "outlineOverRated": 0.94
     },
@@ -283,6 +404,12 @@
       "6": 1,
       "10": 0
      },
+     "zone": 15,
+     "tiles": [
+      [
+       "15SWA"
+      ]
+     ],
      "sha256": "d29f5772f5e477cf90b20ea44c8e1b7d2f02eb952068e8971c8a5cb47007ebe4",
      "outlineOverRated": 0.87
     },
@@ -297,6 +424,12 @@
       "6": 0,
       "10": 0
      },
+     "zone": 15,
+     "tiles": [
+      [
+       "15STD"
+      ]
+     ],
      "sha256": "30528ef2cb4de371ea73eca2d2379366a0a14b09b254ad346263bc1bd4501749",
      "outlineOverRated": 1.05
     },
@@ -312,6 +445,12 @@
       "6": 173,
       "10": 0
      },
+     "zone": 14,
+     "tiles": [
+      [
+       "14SNB"
+      ]
+     ],
      "sha256": "757b937fc7900e88734e9c284db62042fed34a32919dc3e1c6b952f84112170a",
      "outlineOverRated": 0.92
     },
@@ -327,6 +466,15 @@
       "6": 159,
       "10": 18
      },
+     "zone": 15,
+     "tiles": [
+      [
+       "15RUQ"
+      ],
+      [
+       "15RVQ"
+      ]
+     ],
      "sha256": "599ba7cbeb2ab05c93221f1336d673ff4fe31714d6a3eb3a0e4bd3d068011e27",
      "outlineOverRated": 1.0
     },
@@ -342,6 +490,12 @@
       "6": 47,
       "10": 0
      },
+     "zone": 17,
+     "tiles": [
+      [
+       "17TNF"
+      ]
+     ],
      "sha256": "cabf5a8a3f56bcfa42694b74cd6126c88daeca9c75db477325b3744ce6338483",
      "outlineOverRated": 0.98
     },
@@ -356,6 +510,12 @@
       "6": 39,
       "10": 0
      },
+     "zone": 15,
+     "tiles": [
+      [
+       "15SVA"
+      ]
+     ],
      "sha256": "93e4808cf1635704c22479c7211b44de8bee846a5bfdae029fa8700f4961af7a",
      "outlineOverRated": 0.98
     },
@@ -370,6 +530,15 @@
       "6": 26,
       "10": 1
      },
+     "zone": 14,
+     "tiles": [
+      [
+       "14SPJ"
+      ],
+      [
+       "14SQJ"
+      ]
+     ],
      "sha256": "e3c9f14a5600dc106224734ce5c3b9c95f20356ee423bd696b3d131af43ecfa3",
      "outlineOverRated": 1.1
     },
@@ -384,6 +553,12 @@
       "6": 1,
       "10": 0
      },
+     "zone": 16,
+     "tiles": [
+      [
+       "16SFC"
+      ]
+     ],
      "sha256": "6546e351dce213ab29978f6ca3da31958f6409e35154e2963c11582cc7de630d",
      "outlineOverRated": 0.85
     },
@@ -400,6 +575,12 @@
       "6": 111,
       "10": 156
      },
+     "zone": 16,
+     "tiles": [
+      [
+       "16SFB"
+      ]
+     ],
      "sha256": "58b96220aba16c336fd0232cf282be9dac38ae93c159913b164e389af8b756e3",
      "outlineOverRated": 0.87
     },
@@ -415,6 +596,12 @@
       "6": 53,
       "10": 0
      },
+     "zone": 14,
+     "tiles": [
+      [
+       "14SNJ"
+      ]
+     ],
      "sha256": "57513ec090b04b1831ea1a7970cd1fc1b71086a7a239b624049126e06aa2bfba",
      "outlineOverRated": 0.91
     }
@@ -422,15 +609,16 @@
   },
   "seen": {
    "use": "development and the attribution question only; never counted",
+   "choice": "The first test's 7 lakes at every step with at least 20 steady days since 2017, when both satellites' images begin. Buckhorn KY is out: 55% of its area is shoreline strip, over the counted lakes' limit of 30%.",
    "window": [
-    "2013-04-11",
+    "2017-01-01",
     "2026-09-30"
    ],
-   "growPadPx": 330,
-   "variantPadsPx": [
-    100,
-    50,
-    150
+   "growPadM": 9900,
+   "variantPadsM": [
+    3000,
+    1500,
+    4500
    ],
    "minMeasuredLakes": 3,
    "lakes": {
@@ -443,11 +631,26 @@
       10
      ],
      "steadyDays": {
-      "0": 1028,
-      "3": 139,
-      "6": 156,
-      "10": 65
-     }
+      "0": 646,
+      "3": 100,
+      "6": 130,
+      "10": 48
+     },
+     "zone": 16,
+     "tiles": [
+      [
+       "16SFD"
+      ],
+      [
+       "16SGD"
+      ],
+      [
+       "16SFC"
+      ],
+      [
+       "16SGC"
+      ]
+     ]
     },
     "Enid Lake|MS": {
      "path": "datasets/binding/history/cwms_MVK_Enid_Lake.Elev.Inst.1Day.0.Manual.csv.gz",
@@ -458,11 +661,17 @@
       10
      ],
      "steadyDays": {
-      "0": 299,
-      "3": 138,
-      "6": 133,
-      "10": 81
-     }
+      "0": 255,
+      "3": 82,
+      "6": 103,
+      "10": 32
+     },
+     "zone": 16,
+     "tiles": [
+      [
+       "16SBC"
+      ]
+     ]
     },
     "Grenada Lake|MS": {
      "path": "datasets/binding/history/cwms_MVK_Grenada_Lake.Elev.Inst.1Day.0.Manual.csv.gz",
@@ -473,11 +682,17 @@
       10
      ],
      "steadyDays": {
-      "0": 271,
-      "3": 106,
-      "6": 145,
-      "10": 48
-     }
+      "0": 232,
+      "3": 60,
+      "6": 97,
+      "10": 38
+     },
+     "zone": 16,
+     "tiles": [
+      [
+       "16SBC"
+      ]
+     ]
     },
     "Lake Shelbyville|IL": {
      "path": "datasets/binding/history/cwms_MVS_Lk_Shelbyville-Kaskaskia.Elev.Inst._1Day.0.datman-rev.csv.gz",
@@ -487,11 +702,17 @@
       6
      ],
      "steadyDays": {
-      "0": 1253,
-      "3": 214,
-      "6": 70,
+      "0": 831,
+      "3": 180,
+      "6": 52,
       "10": 0
-     }
+     },
+     "zone": 16,
+     "tiles": [
+      [
+       "16SCJ"
+      ]
+     ]
     },
     "Okatibbee Lake|MS": {
      "path": "datasets/plan/history/composite/Okatibbee_Lake_MS.csv.gz",
@@ -501,11 +722,21 @@
       6
      ],
      "steadyDays": {
-      "0": 400,
-      "3": 518,
-      "6": 62,
+      "0": 377,
+      "3": 337,
+      "6": 45,
       "10": 0
-     }
+     },
+     "zone": 16,
+     "tiles": [
+      [
+       "16SCB"
+      ],
+      [
+       "16RCA",
+       "16SCA"
+      ]
+     ]
     },
     "Sardis Lake|MS": {
      "path": "datasets/binding/history/cwms_MVK_Sardis_Lake.Elev.Inst.1Day.0.Manual.csv.gz",
@@ -516,11 +747,17 @@
       10
      ],
      "steadyDays": {
-      "0": 324,
-      "3": 129,
-      "6": 91,
-      "10": 34
-     }
+      "0": 228,
+      "3": 115,
+      "6": 64,
+      "10": 22
+     },
+     "zone": 16,
+     "tiles": [
+      [
+       "16SBD"
+      ]
+     ]
     }
    },
    "missedPoints": [
@@ -582,22 +819,21 @@
     "Cave Run Lake|KY"
    ]
   },
-  "note": "Lakes the packaged release would publish rating shares for, minus the 7 of DEPTH-SAT-SHARE-1 and the 11 whose satellite wetness was set against operator area change per foot in October 2026 (earlierSatelliteComparison). Reclamation tables are out because their level source (RISE) disallows automated reading. Decided from ratings, outlines and level files already on the mini; no image was looked at. The file with the most days in the window is used. maxEdgePixelShare keeps lakes whose shoreline pixels are at most 30% of their area (Buckhorn was 55%)."
+  "note": "Lakes the packaged release would publish rating shares for, minus the 7 of DEPTH-SAT-SHARE-1 and the 11 whose satellite wetness was set against operator area change per foot in October 2026 (earlierSatelliteComparison). Reclamation tables are out because their level source (RISE) disallows automated reading. Decided from ratings, outlines and level files already on the mini; no image was looked at. The file with the most days in the window is used. maxEdgePixelShare keeps lakes whose shoreline strip, 30 m wide, is at most 30% of their area (Buckhorn was 55%). It was set for 30 m pixels and is kept at 30 m so that the lake list stays the same. zone and tiles: the map zone of the middle of the outline, and the fewest image tiles that hold the outline and the widest growth limit; each entry lists the names that place can have, and a place on a latitude-band line can have two."
  },
  "images": {
-  "platforms": [
-   "landsat-8",
-   "landsat-9"
-  ],
   "maxSceneCloudPct": 60,
   "minClearOutline": 0.95,
+  "maxLandSwirZero": 0.01,
   "quota": {
    "pool": 6,
    "step": 4
   },
   "triesPerImage": 3,
   "readFailuresBeforeSkip": 3,
-  "rule": "Tier 1 scenes with the whole outline inside, in the lake's most common map zone, on a steady day inside a step. Order: least scene cloud, then earliest date, then id. Take the first scenes whose cloud band shows at least 95% of the outline clear, one per date, until the quota or three tries per image."
+  "list": "For every month with a steady day inside a step, the bucket's own folder list for each of the lake's tiles. The scene's description file gives its cloud figure and processing baseline. A scene without a readable cloud figure can't be used and is recorded. An incomplete list, or any other failed reply, stops the download.",
+  "oneImage": "One image is one Sentinel-2 satellite on one date with a scene for every tile the lake needs. If a tile has several versions of a scene, the one with the highest processing baseline is used, then the highest number in its name, then the later name. Tiles are joined on the 20 m grid: each pixel takes all three bands from the first tile, in the registered order, that has data there.",
+  "rule": "On a steady day inside a step. Order: least cloud (mean of the tiles' scene figures), then earliest date, then id. Take the first images whose scene classes show at least 95% of the outline clear, one per date, until the quota or three tries per image. An image is refused if more than maxLandSwirZero of its clear land has short-wave infrared 0, because then the band is missing."
  },
  "measure": {
   "minPoolImages": 3,
@@ -606,9 +842,11 @@
   "coreWetShare": 0.5,
   "minCoreWet": 0.95,
   "maxPoolSpread": 0.1,
-  "water": "MNDWI above 0 (green brighter than SWIR1). Check run: the USGS water bit in QA_PIXEL.",
-  "clear": "QA_PIXEL bits 0-5 all zero (fill, dilated cloud, cirrus, cloud, shadow, snow)",
-  "rule": "Pool surface: water in more than half of the clear at-pool images, grown from the outline up to growPadPx pixels beyond its box. An image is dropped if under 90% of that surface is clear, or under 95% of the always-wet core looks like water (the core: water in at least half of the clear images at every step, the lowest included). A lake is dropped if its at-pool images differ by more than 0.10 of the surface. Dry share = 1 - median wet share at the step / median wet share at pool. No rating is used."
+  "pixelM": 20,
+  "water": "Green brighter than short-wave infrared (MNDWI above 0), as stored: both bands carry the same offset. Check run: the producer's own water class (scene class 6).",
+  "clear": "Scene class not 0, 1, 3, 8, 9, 10 or 11 (no data, defective, cloud shadow, cloud medium and high, thin cirrus, snow)",
+  "zeroShortWave": "The producer stores very dark values as 0, and open water is often that dark in short-wave infrared. So 0 with green above 0 counts as water. If both bands are 0 the pixel counts as not seen. Both shares are reported for every lake.",
+  "rule": "Pool surface: water in more than half of the clear at-pool images, grown from the outline up to growPadM metres beyond its box. An image is dropped if under 90% of that surface is clear, or under 95% of the always-wet core looks like water (the core: water in at least half of the clear images at every step, the lowest included). A lake is dropped if its at-pool images differ by more than 0.10 of the surface. Dry share = 1 - median wet share at the step / median wet share at pool. No rating is used."
  },
  "marks": {
   "toleranceAbs": 0.13,
@@ -626,59 +864,46 @@
   "C1b": "the same 90% on the pairs where the rated or the seen share is above 0.13, the only pairs that can miss by saying too much or too little (new, stricter)",
   "C2": "lake-balanced mean share error below both guesses: nothing dry, and the median of all other rated lakes (unchanged)",
   "C3": "lake-balanced mean depth-equivalent error at most 0.5 ft (unchanged)",
-  "verdicts": "FAIL if C1, C1b or C2 fails, and FAIL is final. PASS_ALL = C1, C1b, C2 and C3. PASS_SHARE_ONLY = C1, C1b and C2. INCONCLUSIVE is decided before any rating is used when there are under 20 pairs or 10 lakes. After that, only a PASS can become INCONCLUSIVE: when a check run (USGS water bit, 50 or 150 px growth, without flagged lakes) does not pass, when fewer than 5 pairs from 4 lakes can miss, when over 20% of lakes are flagged, or when Depth beats both guesses in under 95% of 2,000 lake resamples.",
+  "verdicts": "FAIL if C1, C1b or C2 fails, and FAIL is final. PASS_ALL = C1, C1b, C2 and C3. PASS_SHARE_ONLY = C1, C1b and C2. INCONCLUSIVE is decided before any rating is used when there are under 20 pairs or 10 lakes. After that, only a PASS can become INCONCLUSIVE: when a check run (the producer's water class, 1,500 or 4,500 m growth, without flagged lakes) does not pass, when fewer than 5 pairs from 4 lakes can miss, when over 20% of lakes are flagged, or when Depth beats both guesses in under 95% of 2,000 lake resamples.",
   "flagged": "a lake whose satellite pool area is more than 25% off its rated pool area"
  },
  "attribution": {
   "rule": "For each point the first test missed: MISS_GONE if the dated gap is within 0.13 and at most half the old gap; STILL_MISSES if it is above 0.13; otherwise UNCLEAR. MOSTLY_THE_METHOD if at least 2 of the 3 lakes are MISS_GONE and none STILL_MISSES; NOT_THE_METHOD if at least 2 are STILL_MISSES and none MISS_GONE; otherwise UNCLEAR.",
-  "note": "Three lakes, already seen. It explains the first result; it never changes it or the counted verdict."
+  "note": "Three lakes, already seen. The satellite and the method both changed since the first test, so a miss that disappears could be due to either. It helps to explain the first result; it never changes it or the counted verdict."
  },
  "source": {
   "hosts": [
-   "planetarycomputer.microsoft.com",
-   "landsateuwest.blob.core.windows.net"
+   "sentinel-cogs.s3.us-west-2.amazonaws.com"
   ],
-  "collection": "landsat-c2-l2",
-  "bands": [
-   "qa_pixel",
-   "green",
-   "swir16"
-  ],
-  "search": "https://planetarycomputer.microsoft.com/api/stac/v1/search",
-  "token": "https://planetarycomputer.microsoft.com/api/sas/v1/token/landsat-c2-l2",
-  "pageLimit": 500,
-  "fields": [
-   "id",
-   "geometry",
-   "properties.datetime",
-   "properties.platform",
-   "properties.eo:cloud_cover",
-   "properties.landsat:collection_category",
-   "properties.proj:epsg",
-   "properties.proj:code",
-   "assets.qa_pixel.href",
-   "assets.green.href",
-   "assets.swir16.href"
-  ],
+  "prefix": "sentinel-s2-l2a-cogs",
+  "collection": "Sentinel-2 L2A cloud-optimised GeoTIFFs (sentinel-cogs, public bucket)",
+  "bands": {
+   "SCL": "scene classes, 20 m",
+   "B11": "short-wave infrared, 20 m",
+   "B03": "green, the file's own half-size copy, 20 m"
+  },
+  "pageLimit": 1000,
   "userAgent": "Sector-DepthResearch/1.0 (read-only public imagery)",
-  "ceilingGB": 10,
-  "replyLimitBytes": 20000000,
-  "licence": "USGS Landsat Collection 2, US Government public domain; Microsoft's terms for serving it are still to be checked and recorded",
-  "transfer": "All bytes, image pieces included, go through one connection that never follows a redirect and counts what it receives. The count sits beside the ledger, survives restarts, covers both sets and stops the download at ceilingGB. Saved scenes are reused, never read again. The manifest keeps each image's address without its access signature, the retrieval time and the licence.",
+  "ceilingGB": 20,
+  "replyLimitBytes": 1000000,
+  "licence": "Copernicus Sentinel data, free and open; the exact terms and the bucket's robots.txt are still to be recorded",
+  "credit": "Contains modified Copernicus Sentinel data",
+  "transfer": "All traffic goes through one connection to this one host. It never follows a redirect, and addresses are built from the tile name, never taken from a reply. Each request is counted at the most it may bring before it is sent, and corrected only when its reply arrives whole; a broken or cut-off reply stays counted in full. The count covers reply bodies, not headers or network overhead. It sits beside the ledger, survives restarts and covers both sets. Saved images are reused, never read again. The manifest keeps each image's folder address, retrieval time, licence and credit line. The image reader may open GeoTIFF files only.",
+  "ceiling": "If the download reaches ceilingGB, it stops. If that happens before the counted set is complete, the test stays unscored. A higher ceiling needs Michael's yes and a new protocol id.",
   "levels": "none downloaded: every level file is already on the mini and hash-pinned here",
   "estimate": {
-   "countedGB": 2.6,
-   "seenGB": 0.9,
-   "searchGB": 0.1,
+   "countedGB": 8.3,
+   "seenGB": 2.9,
+   "listsGB": 0.2,
    "imagesKeptAtMost": {
     "counted": 314,
     "seen": 100
    },
-   "scenesTriedAtMost": {
+   "imagesTriedAtMost": {
     "counted": 942,
     "seen": 300
    },
-   "basis": "lake windows computed from the outlines; 1.5 bytes per pixel per water band and 0.1 for the cloud band are assumptions; every try used at 2 bytes per pixel would be about 9.7 GB; the download stops at ceilingGB whatever the estimate"
+   "basis": "whole 1,024-pixel file blocks touched by each lake's frame. 1.5 bytes per pixel for each water band and 0.2 for scene classes are assumptions. If every try were used at 2 bytes per pixel, the total would be about 44 GB; the download stops at ceilingGB whatever the estimate."
   }
  },
  "shared": {
@@ -696,7 +921,7 @@
   "sha256": "4f0c1dae5d496b462a392ed817ea1691a035688273961ed5576a1e0aeaccfeb4"
  },
  "simulation": {
-  "passesPer8Days": 1.3,
+  "passesPer8Days": 1.6,
   "errors": {
    "small": {
     "image": 0.005,
@@ -754,17 +979,17 @@
     "by": 0.75
    }
   },
-  "record": "DEPTH-DATED-IMAGE-1.simulation.json",
-  "note": "Assumed errors, not measured ones. hiddenShallow and stillWet are per-lake upper limits (uniform from 0); image and levelFt are standard deviations; clear is the chance that a pass is clear over the whole lake; passesPer8Days allows for overlapping orbits."
+  "record": "DEPTH-DATED-IMAGE-2.simulation.json",
+  "note": "Assumed errors, not measured ones. hiddenShallow and stillWet are per-lake upper limits (uniform from 0); image and levelFt are standard deviations; clear is the chance that a pass is clear over the whole lake; passesPer8Days is the 5-day revisit of two satellites."
  },
  "conduct": {
   "order": "The seen lakes run first. Then the counted run goes ahead exactly as registered, unless a fault as defined here is found.",
   "fault": [
-   "1. Fewer than 3 of the 6 seen lakes can be measured, at the 330 px limit or at the counted run's 100 px limit. The tool decides this from image counts and quality rules alone, records GO or STOP, and refuses the counted download and run on STOP.",
+   "1. Fewer than 3 of the 6 seen lakes can be measured, at the 9,900 m limit or at the counted run's 3,000 m limit. The tool decides this from image counts and quality rules alone, records GO or STOP, and refuses the counted download and run on STOP.",
    "2. The seen-lakes step cannot finish without a change to the code or to this file.",
    "3. The code does something this file says it does not do, shown by a test on synthetic data that fails, with the rule named in a comment on Sector_Ops #51 before the counted download starts."
   ],
-  "notAFault": "The size or direction of any gap between Depth and the images, the attribution answer, a pool-area difference, a flagged lake, or a difference between the 330 px and 100 px results. None of these may stop, delay or change the counted run.",
+  "notAFault": "The size or direction of any gap between Depth and the images, the attribution answer, a pool-area difference, a flagged lake, or a difference between the 9,900 m and 3,000 m results. None of these may stop, delay or change the counted run.",
   "onFault": "This protocol is withdrawn, the reason is posted on #51, and a new id is registered. The tool also refuses to evaluate with code that differs from the seen-lakes run.",
   "rules": [
    "Nobody opens a counted image or works out a counted share before the evaluate step. The download prints image counts only.",
@@ -776,9 +1001,12 @@
  "disclosures": [
   "Past satellite comparisons. Commit 4f84041d (October 2026) set the share of fluctuating water in the 1984-2021 wetness map against operator area change per foot at 11 lakes (rank correlation -0.70). Three of them, Patoka IN, Brookville IN and Cave Run KY, were on this protocol's first draft list. The draft wrongly said no such comparison existed. All 11 are now excluded. A search of the text files on this repository's remote branches found no other satellite comparison with a rating, a level or an area change at a remaining counted lake.",
   "What is still known about the remaining lakes. Lake research measured how well each lake outline, all 27 included, matches the same wetness map, and stored wetness summaries for 5 of the 27: Caesar Creek OH, Green River KY, Lanier GA, Weiss AL and West Point GA. Neither was compared with a rating, and neither was used to choose lakes here. Level files, ratings and outlines were read to choose lakes and steps.",
-  "The growth limit is tighter than the first test's: 100 px with checks at 50 and 150, against 330 px with checks at 100 and 660. The first test needed 330 because its Mississippi outlines cover under half the pool. Most counted outlines are within about 20% of the rated area, and a wider limit could take in rivers and other water. A tighter limit can also cut off real pool surface, and the checks span a narrower range than before. That makes it easier for a pass to survive its checks, so this counts as a looser rule. The seen lakes are also measured at the counted 100, 50 and 150 px.",
-  "A right Depth can FAIL: with large satellite errors the simulation fails an exact rating about 1 time in 5. FAIL still stands as FAIL; it means not supported, not proven wrong.",
-  "Whether each lake fits inside one Landsat scene was not checked, because scene outlines were not downloaded. Lakes that don't fit drop out before scoring.",
+  "The growth limit is tighter than the first test's: 3,000 m with checks at 1,500 and 4,500, against 9,900 m with checks at 3,000 and 19,800. The first test needed 9,900 m because its Mississippi outlines cover under half the pool. Most counted outlines are within about 20% of the rated area, and a wider limit could take in rivers and other water. A tighter limit can also cut off real pool surface, and the checks span a narrower range than before. That makes it easier for a pass to survive its checks, so this counts as a looser rule. The seen lakes are also measured at the counted 3,000, 1,500 and 4,500 m.",
+  "A right Depth can FAIL: with large satellite errors the simulation fails an exact rating about 1 time in 4. FAIL still stands as FAIL; it means not supported, not proven wrong.",
+  "The explanation of the first test's misses is weaker than in the first draft. That test used Landsat data, and this one uses Sentinel-2, so the satellite, the pixel size and the method all changed. If a miss disappears, the change of satellite could be the reason.",
+  "Sentinel-2 images of these lakes have been used in this project before, for plants and water clarity. Vegetation research stored images from 2017 to 2019 at Keystone OK, Wilson KS and Allatoona GA. All of them are older than the counted dates; Allatoona is a development lake. It planned a seasonal study at Milford KS and Sam Rayburn TX and recorded it as not run. The daily water-clarity job reads recent images of lakes in the app's directory, and its outline file holds all 27 counted lakes and all 6 development lakes. No record found compares any of these images with a rating, a lake level or a dry share.",
+  "Eight counted lakes need two tiles joined, Allatoona needs four and Okatibbee two. Tile names were worked out by formula. If a tile does not exist or an orbit covers only part of a lake, that lake has fewer images or drops out before scoring.",
+  "The green band's half-size copy is made by the publisher. How it was averaged was not checked. If a file has no such copy the download stops.",
   "Counted dates start after the 1984-2021 wetness summary ends.",
   "Most counted pairs are at 3 ft. Only one is at 10 ft, so a pass says nothing about 10 ft, where the first test missed most.",
   "The +/-0.13 tolerance is wide next to a typical dry share at 3 ft (0.03 to 0.19), so C1 alone is weak. C1b and C2 carry the test.",

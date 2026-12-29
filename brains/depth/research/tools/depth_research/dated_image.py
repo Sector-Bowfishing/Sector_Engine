@@ -1,8 +1,9 @@
-"""DEPTH-DATED-IMAGE-1: Depth's dry share against dated Landsat images and same-day lake levels (offline research only).
+"""DEPTH-DATED-IMAGE-2: Depth's dry share against dated Sentinel-2 images and same-day lake levels (offline research only).
 
 Depth says: with the level s ft below pool, the share of the pool surface that is dry is S(s) = (A(P) - A(P-s)) / A(P) (zones.py `dry`, from the
 operator's elevation-area rating). A dated image shows which part of the pool surface is dry on a day whose level is known, so no wetness
 summary and no long level history is needed. Everything that decides the result is in the frozen protocol JSON.
+DEPTH-DATED-IMAGE-1 (Landsat, two Microsoft hosts) was a draft: it was never anchored and never run.
 
 Order: `fetch --set seen`, `seen` (development, 7 lakes already used), `fetch --set counted`, `evaluate` (the one counted run).
 `measure_*` never receives a rating. Its output is hashed into the ledger before any rating is joined.
@@ -33,6 +34,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from depth_research import satellite_share as SS
@@ -40,13 +42,15 @@ from depth_research.satellite_share import generic_share, lake_mean, load_curves
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = SS.REPO
-PROTOCOL_PATH = os.path.join(HERE, "records", "DEPTH-DATED-IMAGE-1.protocol.json")
+PROTOCOL_PATH = os.path.join(HERE, "records", "DEPTH-DATED-IMAGE-2.protocol.json")
 FIRST_RESULT = os.path.join(HERE, "records", "DEPTH-SAT-SHARE-1.result.json")
 CANDIDATES = os.path.join(REPO, "brains", "depth", "runtime", "knowledge", "candidates.json")
 REGISTRY = os.path.join(REPO, "tools", "research", "sources.json")
 RESULT_STEPS = frozenset({"seen-lakes", "evaluate"})
 KEY = "primary"
 PASSES = ("PASS_ALL", "PASS_SHARE_ONLY")
+PX = 20                                  # metres: the image grid of the short-wave infrared and scene-class bands
+TILE = 109800                            # metres: side of one Sentinel-2 tile
 
 
 def protocol() -> dict:
@@ -91,6 +95,58 @@ def outline_size(geometry: dict) -> tuple[float, float]:
     return area, shore * 0.03 / area
 
 
+def rings(geometry: dict) -> list:
+    """Every outer shoreline ring."""
+    return [poly[0] for poly in (geometry["coordinates"] if geometry["type"] == "MultiPolygon" else [geometry["coordinates"]])]
+
+
+def utm(lon: float, lat: float, zone: int) -> tuple[float, float]:
+    """WGS 84 longitude and latitude to northern UTM metres (Krueger series, good to well under a millimetre inside a zone)."""
+    n = 1 / (2 * 298.257223563 - 1)
+    big = 6378137.0 / (1 + n) * (1 + n * n / 4 + n ** 4 / 64)
+    a = (n / 2 - 2 * n * n / 3 + 5 * n ** 3 / 16, 13 * n * n / 48 - 3 * n ** 3 / 5, 61 * n ** 3 / 240)
+    e, p, w = 2 * math.sqrt(n) / (1 + n), math.sin(math.radians(lat)), math.radians(lon - (zone * 6 - 183))
+    t = math.sinh(math.atanh(p) - e * math.atanh(e * p))
+    x, y = math.atan2(t, math.cos(w)), math.atanh(math.sin(w) / math.sqrt(1 + t * t))
+    return (500000 + 0.9996 * big * (y + sum(c * math.cos(2 * i * x) * math.sinh(2 * i * y) for i, c in enumerate(a, 1))),
+            0.9996 * big * (x + sum(c * math.sin(2 * i * x) * math.cosh(2 * i * y) for i, c in enumerate(a, 1))))
+
+
+def frame_of(geometry: dict, zone: int, pad_m: float) -> tuple[dict, list]:
+    """(the lake's fixed 20 m grid with pad_m metres on every side, the shoreline points in map metres)."""
+    pts = [utm(x, y, zone) for ring in rings(geometry) for x, y, *_ in ring]
+    west, east = math.floor((min(q[0] for q in pts) - pad_m) / PX) * PX, math.ceil((max(q[0] for q in pts) + pad_m) / PX) * PX
+    south, north = math.floor((min(q[1] for q in pts) - pad_m) / PX) * PX, math.ceil((max(q[1] for q in pts) + pad_m) / PX) * PX
+    return {"epsg": 32600 + zone, "west": west, "north": north, "cols": (east - west) // PX, "rows": (north - south) // PX}, pts
+
+
+def tile_name(zone: int, e: int, k: int) -> list:
+    """The names a grid square can have. A square on the line between two latitude bands may carry either band's letter."""
+    square = ("ABCDEFGH", "JKLMNPQR", "STUVWXYZ")[(zone - 1) % 3][e - 1] + "ABCDEFGHJKLMNPQRSTUV"[(k + (5 if zone % 2 == 0 else 0)) % 20]
+    mid = zone * 6 - 183
+    return [f"{zone}{b}{square}" for i, b in enumerate("CDEFGHJKLMNPQRSTUVWX") if 9 < i < 19
+            and utm(mid, i * 8 - 80, zone)[1] < (k + 1) * 1e5 and utm(mid + 3.5, i * 8 - 72, zone)[1] > k * 1e5]
+
+
+def tiles_for(geometry: dict, pad_m: float) -> dict:
+    """{zone, tiles}: the fewest tile columns and rows that hold the whole frame, from the north-west; a tile with no shoreline within pad_m is left
+    out. Each entry lists the names one place can have. A pixel in the overlap of two tiles is taken from the first in this order."""
+    lon = [q[0] for ring in rings(geometry) for q in ring]
+    zone = int(((min(lon) + max(lon)) / 2 + 180) // 6) + 1
+    f, pts = frame_of(geometry, zone, pad_m)
+    east, south = f["west"] + f["cols"] * PX, f["north"] - f["rows"] * PX
+    left, top = (lambda e: math.floor(e * 100000 / 60) * 60), (lambda k: math.ceil((k + 1) * 100000 / 60) * 60)
+    cols, rows, x, y = [], [], f["west"], f["north"]
+    while not cols or x < east:
+        cols.append(max(e for e in range(1, 9) if left(e) <= x))
+        x = left(cols[-1]) + TILE
+    while not rows or y > south:
+        rows.append(min(k for k in range(100) if top(k) >= y))
+        y = top(rows[-1]) - TILE
+    near = lambda e, k: any(left(e) - pad_m <= a <= left(e) + TILE + pad_m and top(k) - TILE - pad_m <= b <= top(k) + pad_m for a, b in pts)  # noqa: E731
+    return {"zone": zone, "tiles": [tile_name(zone, e, k) for k in rows for e in cols if near(e, k)]}
+
+
 def series_files(root: str, curve: dict, rule: dict) -> list[str]:
     """Stored observed level files of the rating's own dam (same Corps office and location); rule curves, forecasts and tests are out."""
     want = {str(curve["seriesLocation"]).replace("_", " "), curve["ratingId"].split(".")[0].replace("_", " ")}
@@ -101,6 +157,10 @@ def series_files(root: str, curve: dict, rule: dict) -> list[str]:
             if m and m[1] == curve["office"] and m[2].replace("_", " ") in want and not bad.search(m[3]):
                 out.append(f"{folder}/{f}")
     return out
+
+
+def widest(s: dict) -> int:
+    return max([s["growPadM"], *s["variantPadsM"]])
 
 
 def select(p: dict, root: str, curves: dict) -> dict:
@@ -123,25 +183,36 @@ def select(p: dict, root: str, curves: dict) -> dict:
         days = step_days(lv, pool, p)
         edges = [x for x in p["edgesFt"] if days[x] >= rule["minEdgeDays"] and len(set(share_bounds(c, pool, x))) == 1]
         if days[0] >= rule["minPoolDays"] and edges:
-            out[k] = {"path": f, "edgesFt": edges, "steadyDays": {str(x): d for x, d in days.items()}}
+            out[k] = {"path": f, "edgesFt": edges, "steadyDays": {str(x): d for x, d in days.items()}, **tiles_for(geo[k], widest(p["sets"]["counted"]))}
     return out
 
 
 # ---- measurement (never sees a rating) ----------------------------------------------------------------------------------------
-QA_BAD = 0b111111                        # QA_PIXEL bits 0-5: fill, dilated cloud, cirrus, cloud, cloud shadow, snow
+NOT_CLEAR = (0, 1, 3, 8, 9, 10, 11)        # scene classes: no data, defective, cloud shadow, cloud (medium, high), cirrus, snow
+WATER_CLASS, LAND_CLASSES = 6, (4, 5)
 
 
-def clear(qa):
-    return (qa & QA_BAD) == 0
+def clear(scl):
+    import numpy as np
+    return ~np.isin(scl, NOT_CLEAR)
 
 
 def water(img: dict, how: str):
-    """MNDWI > 0 is green > SWIR1; Collection 2 uses one scale and offset for both bands, so the stored numbers compare directly."""
-    return img["green"] > img["swir"] if how == "mndwi" else (img["qa"] >> 7) & 1 == 1
+    """MNDWI > 0 is green > short-wave infrared. Both bands of a file share one scale and offset, so the stored numbers compare directly.
+    A stored short-wave infrared of 0 with green above 0 is therefore water: the producer cuts very dark values off at 0."""
+    return img["green"] > img["swir"] if how == "mndwi" else img["scl"] == WATER_CLASS
 
 
 def usable(img: dict):
-    return clear(img["qa"]) & (img["green"] > 0) & (img["swir"] > 0)
+    """Clear, and at least one of the two bands above 0. Both at 0 says nothing about water: that pixel counts as not seen."""
+    return clear(img["scl"]) & ((img["green"] > 0) | (img["swir"] > 0))
+
+
+def no_swir(img: dict, limit: float) -> bool:
+    """Is the short-wave infrared missing rather than dark? Clear land is never that dark, so land pixels at 0 give a missing band away."""
+    import numpy as np
+    land = np.isin(img["scl"], LAND_CLASSES)
+    return not land.any() or float((img["swir"][land] == 0).mean()) > limit
 
 
 def grow(open_, seed):
@@ -173,7 +244,7 @@ def within_pad(outline, pad: int):
 
 
 def measure_lake(outline, images: list, m: dict, how: str, pad: int) -> dict:
-    """images: [{id, date, level, step, green, swir, qa}], step 0 = at pool. Returns the observed dry share per step and what was dropped.
+    """images: [{id, date, level, step, green, swir, scl}], step 0 = at pool. Returns the observed dry share per step and what was dropped.
     The pool surface is the water seen in most clear at-pool images, grown from the outline. Every share is over that surface's clear pixels."""
     import numpy as np
     drop = []
@@ -192,7 +263,7 @@ def measure_lake(outline, images: list, m: dict, how: str, pad: int) -> dict:
         s = [i["id"] for i in images if i["step"] == step]
         n_ok, n_wet = sum(ok[j].astype("int32") for j in s), sum((ok[j] & wet[j]).astype("int32") for j in s)
         core &= (n_ok > 0) & (n_wet >= m["coreWetShare"] * n_ok)
-    good = []
+    good, zero = [], np.zeros(4, "int64")
     for i in images:
         v = ok[i["id"]] & pool
         k = v & core
@@ -202,8 +273,11 @@ def measure_lake(outline, images: list, m: dict, how: str, pad: int) -> dict:
             drop.append([i["id"], "always-wet core not seen as water (glint, haze or missed cloud)"])
         else:
             good.append((i["step"], i["level"], float((wet[i["id"]] & v).sum() / v.sum()), i["date"]))
+            sky = outline & clear(i["scl"])
+            zero += [int((v & (i["swir"] == 0)).sum()), int(v.sum()), int((sky & ~ok[i["id"]]).sum()), int(sky.sum())]
     ref = [g for g in good if g[0] == 0]
-    out = {"measured": False, "poolKm2": n * 0.0009, "poolImages": len(ref), "steps": {}, "dropped": drop}
+    out = {"measured": False, "poolKm2": n * PX * PX / 1e6, "poolImages": len(ref), "steps": {}, "dropped": drop,
+           "swirZeroShare": float(zero[0] / max(1, zero[1])), "bothZeroShare": float(zero[2] / max(1, zero[3]))}
     if len(ref) < m["minPoolImages"]:
         return dict(out, why=f"{len(ref)} good at-pool images")
     f = [g[2] for g in ref]
@@ -339,7 +413,7 @@ def host(url: str) -> str:
 
 
 def require_approval(p: dict, comment_id: str, api=None) -> None:
-    """The download needs a comment on Sector_Ops #51 headed `## Owner approval (Michael` that names this protocol and both hosts, and both hosts in the registry.
+    """The download needs a comment on Sector_Ops #51 headed `## Owner approval (Michael` that names this protocol and every host, and every host in the registry.
     It finds names, not meaning: a person must first read the comment and confirm that it really approves."""
     api = api or (lambda path: subprocess.run(["gh", "api", path], capture_output=True, text=True, check=True).stdout)
     c = json.loads(api(f"repos/Sector-Bowfishing/Sector_Ops/issues/comments/{int(comment_id)}"))
@@ -354,12 +428,13 @@ def require_approval(p: dict, comment_id: str, api=None) -> None:
 
 
 class SceneMismatch(Exception):
-    """The scene itself does not fit the lake's grid: it will never be usable, so it is refused for good."""
+    """The image itself does not fit the lake's grid: it will never be usable, so it is refused for good."""
 
 
 class Meter:
-    """Bytes received so far. The count is kept beside the ledger, so a restart, the second set or another --images folder goes on from it.
-    A request is counted in full before it is sent and corrected afterwards: a crash can only make the count too high."""
+    """Bytes of reply bodies so far. The count is kept beside the ledger, so a restart, the second set or another --images folder goes on from it.
+    A request is counted at the most it may bring before it is sent, and corrected only when its reply arrived whole. A crash or a broken
+    reply stays counted in full, so a broken transfer can only make the count too high. Reply headers and network overhead are not counted."""
 
     def __init__(self, path: str, ceiling: int):
         self.path, self.ceiling, self.used = path, ceiling, 0
@@ -374,7 +449,7 @@ class Meter:
 
     def take(self, n: int) -> None:
         if self.used + n > self.ceiling:
-            raise SystemExit(f"download ceiling: {self.used / 1e9:.2f} GB used, {self.ceiling / 1e9:g} GB approved. Stop; more needs a new yes from Michael")
+            raise SystemExit(f"download ceiling: {self.used / 1e9:.2f} GB used, {self.ceiling / 1e9:g} GB approved. Stop: nothing is scored. A higher limit needs Michael's yes and a new protocol id")
         self.add(n)
 
     def add(self, n: int) -> None:
@@ -391,33 +466,47 @@ def save_json(path: str, value) -> None:
 
 
 class Web:
-    """The registered hosts only; robots.txt first (RFC 9309, the lake census rules); one request a second per host; every byte metered.
+    """The registered host only; robots.txt first (RFC 9309, the lake census rules); one request a second.
     All traffic, image pieces included, goes through `_send`, which never follows a redirect: it stops the run."""
 
     def __init__(self, p: dict, meter):
         sys.path[:0] = [os.path.join(REPO, "tools", "research")]
         from lake_gauge_census import RobotsRules, _NoRedirect
-        self.p, self.meter, self.rules, self.last, self.token = p["source"], meter, {}, {}, (0.0, "")
+        self.p, self.meter, self.rules, self.last = p["source"], meter, {}, {}
         self._parse, self.open = RobotsRules, urllib.request.build_opener(_NoRedirect).open
 
-    def _send(self, url: str, body=None, span=None, robots: bool = False):
-        """The reply's bytes, or for span=(start, length) the piece and the whole file's size. SystemExit = stop now, nothing is held against a scene;
-        OSError = a fault that may be the scene's."""
+    def _body(self, r, most: int) -> bytes:
+        """The reply's body. The reservation is corrected only here, and only for a reply known to be whole."""
+        got = r.read(most + 1)
+        length = r.headers.get("Content-Length")
+        if len(got) > most:
+            self.meter.add(len(got) - most)
+            raise SystemExit(f"{host(r.url)} sent more than was asked for: stop")
+        if len(got) != int(length) if length is not None else not getattr(r, "chunked", False):     # http.client itself checks a chunked reply's end
+            raise OSError("the reply was cut off")
+        self.meter.add(len(got) - most)
+        return got
+
+    def _send(self, url: str, span=None, robots: bool = False):
+        """The reply's bytes, or for span=(start, length) the piece and the whole file's size. SystemExit = stop now, nothing is held against an image;
+        OSError = a fault that may be the image's."""
         h = host(url)
         most = span[1] if span else self.p["replyLimitBytes"]
-        head = {"User-Agent": self.p["userAgent"], **({"Content-Type": "application/json"} if body else {}),
-                **({"Range": f"bytes={span[0]}-{span[0] + span[1] - 1}"} if span else {})}
+        head = {"User-Agent": self.p["userAgent"], **({"Range": f"bytes={span[0]}-{span[0] + span[1] - 1}"} if span else {})}
         self.meter.take(most)
-        got = b""
         time.sleep(max(0.0, self.last.get(h, 0) + 1 - time.monotonic()))
         self.last[h] = time.monotonic()
         try:
-            with self.open(urllib.request.Request(url, data=json.dumps(body).encode() if body else None, headers=head), timeout=60) as r:
+            with self.open(urllib.request.Request(url, headers=head), timeout=60) as r:
                 if span and r.status != 206:
                     raise SystemExit(f"{h} does not serve parts of a file: stop")
-                got = r.read(most + 1)
-                size = int(r.headers["Content-Range"].rsplit("/", 1)[1]) if span else len(got)
+                got = self._body(r, most)
+                first, size = map(int, re.fullmatch(r"bytes (\d+)-\d+/(\d+)", r.headers["Content-Range"]).groups()) if span else (0, len(got))
         except urllib.error.HTTPError as e:
+            try:
+                self._body(e, most)
+            except (OSError, http.client.HTTPException, ValueError):
+                pass                                                            # stays counted in full
             e.close()
             if 300 <= e.code < 400:
                 raise SystemExit(f"{h} answered with a redirect: it is not followed. Stop") from None
@@ -426,12 +515,8 @@ class Web:
             raise
         except (http.client.HTTPException, KeyError, TypeError, ValueError, AttributeError) as e:
             raise OSError(f"broken reply from {h} ({type(e).__name__})") from None
-        finally:
-            self.meter.add(len(got) - most)
-        if len(got) > most:
-            raise SystemExit(f"{h} sent more than was asked for: stop")
-        if span and len(got) != min(span[1], size - span[0]):
-            raise OSError(f"short reply from {h}")
+        if span and (first != span[0] or len(got) != min(span[1], size - span[0])):
+            raise OSError(f"short or wrong piece from {h}")
         return (got, size) if span else got
 
     def check(self, url: str) -> None:
@@ -448,39 +533,65 @@ class Web:
         if not self.rules[h].allows(url):
             raise SystemExit(f"robots.txt of {h} does not allow this path (or did not answer): stop, NOT_RUN. No other host is tried")
 
-    def _json(self, url: str, key: str, body=None):
-        """A search or token reply. A failure here is never the fault of the scene being read, so it stops the run and counts against nothing."""
+    def address(self, tile: str, date: str, tail: str = "") -> str:
+        """Every address is built here from the registered host and a tile name. No address is ever taken from a reply."""
+        return f"https://{self.p['hosts'][0]}/{self.p['prefix']}/{int(tile[:-3])}/{tile[-3]}/{tile[-2:]}/{date[:4]}/{int(date[5:7])}/{tail}"
+
+    def scenes(self, tile: str, month: str) -> list:
+        """Names of the tile's scene folders in one month (yyyy-mm), from the bucket's own list."""
+        prefix = urllib.parse.urlsplit(self.address(tile, month)).path[1:]
+        url = f"https://{self.p['hosts'][0]}/?list-type=2&delimiter=/&max-keys={self.p['pageLimit']}&prefix={prefix}"
         self.check(url)
         try:
-            return json.loads(self._send(url, body))[key]
-        except (OSError, ValueError, KeyError, TypeError) as e:
-            raise SystemExit(f"{host(url)} gave no usable {key} reply ({type(e).__name__}); nothing was skipped. Run the same command again later") from None
-
-    def search(self, box, start: str, end: str) -> list:
-        got = self._json(self.p["search"], "features", {"collections": [self.p["collection"]], "bbox": box, "limit": self.p["pageLimit"],
-                                                       "fields": {"include": self.p["fields"]}, "datetime": f"{start}T00:00:00Z/{end}T23:59:59Z"})
-        if len(got) >= self.p["pageLimit"]:
-            raise SystemExit("a search page is full: the scene list may be incomplete")
+            page, ns = ET.fromstring(self._send(url)), "{http://s3.amazonaws.com/doc/2006-03-01/}"
+            if page.tag != ns + "ListBucketResult" or page.findtext(ns + "Prefix") != prefix:
+                raise ValueError("not a list of this folder")
+            got = [e.findtext(ns + "Prefix")[len(prefix):].strip("/") for e in page.findall(ns + "CommonPrefixes")]
+        except (OSError, ET.ParseError, ValueError, TypeError) as e:
+            raise SystemExit(f"{tile} {month}: no usable scene list ({type(e).__name__}); nothing was skipped. Run the same command again later") from None
+        if page.findtext(ns + "IsTruncated") != "false" or len(got) >= self.p["pageLimit"]:
+            raise SystemExit(f"{tile} {month}: the scene list is not complete: stop")
         return got
 
-    def signed(self, href: str) -> str:
-        self.check(href)
-        if time.monotonic() - self.token[0] > 1500 or not self.token[1]:
-            self.token = (time.monotonic(), str(self._json(self.p["token"], "token")))
-        return f"{href}?{self.token[1]}"
+    def info(self, tile: str, date: str, name: str):
+        """[scene cloud %, processing baseline] from the scene's own description file, or None if it has none or lacks the cloud figure."""
+        url = self.address(tile, date, f"{name}/{name}.json")
+        self.check(url)
+        try:
+            q = json.loads(self._send(url))["properties"]
+            cloud = q.get("eo:cloud_cover")
+            return None if cloud is None else [float(cloud), str(q.get("s2:processing_baseline") or q.get("sentinel:processing_baseline") or "0")]
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            raise SystemExit(f"{name}: no description ({e.code}); nothing was skipped. Run the same command again later") from None
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+            raise SystemExit(f"{name}: no usable description ({type(e).__name__}); nothing was skipped. Run the same command again later") from None
 
-    def read(self, href: str, band: str, frame: dict):
-        """One band of one scene, cut to the lake's frame (zeros outside the scene). GDAL gets the bytes from Pieces and opens no connection."""
-        remote = Pieces(self, self.signed(href))
+    def read(self, url: str, band: str, frame: dict):
+        """One band of one tile, cut to the lake's frame at 20 m (zeros outside the tile). GDAL gets the bytes from Pieces and opens no connection:
+        only its GeoTIFF reader is allowed, because other formats (VRT) can name files on other hosts."""
+        self.check(url)
+        remote = Pieces(self, url)
+        import numpy as np
         import rasterio
         from rasterio.errors import RasterioError
         from rasterio.windows import Window
-        try:                                                                    # `opener` reads pieces; handing over a file object would load all of it first
-            with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"), rasterio.open("scene.tif", opener=remote.opener) as src:
-                col, row = (frame["west"] - src.transform.c) / 30, (src.transform.f - frame["north"]) / 30
-                if src.crs is None or src.crs.to_epsg() != frame["epsg"] or src.res != (30.0, 30.0) or abs(col - round(col)) + abs(row - round(row)) > 1e-6:
-                    raise SceneMismatch("scene grid does not line up with the lake frame")
-                out = src.read(1, window=Window(round(col), round(row), frame["cols"], frame["rows"]), boundless=True, fill_value=1 if band == "qa_pixel" else 0)
+        out, half = np.zeros((frame["rows"], frame["cols"]), "uint16"), {"overview_level": 0} if band == "B03" else {}
+        tif = functools.partial(rasterio.open, "scene.tif", driver="GTiff", opener=remote.opener)   # `opener` reads pieces; a file object would load all of it
+        try:
+            with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"):
+                if half:                                                        # green is stored at 10 m; its own half-size copy is on the 20 m grid
+                    with tif() as src:
+                        if src.overviews(1)[:1] != [2]:
+                            raise remote.fault or SystemExit("the green file has no half-size copy: stop. Reading it at 10 m needs a new protocol id")
+                with tif(**half) as src:
+                    col, row = (frame["west"] - src.transform.c) / PX, (src.transform.f - frame["north"]) / PX
+                    if src.crs is None or src.crs.to_epsg() != frame["epsg"] or src.res != (PX, PX) or col != round(col) or row != round(row):
+                        raise SceneMismatch("scene grid does not line up with the lake frame")
+                    c0, c1, r0, r1 = max(0, int(col)), min(src.width, int(col) + frame["cols"]), max(0, int(row)), min(src.height, int(row) + frame["rows"])
+                    if c0 < c1 and r0 < r1:
+                        out[r0 - int(row):r1 - int(row), c0 - int(col):c1 - int(col)] = src.read(1, window=Window(c0, r0, c1 - c0, r1 - r0))
         except RasterioError as e:
             raise remote.fault or OSError(type(e).__name__) from None
         if remote.fault:                                                        # GDAL can hide a failed read: never return what it filled in
@@ -545,56 +656,43 @@ class Cursor(io.RawIOBase):
         return got
 
 
-def epsg_of(item: dict) -> int:
-    q = item["properties"]
-    return int(q.get("proj:epsg") or str(q["proj:code"]).split(":")[1])
+SCENE = re.compile(r"S2([A-Z])_([0-9]{1,2}[A-Z]{3})_([0-9]{8})_([0-9]+)_L2A")
 
 
-def quarters(start: str, end: str) -> list:
-    y, m, out = int(start[:4]), (int(start[5:7]) - 1) // 3 * 3 + 1, []
-    while f"{y}-{m:02d}-01" <= end:
-        ny, nm = (y, m + 3) if m < 10 else (y + 1, 1)
-        last = (dt.date(ny, nm, 1) - dt.timedelta(1)).isoformat()
-        out.append((max(start, f"{y}-{m:02d}-01"), min(end, last)))
-        y, m = ny, nm
-    return out
+def wanted(levels: dict, pool: float, steps, p: dict) -> dict:
+    """{date: [step, level]} for every steady day inside a depth step."""
+    day = steady(levels, p["levels"]["maxDailyStepFt"])
+    at = {d: step_of(pool, z, [0] + list(steps), p["levels"]["halfWidthFt"]) for d, z in day.items()}
+    return {d: [at[d], day[d]] for d in sorted(day) if at[d] is not None}
 
 
-def ranked(items: list, geometry: dict, levels: dict, pool: float, steps, p: dict) -> tuple[list, int | None]:
-    """Candidate scenes [(step, cloud, date, id, level, item)] in the registered order, from metadata and levels only: Landsat 8/9 tier 1, whole outline
-    inside the scene, scene cloud at or under the limit, a steady level inside a depth step, and the lake's most common map zone."""
-    sys.path[:0] = [os.path.join(REPO, "tools", "research")]
-    from lake_gauge_census import point_in, polygons_of
-    shore = [q for poly in polygons_of(geometry) for q in poly[0]]
-    west, east, south, north = min(q[0] for q in shore), max(q[0] for q in shore), min(q[1] for q in shore), max(q[1] for q in shore)
-    day, rule, out = steady(levels, p["levels"]["maxDailyStepFt"]), p["images"], []
-    for it in {i["id"]: i for i in items}.values():
-        q = it["properties"]
-        date = q["datetime"][:10]
-        step = step_of(pool, day[date], [0] + list(steps), p["levels"]["halfWidthFt"]) if date in day else None
-        foot = polygons_of(it["geometry"])
-        if (step is not None and q["platform"] in rule["platforms"] and q["landsat:collection_category"] == "T1" and q["eo:cloud_cover"] <= rule["maxSceneCloudPct"]
-                and all(point_in(foot, x, y) for x in (west, east) for y in (south, north))):
-            out.append((step, q["eo:cloud_cover"], date, it["id"], day[date], it))
-    if not out:
-        return [], None
-    zones = [epsg_of(c[5]) for c in out]
-    zone = min(set(zones), key=lambda z: (-zones.count(z), z))
-    return sorted((c for c in out if epsg_of(c[5]) == zone), key=lambda c: c[:4]), zone
+def ranked(listed: dict, want: dict, tiles: list, rule: dict) -> list:
+    """Candidate images [step, mean scene cloud, date, id, level, parts] in the registered order, from names, cloud figures and levels only.
+    listed: {tile: {scene name: [cloud %, baseline]}}. An image is one satellite on one date with a scene for every place the lake needs; for each place
+    the newest processing is used (highest baseline, then highest number, then name)."""
+    best = {}
+    for spot, names in enumerate(tiles):
+        for tile in names:
+            for name, (cloud, base) in listed.get(tile, {}).items():
+                sat, _, d, n = SCENE.fullmatch(name).groups()
+                rank = ([int(x) for x in re.findall(r"\d+", base)], int(n), name)
+                have = best.setdefault((f"{d[:4]}-{d[4:6]}-{d[6:]}", sat), {})
+                if spot not in have or rank > have[spot][0]:
+                    have[spot] = (rank, tile, name, cloud)
+    out = []
+    for (date, sat), have in best.items():
+        cloud = sum(v[3] for v in have.values()) / len(have)
+        if len(have) == len(tiles) and date in want and cloud <= rule["maxSceneCloudPct"]:
+            out.append([want[date][0], round(cloud, 4), date, f"S2{sat}_{date.replace('-', '')}", want[date][1], [[have[i][1], have[i][2]] for i in range(len(tiles))]])
+    return sorted(out, key=lambda c: c[:4])
 
 
-def frame_of(geometry: dict, epsg: int, pad: int) -> tuple[dict, object]:
-    """(the lake's fixed 30 m grid, outline mask). Landsat scene corners sit on odd multiples of 15 m."""
-    import rasterio.warp
+def outline_mask(geometry: dict, frame: dict):
     from rasterio.features import geometry_mask
     from rasterio.transform import from_origin
-    g = rasterio.warp.transform_geom("EPSG:4326", f"EPSG:{epsg}", geometry)
-    polys = g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]
-    xs, ys = [q[0] for poly in polys for q in poly[0]], [q[1] for poly in polys for q in poly[0]]
-    west = math.floor((min(xs) - 15) / 30) * 30 + 15 - 30 * pad
-    north = math.ceil((max(ys) - 15) / 30) * 30 + 15 + 30 * pad
-    f = {"epsg": epsg, "west": west, "north": north, "cols": math.ceil((max(xs) - west) / 30) + pad, "rows": math.ceil((north - min(ys)) / 30) + pad}
-    return f, ~geometry_mask([g], (f["rows"], f["cols"]), from_origin(west, north, 30, 30))
+    polys = geometry["coordinates"] if geometry["type"] == "MultiPolygon" else [geometry["coordinates"]]
+    shape = {"type": "MultiPolygon", "coordinates": [[[utm(q[0], q[1], frame["epsg"] - 32600) for q in ring] for ring in poly] for poly in polys]}
+    return ~geometry_mask([shape], (frame["rows"], frame["cols"]), from_origin(frame["west"], frame["north"], PX, PX))
 
 
 def save_npz(path: str, **arrays) -> str:
@@ -611,32 +709,46 @@ def now() -> str:
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def fetch_lake(name: str, geometry: dict, levels: dict, pool: float, lake: dict, pad: int, span, p: dict, web, folder: str) -> dict:
-    """Download the registered number of clear images per depth step. The cloud band is read first; the two water bands only for images that pass.
-    progress.json keeps the scene list, every decision and every fault, so a restart goes on where it stopped and reads no scene twice."""
+def fetch_lake(name: str, geometry: dict, levels: dict, pool: float, lake: dict, pad_m: int, p: dict, web, folder: str) -> dict:
+    """Download the registered number of clear images per depth step. The scene classes are read first; the two water bands only for images that pass.
+    progress.json keeps the scene lists, every decision and every fault, so a restart goes on where it stopped and reads no image twice."""
     from protocol_run_ledger import sha256_file
-    rule, bands = p["images"], p["source"]["bands"]
+    rule = p["images"]
     os.makedirs(folder, exist_ok=True)
-    state = os.path.join(folder, "progress.json")
+    state, g = os.path.join(folder, "progress.json"), {"listedAt": now(), "listed": {}, "unusable": [], "order": None, "faults": {}, "done": {}}
     if os.path.exists(state):
         with open(state, encoding="utf-8") as fh:
             g = json.load(fh)
-    else:
-        shore = [q for poly in (geometry["coordinates"] if geometry["type"] == "MultiPolygon" else [geometry["coordinates"]]) for q in poly[0]]
-        box = [min(q[0] for q in shore), min(q[1] for q in shore), max(q[0] for q in shore), max(q[1] for q in shore)]
-        order, zone = ranked([i for a, b in quarters(*span) for i in web.search(box, a, b)], geometry, levels, pool, lake["edgesFt"], p)
-        g = {"listedAt": now(), "zone": zone, "faults": {}, "done": {},
-             "order": [[*c[:5], {b: c[5]["assets"].get(b, {}).get("href", "").split("?")[0] for b in bands}] for c in order]}
+    if g["order"] is None:
+        want = wanted(levels, pool, lake["edgesFt"], p)
+        for tile in (t for names in lake["tiles"] for t in names):
+            months = g["listed"].setdefault(tile, {})
+            for month in sorted({d[:7] for d in want} - set(months)):
+                found, odd = {}, []
+                for sid in web.scenes(tile, month):
+                    m = SCENE.fullmatch(sid)
+                    date = f"{m[3][:4]}-{m[3][4:6]}-{m[3][6:]}" if m else ""
+                    if not m or m[2] != tile or date[:7] != month:
+                        odd.append(sid)
+                    elif date in want:
+                        note = web.info(tile, date, sid)
+                        found.update({sid: note} if note else {})
+                        odd += [] if note else [sid]
+                months[month] = found
+                g["unusable"] += odd
+                save_json(state, g)
+        g["order"] = ranked({t: {s: v for m in months.values() for s, v in m.items()} for t, months in g["listed"].items()}, want, lake["tiles"], rule)
         save_json(state, g)
-    out = {"lake": name, "images": [], "refused": [], "scenes": len(g["order"]), "listedAt": g["listedAt"], "frame": None, "sha256": {}}
+    frame = frame_of(geometry, lake["zone"], pad_m)[0]
+    out = {"lake": name, "images": [], "refused": [], "candidates": len(g["order"]), "unusable": g["unusable"], "listedAt": g["listedAt"], "frame": frame, "sha256": {}}
     if not g["order"]:
         return out
-    frame, outline = frame_of(geometry, g["zone"], pad)
-    out["frame"], out["sha256"]["outline.npz"] = frame, save_npz(os.path.join(folder, "outline.npz"), outline=outline)
+    outline = outline_mask(geometry, frame)
+    out["sha256"]["outline.npz"] = save_npz(os.path.join(folder, "outline.npz"), outline=outline)
     for step in [0] + list(lake["edgesFt"]):
         quota = rule["quota"]["pool" if step == 0 else "step"]
         days, tries = set(), 0
-        for _, cloud, date, sid, level, urls in (c for c in g["order"] if c[0] == step):
+        for _, cloud, date, sid, level, parts in (c for c in g["order"] if c[0] == step):
             if len(days) >= quota or tries >= quota * rule["triesPerImage"]:
                 break
             if date in days:
@@ -648,7 +760,7 @@ def fetch_lake(name: str, geometry: dict, levels: dict, pool: float, lake: dict,
                     got = {"refused": "unreadable in three separate runs"}
                 else:
                     try:
-                        got = one_scene(web, urls, frame, outline, rule, path)
+                        got = one_image(web, date, parts, frame, outline, rule, path)
                     except SceneMismatch as e:
                         got = {"refused": str(e)}
                     except OSError as e:                                        # a network fault must not quietly change which images are used
@@ -664,19 +776,30 @@ def fetch_lake(name: str, geometry: dict, levels: dict, pool: float, lake: dict,
                 continue
             days.add(date)
             out["sha256"][sid + ".npz"] = got["sha256"]
-            out["images"].append({"id": sid, "date": date, "level": level, "step": step, "cloud": cloud, "urls": urls, "retrievedAt": got["retrievedAt"]})
+            out["images"].append({"id": sid, "date": date, "level": level, "step": step, "cloud": cloud, "retrievedAt": got["retrievedAt"],
+                                  "folders": [web.address(t, date, s) for t, s in parts]})
     return out
 
 
-def one_scene(web, urls: dict, frame: dict, outline, rule: dict, path: str) -> dict:
-    if not all(urls.values()):
-        raise SceneMismatch("a band is missing")
-    qa = web.read(urls["qa_pixel"], "qa_pixel", frame)
-    share = float(clear(qa)[outline].mean())
-    if share < rule["minClearOutline"]:
-        return {"refused": round(share, 3)}
-    green, swir = web.read(urls["green"], "green", frame), web.read(urls["swir16"], "swir16", frame)
-    return {"sha256": save_npz(path, green=green.astype("uint16"), swir=swir.astype("uint16"), qa=qa.astype("uint16")), "retrievedAt": now()}
+def one_image(web, date: str, parts: list, frame: dict, outline, rule: dict, path: str) -> dict:
+    """Join the image's tiles: every pixel takes all three bands from the first tile that has data there."""
+    import numpy as np
+    img, pick = {}, []
+    for short, band in (("scl", "SCL"), ("swir", "B11"), ("green", "B03")):
+        got = [web.read(web.address(t, date, f"{s}/{band}.tif"), band, frame) for t, s in parts]
+        if band == "SCL":
+            left = np.ones(outline.shape, bool)
+            for a in got:
+                pick.append(left & (a != 0))
+                left &= a == 0
+        img[short] = sum(np.where(w, a, 0) for w, a in zip(pick, got)).astype("uint16")
+        if band == "SCL":
+            share = float(clear(img["scl"])[outline].mean())
+            if share < rule["minClearOutline"]:
+                return {"refused": round(share, 3)}
+        if band == "B11" and no_swir(img, rule["maxLandSwirZero"]):
+            return {"refused": "short-wave infrared missing"}
+    return {"sha256": save_npz(path, **img), "retrievedAt": now()}
 
 
 def slug(lake: str) -> str:
@@ -706,11 +829,10 @@ def fetch(which: str, images: str, comment_id: str) -> None:
     done = {}
     for k, v in sets["lakes"].items():
         folder = os.path.join(top, slug(k))
-        done[k] = fetch_lake(k, geo[k], read_levels(files["levels:" + k], *sets["window"]), curves[k]["poolFt"], v, max([sets["growPadPx"], *sets["variantPadsPx"]]),
-                             sets["window"], p, web, folder)
+        done[k] = fetch_lake(k, geo[k], read_levels(files["levels:" + k], *sets["window"]), curves[k]["poolFt"], v, widest(sets), p, web, folder)
         print(k, {s: sum(i["step"] == s for i in done[k]["images"]) for s in [0] + v["edgesFt"]}, flush=True)
     save_json(os.path.join(top, "manifest.json"), {"protocol": p["protocolId"], "set": which, "approvalComment": int(comment_id), "collection": p["source"]["collection"],
-                                                   "licence": p["source"]["licence"], "search": p["source"]["search"], "completedAt": now(), "lakes": done})
+                                                   "licence": p["source"]["licence"], "credit": p["source"]["credit"], "completedAt": now(), "lakes": done})
 
 
 # ---- the two scored steps -----------------------------------------------------------------------------------------------------
@@ -751,18 +873,18 @@ def load_images(top: str, note: dict):
     out = []
     for i in note["images"]:
         with np.load(os.path.join(base, i["id"] + ".npz")) as z:
-            out.append(dict(i, green=z["green"], swir=z["swir"], qa=z["qa"]))
+            out.append(dict(i, green=z["green"], swir=z["swir"], scl=z["scl"]))
     return outline, out
 
 
 def measure_all(p: dict, which: str, top: str, manifest: dict) -> dict:
     """{variant: {lake: measurement}}. No rating, pool area or first-test value is in scope here."""
     s, names = p["sets"][which], {}
-    ways = {"primary": ("mndwi", s["growPadPx"]), "qaWater": ("qa", s["growPadPx"]), **{f"pad{d}px": ("mndwi", d) for d in s["variantPadsPx"]}}
+    ways = {"primary": ("mndwi", s["growPadM"]), "sceneWater": ("scl", s["growPadM"]), **{f"pad{d}m": ("mndwi", d) for d in s["variantPadsM"]}}
     for k in s["lakes"]:
         outline, imgs = load_images(top, manifest["lakes"][k])
         for name, (how, pad) in ways.items():
-            names.setdefault(name, {})[k] = (measure_lake(outline, imgs, p["measure"], how, pad) if imgs else {"measured": False, "why": "no images", "steps": {}, "dropped": []})
+            names.setdefault(name, {})[k] = (measure_lake(outline, imgs, p["measure"], how, pad // PX) if imgs else {"measured": False, "why": "no images", "steps": {}, "dropped": []})
     return names
 
 
@@ -772,7 +894,7 @@ def rated_km2(curve: dict) -> float:
 
 def faults(measures: dict, p: dict) -> list:
     """The one fault the tool can see in the development run (protocol `conduct.fault`, 1). No rating or gap is looked at."""
-    need, limits = p["sets"]["seen"]["minMeasuredLakes"], ("primary", f"pad{p['sets']['counted']['growPadPx']}px")
+    need, limits = p["sets"]["seen"]["minMeasuredLakes"], ("primary", f"pad{p['sets']['counted']['growPadM']}m")
     n = {k: sum(v["measured"] for v in measures[k].values()) for k in limits}
     return [f"{k}: {v} lakes measured, {need} needed" for k, v in n.items() if v < need]
 
@@ -868,9 +990,12 @@ def main(argv=None) -> None:
         for which in p["sets"]:
             verified_inputs(p, which)
         got = select(p, SS.lake_data_root(), curves)
-        want = {k: {x: v[x] for x in ("path", "edgesFt", "steadyDays")} for k, v in p["sets"]["counted"]["lakes"].items()}
+        want = {k: {x: v[x] for x in ("path", "edgesFt", "steadyDays", "zone", "tiles")} for k, v in p["sets"]["counted"]["lakes"].items()}
         if got != want:
-            raise SystemExit(f"the rules do not reproduce the registered lakes: {sorted(set(got) ^ set(want)) or 'same lakes, different steps, days or files'}")
+            raise SystemExit(f"the rules do not reproduce the registered lakes: {sorted(set(got) ^ set(want)) or 'same lakes, different steps, days, tiles or files'}")
+        geo = polygons(os.path.join(SS.lake_data_root(), p["shared"]["polygons"]["path"]), p["sets"]["seen"]["lakes"])
+        if any(tiles_for(geo[k], widest(p["sets"]["seen"])) != {x: v[x] for x in ("zone", "tiles")} for k, v in p["sets"]["seen"]["lakes"].items()):
+            raise SystemExit("the rules do not reproduce the development lakes' tiles")
         print("counted lakes", len(got), "pairs", sum(len(v["edgesFt"]) for v in got.values()), "reproduced; all input hashes match")
 
 

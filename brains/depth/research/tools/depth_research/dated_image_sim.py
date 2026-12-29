@@ -1,9 +1,9 @@
-"""Would DEPTH-DATED-IMAGE-1 pass a right Depth and fail a wrong one? Synthetic only: no image and no observed area is read.
+"""Would DEPTH-DATED-IMAGE-2 pass a right Depth and fail a wrong one? Synthetic only: no image and no observed area is read.
 
 Each run draws, for the registered lakes, a TRUE lake (the rating bent by `depth`), clear images from the counted days per depth step, and satellite
 errors, then scores the result with the real `decide`. The error sizes are assumptions, set wide on purpose (protocol `simulation`).
 
-  python dated_image_sim.py [--runs 500]      prints the table stored in records/DEPTH-DATED-IMAGE-1.simulation.json
+  python dated_image_sim.py [--runs 500]      prints the table stored in records/DEPTH-DATED-IMAGE-2.simulation.json
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def bent(kind, rng, lakes, curves):
 def one_run(p: dict, kind: dict, err: dict, rng, curves: dict) -> dict:
     lakes, m = p["sets"]["counted"]["lakes"], p["measure"]
     true, half = bent(kind, rng, list(lakes), curves), p["levels"]["halfWidthFt"]
-    made = {name: {} for name in ("primary", "qaWater", "pad50px", "pad150px")}
+    made = {name: {} for name in ("primary", "sceneWater", "pad1500m", "pad4500m")}
     flagged = set()
     for k, v in lakes.items():
         pool, S = curves[k]["poolFt"], true[k]
