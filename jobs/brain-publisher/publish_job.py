@@ -10,7 +10,7 @@ One execution = one bounded pass, started by brain-orchestrator (no schedule of 
                          the identical preparation, nothing written anywhere
   5. outcome             the Publisher's immutable history (publishes/), which the Orchestrator imports; a JSON report on stdout (and --out)
   6. customer copies     only with --live and only for a Brain whose PUBLISHER_CUSTOMER_* switch is set (absent = nothing, the default): after a verified
-                         publication, that Brain's CUSTOMER-lane copy (customer/lakes/{k}/level | clarity | waterTemp) in one separate, key-guarded update
+                         publication, that Brain's CUSTOMER-lane copy (customer/lakes/{k}/level | clarity | waterTemp | intelligence) in one separate, key-guarded update
                          (publisher_live/customer_lane.py). A copy failure is reported and never undoes the publication.
 
 The job writes only publishes/ in the artifact store, the producing Brain's validated paths in the Brain database, and (step 6, switch set) that Brain's own customer copy. It never writes /scores, /control, /health, /jobs,

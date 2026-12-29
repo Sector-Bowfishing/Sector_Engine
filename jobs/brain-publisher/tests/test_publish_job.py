@@ -480,7 +480,7 @@ def test_a_customer_copy_failure_is_reported_and_never_undoes_the_publication(tm
 def test_customer_switches_are_read_only_when_set_and_no_switch_means_no_lane():
     assert J.customer_env({}) == {} and J.make_customer_lane({}, lambda b: None, runner_for=lambda b: "cloud") is None
     env = J.customer_env({"PUBLISHER_CUSTOMER_CLARITY": "1", "PUBLISHER_CUSTOMER_WIND_MODEL": "1", "OTHER": "x"})
-    assert env == {"PUBLISHER_CUSTOMER_CLARITY": "1"}                                       # only the three wired copies
+    assert env == {"PUBLISHER_CUSTOMER_CLARITY": "1"}                                       # only the wired copies
     assert J.make_customer_lane(env, lambda b: None, runner_for=lambda b: "pulse")("wind", object()) is None
 
 
@@ -500,7 +500,7 @@ def test_the_customer_lane_database_refuses_any_key_but_the_brains_own_copy():
 
 def test_the_deploy_passes_customer_switches_only_when_set_and_only_0_or_1():
     sh = open(os.path.join(JOB, "deploy-job.sh"), encoding="utf-8").read()
-    assert "for v in PUBLISHER_CUSTOMER_LAKE_LEVEL PUBLISHER_CUSTOMER_CLARITY PUBLISHER_CUSTOMER_WATER_TEMP; do" in sh
+    assert "for v in PUBLISHER_CUSTOMER_LAKE_LEVEL PUBLISHER_CUSTOMER_CLARITY PUBLISHER_CUSTOMER_WATER_TEMP PUBLISHER_CUSTOMER_INTELLIGENCE; do" in sh
     assert '[[ -z "${!v+x}" ]] && continue' in sh and '[[ "${!v}" == "0" || "${!v}" == "1" ]]' in sh
     assert "DEPLOYMENT_VERSION=brain-publisher@$COMMIT$CUSTOMER_ENV" in sh
     assert not re.search(r"PUBLISHER_CUSTOMER_\w+=1", sh)                                  # nothing turns a copy on by default

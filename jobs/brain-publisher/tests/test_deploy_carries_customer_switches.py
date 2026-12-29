@@ -65,6 +65,27 @@ def test_a_switch_passed_here_wins_over_the_live_value(tmp_path):
     assert sw == {"PUBLISHER_CUSTOMER_CLARITY": "0", "PUBLISHER_CUSTOMER_WATER_TEMP": "1"}
 
 
+def test_the_intelligence_switch_is_carried_and_checked_like_the_others(tmp_path):
+    r, deploy, sw = run(tmp_path, {"PUBLISHER_CUSTOMER_INTELLIGENCE": "0", "PUBLISHER_CUSTOMER_CLARITY": "1"})
+    assert r.returncode == 0, r.stderr
+    assert sw == {"PUBLISHER_CUSTOMER_INTELLIGENCE": "0", "PUBLISHER_CUSTOMER_CLARITY": "1"}
+    bad = tmp_path / "bad"
+    bad.mkdir()
+    r, deploy, sw = run(bad, {}, PUBLISHER_CUSTOMER_INTELLIGENCE="yes")
+    assert r.returncode != 0 and deploy == []
+
+
+def test_every_lane_switch_is_carried_by_the_deploy_and_cleared_by_the_owner_redeploy():
+    import sys
+    sys.path.insert(0, os.path.join(HERE, "..", "..", "brain_platform"))
+    from sector_brain_platform.publisher_live import customer_lane as CL
+    sh = open(SCRIPT, encoding="utf-8").read()
+    owner = open(os.path.join(HERE, "..", "..", "..", "tools", "ops", "owner-redeploy.sh"), encoding="utf-8").read()
+    for _brain, (_copy, switch) in CL.LANE.items():
+        assert sh.count(switch) == 2, switch                 # the passed-through loop and the carry list
+        assert f"-u {switch} " in owner, switch
+
+
 def test_no_live_switch_means_none_is_added(tmp_path):
     r, deploy, sw = run(tmp_path, {"BRAIN_TOKEN_MODE": "metadata"})
     assert r.returncode == 0, r.stderr

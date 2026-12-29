@@ -384,7 +384,7 @@ else
     sleep 60
   done
   STAGE="publisher"                                 # from here any failure puts the Publisher back (on_exit)
-  env -u PUBLISHER_CUSTOMER_LAKE_LEVEL -u PUBLISHER_CUSTOMER_CLARITY -u PUBLISHER_CUSTOMER_WATER_TEMP -u JOB -u SA_NAME -u MAX_ARTIFACTS \
+  env -u PUBLISHER_CUSTOMER_LAKE_LEVEL -u PUBLISHER_CUSTOMER_CLARITY -u PUBLISHER_CUSTOMER_WATER_TEMP -u PUBLISHER_CUSTOMER_INTELLIGENCE -u JOB -u SA_NAME -u MAX_ARTIFACTS \
       MICHAEL_APPROVED_BRAIN_PUBLISHER_DEPLOY=yes PUBLISHER_MODE=live PUBLICATION_ARTIFACT_BUCKET="$PUB_BUCKET" \
       PROJECT_ID="$PROJECT_ID" REGION="$REGION" bash jobs/brain-publisher/deploy-job.sh || stop "the Publisher's deploy-job.sh failed"
   gcloud run jobs describe "$PUB" --region "$REGION" --project "$PROJECT_ID" --format=json > "$STATE/pub-after-describe.json"

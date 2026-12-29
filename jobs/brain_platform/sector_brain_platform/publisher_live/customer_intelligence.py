@@ -1,5 +1,6 @@
 """The Publisher's CUSTOMER-lane Sector Intelligence copy, `customer/lakes/{k}/intelligence`: that this lake was evaluated, on which inputs.
-DRAFT, NOT WIRED (owner approval for the app feed: Sector_Ops #51 comment 8173827447, item 2).
+Wired by customer_lane.py after a verified Sector Intelligence publication, behind its switch (default absent: nothing read or written).
+Owner approval for the app feed: Sector_Ops #51 comment 8173827447, item 2; wiring requested in comment 8195598974.
 
 Schema sector-customer-intelligence-v1: {schema, lakeId, status, validationStatus, readiness, evaluationStatus, evaluationVersion, brainVersion,
 evaluatedAt, oldestInputAt?, inputsFresh, inputsDegraded, inputs{slot: status}, runner, publishId}.
