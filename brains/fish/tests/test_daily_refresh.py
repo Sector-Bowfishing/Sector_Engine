@@ -85,7 +85,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual((code, summary["published"], db.writes), (0, True, 1))
         up = db.updates[0]
         self.assertEqual(up["/" + REG]["researchVersion"], self.published(0)["researchVersion"])
-        self.assertFalse([p for p in up if p.startswith("/activity/")])
+        self.assertNotIn("activity", {p.split("/")[1] for p in up})
 
     def test_a_recent_publish_is_skipped(self):
         code, summary, db = self.job(2, "--write")
