@@ -42,6 +42,9 @@ class PlanAgeTests(unittest.TestCase):
         self.assertEqual(orch.plan(self.PUB, self.P, "b1", orch.REFRESH_AFTER_HOURS - 0.01)["action"], "SKIP")
         self.assertEqual(orch.plan(self.PUB, self.P, "b1", orch.REFRESH_AFTER_HOURS)["action"], "PUBLISH")
 
+    def test_about_once_a_day_never_several_times(self):
+        self.assertGreaterEqual(orch.REFRESH_AFTER_HOURS, 20)
+
     def test_an_unknown_age_never_triggers_it(self):
         self.assertEqual(orch.plan(self.PUB, self.P, "b1", None)["action"], "SKIP")
 
