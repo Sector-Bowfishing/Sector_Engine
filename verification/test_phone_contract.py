@@ -50,6 +50,11 @@ def test_redaction_is_default_deny():
     assert red["band"] == "Good" and red["nights"][0]["rating"] == "Fair" and red["nights"][0]["x"] == capture.REDACTED
 
 
+def test_redaction_never_keeps_which_fish_live_in_a_lake():
+    fish = capture.redact({"fish": {"lakeId": "Test Lake|ZZ", "status": "AVAILABLE", "species": [{"id": "bowfin", "name": "Bowfin"}]}})["fish"]
+    assert fish == {"lakeId": capture.REDACTED, "status": "AVAILABLE", "species": [{"id": capture.REDACTED, "name": capture.REDACTED}]}
+
+
 def test_validator_catches_breaking_changes():
     base = json.loads(GOLDENS[0].read_text())
     for mutate in (

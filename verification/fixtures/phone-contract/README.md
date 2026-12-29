@@ -31,7 +31,8 @@ The contract changes only by adding fields, or by a new version once no released
 (request logs by app version, rule 5 on #53).
 
 `synthetic/all-optionals.json` is the Guntersville golden with the two optional paths no capture contained filled in
-(`spawnSpeciesName` as `"<redacted>"`, and `nights[].moonset`). Every contract path then has evidence in at least one
+(`spawnSpeciesName` as `"<redacted>"`, and `nights[].moonset`), plus made-up `sectorIntelligence` and `fish` objects
+(contract 1.1.0, off in production; no species is named). Every contract path then has evidence in at least one
 file, so the Engine cannot drop or retype an optional field unnoticed (`testGoldensExerciseEveryContractPath`).
 
 `lakes-ready-v1.golden.json` is the synthetic golden for `GET /lakes/ready` (Sector_Engine #156), contract

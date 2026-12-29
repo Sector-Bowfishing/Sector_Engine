@@ -109,6 +109,11 @@ public struct ConditionsResponse: Codable, Equatable {
     /// The Water Temp Brain's copy (spec §4). Present only when the `waterTemp` tile served it. Never replaces
     /// `waterTempModel`, `waterTemp` or `waterTempState`. Additive.
     public var waterTempBrain: WaterTempBrainOutput? = nil
+    /// Sector Intelligence's evaluation of the resolved lake (ConditionsBrainFeed). Present only when its switch is on and a
+    /// fresh customer copy passes every check. Never an input to the score. Additive.
+    public var sectorIntelligence: SectorIntelligenceDTO? = nil
+    /// The target fish confirmed in the resolved lake (ConditionsBrainFeed). Same rule, its own switch. Additive.
+    public var fish: LakeFishDTO? = nil
 }
 
 /// Canonical lake identity from the engine's directory — the authority the two
@@ -442,19 +447,22 @@ public enum SectorEngineAPI {
         let resolvedLake = LakeDirectory.nearest(to: coord, withinMiles: 25)
         let context = TileRequestContext(lakeId: resolvedLake?.id, lat: lat, lon: lon)
         // Per-tile flags (conditions_tiles_v1) are read concurrently with everything else; every tile defaults to off.
-        let flagsTask = Task { await TileFlagsStore.shared.current() }
+        let flagsTask = Task { await providers.inputs.flags() }
         let started = Date()
+        // Sector Intelligence and Fish copies (ConditionsBrainFeed). Both switches default to off: then this is nil and nothing
+        // is read.
+        let brainFeed = providers.brainFeed.start(lakeId: context.lakeId, reader: providers.reader, now: providers.now())
 
         // Fire the gauge snapshot and the 7-night forecast concurrently — they're
         // independent, and the forecast's own snapshot fetch coalesces onto this
         // one inside the provider, so nothing is fetched twice.
-        async let snapTask = ConditionsSnapshotProvider.shared.snapshot(for: coord)
+        async let snapTask = providers.inputs.snapshot(coord)
         // Bounded like the snapshot: the 7-night fetch makes its own Open-Meteo
         // call (fetchForecastResponse), so it needs the same deadline or a stuck
         // weather host would hang the whole response through this path.
         // It always starts at once on today's (env) wind model, exactly as before the tile flags existed.
         async let forecastTask = withDeadline(13, "forecast") {
-            await ConditionsForecastService.forecast(for: coord, now: date)
+            await providers.inputs.forecast(coord, date, WindForecastModel.current)
         }
         // windOutlookModel tile: the Wind Brain's decision, and — only when serve chose a model other than the env's — the
         // forecast on that model, started as soon as the decision is known. Flag off: no read, no second forecast.
@@ -469,7 +477,7 @@ public enum SectorEngineAPI {
             let remaining = 13 - Date().timeIntervalSince(started)
             guard remaining > 0.5, !Task.isCancelled else { return WindModelDecisionResult(decision: decision, forecast: nil) }
             let f = await withDeadline(remaining, "forecast-wind-brain") {
-                await ConditionsForecastService.forecast(for: coord, now: date, windModel: decision.model)
+                await providers.inputs.forecast(coord, date, decision.model)
             }
             return WindModelDecisionResult(decision: decision, forecast: f ?? nil)
         }
@@ -483,7 +491,7 @@ public enum SectorEngineAPI {
         var input = snap.engineInput(coordinate: coord, date: date, resolvedWaterTemp: waterTempState)
         // Tuning comes from Firebase Remote Config (cached; falls back to the
         // compiled defaults). Change a weight in the console → both phones see it.
-        let config = await RemoteConfigStore.shared.current()
+        let config = await providers.inputs.config()
 
         // The Engine's own clarity statement, from today's input (it keeps that meaning in every flag mode).
         let clarityVisibility = Self.clarityVisibilityDTO(input, turbidity: snap.turbidity, mrms: snap.mrms, config: config)
@@ -577,6 +585,7 @@ public enum SectorEngineAPI {
             resolved[.windOutlookModel] = entry
         }
         response.tileSources = await TileSources.build(facts, flags: flags, context: context, resolved: resolved)
+        await ConditionsBrainFeed.apply(brainFeed, to: &response)
         return response
     }
 

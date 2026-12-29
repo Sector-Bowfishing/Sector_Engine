@@ -261,3 +261,11 @@ Rows evaluated for `sector-intelligence` only; no score, rubric or validation st
 - Charter `abstainWhen`: PARTIAL. "Any required input stale" is not implemented (charter says required, `brain.json` says optional, INT-CON-001); owner decision.
 - RS-18 (pre-registration before scoring): PASS with a caveat. Registered on Sector_Ops #51 before scoring, on history already seen; run 1 failed and the amendment was registered before the rerun.
 - Kit V1: PASS; source digests re-recorded.
+
+## 2026-12-29 addendum: Sector Intelligence and Fish in the app feed ([session](sessions/2026-12-29-app-feed-si-fish.md))
+
+Rows evaluated for the new copy, reader and feed keys only; no score, rubric, validation status or readiness changed:
+- FD-13, IO-06 (customer Engine reads only the CUSTOMER lane): PASS. Both reads go through `RTDBCustomerCopyReader`, which refuses any other path.
+- Honest absence: PASS. A missing, stale, malformed, abstained or slow copy leaves the key out (`ConditionsBrainFeedTests`, `test_customer_intelligence.py`).
+- Phone contract (Sector_Ops #53 rule 1): PASS. 1.1.0 only adds optional fields; iOS build 28 decodes the new response.
+- CUSTOMER-lane family declared in Cortex: PARTIAL. `/customer/lakes/{lakeKey}/intelligence` is a PLACEHOLDER, not wired and not declared (CG-3.2-6).

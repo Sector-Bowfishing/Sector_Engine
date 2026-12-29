@@ -55,6 +55,11 @@ KEEP = {
     "waterTemp.source", "waterTempState.kind", "waterTempState.sourceKind", "waterTempState.spatialSupport",
     "waterTempState.unit", "waterTempState.scoredFrom", "waterTempState.lakeTimeZone", "waterTempState.qualityFlags[]",
     "clarityVisibility.confidence", "clarityVisibility.source", "clarityVisibility.model",
+    # Codes of the two optional Brain objects. Fish species ids and names stay redacted: which fish live in a lake is never committed here.
+    "sectorIntelligence.brainId", "sectorIntelligence.status", "sectorIntelligence.validationStatus", "sectorIntelligence.readiness",
+    "sectorIntelligence.evaluationStatus", "sectorIntelligence.evaluationVersion", "sectorIntelligence.inputs.lake",
+    "sectorIntelligence.inputs.waterTemp", "sectorIntelligence.inputs.waterClarity", "sectorIntelligence.inputs.wind",
+    "sectorIntelligence.inputs.biology", "fish.brainId", "fish.status", "fish.validationStatus",
 }
 REDACTED = "<redacted>"
 
