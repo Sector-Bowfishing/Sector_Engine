@@ -47,6 +47,7 @@ CELL_M = O.C.CELL_PX * O.C.PX_M
 FLOATING, WATER_PLANTS = "floating", "waterPlants"
 WORDING = {FLOATING: "floating plants", WATER_PLANTS: "water plants"}
 WORKERS = 4
+NOT_CLEAR = (0, 1, 3, 8, 9, 10, 11)                                   # scene classes the fetch script counts as not clear
 
 
 class NotReady(SystemExit):
@@ -102,10 +103,36 @@ def read_look(path: str, mask: np.ndarray) -> O.Scene:
     return O.Scene(day, dt.date.fromisoformat(day), O.to_cells(O.scene_fields(q["scl"], red, nir, swir, mask)), "sentinel-2-l2a")
 
 
-def observe_lake(folder: str, rec: dict) -> O.LakeObservation | None:
+def checked_looks(folder: str, rec: dict, mask: np.ndarray, p: dict) -> list:
+    """The lake's look files. Any look outside the protocol's `looks` rule refuses the run; it is never quietly left out."""
+    rule, files = p["looks"], sorted(glob.glob(f"{folder}/{rec['dow']}_20*.npz"))
+    if len(files) > rule["max"]:
+        raise NotReady(f"{rec['dow']}: {len(files)} images, the protocol allows {rule['max']}")
+    for f in files:
+        off = abs((dt.date.fromisoformat(f[-14:-4]) - dt.date.fromisoformat(rec["ref"])).days)
+        clear = float((~np.isin(np.load(f)["scl"], NOT_CLEAR))[mask].mean())
+        if off > rule["windowDays"] or clear < rule["minClearShare"]:
+            raise NotReady(f"{os.path.basename(f)}: {off} days from the survey and {clear:.5f} clear; the protocol needs at most {rule['windowDays']} days and at least {rule['minClearShare']}")
+    return files
+
+
+def check_download(folder: str, p: dict) -> None:
+    """The fetch script's own byte records, added up. No record is not read as zero."""
+    records, cap = glob.glob(f"{folder}/bytes_*.json"), p["looks"]["downloadCapGB"]
+    if not records:
+        raise NotReady("no download record (bytes_*.json) beside the images")
+    total = 0
+    for f in records:
+        with open(f, encoding="utf-8") as fh:
+            total += json.load(fh)["bytes"]
+    if total > cap * 1e9:
+        raise NotReady(f"{total / 1e9:.2f} GB downloaded, the protocol allows {cap}")
+
+
+def observe_lake(folder: str, rec: dict, p: dict) -> O.LakeObservation | None:
     """The unchanged detector on one lake; None when no look was accepted. Reads no survey."""
     mask = np.load(f"{folder}/{rec['dow']}_mask.npz")["mask"]
-    scenes = [read_look(f, mask) for f in sorted(glob.glob(f"{folder}/{rec['dow']}_20*.npz"))]
+    scenes = [read_look(f, mask) for f in checked_looks(folder, rec, mask, p)]
     obs = O.observe(scenes, dt.date.fromisoformat(rec["ref"])) if scenes else None
     return obs if obs is not None and obs.cells is not None else None
 
@@ -185,7 +212,7 @@ def shore_distance(mask: np.ndarray) -> np.ndarray:
 def _score_lake(args) -> dict:
     folder, gpkg, rec, p, use_view = args
     row = {"lake": f"{rec['name']} ({rec['dow']})", "kind": rec["kind"]}
-    obs = observe_lake(folder, rec)
+    obs = observe_lake(folder, rec, p)
     if obs is None:
         return {**row, "counts": None}
     z = np.load(f"{folder}/{rec['dow']}_mask.npz")
@@ -339,12 +366,13 @@ def surveyed_again(rec: dict, surveyed: dict, sel: dict) -> bool:
 def pick_lakes(gpkg: str, used: set, p: dict) -> list:
     """The fixed rule. The returned records carry no plant figure, only the group each lake was picked for."""
     sel = p["selection"]
+    used_numbers = {d[:sel["lakeNumberDigits"]] for d in used}        # the last two digits only name the basin: a sister basin of a used lake is not fresh
     con = sqlite3.connect(f"file:{gpkg}?mode=ro", uri=True)
     rows, surveyed = survey_rows(con, sel, (sel["firstYear"], sel["lastYear"]))
     con.close()
     out = []
     for r in sorted(rows.values(), key=lambda r: hashlib.sha256(r["dow"].encode()).digest()):
-        if r["dow"] in used or surveyed_again(r, surveyed, sel) or any(x in (r["name"] or "").lower() for x in sel["excludedNames"]):
+        if r["dow"][:sel["lakeNumberDigits"]] in used_numbers or surveyed_again(r, surveyed, sel) or any(x in (r["name"] or "").lower() for x in sel["excludedNames"]):
             continue
         kind = "plants" if r["floating"] >= sel["minFloatingAcres"] else "low" if r["total"] < sel["lowPlantShareBelow"] * r["acres"] else None
         if kind:
@@ -437,6 +465,8 @@ def problems(p: dict, root: str) -> list:
         out.append(str(e))
     if holdout.observer_fingerprint() != p["candidate"]["observerFingerprint"] or holdout.sha256_file(view_module.__file__) != p["candidate"]["viewSha256"]:
         out.append("the detector or its plants-or-unknown view changed since the plan was written")
+    if holdout.sha256_file(os.path.abspath(__file__)) != p["scorerSha256"]:
+        out.append("the scorer (away_test.py) is not the one the plan pins")
     files = {p["truth"]["path"]: p["truth"]["sha256"], p["outlines"]["path"]: p["outlines"]["sha256"], **p["usedLakeLists"], **p["fetchScripts"]}
     for f, want in files.items():
         path = os.path.join(root, f)
@@ -488,9 +518,10 @@ def _readable(args) -> bool:
     return observe_lake(*args) is not None
 
 
-def readable_lakes(folder: str, records: list) -> int:
+def readable_lakes(folder: str, records: list, p: dict) -> int:
+    """Lakes with a usable look. Refuses if any image breaks the `looks` rule."""
     with ProcessPoolExecutor(WORKERS) as ex:
-        return sum(ex.map(_readable, [(folder, r) for r in records]))
+        return sum(ex.map(_readable, [(folder, r, p) for r in records]))
 
 
 def run_sealed(p: dict, root: str, folder: str, gpkg: str, truth_sha: str) -> dict:
@@ -514,7 +545,8 @@ def score(p: dict, root: str, out: str, ledger=None) -> dict:
     chosen = next((e for e in ledger.entries() if e["step"] == "select" and e["status"] == "COMPLETED"), None)
     if chosen is None or chosen["outputs"].get("lakes") != holdout.sha256_file(f"{folder}/lakes.json"):
         raise NotReady("the lake list is not the one the select step recorded")
-    n = readable_lakes(folder, lake_list(folder))
+    check_download(folder, p)
+    n = readable_lakes(folder, lake_list(folder), p)
     if n < p["sample"]["minLakesRead"]:
         raise NotReady(f"only {n} lakes have a usable look; {p['sample']['minLakesRead']} are needed. The survey stays closed and the test has not started")
     sys.path.insert(0, os.path.join(REPO, "tools", "research"))

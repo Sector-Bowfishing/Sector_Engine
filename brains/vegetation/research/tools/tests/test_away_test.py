@@ -95,6 +95,29 @@ def test_question_2_counts_standing_plants_in_what_must_be_found():
     assert T.verdict(rows, P, POOLED_WATER)["marks"]["found, all lakes"] == "MISSED"
 
 
+def test_the_overall_right_mark_can_be_the_only_one_missed():
+    """Every judged lake is right 98 % of the time; the false marks sit on lakes too small to be judged alone."""
+    rows = [*(lake(f"l{i}", floating=(40, 40)) for i in range(30)), *(lake(f"low{i}", floating=(0, 0), false=59, none=10000, kind="low") for i in range(10))]
+    for v in VERSIONS.values():
+        res = T.verdict(rows, P, v)
+        assert res["pooled"]["precision"] == pytest.approx(0.66, abs=0.005) and res["verdict"] == "FAIL"
+        assert [k for k, s in res["marks"].items() if s != "MET"] == ["right, all lakes"]
+
+
+def test_the_marks_are_met_exactly_at_their_limits_and_missed_just_past_them():
+    def marks(**kw):
+        return T.verdict([lake(f"l{i}", **kw) for i in range(30)], P, STRICT)["marks"]
+    at = marks(floating=(40, 28), false=7, none=350)                  # right 28 of 35, found 28 of 40, open water 7 of 350
+    assert {k: s for k, s in at.items() if k != "F1 lower bound"} == dict.fromkeys(["right, all lakes", "found, all lakes", "right, each judged lake", "open water", "found, each judged lake"], "MET")
+    assert marks(floating=(40, 28), false=8)["right, all lakes"] == "MISSED" and marks(floating=(1000, 699))["found, all lakes"] == "MISSED"
+    assert marks(floating=(40, 28), false=7, none=349)["open water"] == "MISSED"
+
+
+def test_a_lake_is_judged_from_exactly_30_spots():
+    for n, judged in ((29, 0), (30, 1), (31, 1)):
+        assert len(T.verdict([lake(floating=(n, n))], P, STRICT)["judgedLakes"]) == judged
+
+
 def test_open_water_mark():
     rows = [lake(f"l{i}", false=8, none=390) for i in range(40)]      # right 82 %, open water 2.05 %
     assert T.verdict(rows, P, POOLED)["marks"]["open water"] == "MISSED" and T.verdict(rows, P, POOLED)["verdict"] == "FAIL"
@@ -187,6 +210,22 @@ def test_spots_touching_the_shore_are_counted_but_never_scored():
     assert (c[T.FLOATING]["all"], c[T.FLOATING]["awayFromShore"], c[T.FLOATING]["scorable"]) == (4, 3, 3)
 
 
+def test_a_spot_touching_the_shore_is_never_scored_even_when_the_detector_has_an_answer_there():
+    interior = np.array([[False, False, True, True, True, True]])
+    s = shares((1, 6), FLO=[1, 0, 1, 1, 1, 0], SURFACE=[1, 0, 1, 1, 1, 0], ANY=[1, 0, 1, 1, 1, 0])
+    c = T.count_cells(observation([[2, 2, 2, 2, 2, 2]], interior), s, np.full((1, 6), 40.0), P)
+    assert (c["known"], c["flagged"], c["none"], c["falseMarks"]) == (4, 4, 1, 1)
+    assert (c[T.FLOATING]["all"], c[T.FLOATING]["awayFromShore"], c[T.FLOATING]["scorable"], c[T.FLOATING]["found"]) == (4, 3, 3, 3)
+
+
+def test_a_plant_spot_starts_at_exactly_half_and_open_water_ends_at_exactly_5_percent():
+    v = [.499, .5, .501, .049, .05, .051]
+    c = T.count_cells(observation([[2] * 6]), shares((1, 6), FLO=v, SURFACE=v, ANY=v), np.full((1, 6), 100.0), P)
+    assert (c[T.FLOATING]["scorable"], c[T.WATER_PLANTS]["scorable"], c["none"], c["falseMarks"]) == (2, 2, 1, 1)
+    e = T.count_cells(observation([[2] * 6]), shares((1, 6), EME=v, SURFACE=v, ANY=v), np.full((1, 6), 100.0), P)
+    assert (e["standing"], e[T.FLOATING]["scorable"], e[T.WATER_PLANTS]["scorable"]) == (2, 0, 2)
+
+
 def test_the_smaller_version_hides_a_lake_with_too_few_spots_and_that_counts_as_missed():
     obs, s = observation([[2, 2, 1, 1]]), shares((1, 4), FLO=1, SURFACE=1, ANY=1)
     seen, raw = (T.count_cells(obs, s, np.zeros((1, 4)), P, use_view=u) for u in (True, False))
@@ -236,6 +275,20 @@ def test_only_unopened_lakes_that_meet_the_fixed_rule_are_picked(tmp_path):
     assert next(r for r in got if r["dow"] == "apart")["year"] == 2021
     assert all(set(r) == {"dow", "name", "year", "ref", "center", "kind", "dnrAcres"} for r in got)     # no plant figure leaves the function
     assert [r["dow"] for r in got] == [r["dow"] for r in T.pick_lakes(str(tmp_path / "s.gpkg"), {"used"}, P)]
+
+
+def test_a_lake_surveyed_again_within_three_years_is_left_out_for_that_reason_alone(tmp_path):
+    rows = []
+    for gap in (1, 3, 4):                                             # both surveys qualify on their own, so only the gap can exclude the lake
+        rows += [rec(f"gap{gap}", year=2022 - gap), rec(f"gap{gap}", year=2022)]
+    rows += [rec("before", year=2015), rec("before", year=2018), rec("after", year=2019), rec("after", year=2022, scope="Partial")]
+    assert {r["dow"] for r in T.pick_lakes(survey(tmp_path / "s.gpkg", rows), set(), P)} == {"gap4"}
+
+
+def test_a_sister_basin_of_a_used_lake_is_not_fresh(tmp_path):
+    g = survey(tmp_path / "s.gpkg", [rec("99000101"), rec("99000102"), rec("99000201"), rec("99100102")])
+    assert {r["dow"] for r in T.pick_lakes(g, {"99000102"}, P)} == {"99000201", "99100102"}
+    assert len(T.pick_lakes(g, set(), P)) == 4                        # two basins of one unused lake are both fresh
 
 
 def test_stand_shares_overlap_kind_and_year(tmp_path):
@@ -295,6 +348,8 @@ def looks(folder, dow, plants, days=("2020-07-25", "2020-08-01", "2020-08-08"), 
     for d in days:
         np.savez(f"{folder}/{dow}_{d}.npz", scl=np.where(m, 4, 6).astype("uint8"), red=np.where(m, 300, 200).astype("uint16"), nir=np.where(m, 3000, water_nir).astype("uint16"),
                  swir=np.where(m, 1200, 50).astype("uint16"), boa=[True], baseline=["04.00"])
+    with open(f"{folder}/bytes_{dow}.json", "w") as fh:
+        json.dump({"bytes": 1e9}, fh)
 
 
 class Issue:
@@ -325,6 +380,8 @@ def ready(tmp_path, monkeypatch):
     (root / "used.json").write_text(json.dumps([{"dow": "l4"}]))
     p = T.with_answers(P, True, False)
     p.update(protocolId="VEG-AWAY-TEST", usedLakeLists={"used.json": H.sha256_file(str(root / "used.json"))}, fetchScripts={}, sealDir="validation/x")
+    p["scorerSha256"] = H.sha256_file(T.__file__)                      # these tests are about the steps; the real pins have their own tests
+    p["candidate"].update(observerFingerprint=H.observer_fingerprint(), viewSha256=H.sha256_file(T.view_module.__file__))
     p["truth"].update(id="made-up", path="s.gpkg", sha256=H.sha256_file(str(root / "s.gpkg")))
     p["outlines"].update(path="n.zip", member="n.gpkg", sha256=H.sha256_file(str(root / "n.zip")))
     p["sample"] = {"minLakesRead": 4, "minJudgedLakes": 4, "minPositiveCells": 100, "minNoPlantCells": 1000}
@@ -342,7 +399,6 @@ def ready(tmp_path, monkeypatch):
 
 def prepare(ready, monkeypatch, plants=True):
     p, root, led, issue, sq, _ = ready
-    monkeypatch.setattr(T, "problems", lambda q, r, real=T.problems: [x for x in real(q, r) if "changed since" not in x])    # a later detector must not break this test
     issue.post(led.post_anchor_text())
     T.select(p, root, led)
     for r in T.lake_list(T.work_folder(root, p)):
@@ -408,9 +464,134 @@ def test_the_seal_is_written_before_the_survey_is_read_and_a_crash_after_it_spen
         T.score(p, root, out + "2", led)
 
 
+def refused(ready, monkeypatch, match):
+    """The run refuses with this reason, before the public start, the seal or the output folder."""
+    p, root, led, issue, _, out = ready
+    with monkeypatch.context() as m:
+        m.setattr(T, "run_sealed", lambda *a: pytest.fail("the survey was opened"))
+        with pytest.raises(T.NotReady, match=match):
+            T.score(p, root, out, led)
+    assert not os.path.exists(os.path.join(root, "validation")) and len(issue.comments) == 1 and not os.path.exists(out)
+
+
+def test_images_outside_the_protocol_are_refused_not_used(ready, monkeypatch):
+    p, root, led, _, sq, out = ready
+    prepare(ready, monkeypatch)
+    folder, block = T.work_folder(root, p), plant_block(*sq["l1"])
+    five = ("2020-07-11", "2020-07-25", "2020-08-01", "2020-08-08", "2020-08-22")          # 21 days before and after the survey are both allowed
+    looks(folder, "l1", block, five)
+    looks(folder, "l1", block, ("2020-08-15",))
+    refused(ready, monkeypatch, "l1: 6 images, the protocol allows 5")
+    os.remove(f"{folder}/l1_2020-08-15.npz")
+
+    os.rename(f"{folder}/l1_2020-08-22.npz", f"{folder}/l1_2020-08-23.npz")
+    refused(ready, monkeypatch, "l1_2020-08-23.npz: 22 days")
+    os.rename(f"{folder}/l1_2020-08-23.npz", f"{folder}/l1_2020-08-22.npz")
+
+    f, mask = f"{folder}/l1_2020-08-01.npz", np.load(f"{folder}/l1_mask.npz")["mask"]
+    was, inside = dict(np.load(f)), np.argwhere(mask)
+    for cloudy, ok in ((len(inside) // 2 + 1, False), (len(inside) // 2, True)):
+        scl = was["scl"].copy()
+        scl[tuple(inside[:cloudy].T)] = 9
+        np.savez(f, **{**was, "scl": scl, "clear": 1.0})             # the stored figure is not trusted
+        if ok:
+            assert len(T.checked_looks(folder, {"dow": "l1", "ref": "2020-08-01"}, mask, p)) == 5
+        else:
+            refused(ready, monkeypatch, r"l1_2020-08-01.npz: 0 days from the survey and 0\.4999\d clear")
+    np.savez(f, **was)
+    assert T.score(p, root, out, led)["verdict"] == "PASS"
+
+
+def test_a_download_over_the_cap_or_without_a_record_is_refused(ready, monkeypatch):
+    p, root, led, _, _, out = ready
+    prepare(ready, monkeypatch)
+    folder = T.work_folder(root, p)
+    records = [os.path.join(folder, f) for f in os.listdir(folder) if f.startswith("bytes_")]
+    with open(records[0], "w") as fh:
+        json.dump({"bytes": 3e9 + 1}, fh)                             # with 3 x 1 GB beside it: one byte over 6 GB
+    refused(ready, monkeypatch, "the protocol allows 6")
+    for f in records:
+        os.remove(f)
+    refused(ready, monkeypatch, "no download record")
+    with open(records[0], "w") as fh:
+        json.dump({"bytes": 6e9}, fh)
+    assert T.score(p, root, out, led)["verdict"] == "PASS"
+
+
+def test_uncommitted_changes_or_an_output_folder_in_the_repository_stop_the_run(ready, monkeypatch, tmp_path):
+    p, root, led, issue, sq, out = ready
+    prepare(ready, monkeypatch)
+    monkeypatch.setattr(T, "clean_tree", lambda: False)
+    refused(ready, monkeypatch, "working tree is not clean")
+    monkeypatch.setattr(T, "clean_tree", lambda: True)
+    (tmp_path / "repo").mkdir()
+    (tmp_path / "link").symlink_to(tmp_path / "repo")
+    monkeypatch.setattr(T, "REPO", str(tmp_path / "repo"))
+    for inside in ("repo", "link"):
+        refused((p, root, led, issue, sq, str(tmp_path / inside / "out")), monkeypatch, "outside the repository")
+
+
+def test_clean_tree_sees_edits_and_new_files(tmp_path, monkeypatch):
+    def git(*a):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *a], cwd=tmp_path, check=True, capture_output=True)
+    git("init")
+    (tmp_path / "a").write_text("1")
+    git("add", "a")
+    git("commit", "-m", "x", "--no-gpg-sign")
+    monkeypatch.setattr(T, "REPO", str(tmp_path))
+    assert T.clean_tree()
+    (tmp_path / "a").write_text("2")
+    assert not T.clean_tree()
+    (tmp_path / "a").write_text("1")
+    (tmp_path / "b").write_text("new")
+    assert not T.clean_tree()
+
+
+def test_the_sealed_run_counts_what_the_smaller_version_shows_not_the_raw_detector(ready, monkeypatch):
+    p, root, led, _, sq, out = ready
+    prepare(ready, monkeypatch)
+    x, y = sq["l1"]
+    looks(T.work_folder(root, p), "l1", shapely.box(x + 300, y + 300, x + 400, y + 350))     # the detector sees 2 plant cells: under 3, the smaller version shows none
+    res = T.score(p, root, out, led)
+    c = next(r["counts"] for r in res["lakes"] if "(l1)" in r["lake"])
+    assert (c["detectorCells"], c["flagged"], c[T.FLOATING]["found"]) == (2, 0, 0)
+    assert res["besideTheVerdict"]["detectorCellsHiddenByTheView"] == 2 and res["pooled"]["found"] == 3 * 36
+
+
+def test_the_plan_pins_this_exact_scorer():
+    """Edit away_test.py and this fails until the pin, and so the rules hash in A11, is renewed. After anchoring neither may move."""
+    assert P["scorerSha256"] == H.sha256_file(T.__file__)
+
+
+@pytest.mark.parametrize("part, reason", [("scorer", "scorer"), ("detector", "detector or its"), ("view", "detector or its"), ("used", "used.json")])
+def test_a_changed_scorer_detector_view_or_used_list_is_refused(ready, monkeypatch, part, reason):
+    p, root, led, issue, *_ = ready
+    assert T.problems(p, root) == []
+    if part == "scorer":
+        copy_ = os.path.join(root, "away_test.py")
+        with open(T.__file__, encoding="utf-8") as src, open(copy_, "w", encoding="utf-8") as dst:
+            dst.write(src.read() + "# edited after the anchor\n")
+        monkeypatch.setattr(T, "__file__", copy_)
+    elif part == "detector":
+        monkeypatch.setattr(H, "observer_fingerprint", lambda: "0" * 64)
+    elif part == "view":
+        p["candidate"]["viewSha256"] = "0" * 64
+    else:
+        with open(os.path.join(root, "used.json"), "a") as fh:
+            fh.write(" ")
+        with pytest.raises(SystemExit, match="used.json differs"):
+            T.used_lakes(root, p)
+    found = T.problems(p, root)
+    assert len(found) == 1 and reason in found[0]
+    issue.post(led.post_anchor_text())
+    with pytest.raises(T.NotReady, match=reason):
+        T.select(p, root, led)
+    with pytest.raises(T.NotReady, match=reason):
+        T.score(p, root, ready[-1], led)
+
+
 def test_no_step_runs_without_answers_the_anchor_or_the_selected_list(ready, monkeypatch):
     p, root, led, issue, _, out = ready
-    monkeypatch.setattr(T, "problems", lambda q, r, real=T.problems: [x for x in real(q, r) if "changed since" not in x])
     from protocol_run_ledger import LedgerRefusal
     with pytest.raises(LedgerRefusal, match="anchor"):
         T.select(p, root, led)

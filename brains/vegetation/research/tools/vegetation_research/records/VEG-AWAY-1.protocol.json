@@ -15,6 +15,7 @@
   "observerFingerprint": "b9d45e1c11e0848063c2f9b07ab8e89b7cea1752e84d8c1135d1b24d6cfc3efc",
   "viewSha256": "dc078e281f9e4385a19718b19171637e4f685b6252d143030b25071475e3354a"
  },
+ "scorerSha256": "04255dad04c9d8ec834de953ba6a2fb1555007b448a405988b8ed33f0524513e",
  "truth": {
   "id": "mn-dnr-flem-unopened-2017-2025",
   "path": "sources/mn-dnr-floating-emergent/biota_floating_leaf_emergent_pub.gpkg",
@@ -46,6 +47,7 @@
   "minFloatingAcres": 20,
   "lowPlantShareBelow": 0.01,
   "otherSurveyWithinYears": 3,
+  "lakeNumberDigits": 6,
   "excludedNames": ["gull", "minnetonka", "winnibigoshish", "mille lacs"]
  },
  "looks": {
@@ -81,6 +83,7 @@
   "Spots touching the shore are never scored and stay unknown. In A10 only 36 % of floating-plant cells could be scored, and whole-lake recall was 0.31.",
   "The test covers Minnesota lakes of at least 125 acres that have at least 20 mapped acres of floating plants, plus a few low-plant lakes. It says nothing about rivers, reservoirs, other states, or lakes where the plants are mostly standing or under water.",
   "\"Right\" is measured against spots where the survey maps almost nothing. Marks on partly covered spots, and on mostly standing plants when floating plants are tested, are set aside from the marks and shown beside the verdict.",
+  "Two rules differ from A10, whatever the answers: a low F1 bound on a sample below the minimums makes the test INCONCLUSIVE instead of FAIL, and the smaller version shows nothing on a lake with fewer than 3 plant cells, which hides any false marks there (the plants there count as missed).",
   "UNKNOWN never means that a lake has no plants.",
   "Questions 1 and 2 were put to the owner after the A10 results were known."
  ]

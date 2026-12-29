@@ -221,7 +221,7 @@ Every PASS is on connected units of one system, not on independent lakes.
 * The truth id is added to `CONSUMED_TRUTH`. Any later rule needs fresh truth.
 
 ### A11 — 2026-12-29 (before any lake below was opened) — VEG-AWAY-1: single-use test of the smaller version, waiting for two owner answers
-**Status: written, not anchored, not run.** The numbers that decide the result are in `records/VEG-AWAY-1.protocol.json`; `away_test.py` applies them. Hash of every rule except the owner's answers: `a53a30d3518e734f355693e1c075390ee25535e9fef4d0ff5b68e1b508babb25`. A test fails if the rules and this hash part.
+**Status: written, revised once after an independent review (PR 412), not anchored, not run.** The numbers that decide the result are in `records/VEG-AWAY-1.protocol.json`; `away_test.py` applies them. Hash of every rule except the owner's answers: `3a54c2b3ffac9214984470e2d21b4e030af7d73c85cfda10a68917d4e9d63e03`. A test fails if the rules and this hash part. The rules also pin the hash of `away_test.py` itself, so an edit to the scorer after anchoring is refused.
 
 **Why:** A10 failed gate (a) on single lakes. The owner chose a smaller version: plants away from shore, everything else unknown. He has two open questions (Sector_Ops #51, comment 8159778482). Neither is assumed here. **Disclosed:** both questions, this plan and its sample minimums were written after the A10 results were known.
 
@@ -234,12 +234,19 @@ Every PASS is on connected units of one system, not on independent lakes.
 | Q1. "Plants found" 70 % mark over all lakes together? | All lakes together **and** each judged lake reach 70 % | Only all lakes together reach 70 %. Each lake's figure is still shown |
 | Q2. Say "water plants"? | [plants] = floating. A plant spot is a cell at least half covered by floating stands (as A10). Mostly standing plants are set aside | [plants] = water plants. A plant spot is a cell at least half covered by floating or standing plants together. **Standing plants then count in what must be found, not only in what is right** |
 
-**Every other mark is unchanged, under all four combinations:** precision ≥ 0.80 over all lakes and on **each** judged lake (≥ 30 scorable plant spots); open-water false share ≤ 2 %; lower bound of F1 ≥ 0.65 (2,000 resamples over lakes, seed 20261229). A judged lake with nothing marked misses its precision mark.
+**The other marks keep their values under all four combinations, with two exceptions in how they are applied:**
+
+1. *Low F1 bound on a small sample.* If the sample is below the minimums, a bound under 0.65 now gives INCONCLUSIVE. In A10 it would have been a FAIL.
+2. *Lakes with fewer than 3 plant cells.* The smaller version shows nothing there, so any false marks on such a lake are hidden and do not count against it. Its plants count as missed. On the 68 used lakes this hides 2 cells.
+
+The values: precision ≥ 0.80 over all lakes and on **each** judged lake (≥ 30 scorable plant spots); open-water false share ≤ 2 %; lower bound of F1 ≥ 0.65 (2,000 resamples over lakes, seed 20261229). A judged lake with nothing marked misses its precision mark.
 
 * **Candidate:** observer v0.3 unchanged, persistence mode, shown through the plants-or-unknown view of PR 408. The view hides a lake with fewer than 3 plant cells; a hidden cell counts as missed. The code hashes are pinned.
 * **Truth:** the Minnesota DNR stands of A9 and A10 (credit: MNDNR; internal testing only, not redistributed), new truth id `mn-dnr-flem-unopened-2017-2025`.
-* **Lakes (one list, whatever the answers):** latest survey per lake with scope "Whole lake, all present communities", method "EWR/Fisheries protocol", 2017–2025, median stand date 15 Jun – 30 Sep, lake ≥ 125 acres. Never on an A9 or A10 list, no other survey within 3 years, not one of the four lakes excluded by name in A9. From these, **all** lakes with ≥ 20 floating acres and **all** lakes whose mapped plants cover < 1 % of the lake. By survey summary this is **37 + 4 lakes** (counted, not listed). The only change from A10 is 2017, which adds 15 of the 37.
-* **Outline, looks, cells:** as A9. Lakes whose outline does not fit are dropped and reported, never replaced. Interior 50 m cells. No plants = < 5 % in any stand. The rest is set aside and reported.
+* **Lakes (one list, whatever the answers):** latest survey per lake with scope "Whole lake, all present communities", method "EWR/Fisheries protocol", 2017–2025, median stand date 15 Jun – 30 Sep, lake ≥ 125 acres. Never on an A9 or A10 list, not a sister basin of a lake on those lists (below), no other survey within 3 years, not one of the four lakes excluded by name in A9. From these, **all** lakes with ≥ 20 floating acres and **all** lakes whose mapped plants cover < 1 % of the lake. By survey summary this is **35 + 4 lakes** (counted, not listed). The changes from A10 are 2017, which adds 15 of the 35, and the sister-basin rule.
+* **Sister basins (rule added after the review, before any data):** the DNR gives the basins of one lake the same first six digits. A lake that shares those six digits with an A9 or A10 lake is not fresh and is left out, whatever its group. Two lakes that had been on the list are such basins of one used lake; both are out. The rule was chosen without opening anything about them. No two of the remaining lakes are basins of the same lake.
+* **Looks, enforced by the scorer:** within 21 days of the survey, at least 50 % of the lake clear, at most 5 images a lake, at most 6 GB in all by the fetch script's own byte records. Anything outside this (a sixth image, for example) refuses the run before the survey is opened; it is not quietly skipped.
+* **Outline, cells:** as A9. Lakes whose outline does not fit are dropped and reported, never replaced. Interior 50 m cells. No plants = < 5 % in any stand. The rest is set aside and reported.
 * **Before the survey is opened:** at least 25 lakes must have a usable look. If not, the test does not start and the lakes stay fresh.
 * **Verdict:**
   * **FAIL** if any mark is missed, whatever the sample size.
@@ -251,18 +258,20 @@ Every PASS is on connected units of one system, not on independent lakes.
 * **Unscorable shoreline, shown with any result:** share of plant spots found over the **whole** lake, share that could not be scored, and how much of that touches the shore; false marks by distance from shore, and the shore-matched false share that A10 left out.
 * **What a PASS would mean:** support for this claim on such lakes only. It is not `PARTIAL`: gates (c) and (d) stay untested, and with Q1 = yes a per-lake miss is still a miss of the existing gate (a), which is reported beside the verdict. The validation state is the owner's decision.
 
-**Chance of passing — DEVELOPMENT ONLY, from 68 already-used lakes. Not a gate; it changed no mark.** The rules above were written before it was computed. Each draw takes 34 plant lakes and 4 low-plant lakes with replacement and applies the real verdict (2,000 draws). In brackets: 24 + 3 lakes, in case many 2017 lakes have no usable image.
+**Chance of passing — DEVELOPMENT ONLY, from 68 already-used lakes. Not a gate.** Each draw takes 32 plant lakes and 4 low-plant lakes with replacement and applies the real verdict (2,000 draws). In brackets: 22 + 3 lakes, the smallest number the test may start with, in case many 2017 lakes have no usable image.
+
+**Which came first, the rules or the estimate? The record cannot prove it.** The first estimates were saved at 00:52 on 2026-12-29, the protocol file was last saved at 00:55, and both reached the repository in one commit at 01:00. The author's own session log shows the marks drafted at 00:50 and only a disclosure sentence added to the protocol file at 00:55, but nobody independent timed that log. What can be checked: the precision, found, open-water, F1 and 30-spot values equal the existing section 5 gates (a test compares them). The sample minimums, the F1 exception and Q1/Q2 are new and were written after A10 was known. The sister-basin rule, the enforced look limits and the scorer pin were added after the estimates, following the review; none of them is a mark.
 
 | Q1 | Q2 | PASS | FAIL | INCONCLUSIVE | Used lakes, all taken as one test |
 |---|---|---|---|---|---|
-| no | no (**default**) | **1 %** (1 %) | 97 % (92 %) | 2 % (8 %) | FAIL: 10 of 15 judged lakes meet both marks |
-| **yes** | no | **17 %** (9 %) | 75 % (64 %) | 8 % (27 %) | FAIL: 13 of 15 meet the precision mark |
+| no | no (**default**) | **1 %** (1 %) | 96 % (90 %) | 3 % (9 %) | FAIL: 10 of 15 judged lakes meet both marks |
+| **yes** | no | **16 %** (6 %) | 73 % (63 %) | 11 % (31 %) | FAIL: 13 of 15 meet the precision mark |
 | no | **yes** | **0 %** (0 %) | 100 % (100 %) | 0 % (0 %) | FAIL: 12 of 26 judged lakes meet both marks |
-| **yes** | **yes** | **2 %** (4 %) | 98 % (95 %) | 0 % (1 %) | FAIL: 22 of 26 meet the precision mark; found 67 % overall, under 70 % |
+| **yes** | **yes** | **2 %** (5 %) | 98 % (94 %) | 0 % (1 %) | FAIL: 22 of 26 meet the precision mark; found 67 % overall, under 70 % |
 
-* **"Water plants" makes the test harder, not easier.** Only 32 % of the standing-plant spots are marked, so counting them drops the found share from 83 % to 67 %. This goes against the "yes" suggested for Q2 on #51, which looked at what is right and not at what is found.
-* **With Q1 = yes the precision mark on each lake is what usually fails.** Two of the 15 judged lakes (Ann, Chisago) miss it, and about 10 judged lakes are expected.
-* **These chances are rough.** They rest on 15 (or 26) judged lakes, in the same state and from the same survey, and assume the fresh lakes behave the same way. Allowing for that small number, the Q1 = yes, Q2 = no chance could be from under 5 % to over 50 %.
+* **"Water plants" looks harder to pass, not easier, but one lake weighs heavily.** Only 32 % of the standing-plant spots are marked (reviewer's range: 20 to 52 %), so counting them drops the found share from 83 % to 66.6 %. The used lake Movil holds 137 of the 740 standing-plant spots, with 6 marked. **Without Movil the water-plants found share is 70.4 %, just over the 70 % mark.** The "yes" suggested for Q2 on #51 looked at what is right and not at what is found.
+* **With Q1 = yes the precision mark on each lake is what usually fails.** Two of the 15 judged lakes (Ann, Chisago) miss it, and about 9 judged lakes are expected.
+* **These chances are rough.** They rest on 15 (or 26) judged lakes, in the same state and from the same survey, and assume the fresh lakes behave the same way. For the Q1 = yes, Q2 = no chance the independent reviewer's range is 1 to 67 % (computed when the list had two more lakes and the estimate was 17 %).
 * On these lakes 29 % of floating-plant spots are found over the whole lake (21 % for water plants), because about two thirds touch the shore.
 
 **Scorer check:** `away_test.py reproduce-a10` returns every recorded A10 figure exactly (pooled, all 42 lakes, the F1 bound, the gates and the whole-lake recall), and the selection and outline code returns the A10 lake list and all 42 masks unchanged.
