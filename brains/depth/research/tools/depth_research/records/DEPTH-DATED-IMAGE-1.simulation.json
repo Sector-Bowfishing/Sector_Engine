@@ -5,80 +5,80 @@
  "table": {
   "right: every rating exact": {
    "small": {
-    "PASS_ALL": 0.976,
-    "PASS_SHARE_ONLY": 0.024,
+    "PASS_ALL": 0.984,
+    "PASS_SHARE_ONLY": 0.016,
     "FAIL": 0.0,
     "INCONCLUSIVE": 0.0,
-    "medianPairs": 39.0,
-    "medianFt": 0.38
+    "medianPairs": 37.0,
+    "medianFt": 0.36
    },
    "expected": {
     "PASS_ALL": 0.0,
-    "PASS_SHARE_ONLY": 0.99,
+    "PASS_SHARE_ONLY": 0.996,
     "FAIL": 0.0,
-    "INCONCLUSIVE": 0.01,
-    "medianPairs": 37.0,
-    "medianFt": 0.8
+    "INCONCLUSIVE": 0.004,
+    "medianPairs": 34.0,
+    "medianFt": 0.79
    },
    "large": {
     "PASS_ALL": 0.0,
-    "PASS_SHARE_ONLY": 0.286,
-    "FAIL": 0.238,
-    "INCONCLUSIVE": 0.476,
-    "medianPairs": 29.0,
-    "medianFt": 1.35
+    "PASS_SHARE_ONLY": 0.238,
+    "FAIL": 0.216,
+    "INCONCLUSIVE": 0.546,
+    "medianPairs": 27.0,
+    "medianFt": 1.33
    }
   },
   "right: ratings off by a typical 25% per lake": {
    "small": {
     "PASS_ALL": 0.0,
-    "PASS_SHARE_ONLY": 0.74,
-    "FAIL": 0.198,
-    "INCONCLUSIVE": 0.062,
-    "medianPairs": 39.0,
-    "medianFt": 1.23
+    "PASS_SHARE_ONLY": 0.664,
+    "FAIL": 0.22,
+    "INCONCLUSIVE": 0.116,
+    "medianPairs": 37.0,
+    "medianFt": 1.19
    },
    "expected": {
     "PASS_ALL": 0.0,
-    "PASS_SHARE_ONLY": 0.634,
-    "FAIL": 0.174,
-    "INCONCLUSIVE": 0.192,
-    "medianPairs": 37.0,
-    "medianFt": 1.26
+    "PASS_SHARE_ONLY": 0.544,
+    "FAIL": 0.208,
+    "INCONCLUSIVE": 0.248,
+    "medianPairs": 34.0,
+    "medianFt": 1.23
    },
    "large": {
     "PASS_ALL": 0.0,
-    "PASS_SHARE_ONLY": 0.176,
-    "FAIL": 0.454,
-    "INCONCLUSIVE": 0.37,
-    "medianPairs": 29.0,
-    "medianFt": 1.55
+    "PASS_SHARE_ONLY": 0.114,
+    "FAIL": 0.542,
+    "INCONCLUSIVE": 0.344,
+    "medianPairs": 27.0,
+    "medianFt": 1.52
    }
   },
   "wrong: ratings belong to other lakes": {
    "small": {
     "PASS_ALL": 0.0,
     "PASS_SHARE_ONLY": 0.0,
-    "FAIL": 0.99,
-    "INCONCLUSIVE": 0.01,
-    "medianPairs": 39.0,
-    "medianFt": 2.45
+    "FAIL": 0.996,
+    "INCONCLUSIVE": 0.004,
+    "medianPairs": 36.0,
+    "medianFt": 2.5
    },
    "expected": {
     "PASS_ALL": 0.0,
     "PASS_SHARE_ONLY": 0.0,
-    "FAIL": 0.982,
-    "INCONCLUSIVE": 0.018,
-    "medianPairs": 37.0,
-    "medianFt": 2.2
+    "FAIL": 0.99,
+    "INCONCLUSIVE": 0.01,
+    "medianPairs": 34.0,
+    "medianFt": 2.34
    },
    "large": {
     "PASS_ALL": 0.0,
     "PASS_SHARE_ONLY": 0.0,
-    "FAIL": 0.976,
-    "INCONCLUSIVE": 0.024,
-    "medianPairs": 29.0,
-    "medianFt": 2.09
+    "FAIL": 0.99,
+    "INCONCLUSIVE": 0.01,
+    "medianPairs": 27.0,
+    "medianFt": 2.19
    }
   },
   "wrong: every lake has 0.4x the rated dry share": {
@@ -87,50 +87,50 @@
     "PASS_SHARE_ONLY": 0.0,
     "FAIL": 1.0,
     "INCONCLUSIVE": 0.0,
-    "medianPairs": 39.0,
-    "medianFt": 2.43
+    "medianPairs": 36.0,
+    "medianFt": 2.42
    },
    "expected": {
     "PASS_ALL": 0.0,
     "PASS_SHARE_ONLY": 0.0,
     "FAIL": 1.0,
     "INCONCLUSIVE": 0.0,
-    "medianPairs": 37.0,
-    "medianFt": 2.57
+    "medianPairs": 34.0,
+    "medianFt": 2.54
    },
    "large": {
     "PASS_ALL": 0.0,
     "PASS_SHARE_ONLY": 0.0,
-    "FAIL": 1.0,
-    "INCONCLUSIVE": 0.0,
-    "medianPairs": 29.0,
-    "medianFt": 2.69
+    "FAIL": 0.99,
+    "INCONCLUSIVE": 0.01,
+    "medianPairs": 27.0,
+    "medianFt": 2.67
    }
   },
   "wrong: 0.4x at 3 lakes in 7, as in the first test": {
    "small": {
     "PASS_ALL": 0.0,
-    "PASS_SHARE_ONLY": 0.368,
-    "FAIL": 0.548,
-    "INCONCLUSIVE": 0.084,
-    "medianPairs": 39.0,
+    "PASS_SHARE_ONLY": 0.322,
+    "FAIL": 0.56,
+    "INCONCLUSIVE": 0.118,
+    "medianPairs": 37.0,
     "medianFt": 1.26
    },
    "expected": {
     "PASS_ALL": 0.0,
-    "PASS_SHARE_ONLY": 0.104,
-    "FAIL": 0.73,
-    "INCONCLUSIVE": 0.166,
-    "medianPairs": 37.0,
-    "medianFt": 1.56
+    "PASS_SHARE_ONLY": 0.124,
+    "FAIL": 0.728,
+    "INCONCLUSIVE": 0.148,
+    "medianPairs": 34.0,
+    "medianFt": 1.52
    },
    "large": {
     "PASS_ALL": 0.0,
-    "PASS_SHARE_ONLY": 0.012,
-    "FAIL": 0.89,
-    "INCONCLUSIVE": 0.098,
-    "medianPairs": 29.0,
-    "medianFt": 1.92
+    "PASS_SHARE_ONLY": 0.004,
+    "FAIL": 0.878,
+    "INCONCLUSIVE": 0.118,
+    "medianPairs": 27.0,
+    "medianFt": 1.9
    }
   },
   "wrong: every lake has half the rated dry share": {
@@ -139,7 +139,7 @@
     "PASS_SHARE_ONLY": 0.0,
     "FAIL": 1.0,
     "INCONCLUSIVE": 0.0,
-    "medianPairs": 39.0,
+    "medianPairs": 37.0,
     "medianFt": 2.1
    },
    "expected": {
@@ -147,16 +147,16 @@
     "PASS_SHARE_ONLY": 0.0,
     "FAIL": 1.0,
     "INCONCLUSIVE": 0.0,
-    "medianPairs": 37.0,
-    "medianFt": 2.28
+    "medianPairs": 34.0,
+    "medianFt": 2.27
    },
    "large": {
     "PASS_ALL": 0.0,
     "PASS_SHARE_ONLY": 0.0,
-    "FAIL": 1.0,
-    "INCONCLUSIVE": 0.0,
-    "medianPairs": 29.0,
-    "medianFt": 2.47
+    "FAIL": 0.998,
+    "INCONCLUSIVE": 0.002,
+    "medianPairs": 27.0,
+    "medianFt": 2.44
    }
   },
   "wrong: every lake has twice the rated dry share": {
@@ -165,50 +165,50 @@
     "PASS_SHARE_ONLY": 0.0,
     "FAIL": 1.0,
     "INCONCLUSIVE": 0.0,
-    "medianPairs": 39.0,
-    "medianFt": 3.89
+    "medianPairs": 37.0,
+    "medianFt": 3.95
    },
    "expected": {
     "PASS_ALL": 0.0,
-    "PASS_SHARE_ONLY": 0.004,
-    "FAIL": 0.942,
-    "INCONCLUSIVE": 0.054,
-    "medianPairs": 37.0,
-    "medianFt": 2.93
+    "PASS_SHARE_ONLY": 0.002,
+    "FAIL": 0.94,
+    "INCONCLUSIVE": 0.058,
+    "medianPairs": 34.0,
+    "medianFt": 2.96
    },
    "large": {
     "PASS_ALL": 0.0,
-    "PASS_SHARE_ONLY": 0.262,
-    "FAIL": 0.492,
-    "INCONCLUSIVE": 0.246,
-    "medianPairs": 29.0,
-    "medianFt": 1.85
+    "PASS_SHARE_ONLY": 0.242,
+    "FAIL": 0.488,
+    "INCONCLUSIVE": 0.27,
+    "medianPairs": 27.0,
+    "medianFt": 1.91
    }
   },
   "wrong: every lake has 0.75x the rated dry share": {
    "small": {
     "PASS_ALL": 0.0,
-    "PASS_SHARE_ONLY": 0.964,
+    "PASS_SHARE_ONLY": 0.416,
     "FAIL": 0.0,
-    "INCONCLUSIVE": 0.036,
-    "medianPairs": 39.0,
-    "medianFt": 1.24
+    "INCONCLUSIVE": 0.584,
+    "medianPairs": 36.0,
+    "medianFt": 1.23
    },
    "expected": {
     "PASS_ALL": 0.0,
-    "PASS_SHARE_ONLY": 0.224,
-    "FAIL": 0.112,
-    "INCONCLUSIVE": 0.664,
-    "medianPairs": 37.0,
-    "medianFt": 1.54
+    "PASS_SHARE_ONLY": 0.022,
+    "FAIL": 0.14,
+    "INCONCLUSIVE": 0.838,
+    "medianPairs": 34.0,
+    "medianFt": 1.53
    },
    "large": {
     "PASS_ALL": 0.0,
     "PASS_SHARE_ONLY": 0.0,
-    "FAIL": 0.834,
-    "INCONCLUSIVE": 0.166,
-    "medianPairs": 29.0,
-    "medianFt": 1.91
+    "FAIL": 0.844,
+    "INCONCLUSIVE": 0.156,
+    "medianPairs": 27.0,
+    "medianFt": 1.89
    }
   }
  }

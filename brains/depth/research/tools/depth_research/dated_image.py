@@ -17,8 +17,11 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fcntl
 import functools
 import gzip
+import http.client
+import io
 import json
 import math
 import os
@@ -105,7 +108,8 @@ def select(p: dict, root: str, curves: dict) -> dict:
     rule, first = p["selection"], SS.protocol()["lakes"]
     with open(CANDIDATES, encoding="utf-8") as fh:
         published = {c["lakeId"] for c in json.load(fh)["candidates"] if (c.get("referenceZones") or {}).get("kind") == "stage-area-rating"}
-    names = [k for k in sorted(curves) if k in published and k not in first and curves[k]["office"] not in rule["excludeOffices"]]
+    past = set(first) | set(rule["earlierSatelliteComparison"]["lakes"])
+    names = [k for k in sorted(curves) if k in published and k not in past and curves[k]["office"] not in rule["excludeOffices"]]
     geo = polygons(os.path.join(root, p["shared"]["polygons"]["path"]), names)
     out = {}
     for k in names:
@@ -336,7 +340,7 @@ def host(url: str) -> str:
 
 def require_approval(p: dict, comment_id: str, api=None) -> None:
     """The download needs a comment on Sector_Ops #51 headed `## Owner approval (Michael` that names this protocol and both hosts, and both hosts in the registry.
-    Whoever runs this must still read the comment: the check finds the names, not the meaning."""
+    It finds names, not meaning: a person must first read the comment and confirm that it really approves."""
     api = api or (lambda path: subprocess.run(["gh", "api", path], capture_output=True, text=True, check=True).stdout)
     c = json.loads(api(f"repos/Sector-Bowfishing/Sector_Ops/issues/comments/{int(comment_id)}"))
     if not (c["issue_url"].endswith("/51") and c["body"].lstrip().startswith("## Owner approval (Michael")
@@ -349,21 +353,86 @@ def require_approval(p: dict, comment_id: str, api=None) -> None:
         raise SystemExit(f"not in tools/research/sources.json: {missing}. Register them first; nothing is downloaded")
 
 
-class Web:
-    """The registered hosts only; robots.txt first (RFC 9309, the lake census rules); one request a second per host; no redirects."""
+class SceneMismatch(Exception):
+    """The scene itself does not fit the lake's grid: it will never be usable, so it is refused for good."""
 
-    def __init__(self, p: dict):
+
+class Meter:
+    """Bytes received so far. The count is kept beside the ledger, so a restart, the second set or another --images folder goes on from it.
+    A request is counted in full before it is sent and corrected afterwards: a crash can only make the count too high."""
+
+    def __init__(self, path: str, ceiling: int):
+        self.path, self.ceiling, self.used = path, ceiling, 0
+        self.lock = open(path + ".lock", "w")
+        try:
+            fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise SystemExit("another download for this protocol is running") from None
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as fh:
+                self.used = int(json.load(fh)["bytes"])
+
+    def take(self, n: int) -> None:
+        if self.used + n > self.ceiling:
+            raise SystemExit(f"download ceiling: {self.used / 1e9:.2f} GB used, {self.ceiling / 1e9:g} GB approved. Stop; more needs a new yes from Michael")
+        self.add(n)
+
+    def add(self, n: int) -> None:
+        self.used += n
+        save_json(self.path, {"bytes": self.used, "ceiling": self.ceiling})
+
+
+def save_json(path: str, value) -> None:
+    with open(path + ".tmp", "w", encoding="utf-8") as fh:
+        json.dump(value, fh, indent=1)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(path + ".tmp", path)
+
+
+class Web:
+    """The registered hosts only; robots.txt first (RFC 9309, the lake census rules); one request a second per host; every byte metered.
+    All traffic, image pieces included, goes through `_send`, which never follows a redirect: it stops the run."""
+
+    def __init__(self, p: dict, meter):
         sys.path[:0] = [os.path.join(REPO, "tools", "research")]
         from lake_gauge_census import RobotsRules, _NoRedirect
-        self.p, self.rules, self.last, self.token = p["source"], {}, {}, (0.0, "")
+        self.p, self.meter, self.rules, self.last, self.token = p["source"], meter, {}, {}, (0.0, "")
         self._parse, self.open = RobotsRules, urllib.request.build_opener(_NoRedirect).open
 
-    def _send(self, url: str, body=None) -> bytes:
-        time.sleep(max(0.0, self.last.get(host(url), 0) + 1 - time.monotonic()))
-        self.last[host(url)] = time.monotonic()
-        h = {"User-Agent": self.p["userAgent"], **({"Content-Type": "application/json"} if body else {})}
-        with self.open(urllib.request.Request(url, data=json.dumps(body).encode() if body else None, headers=h), timeout=60) as r:
-            return r.read()
+    def _send(self, url: str, body=None, span=None, robots: bool = False):
+        """The reply's bytes, or for span=(start, length) the piece and the whole file's size. SystemExit = stop now, nothing is held against a scene;
+        OSError = a fault that may be the scene's."""
+        h = host(url)
+        most = span[1] if span else self.p["replyLimitBytes"]
+        head = {"User-Agent": self.p["userAgent"], **({"Content-Type": "application/json"} if body else {}),
+                **({"Range": f"bytes={span[0]}-{span[0] + span[1] - 1}"} if span else {})}
+        self.meter.take(most)
+        got = b""
+        time.sleep(max(0.0, self.last.get(h, 0) + 1 - time.monotonic()))
+        self.last[h] = time.monotonic()
+        try:
+            with self.open(urllib.request.Request(url, data=json.dumps(body).encode() if body else None, headers=head), timeout=60) as r:
+                if span and r.status != 206:
+                    raise SystemExit(f"{h} does not serve parts of a file: stop")
+                got = r.read(most + 1)
+                size = int(r.headers["Content-Range"].rsplit("/", 1)[1]) if span else len(got)
+        except urllib.error.HTTPError as e:
+            e.close()
+            if 300 <= e.code < 400:
+                raise SystemExit(f"{h} answered with a redirect: it is not followed. Stop") from None
+            if e.code in (401, 403, 429) and not robots:
+                raise SystemExit(f"{h} refused ({e.code}): stop. No other host is tried") from None
+            raise
+        except (http.client.HTTPException, KeyError, TypeError, ValueError, AttributeError) as e:
+            raise OSError(f"broken reply from {h} ({type(e).__name__})") from None
+        finally:
+            self.meter.add(len(got) - most)
+        if len(got) > most:
+            raise SystemExit(f"{h} sent more than was asked for: stop")
+        if span and len(got) != min(span[1], size - span[0]):
+            raise OSError(f"short reply from {h}")
+        return (got, size) if span else got
 
     def check(self, url: str) -> None:
         h = host(url)
@@ -371,7 +440,7 @@ class Web:
             raise SystemExit(f"{h} is not a registered host")
         if h not in self.rules:
             try:
-                self.rules[h] = self._parse(self._send(f"https://{h}/robots.txt").decode("utf-8", "replace"), self.p["userAgent"])
+                self.rules[h] = self._parse(self._send(f"https://{h}/robots.txt", robots=True).decode("utf-8", "replace"), self.p["userAgent"])
             except urllib.error.HTTPError as e:
                 self.rules[h] = self._parse("" if 400 <= e.code < 500 and e.code not in (401, 403, 429) else "User-agent: *\nDisallow: /", self.p["userAgent"])
             except OSError:
@@ -379,10 +448,17 @@ class Web:
         if not self.rules[h].allows(url):
             raise SystemExit(f"robots.txt of {h} does not allow this path (or did not answer): stop, NOT_RUN. No other host is tried")
 
+    def _json(self, url: str, key: str, body=None):
+        """A search or token reply. A failure here is never the fault of the scene being read, so it stops the run and counts against nothing."""
+        self.check(url)
+        try:
+            return json.loads(self._send(url, body))[key]
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            raise SystemExit(f"{host(url)} gave no usable {key} reply ({type(e).__name__}); nothing was skipped. Run the same command again later") from None
+
     def search(self, box, start: str, end: str) -> list:
-        self.check(self.p["search"])
-        got = json.loads(self._send(self.p["search"], {"collections": [self.p["collection"]], "bbox": box, "limit": self.p["pageLimit"],
-                                                       "fields": {"include": self.p["fields"]}, "datetime": f"{start}T00:00:00Z/{end}T23:59:59Z"}))["features"]
+        got = self._json(self.p["search"], "features", {"collections": [self.p["collection"]], "bbox": box, "limit": self.p["pageLimit"],
+                                                       "fields": {"include": self.p["fields"]}, "datetime": f"{start}T00:00:00Z/{end}T23:59:59Z"})
         if len(got) >= self.p["pageLimit"]:
             raise SystemExit("a search page is full: the scene list may be incomplete")
         return got
@@ -390,21 +466,83 @@ class Web:
     def signed(self, href: str) -> str:
         self.check(href)
         if time.monotonic() - self.token[0] > 1500 or not self.token[1]:
-            self.check(self.p["token"])
-            self.token = (time.monotonic(), json.loads(self._send(self.p["token"]))["token"])
+            self.token = (time.monotonic(), str(self._json(self.p["token"], "token")))
         return f"{href}?{self.token[1]}"
 
-    def read(self, item: dict, band: str, frame: dict):
-        """One band of one scene, cut to the lake's frame (zeros outside the scene)."""
+    def read(self, href: str, band: str, frame: dict):
+        """One band of one scene, cut to the lake's frame (zeros outside the scene). GDAL gets the bytes from Pieces and opens no connection."""
+        remote = Pieces(self, self.signed(href))
         import rasterio
+        from rasterio.errors import RasterioError
         from rasterio.windows import Window
-        env = {"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR", "CPL_VSIL_CURL_ALLOWED_EXTENSIONS": ".TIF,.tif", "GDAL_HTTP_USERAGENT": self.p["userAgent"],
-               "GDAL_HTTP_MAX_RETRY": "3", "GDAL_HTTP_RETRY_DELAY": "5"}
-        with rasterio.Env(**env), rasterio.open(self.signed(item["assets"][band]["href"])) as src:
-            col, row = (frame["west"] - src.transform.c) / 30, (src.transform.f - frame["north"]) / 30
-            if src.crs.to_epsg() != frame["epsg"] or src.res != (30.0, 30.0) or abs(col - round(col)) + abs(row - round(row)) > 1e-6:
-                raise ValueError("scene grid does not line up with the lake frame")
-            return src.read(1, window=Window(round(col), round(row), frame["cols"], frame["rows"]), boundless=True, fill_value=1 if band == "qa_pixel" else 0)
+        try:                                                                    # `opener` reads pieces; handing over a file object would load all of it first
+            with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"), rasterio.open("scene.tif", opener=remote.opener) as src:
+                col, row = (frame["west"] - src.transform.c) / 30, (src.transform.f - frame["north"]) / 30
+                if src.crs is None or src.crs.to_epsg() != frame["epsg"] or src.res != (30.0, 30.0) or abs(col - round(col)) + abs(row - round(row)) > 1e-6:
+                    raise SceneMismatch("scene grid does not line up with the lake frame")
+                out = src.read(1, window=Window(round(col), round(row), frame["cols"], frame["rows"]), boundless=True, fill_value=1 if band == "qa_pixel" else 0)
+        except RasterioError as e:
+            raise remote.fault or OSError(type(e).__name__) from None
+        if remote.fault:                                                        # GDAL can hide a failed read: never return what it filled in
+            raise remote.fault
+        return out
+
+
+class Pieces:
+    """A remote file read in 64 KB steps through Web, each step at most once. A failure is kept in `fault`, because GDAL would swallow it."""
+    STEP = 1 << 16
+
+    def __init__(self, web, url: str):
+        self.web, self.url, self.fault = web, url, None
+        first, self.size = web._send(url, span=(0, self.STEP))
+        self.have = {0: first}
+
+    def opener(self, path: str, mode: str = "rb"):
+        if path != "scene.tif" or "r" not in mode:                              # GDAL also looks for side files
+            raise FileNotFoundError(path)
+        return Cursor(self)
+
+    def get(self, start: int, end: int) -> bytes:
+        if self.fault or end <= start:
+            return b""
+        first, last = start // self.STEP, (end - 1) // self.STEP
+        try:
+            need = [i for i in range(first, last + 1) if i not in self.have]
+            while need:                                                         # one request per unbroken run of missing steps
+                run = next((k for k in range(1, len(need)) if need[k] != need[0] + k), len(need))
+                got, _ = self.web._send(self.url, span=(need[0] * self.STEP, run * self.STEP))
+                self.have.update({need[0] + k: got[k * self.STEP:(k + 1) * self.STEP] for k in range(run)})
+                need = need[run:]
+        except (Exception, SystemExit) as e:
+            self.fault = e
+            return b""
+        return b"".join(self.have[i] for i in range(first, last + 1))[start - first * self.STEP:end - first * self.STEP]
+
+
+class Cursor(io.RawIOBase):
+    """One open handle on a Pieces file."""
+
+    def __init__(self, file: Pieces):
+        super().__init__()
+        self.file, self.pos = file, 0
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return True
+
+    def tell(self) -> int:
+        return self.pos
+
+    def seek(self, to: int, how: int = 0) -> int:
+        self.pos = to + (0, self.pos, self.file.size)[how]
+        return self.pos
+
+    def read(self, n: int = -1) -> bytes:
+        got = self.file.get(self.pos, self.file.size if n is None or n < 0 else min(self.pos + n, self.file.size))
+        self.pos += len(got)
+        return got
 
 
 def epsg_of(item: dict) -> int:
@@ -459,99 +597,120 @@ def frame_of(geometry: dict, epsg: int, pad: int) -> tuple[dict, object]:
     return f, ~geometry_mask([g], (f["rows"], f["cols"]), from_origin(west, north, 30, 30))
 
 
-def failures(folder: str, add: str | None = None) -> dict:
-    """{scene id: separate runs in which it could not be read}, kept in the lake's folder."""
-    path, got = os.path.join(folder, "unreadable.json"), {}
-    if os.path.exists(path):
-        with open(path, encoding="utf-8") as fh:
-            got = json.load(fh)
-    if add:
-        got[add] = got.get(add, 0) + 1
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump(got, fh)
-    return got
+def save_npz(path: str, **arrays) -> str:
+    """Written whole or not at all; returns the sha256."""
+    import numpy as np
+    from protocol_run_ledger import sha256_file
+    with open(path + ".tmp", "wb") as fh:
+        np.savez_compressed(fh, **arrays)
+    os.replace(path + ".tmp", path)
+    return sha256_file(path)
+
+
+def now() -> str:
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def fetch_lake(name: str, geometry: dict, levels: dict, pool: float, lake: dict, pad: int, span, p: dict, web, folder: str) -> dict:
-    """Download the registered number of clear images per depth step. The cloud band is read first; the two water bands only for images that pass."""
-    import numpy as np
-    rule = p["images"]
-    shore = [q for poly in (geometry["coordinates"] if geometry["type"] == "MultiPolygon" else [geometry["coordinates"]]) for q in poly[0]]
-    box = [min(q[0] for q in shore), min(q[1] for q in shore), max(q[0] for q in shore), max(q[1] for q in shore)]
-    order, zone = ranked([i for a, b in quarters(*span) for i in web.search(box, a, b)], geometry, levels, pool, lake["edgesFt"], p)
+    """Download the registered number of clear images per depth step. The cloud band is read first; the two water bands only for images that pass.
+    progress.json keeps the scene list, every decision and every fault, so a restart goes on where it stopped and reads no scene twice."""
+    from protocol_run_ledger import sha256_file
+    rule, bands = p["images"], p["source"]["bands"]
     os.makedirs(folder, exist_ok=True)
-    out = {"lake": name, "images": [], "refused": [], "scenes": len(order), "frame": None}
-    if not order:
+    state = os.path.join(folder, "progress.json")
+    if os.path.exists(state):
+        with open(state, encoding="utf-8") as fh:
+            g = json.load(fh)
+    else:
+        shore = [q for poly in (geometry["coordinates"] if geometry["type"] == "MultiPolygon" else [geometry["coordinates"]]) for q in poly[0]]
+        box = [min(q[0] for q in shore), min(q[1] for q in shore), max(q[0] for q in shore), max(q[1] for q in shore)]
+        order, zone = ranked([i for a, b in quarters(*span) for i in web.search(box, a, b)], geometry, levels, pool, lake["edgesFt"], p)
+        g = {"listedAt": now(), "zone": zone, "faults": {}, "done": {},
+             "order": [[*c[:5], {b: c[5]["assets"].get(b, {}).get("href", "").split("?")[0] for b in bands}] for c in order]}
+        save_json(state, g)
+    out = {"lake": name, "images": [], "refused": [], "scenes": len(g["order"]), "listedAt": g["listedAt"], "frame": None, "sha256": {}}
+    if not g["order"]:
         return out
-    frame, outline = frame_of(geometry, zone, pad)
-    np.savez_compressed(os.path.join(folder, "outline.npz"), outline=outline)
-    out["frame"] = frame
+    frame, outline = frame_of(geometry, g["zone"], pad)
+    out["frame"], out["sha256"]["outline.npz"] = frame, save_npz(os.path.join(folder, "outline.npz"), outline=outline)
     for step in [0] + list(lake["edgesFt"]):
         quota = rule["quota"]["pool" if step == 0 else "step"]
         days, tries = set(), 0
-        for _, cloud, date, sid, level, item in (c for c in order if c[0] == step):
+        for _, cloud, date, sid, level, urls in (c for c in g["order"] if c[0] == step):
             if len(days) >= quota or tries >= quota * rule["triesPerImage"]:
                 break
             if date in days:
                 continue
             tries += 1
-            if failures(folder).get(sid, 0) >= rule["readFailuresBeforeSkip"]:
-                out["refused"].append([sid, step, "unreadable in three separate runs"])
+            path, got = os.path.join(folder, sid + ".npz"), g["done"].get(sid)
+            if got is None:
+                if g["faults"].get(sid, 0) >= rule["readFailuresBeforeSkip"]:
+                    got = {"refused": "unreadable in three separate runs"}
+                else:
+                    try:
+                        got = one_scene(web, urls, frame, outline, rule, path)
+                    except SceneMismatch as e:
+                        got = {"refused": str(e)}
+                    except OSError as e:                                        # a network fault must not quietly change which images are used
+                        g["faults"][sid] = g["faults"].get(sid, 0) + 1
+                        save_json(state, g)
+                        raise SystemExit(f"{name}: {sid} could not be read ({type(e).__name__}); nothing was skipped. Run the same command again later")
+                g["done"][sid] = got
+                save_json(state, g)
+            elif "sha256" in got and sha256_file(path) != got["sha256"]:
+                raise SystemExit(f"{name}: {sid} changed since download")
+            if "refused" in got:
+                out["refused"].append([sid, step, got["refused"]])
                 continue
-            try:
-                qa = web.read(item, "qa_pixel", frame)
-                share = float(clear(qa)[outline].mean())
-                if share < rule["minClearOutline"]:
-                    out["refused"].append([sid, step, round(share, 3)])
-                    continue
-                green, swir = web.read(item, "green", frame), web.read(item, "swir16", frame)
-            except ValueError as e:
-                out["refused"].append([sid, step, str(e)])
-                continue
-            except OSError as e:                                                # a network fault must not quietly change which images are used
-                failures(folder, sid)
-                raise SystemExit(f"{name}: {sid} could not be read ({type(e).__name__}); nothing was skipped. Run the same command again later")
-            path = os.path.join(folder, sid + ".npz")
-            np.savez_compressed(path, green=green.astype("uint16"), swir=swir.astype("uint16"), qa=qa.astype("uint16"))
             days.add(date)
-            out["images"].append({"id": sid, "date": date, "level": level, "step": step, "cloud": cloud})
+            out["sha256"][sid + ".npz"] = got["sha256"]
+            out["images"].append({"id": sid, "date": date, "level": level, "step": step, "cloud": cloud, "urls": urls, "retrievedAt": got["retrievedAt"]})
     return out
+
+
+def one_scene(web, urls: dict, frame: dict, outline, rule: dict, path: str) -> dict:
+    if not all(urls.values()):
+        raise SceneMismatch("a band is missing")
+    qa = web.read(urls["qa_pixel"], "qa_pixel", frame)
+    share = float(clear(qa)[outline].mean())
+    if share < rule["minClearOutline"]:
+        return {"refused": round(share, 3)}
+    green, swir = web.read(urls["green"], "green", frame), web.read(urls["swir16"], "swir16", frame)
+    return {"sha256": save_npz(path, green=green.astype("uint16"), swir=swir.astype("uint16"), qa=qa.astype("uint16")), "retrievedAt": now()}
 
 
 def slug(lake: str) -> str:
     return re.sub(r"[^A-Za-z0-9]+", "_", lake).strip("_")
 
 
+def cleared(led) -> dict:
+    """The development run, which must exist and have found no registered fault."""
+    seen = led.require("seen-lakes", KEY)
+    if seen["result"].get("countedRun") != "GO":
+        raise SystemExit("the development run recorded a fault: this protocol is withdrawn and a new id is needed")
+    return seen
+
+
 def fetch(which: str, images: str, comment_id: str) -> None:
-    from protocol_run_ledger import sha256_file
     p = protocol()
     require_approval(p, comment_id)
     led = open_ledger(images)
     led.require_external_anchor()
     if which == "counted":
-        led.require("seen-lakes", KEY)
-    files, curves, web, sets = verified_inputs(p, which), load_curves(), Web(p), p["sets"][which]
+        cleared(led)
+    files, curves, sets = verified_inputs(p, which), load_curves(), p["sets"][which]
+    web = Web(p, Meter(os.path.join(led.dir, p["protocolId"] + ".bytes.json"), int(p["source"]["ceilingGB"] * 1e9)))
     geo, top = polygons(files["polygons"], sets["lakes"]), os.path.join(images, which)
     if os.path.exists(os.path.join(top, "manifest.json")):
         raise SystemExit("this set is already complete; it is never fetched twice")
-    os.makedirs(top, exist_ok=True)
     done = {}
     for k, v in sets["lakes"].items():
-        note = os.path.join(top, slug(k), "lake.json")
-        if not os.path.exists(note):                                            # resumable: a finished lake is kept, an unfinished one starts over
-            got = fetch_lake(k, geo[k], read_levels(files["levels:" + k], *sets["window"]), curves[k]["poolFt"], v, max([sets["growPadPx"], *sets["variantPadsPx"]]),
-                             sets["window"], p, web, os.path.dirname(note))
-            os.makedirs(os.path.dirname(note), exist_ok=True)
-            with open(note + ".tmp", "w", encoding="utf-8") as fh:
-                json.dump(got, fh, indent=1)
-            os.replace(note + ".tmp", note)
-        with open(note, encoding="utf-8") as fh:
-            done[k] = json.load(fh)
-        base = os.path.dirname(note)
-        done[k]["sha256"] = {f: sha256_file(os.path.join(base, f)) for f in ["outline.npz"] * bool(done[k]["frame"]) + [i["id"] + ".npz" for i in done[k]["images"]]}
+        folder = os.path.join(top, slug(k))
+        done[k] = fetch_lake(k, geo[k], read_levels(files["levels:" + k], *sets["window"]), curves[k]["poolFt"], v, max([sets["growPadPx"], *sets["variantPadsPx"]]),
+                             sets["window"], p, web, folder)
         print(k, {s: sum(i["step"] == s for i in done[k]["images"]) for s in [0] + v["edgesFt"]}, flush=True)
-    with open(os.path.join(top, "manifest.json"), "x", encoding="utf-8") as fh:
-        json.dump({"protocol": p["protocolId"], "set": which, "approvalComment": int(comment_id), "lakes": done}, fh, indent=1)
+    save_json(os.path.join(top, "manifest.json"), {"protocol": p["protocolId"], "set": which, "approvalComment": int(comment_id), "collection": p["source"]["collection"],
+                                                   "licence": p["source"]["licence"], "search": p["source"]["search"], "completedAt": now(), "lakes": done})
 
 
 # ---- the two scored steps -----------------------------------------------------------------------------------------------------
@@ -611,6 +770,13 @@ def rated_km2(curve: dict) -> float:
     return SS._interp(curve["elevFt"], curve["areaAc"], curve["poolFt"]) * 0.00404686
 
 
+def faults(measures: dict, p: dict) -> list:
+    """The one fault the tool can see in the development run (protocol `conduct.fault`, 1). No rating or gap is looked at."""
+    need, limits = p["sets"]["seen"]["minMeasuredLakes"], ("primary", f"pad{p['sets']['counted']['growPadPx']}px")
+    n = {k: sum(v["measured"] for v in measures[k].values()) for k in limits}
+    return [f"{k}: {v} lakes measured, {need} needed" for k, v in n.items() if v < need]
+
+
 def compare(p: dict, which: str, measures: dict, curves: dict) -> dict:
     """Everything after the measurements are on record. This is the first place a rating is used."""
     m, crit = measures["primary"], p["marks"]
@@ -619,8 +785,10 @@ def compare(p: dict, which: str, measures: dict, curves: dict) -> dict:
     rows = {name: join(v, curves) for name, v in measures.items()}
     out = {"protocol": p["protocolId"], "set": which, "poolArea": area, "flaggedLakes": flagged, "rows": rows["primary"], "validationStatusChange": "none"}
     if which == "seen":
-        return dict(out, attribution=attribute(rows["primary"], p["sets"]["seen"]["missedPoints"], crit["toleranceAbs"]),
-                    attributionQaWater=attribute(rows["qaWater"], p["sets"]["seen"]["missedPoints"], crit["toleranceAbs"]))
+        bad = faults(measures, p)
+        ask = {k: attribute(v, p["sets"]["seen"]["missedPoints"], crit["toleranceAbs"]) for k, v in rows.items()}
+        return dict(out, countedRun="STOP" if bad else "GO", faults=bad, attribution=ask.pop("primary"), attributionCheckRuns=ask,
+                    rowsCheckRuns={k: v for k, v in rows.items() if k != "primary"})
     why = enough(m, crit)
     return dict(out, primary={"verdict": "INCONCLUSIVE", "why": why} if why else decide(rows["primary"], {k: v for k, v in rows.items() if k != "primary"}, flagged, crit))
 
@@ -640,7 +808,7 @@ def run_step(step: str, which: str, images: str, out: str) -> None:
     bound = {k: Path(v) for k, v in {**files, **code, "protocol": PROTOCOL_PATH, "images": os.path.join(top, "manifest.json")}.items()}
     if step == "evaluate":
         from protocol_run_ledger import sha256_file
-        run = led.require("seen-lakes", KEY)["run"]
+        run = cleared(led)["run"]
         used = next(e["inputs"] for e in led.entries() if e["status"] == "STARTED" and e["step"] == "seen-lakes" and e["run"] == run)
         if any(used[k] != sha256_file(v) for k, v in code.items()):
             raise SystemExit("the code changed after the seen-lakes step: the counted run needs a new protocol id and a new review")
@@ -664,7 +832,7 @@ def run_step(step: str, which: str, images: str, out: str) -> None:
     res = compare(p, which, measures, curves)
     with open(rpath, "x", encoding="utf-8") as fh:
         json.dump(res, fh, indent=1, sort_keys=True)
-    short = {"attribution": res["attribution"]["answer"]} if which == "seen" else {"verdict": res["primary"]["verdict"]}
+    short = {"attribution": res["attribution"]["answer"], "countedRun": res["countedRun"]} if which == "seen" else {"verdict": res["primary"]["verdict"]}
     SS.persist(lambda: led.record_outputs(step, KEY, {"result": Path(rpath)}))
     SS.persist(lambda: led.complete(step, KEY, outputs={"result": Path(rpath)}, result=short))
     print(json.dumps(short))

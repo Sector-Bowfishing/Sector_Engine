@@ -6,12 +6,22 @@ Standards: Rehtac Cortex 3.2.0 @ 12f9635 (clean), pack sector/engine
 
 ## The question for Michael
 
-May the Mac mini download parts of public Landsat images for this test, about 3 GB (10 GB at most), from these two Microsoft hosts, at no cost and with no account?
+May the Mac mini download parts of public Landsat images for this test, about 4 GB and never more than 10 GB, from these two Microsoft hosts, at no cost and with no account?
 
 - `planetarycomputer.microsoft.com` (image search and access token)
 - `landsateuwest.blob.core.windows.net` (the image files)
 
 No lake-level download is needed. The level histories are already on the mini.
+
+If yes, this is the comment to post on Sector_Ops #51:
+
+```
+## Owner approval (Michael, YYYY-MM-DD)
+
+I approve the DEPTH-DATED-IMAGE-1 download to the Mac mini: parts of public Landsat images (landsat-c2-l2: cloud flags, green, short-wave infrared) from planetarycomputer.microsoft.com and landsateuwest.blob.core.windows.net. At most 10 GB in all, at no cost and with no account. It may start only after Microsoft's terms and both robots.txt files are checked and both hosts are registered.
+```
+
+The tool checks only that the comment has that heading, this test's name and both hosts. It can't tell a yes from a no. **Before any download, a person must read the comment and confirm that it approves this one.**
 
 ## Why
 
@@ -21,9 +31,10 @@ The first satellite test (DEPTH-SAT-SHARE-1) failed: 24 of 29 points were within
 
 When a lake stands about 3 or 6 ft below pool, the share of the pool surface that is dry matches Depth's number within 0.13. Depth must also beat two simple guesses: "nothing is dry" and "the same as a typical other lake".
 
-- **Counted lakes:** 30 lakes and 41 lake-and-depth pairs: 27 at 3 ft, 13 at 6 ft, 1 at 10 ft. None was in the first test. Dates run from 2022-01-01 to 2026-09-30, after the old wetness summary ends.
+- **Counted lakes:** 27 lakes and 38 lake-and-depth pairs: 25 at 3 ft, 12 at 6 ft, 1 at 10 ft. None was in the first test. Dates run from 2022-01-01 to 2026-09-30, after the old wetness summary ends.
 - **Development lakes:** 6 of the first test's 7 lakes. They run first and are never counted. Buckhorn has too few low-water days.
 - **How lakes were chosen:** from ratings, lake outlines and stored levels only. `check-selection` rebuilds the same list.
+- **Past comparisons:** in October 2026, Depth research compared the old wetness map with operator area change per foot at 11 lakes (commit `4f84041d`). Three of them, Patoka IN, Brookville IN and Cave Run KY, were on this plan's first list, which wrongly said no such comparison existed. All 11 are now left out. For the 27 lakes that remain, the same map has been compared with their outlines, and 5 have stored wetness summaries. I found no comparison with a rating, a level or an area change.
 
 ## Rules fixed now
 
@@ -51,7 +62,8 @@ When a lake stands about 3 or 6 ft below pool, the share of the pool surface tha
 **Other differences from the first test:**
 - Depths of 1 and 2 ft are dropped. Their dry shares are so small that almost any Depth would pass, so this makes C1 harder.
 - The minimum rises from 5 lakes to 10.
-- One rule is looser. The first test called its result uncertain if any one lake's pool area was over 25% off. With 30 lakes, one is likely (Keystone's outline is already 43% larger than its rated area). Now a pass must hold without such lakes, and they may be at most 20% of lakes.
+- **Looser: uncertain pool surface.** The first test called its result uncertain if any one lake's pool area was over 25% off. With 27 lakes, one is likely (Keystone's outline is already 43% larger than its rated area). Now a pass must hold without such lakes, and they may be at most 20% of lakes.
+- **Looser: how far the pool may grow past its outline.** The limit is 100 pixels (3 km), checked at 50 and 150. The first test used 330, checked at 100 and 660, because its Mississippi outlines cover under half the pool. Most of these outlines are within about 20% of the rated area, and a wider limit could take in rivers. But a tighter limit can cut off real pool, and the narrower checks are easier to survive. The development lakes are measured at 330 and at 100, 50 and 150.
 
 ## Would the test tell right from wrong?
 
@@ -59,15 +71,15 @@ When a lake stands about 3 or 6 ft below pool, the share of the pool surface tha
 
 | Depth in the simulation | Small errors: pass / fail | Expected errors: pass / fail | Large errors: pass / fail |
 |---|---|---|---|
-| Right: every rating exact | 100% / 0% | 99% / 0% | 29% / 24% |
-| Right: ratings typically 25% off per lake | 74% / 20% | 63% / 17% | 18% / 45% |
-| Wrong: ratings belong to other lakes | 0% / 99% | 0% / 98% | 0% / 98% |
-| Wrong: true dry share is 0.4 or 0.5 times the rating | 0% / 100% | 0% / 100% | 0% / 100% |
-| Wrong: true dry share is twice the rating | 0% / 100% | 0.4% / 94% | 26% / 49% |
-| Wrong at 3 lakes in 7 (0.4 times) | 37% / 55% | 10% / 73% | 1% / 89% |
-| Slightly wrong: 0.75 times everywhere | 96% / 0% | 22% / 11% | 0% / 83% |
+| Right: every rating exact | 100% / 0% | 99.6% / 0% | 24% / 22% |
+| Right: ratings typically 25% off per lake | 66% / 22% | 54% / 21% | 11% / 54% |
+| Wrong: ratings belong to other lakes | 0% / 99.6% | 0% / 99% | 0% / 99% |
+| Wrong: true dry share is 0.4 or 0.5 times the rating | 0% / 100% | 0% / 100% | 0% / 99% or more |
+| Wrong: true dry share is twice the rating | 0% / 100% | 0.2% / 94% | 24% / 49% |
+| Wrong at 3 lakes in 7 (0.4 times) | 32% / 56% | 12% / 73% | 0.4% / 88% |
+| Slightly wrong: 0.75 times everywhere | 42% / 0% | 2% / 14% | 0% / 84% |
 
-- Only 10 of the 41 pairs, at 9 lakes, have a rated dry share above 0.13. The rest can miss only if the lake dries much more than Depth says. C1b and C2 carry the test.
+- Only 10 of the 38 pairs, at 9 lakes, have a rated dry share above 0.13. The rest can miss only if the lake dries much more than Depth says. C1b and C2 carry the test.
 - A badly wrong Depth fails. A Depth that is a quarter off everywhere, or wrong at only some lakes, can pass.
 - A right Depth can fail if the satellite errors are large. Trees and plants hide shallow water, and ponds or mud look wet; both make the seen dry share too small.
 - PASS_ALL needs small errors. With expected errors even an exact Depth gets PASS_SHARE_ONLY.
@@ -76,21 +88,33 @@ When a lake stands about 3 or 6 ft below pool, the share of the pool surface tha
 
 The development run looks again at the five missed points (Enid and Grenada at 6 and 10 ft, Sardis at 10 ft). If they disappear at 2 or more of the 3 lakes and stay at none, the old method was mostly to blame. If they stay at 2 or more and disappear at none, it wasn't. Anything else is unclear. This changes neither verdict.
 
+## When the counted run may be stopped
+
+After the development run, the counted run goes ahead as registered unless one of these three faults is found:
+
+1. Fewer than 3 of the 6 development lakes can be measured, at the 330 or the 100 pixel limit. The tool decides this without using a rating, and then refuses the counted run.
+2. The development run can't finish without a change to the code or the protocol.
+3. The code breaks a rule in the protocol. A failing test on made-up data must show it, and a comment on #51 must name the rule before the counted download starts.
+
+The size or direction of any gap between Depth and the images is never a fault. Neither are the five-misses answer, pool-area differences or a difference between the two limits. A fault means this protocol is withdrawn, the reason is posted, and a new one is registered.
+
 ## Sources
 
 | Source | Host | Terms and robots.txt | Download |
 |---|---|---|---|
-| Landsat Collection 2 Level-2 (`landsat-c2-l2`): cloud flags, green, short-wave infrared | The two Microsoft hosts above | USGS data, US public domain. **Microsoft's terms and robots.txt are not recorded in this repo, and neither host is in `tools/research/sources.json`** | Counted lakes about 2.2 GB (up to 344 images); development lakes about 0.8 GB (up to 100). Ceiling about 10 GB if every permitted try is used |
+| Landsat Collection 2 Level-2 (`landsat-c2-l2`): cloud flags, green, short-wave infrared | The two Microsoft hosts above | USGS data, US public domain. **Microsoft's terms and robots.txt are not recorded in this repo, and neither host is in `tools/research/sources.json`** | Counted lakes about 2.6 GB (up to 314 images); development lakes about 0.9 GB (up to 100); image search about 0.1 GB. The tool stops at 10 GB |
 | Army Corps daily lake levels (CWMS) | None: files already on the mini, fixed by hash | Registered as `usace-cwms` | 0 |
 | Ratings and lake outlines | None: already stored, fixed by hash | As in the first test | 0 |
 
-Sizes are estimates from lake outlines and assumed compression. Other Landsat hosts were ruled out: the USGS and NASA download sites need an account, and the Amazon copy charges the reader. If a Microsoft host refuses, the test stops. No other host is tried.
+Sizes are estimates from lake outlines and assumed compression. Other Landsat hosts were ruled out: the USGS and NASA download sites need an account, and the Amazon copy charges the reader. If a Microsoft host refuses or redirects, the download stops. No other host is tried.
+
+The tool counts every byte it receives, across restarts and both sets of lakes. A restart reuses saved images. For each image it records the address (without the access token), the retrieval time and the licence.
 
 ## Before it can run
 
-1. Michael's yes, as an owner approval comment on Sector_Ops #51 that names this protocol and both hosts. The tool refuses without it.
+1. Michael's yes: the comment above, read and confirmed by a person.
 2. A check of Microsoft's terms and both robots.txt files.
-3. Both hosts registered. Cortex forbids `blob.core.windows.net` hosts, so this needs a Cortex change first (CG-3.2-6 in the gap log).
+3. Both hosts registered. Cortex forbids `blob.core.windows.net` hosts, and says storage that needs credentials never qualifies for its open-data exception. These images need a short-lived access token, which Microsoft gives out without an account. So Cortex must decide first (CG-3.2-7 in the gap log). If it says no, this test can't run as planned.
 4. Independent review, merge, then the protocol's anchor comment on #51.
 
 Then, from `brains/depth/research/tools` with `PYTHONPATH=.:../../runtime:../../../../tools/research` and `CORTEX_HOME` set:

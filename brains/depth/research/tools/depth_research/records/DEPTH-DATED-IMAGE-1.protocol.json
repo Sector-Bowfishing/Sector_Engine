@@ -44,20 +44,6 @@
      "sha256": "b28d522a910be4fe182d4bd032ac75a2df5f3b7a27255b264ca8319cc7967b81",
      "outlineOverRated": 0.99
     },
-    "Brookville Lake|IN": {
-     "path": "datasets/binding/history/cwms_LRL_Brookville.Elev.Inst.1Hour.0.lrldlb-comp.csv.gz",
-     "edgesFt": [
-      3
-     ],
-     "steadyDays": {
-      "0": 430,
-      "3": 54,
-      "6": 39,
-      "10": 0
-     },
-     "sha256": "3725d1cabc54fb32277ac3afe37acdc9cc4969d0d4c8fd0a44e37f7f2b898121",
-     "outlineOverRated": 0.83
-    },
     "Bull Shoals Lake|AR": {
      "path": "datasets/binding/history/cwms_SWL_Bull_Shoals_Dam-Headwater.Elev.Inst._1Day.0.MN-Elev.csv.gz",
      "edgesFt": [
@@ -86,20 +72,6 @@
      },
      "sha256": "b1640127065bca47ca71f34d52e7b1cd4f8362396021758d4139833912599992",
      "outlineOverRated": 0.94
-    },
-    "Cave Run Lake|KY": {
-     "path": "datasets/binding/history/cwms_LRL_CaveRun.Elev.Inst.0.0.lrldlb-rev.csv.gz",
-     "edgesFt": [
-      6
-     ],
-     "steadyDays": {
-      "0": 455,
-      "3": 32,
-      "6": 127,
-      "10": 0
-     },
-     "sha256": "dd0ef44f1fef01a33018fd5659850a89520a32ac8cbea66c024bdc05f6a8db50",
-     "outlineOverRated": 0.98
     },
     "Cherry Creek Reservoir|CO": {
      "path": "datasets/binding/history/cwms_NWDM_CHCR.Elev.Inst.1Hour.0.Best-NWO.csv.gz",
@@ -314,20 +286,6 @@
      "sha256": "d29f5772f5e477cf90b20ea44c8e1b7d2f02eb952068e8971c8a5cb47007ebe4",
      "outlineOverRated": 0.87
     },
-    "Patoka Lake|IN": {
-     "path": "datasets/binding/history/cwms_LRL_Patoka.Elev.Inst.0.0.lrldlb-raw.csv.gz",
-     "edgesFt": [
-      3
-     ],
-     "steadyDays": {
-      "0": 253,
-      "3": 150,
-      "6": 0,
-      "10": 0
-     },
-     "sha256": "f66fdf57555ce8cfa3c59c418e3ccc6f4823663793259ee9648e7aad07f9c07b",
-     "outlineOverRated": 1.05
-    },
     "Perry Lake|KS": {
      "path": "datasets/binding/history/cwms_NWDM_PERY.Elev.Inst.1Hour.0.Best-NWK.csv.gz",
      "edgesFt": [
@@ -469,7 +427,12 @@
     "2026-09-30"
    ],
    "growPadPx": 330,
-   "variantPadsPx": [],
+   "variantPadsPx": [
+    100,
+    50,
+    150
+   ],
+   "minMeasuredLakes": 3,
    "lakes": {
     "Allatoona|GA": {
      "path": "datasets/binding/history/cwms_SAM_Allatoona.Elev.Inst.1Hour.0.Raw-USGS.csv.gz",
@@ -603,7 +566,23 @@
   "minPoolDays": 90,
   "minEdgeDays": 45,
   "maxEdgePixelShare": 0.3,
-  "note": "Lakes the packaged release would publish rating shares for, minus the 7 of DEPTH-SAT-SHARE-1. Reclamation tables are out because their level source (RISE) disallows automated reading. Decided from ratings, outlines and level files already on the mini; no image was looked at. The file with the most days in the window is used. maxEdgePixelShare keeps lakes whose shoreline pixels are at most 30% of their area (Buckhorn was 55%)."
+  "earlierSatelliteComparison": {
+   "source": "commit 4f84041d (branch docs/depth-brain-research), docs/research/depth-brain/data/shallow_proxy_validation.json, gsw_vs_cwms",
+   "lakes": [
+    "Lake Russell (R.B. Russell)|GA",
+    "Lake Hartwell|SC",
+    "Lake Strom Thurmond (Clarks Hill)|SC",
+    "Sardis Lake|MS",
+    "Enid Lake|MS",
+    "Grenada Lake|MS",
+    "Patoka Lake|IN",
+    "Monroe Lake|IN",
+    "Brookville Lake|IN",
+    "Cecil M. Harden Lake|IN",
+    "Cave Run Lake|KY"
+   ]
+  },
+  "note": "Lakes the packaged release would publish rating shares for, minus the 7 of DEPTH-SAT-SHARE-1 and the 11 whose satellite wetness was set against operator area change per foot in October 2026 (earlierSatelliteComparison). Reclamation tables are out because their level source (RISE) disallows automated reading. Decided from ratings, outlines and level files already on the mini; no image was looked at. The file with the most days in the window is used. maxEdgePixelShare keeps lakes whose shoreline pixels are at most 30% of their area (Buckhorn was 55%)."
  },
  "images": {
   "platforms": [
@@ -682,20 +661,24 @@
    "assets.swir16.href"
   ],
   "userAgent": "Sector-DepthResearch/1.0 (read-only public imagery)",
+  "ceilingGB": 10,
+  "replyLimitBytes": 20000000,
+  "licence": "USGS Landsat Collection 2, US Government public domain; Microsoft's terms for serving it are still to be checked and recorded",
+  "transfer": "All bytes, image pieces included, go through one connection that never follows a redirect and counts what it receives. The count sits beside the ledger, survives restarts, covers both sets and stops the download at ceilingGB. Saved scenes are reused, never read again. The manifest keeps each image's address without its access signature, the retrieval time and the licence.",
   "levels": "none downloaded: every level file is already on the mini and hash-pinned here",
   "estimate": {
-   "countedGB": 2.2,
-   "seenGB": 0.8,
-   "worstCaseGB": 10,
+   "countedGB": 2.6,
+   "seenGB": 0.9,
+   "searchGB": 0.1,
    "imagesKeptAtMost": {
-    "counted": 344,
+    "counted": 314,
     "seen": 100
    },
    "scenesTriedAtMost": {
-    "counted": 1032,
+    "counted": 942,
     "seen": 300
    },
-   "basis": "lake windows computed from the outlines; 1.5 bytes per pixel per water band and 0.1 for the cloud band are assumptions; worst case is every try used at 2 bytes per pixel"
+   "basis": "lake windows computed from the outlines; 1.5 bytes per pixel per water band and 0.1 for the cloud band are assumptions; every try used at 2 bytes per pixel would be about 9.7 GB; the download stops at ceilingGB whatever the estimate"
   }
  },
  "shared": {
@@ -774,15 +757,27 @@
   "record": "DEPTH-DATED-IMAGE-1.simulation.json",
   "note": "Assumed errors, not measured ones. hiddenShallow and stillWet are per-lake upper limits (uniform from 0); image and levelFt are standard deviations; clear is the chance that a pass is clear over the whole lake; passesPer8Days allows for overlapping orbits."
  },
- "conduct": [
-  "Nobody opens a counted image or works out a counted share before the evaluate step. The download prints image counts only.",
-  "The seen lakes run first. If they expose a fault, this protocol is withdrawn and a new id is registered before any counted image is downloaded. The tool refuses to evaluate with code that differs from the seen-lakes run.",
-  "The counted lakes and dates are used up by the evaluate step, whatever it says. A later test on them must say so and can't be called fresh.",
-  "No lake, image or mark is added, removed or changed after the anchor."
- ],
+ "conduct": {
+  "order": "The seen lakes run first. Then the counted run goes ahead exactly as registered, unless a fault as defined here is found.",
+  "fault": [
+   "1. Fewer than 3 of the 6 seen lakes can be measured, at the 330 px limit or at the counted run's 100 px limit. The tool decides this from image counts and quality rules alone, records GO or STOP, and refuses the counted download and run on STOP.",
+   "2. The seen-lakes step cannot finish without a change to the code or to this file.",
+   "3. The code does something this file says it does not do, shown by a test on synthetic data that fails, with the rule named in a comment on Sector_Ops #51 before the counted download starts."
+  ],
+  "notAFault": "The size or direction of any gap between Depth and the images, the attribution answer, a pool-area difference, a flagged lake, or a difference between the 330 px and 100 px results. None of these may stop, delay or change the counted run.",
+  "onFault": "This protocol is withdrawn, the reason is posted on #51, and a new id is registered. The tool also refuses to evaluate with code that differs from the seen-lakes run.",
+  "rules": [
+   "Nobody opens a counted image or works out a counted share before the evaluate step. The download prints image counts only.",
+   "The counted lakes and dates are used up by the evaluate step, whatever it says. A later test on them must say so and can't be called fresh.",
+   "No lake, image or mark is added, removed or changed after the anchor.",
+   "The approval check in the tool finds names in a comment, not its meaning. A person reads the comment and confirms that it approves this download before any fetch."
+  ]
+ },
  "disclosures": [
-  "Level files, ratings and outlines of the counted lakes were read to choose lakes and steps. No satellite value of any counted lake was compared with a rating. Lake research computed wetness summaries for lakes in one satellite tile in October; some counted lakes are among them, and those numbers were not opened for this plan.",
-  "A right Depth can FAIL: with large satellite errors the simulation fails an exact rating about 1 time in 4. FAIL still stands as FAIL; it means not supported, not proven wrong.",
+  "Past satellite comparisons. Commit 4f84041d (October 2026) set the share of fluctuating water in the 1984-2021 wetness map against operator area change per foot at 11 lakes (rank correlation -0.70). Three of them, Patoka IN, Brookville IN and Cave Run KY, were on this protocol's first draft list. The draft wrongly said no such comparison existed. All 11 are now excluded. A search of the text files on this repository's remote branches found no other satellite comparison with a rating, a level or an area change at a remaining counted lake.",
+  "What is still known about the remaining lakes. Lake research measured how well each lake outline, all 27 included, matches the same wetness map, and stored wetness summaries for 5 of the 27: Caesar Creek OH, Green River KY, Lanier GA, Weiss AL and West Point GA. Neither was compared with a rating, and neither was used to choose lakes here. Level files, ratings and outlines were read to choose lakes and steps.",
+  "The growth limit is tighter than the first test's: 100 px with checks at 50 and 150, against 330 px with checks at 100 and 660. The first test needed 330 because its Mississippi outlines cover under half the pool. Most counted outlines are within about 20% of the rated area, and a wider limit could take in rivers and other water. A tighter limit can also cut off real pool surface, and the checks span a narrower range than before. That makes it easier for a pass to survive its checks, so this counts as a looser rule. The seen lakes are also measured at the counted 100, 50 and 150 px.",
+  "A right Depth can FAIL: with large satellite errors the simulation fails an exact rating about 1 time in 5. FAIL still stands as FAIL; it means not supported, not proven wrong.",
   "Whether each lake fits inside one Landsat scene was not checked, because scene outlines were not downloaded. Lakes that don't fit drop out before scoring.",
   "Counted dates start after the 1984-2021 wetness summary ends.",
   "Most counted pairs are at 3 ft. Only one is at 10 ft, so a pass says nothing about 10 ft, where the first test missed most.",

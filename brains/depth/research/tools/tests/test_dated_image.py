@@ -1,9 +1,12 @@
 """DEPTH-DATED-IMAGE-1 on synthetic lakes. No image, level file or network is used."""
 import copy
+import http.server
 import json
 import os
+import re
 import subprocess
 import sys
+import threading
 import urllib.error
 
 import pytest
@@ -41,6 +44,23 @@ def test_only_observed_series_of_the_ratings_own_dam_are_used(tmp_path):
         (tmp_path / f).write_bytes(b"")
     got = D.series_files(str(tmp_path), {"office": "SWT", "seriesLocation": "KEYS", "ratingId": "KEYS.Elev;Area.x"}, dict(P["selection"], folders=["."]))
     assert got == ["./cwms_SWT_KEYS.Elev.Inst.1Hour.0.Rev.csv.gz"]
+
+
+def test_selection_leaves_out_every_lake_an_earlier_satellite_comparison_used(tmp_path, monkeypatch):
+    import datetime as dt
+    import gzip
+    names = ["Patoka Lake|IN", "New Lake|XX", next(iter(S.protocol()["lakes"]))]
+    curves = {k: dict(curve(), office="SWT", seriesLocation=D.slug(k), ratingId="X.Elev;Area") for k in names}
+    days = [(dt.date(2022, 1, 1) + dt.timedelta(i)).isoformat() for i in range(1700)]
+    for k in names:
+        with gzip.open(tmp_path / f"cwms_SWT_{D.slug(k)}.Elev.Inst.1Day.0.Obs.csv.gz", "wt") as fh:
+            fh.writelines(f"{d},{100.0 if i < 1000 else 97.0}\n" for i, d in enumerate(days))
+    (tmp_path / "c.json").write_text(json.dumps({"candidates": [{"lakeId": k, "referenceZones": {"kind": "stage-area-rating"}} for k in names]}))
+    monkeypatch.setattr(D, "CANDIDATES", str(tmp_path / "c.json"))
+    monkeypatch.setattr(D, "polygons", lambda path, lakes: {k: SQUARE for k in lakes})
+    p = dict(P, selection=dict(P["selection"], folders=["."]))
+    got = D.select(p, str(tmp_path), curves)
+    assert list(got) == ["New Lake|XX"] and got["New Lake|XX"]["edgesFt"] == [3]
 
 
 # ---- measurement
@@ -92,6 +112,21 @@ def test_a_rarely_seen_low_level_is_not_mistaken_for_a_bad_image():
     s = [dict(bowl(z, np, seed=j), id=f"{x}-{j}", date="2024-05-01", level=z, step=x) for x, z, n in ((0, 100.0, 6), (3, 97.0, 4), (6, 88.0, 2)) for j in range(n)]
     m = D.measure_lake(np.ones((121, 121), bool), s, P["measure"], "mndwi", 60)
     assert not m["dropped"] and m["steps"]["6"]["dry"] == pytest.approx(0.24, abs=0.01)
+
+
+def test_images_dropped_for_quality_count_against_the_minimums():
+    np = pytest.importorskip("numpy")
+    outline = np.ones((121, 121), bool)
+    s = scenes(np)
+    for i in (0, 1):
+        s[i] = dict(s[i], **bowl(100.0, np, cloud=60))
+    m = D.measure_lake(outline, s, P["measure"], "mndwi", 60)
+    assert not m["measured"] and m["why"] == "2 good at-pool images"
+    s = scenes(np)
+    for i in (4, 5):
+        s[i] = dict(s[i], **bowl(94.0, np, cloud=60))
+    m = D.measure_lake(outline, s, P["measure"], "mndwi", 60)
+    assert not m["measured"] and m["steps"] == {}                                              # one good image is not enough for a step
 
 
 def test_too_few_or_disagreeing_pool_images_drop_the_lake():
@@ -155,6 +190,76 @@ def test_inconclusive_can_block_a_pass_but_never_rescue_a_fail(rows):
     assert D.decide([r for r in good if r["lake"] in ("L1", "L2")], {}, set(), CRIT)["verdict"] == "INCONCLUSIVE"
 
 
+def rows_where(n=12, **gaps):
+    """n lakes with one pair each at a rated share of 0.30; gaps: {field: value or f(i)} on top of a perfect result."""
+    base = {"edgeFt": 6.0, "x": 6.0, "predicted": 0.30, "observed": 0.30, "generic": 0.10, "equivalentFt": 6.0}
+    return [dict(base, lake=f"R{i}", edgeFt=float(e), **{k: v(i) if callable(v) else v for k, v in gaps.items()}) for i in range(n) for e in (3, 6)]
+
+
+def test_c1_alone_can_fail_it():
+    """Rating off by 0.2 at 2 lakes in 12: 83% within tolerance, and still better than both guesses."""
+    a = D.assess(rows_where(observed=lambda i: 0.5 if i < 2 else 0.3), CRIT)
+    assert a["criteria"] == {"C1": False, "C1b": False, "C2": True, "C3": True} and a["verdict"] == "FAIL"
+
+
+def test_c1_fails_it_even_when_too_few_pairs_could_miss():
+    r = rows_where(12, predicted=0.05, observed=lambda i: 0.05 if i > 1 else 0.3, generic=0.6, equivalentFt=6.0)[:23]
+    a = D.assess(r, CRIT)
+    assert a["criteria"]["C1"] is False and a["criteria"]["C1b"] is None and a["verdict"] == "FAIL"
+
+
+def test_both_minimums_are_needed():
+    assert D.assess(rows_where(12)[:19], CRIT)["verdict"] == "INCONCLUSIVE"                     # 10 lakes, 19 pairs
+    assert D.assess(rows_where(9) + rows_where(9), CRIT)["verdict"] == "INCONCLUSIVE"           # 36 pairs, 9 lakes
+    assert D.assess(rows_where(10), CRIT)["verdict"] == "PASS_ALL"
+
+
+def test_c2_alone_can_fail_it():
+    """Every pair within 0.13, but 'a typical other lake' is closer."""
+    a = D.assess(rows_where(observed=0.25, generic=0.24), CRIT)
+    assert a["criteria"] == {"C1": True, "C1b": True, "C2": False, "C3": True} and a["verdict"] == "FAIL"
+    a = D.assess(rows_where(predicted=0.12, observed=0.05, generic=0.5) , CRIT)
+    assert a["criteria"]["C2"] is False and a["verdict"] == "FAIL"                              # here 'nothing is dry' is closer
+
+
+def test_c3_alone_separates_the_two_passes():
+    a = D.assess(rows_where(equivalentFt=6.6), CRIT)
+    assert a["criteria"] == {"C1": True, "C1b": True, "C2": True, "C3": False} and a["verdict"] == "PASS_SHARE_ONLY"
+    assert D.decide(rows_where(equivalentFt=6.6), {}, set(), CRIT)["verdict"] == "PASS_SHARE_ONLY"
+    assert D.decide(rows_where(), {}, set(), CRIT)["verdict"] == "PASS_ALL"
+    assert D.decide(rows_where(), {"qaWater": rows_where(equivalentFt=6.6)}, set(), CRIT)["verdict"] == "PASS_SHARE_ONLY"
+
+
+def test_too_many_flagged_lakes_block_a_pass_even_when_the_rest_pass():
+    good = rows_where(20)
+    assert D.decide(good, {}, {f"R{i}" for i in range(4)}, CRIT)["verdict"] == "PASS_ALL"       # exactly 20%
+    d = D.decide(good, {}, {f"R{i}" for i in range(5)}, CRIT)
+    assert d["verdict"] == "INCONCLUSIVE" and d["why"] == ["pool surface uncertain at too many lakes"]
+
+
+def test_a_pass_that_rests_on_flagged_lakes_is_blocked():
+    """20 lakes, 4 flagged and perfect (allowed). Without them 2 of 16 lakes miss, which is under 90%."""
+    r = rows_where(20, observed=lambda i: 0.5 if i >= 18 else 0.3)
+    assert D.assess(r, CRIT)["verdict"] == "PASS_ALL"
+    d = D.decide(r, {}, {f"R{i}" for i in range(4)}, CRIT)
+    assert d["verdict"] == "INCONCLUSIVE" and d["why"] == ["withoutFlaggedLakes: FAIL"]
+
+
+def test_a_narrow_win_over_the_guesses_is_blocked():
+    """All within tolerance and a lower average error, but only because of a few lakes."""
+    r = rows_where(12, observed=lambda i: 0.30 if i < 3 else 0.22, generic=lambda i: 0.10 if i < 3 else 0.16)
+    a = D.assess(r, CRIT)
+    assert a["verdict"].startswith("PASS")
+    d = D.decide(r, {}, set(), CRIT)
+    assert d["verdict"] == "INCONCLUSIVE" and len(d["why"]) == 1 and "resamples" in d["why"][0]
+
+
+def test_too_few_pairs_that_could_miss_block_a_pass():
+    r = rows_where(12, predicted=lambda i: 0.3 if i < 3 else 0.1, observed=lambda i: 0.3 if i < 3 else 0.1, generic=0.2)
+    d = D.decide(r, {}, set(), CRIT)
+    assert d["verdict"] == "INCONCLUSIVE" and d["why"] == ["too few pairs where a miss is possible"]
+
+
 def test_the_blind_gate_reads_counts_only():
     m, _ = world(lakes=9)
     assert D.enough(m, CRIT) == ["9 lakes, 10 needed"]
@@ -175,7 +280,9 @@ def comment(body, issue=51):
 
 def test_nothing_is_downloaded_without_michaels_yes_and_registered_hosts(tmp_path, monkeypatch):
     ok = "## Owner approval (Michael, 2027-01-02)\nDEPTH-DATED-IMAGE-1: " + " and ".join(P["source"]["hosts"])
-    for body, issue in (("DEPTH-DATED-IMAGE-1 looks fine", 51), ("## Owner approval (Michael, 2027-01-02)\nsomething else", 51), (ok, 53)):
+    host_a, host_b = P["source"]["hosts"]
+    for body, issue in (("DEPTH-DATED-IMAGE-1 looks fine", 51), (ok.replace("## Owner approval (Michael", "## Question for Michael ("), 51),
+                        (ok.replace(host_a, "a host"), 51), (ok.replace(host_b, "a host"), 51), (ok.replace("DEPTH-DATED-IMAGE-1", "the test"), 51), ("## Owner approval (Michael, 2027-01-02)\nsomething else", 51), (ok, 53)):
         with pytest.raises(SystemExit, match="not an owner approval"):
             D.require_approval(P, "1", comment(body, issue))
     reg = tmp_path / "sources.json"
@@ -188,6 +295,8 @@ def test_nothing_is_downloaded_without_michaels_yes_and_registered_hosts(tmp_pat
 
 
 class Reply:
+    status, headers = 200, {}
+
     def __init__(self, body):
         self.body = body
 
@@ -197,48 +306,166 @@ class Reply:
     def __exit__(self, *a):
         return False
 
-    def read(self):
-        return self.body
+    def read(self, n=-1):
+        return self.body[:n] if n >= 0 else self.body
 
 
-def web(robots, monkeypatch):
+def meter(tmp_path, ceiling=10 ** 9):
+    return D.Meter(str(tmp_path / "bytes.json"), ceiling)
+
+
+def web(robots, monkeypatch, tmp_path):
     monkeypatch.setattr(D.time, "sleep", lambda s: None)
-    w, sent = D.Web(P), []
+    w, sent = D.Web(P, meter(tmp_path)), []
 
     def opener(req, timeout):
         sent.append(req.full_url)
         if isinstance(robots, Exception):
             raise robots
-        return Reply(robots)
+        return Reply(robots(req.full_url) if callable(robots) else robots)
     w.open = opener
     return w, sent
 
 
-def test_robots_and_the_host_list_come_first(monkeypatch):
+def test_robots_and_the_host_list_come_first(monkeypatch, tmp_path):
     href = "https://landsateuwest.blob.core.windows.net/landsat-c2/x.TIF"
-    w, sent = web(b"User-agent: *\nDisallow: /landsat-c2/", monkeypatch)
+    w, sent = web(b"User-agent: *\nDisallow: /landsat-c2/", monkeypatch, tmp_path)
     with pytest.raises(SystemExit, match="NOT_RUN"):
         w.signed(href)
     assert sent == ["https://landsateuwest.blob.core.windows.net/robots.txt"]
     for url in ("https://example.com/x.TIF", href.replace("https", "http")):
         with pytest.raises(SystemExit, match="not a registered host"):
             w.check(url)
+    w.meter.lock.close()
     for err, allowed in ((urllib.error.HTTPError(href, 404, "", {}, None), True), (urllib.error.HTTPError(href, 403, "", {}, None), False),
                          (urllib.error.HTTPError(href, 503, "", {}, None), False), (OSError("down"), False)):
-        w, _ = web(err, monkeypatch)
+        w, _ = web(err, monkeypatch, tmp_path)
         if allowed:
             w.check(href)
         else:
             with pytest.raises(SystemExit):
                 w.check(href)
+        w.meter.lock.close()
+
+
+def test_an_error_page_instead_of_a_token_stops_the_run_and_blames_no_scene(monkeypatch, tmp_path):
+    np = pytest.importorskip("numpy")
+    href = "https://landsateuwest.blob.core.windows.net/x.TIF"
+    for page in (b"<html>Service unavailable</html>", b"[]", b"{}", b"\xff\xfe"):
+        w, _ = web(lambda url, page=page: page if "/token/" in url else b"", monkeypatch, tmp_path)
+        with pytest.raises(SystemExit, match="nothing was skipped"):
+            w.signed(href)
+        w.search = lambda box, a, b: [item("b", "2024-07-05", href=href)] if a == "2024-07-01" else []
+        monkeypatch.setattr(D, "frame_of", lambda g, e, pad: ({"epsg": e, "rows": 9, "cols": 9}, np.ones((9, 9), bool)))
+        for _ in range(4):                                                                     # more often than a broken scene is retried
+            with pytest.raises(SystemExit, match="nothing was skipped"):
+                D.fetch_lake("X", SQUARE, LEVELS, 100.0, {"edgesFt": [3]}, 0, ("2024-04-01", "2024-09-30"), P, w, str(tmp_path / "lake"))
+        g = json.loads((tmp_path / "lake" / "progress.json").read_text())
+        assert g["done"] == {} and g["faults"] == {}
+        w.meter.lock.close()
+
+
+@pytest.fixture
+def server(monkeypatch):
+    """Two loopback servers: `files` serves bytes by range or redirects to `other`, which records every request that reaches it."""
+    monkeypatch.setattr(D.time, "sleep", lambda s: None)
+    files, hits, made = {}, [], []
+
+    def start(redirect_to=None):
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                name = self.path.split("?")[0]
+                if redirect_to is None:
+                    hits.append(self.path)
+                elif "redirect" in name or files.get("redirect_from", 1 << 62) <= int(re.match(r"bytes=(\d+)", self.headers.get("Range", "bytes=0"))[1]):
+                    self.send_response(302)
+                    self.send_header("Location", redirect_to() + self.path)
+                    self.end_headers()
+                    return
+                body, span = files.get(name, b"x" * 100), re.match(r"bytes=(\d+)-(\d+)", self.headers.get("Range", ""))
+                part = body[int(span[1]):int(span[2]) + 1] if span else body
+                self.send_response(206 if span else 200)
+                if span:
+                    self.send_header("Content-Range", f"bytes {span[1]}-{int(span[1]) + len(part) - 1}/{len(body)}")
+                self.send_header("Content-Length", str(len(part)))
+                self.end_headers()
+                self.wfile.write(part)
+
+            def log_message(self, *a):
+                pass
+        made.append(http.server.ThreadingHTTPServer(("127.0.0.1", 0), H))
+        threading.Thread(target=made[-1].serve_forever, daemon=True).start()
+        return f"http://127.0.0.1:{made[-1].server_port}"
+    other = start()
+    first = start(lambda: other)
+    yield first, files, hits
+    for s in made:
+        s.shutdown()
+        s.server_close()
+
+
+def test_a_redirect_is_never_followed_on_any_request(server, tmp_path):
+    base, _, hits = server
+    w = D.Web(P, meter(tmp_path))
+    for kw in ({}, {"span": (0, 10)}, {"robots": True}):
+        with pytest.raises(SystemExit, match="redirect"):
+            w._send(base + "/redirect.tif?sig=SECRET", **kw)
+    assert hits == [] and w.meter.used == 0
+    assert w._send(base + "/plain.tif", span=(0, 10)) == (b"x" * 10, 100) and w.meter.used == 10
+
+
+def test_a_redirect_part_way_through_a_file_is_not_followed_either(server, tmp_path):
+    base, files, hits = server
+    files["/big"], files["redirect_from"] = bytes(300_000), 65536
+    remote = D.Pieces(D.Web(P, meter(tmp_path)), base + "/big")
+    f = D.Cursor(remote)
+    assert len(f.read(1000)) == 1000
+    f.seek(200_000)
+    assert f.read(1000) == b"" and isinstance(remote.fault, SystemExit) and "redirect" in str(remote.fault) and hits == []
+
+
+def test_pieces_reads_like_a_file_and_never_asks_twice(server, tmp_path):
+    base, files, _ = server
+    files["/big"] = data = bytes(range(256)) * 1200
+    w = D.Web(P, meter(tmp_path))
+    remote = D.Pieces(w, base + "/big")
+    f = D.Cursor(remote)
+    for at, n in ((0, 10), (60_000, 150_000), (307_100, 500), (60_000, 150_000), (5, 0)):
+        f.seek(at)
+        assert f.read(n) == data[at:at + n]
+    assert w.meter.used == len(data) and remote.fault is None
+
+
+def test_the_byte_count_survives_restarts_and_stops_at_the_ceiling(server, tmp_path):
+    base, _, _ = server
+    for run in range(3):                                                                        # three separate runs share one count
+        w = D.Web(P, meter(tmp_path, 250))
+        if run < 2:
+            w._send(base + "/f", span=(0, 100))
+            assert w.meter.used == 100 * (run + 1)
+        else:
+            with pytest.raises(SystemExit, match="ceiling"):
+                w._send(base + "/f", span=(0, 100))
+            assert w.meter.used == 200
+        with pytest.raises(SystemExit, match="another download"):
+            meter(tmp_path)
+        w.meter.lock.close()
+
+
+def test_a_crash_can_only_make_the_byte_count_too_high(tmp_path):
+    m = meter(tmp_path, 1000)
+    m.take(600)                                                                                 # the process dies here, before the reply is counted
+    m.lock.close()
+    with pytest.raises(SystemExit, match="ceiling"):
+        meter(tmp_path, 1000).take(600)
 
 
 SQUARE = {"type": "Polygon", "coordinates": [[[-90.1, 35.0], [-90.0, 35.0], [-90.0, 35.1], [-90.1, 35.1], [-90.1, 35.0]]]}
 
 
-def item(sid, date, cloud=5, x0=-91.0, zone=32615, **kw):
+def item(sid, date, cloud=5, x0=-91.0, zone=32615, href=None, **kw):
     ring = [[x0, 34.0], [-89.0, 34.0], [-89.0, 36.0], [x0, 36.0], [x0, 34.0]]
-    return {"id": sid, "geometry": {"type": "Polygon", "coordinates": [ring]}, "assets": {},
+    return {"id": sid, "geometry": {"type": "Polygon", "coordinates": [ring]}, "assets": {b: {"href": href or f"https://images.invalid/{sid}/{b}.TIF"} for b in P["source"]["bands"]},
             "properties": {"datetime": date + "T16:30:00Z", "platform": "landsat-8", "landsat:collection_category": "T1", "eo:cloud_cover": cloud, "proj:epsg": zone, **kw}}
 
 
@@ -261,12 +488,13 @@ class FakeWeb:
     def search(self, box, start, end):
         return [i for i in self.items if start <= i["properties"]["datetime"][:10] <= end]
 
-    def read(self, it, band, frame):
-        self.bands.append((it["id"], band))
-        if it["id"] in self.broken:
+    def read(self, href, band, frame):
+        sid = href.split("/")[3]
+        self.bands.append((sid, band))
+        if sid in self.broken:
             raise OSError("timeout")
         a = self.np.full((frame["rows"], frame["cols"]), 1 << 6, "uint16")
-        if it["id"] in self.cloudy:
+        if sid in self.cloudy:
             a[:] = 1 << 3
         return a
 
@@ -284,8 +512,28 @@ def test_fetch_keeps_the_first_clear_scenes_and_stops_on_a_network_fault(tmp_pat
     for _ in range(3):
         with pytest.raises(SystemExit, match="nothing was skipped"):
             D.fetch_lake(*args, w, str(tmp_path / "two"))
+    assert [b for b in w.bands if b[0] == "a02"] == [("a02", b) for b in P["source"]["bands"]]  # the saved scene was read once, not once per run
     got = D.fetch_lake(*args, w, str(tmp_path / "two"))
     assert got["refused"][0][:2] == ["a04", 0] and "a04" not in [i["id"] for i in got["images"]]
+
+
+def test_a_restart_keeps_the_scene_list_and_every_saved_scene(tmp_path, monkeypatch):
+    np = pytest.importorskip("numpy")
+    monkeypatch.setattr(D, "frame_of", lambda g, e, pad: ({"epsg": e, "rows": 9, "cols": 9}, np.ones((9, 9), bool)))
+    items = [item(f"a{d:02d}", f"2024-05-{d:02d}", cloud=d) for d in range(2, 9)]
+    args = ("X", SQUARE, LEVELS, 100.0, {"edgesFt": [3]}, 0, ("2024-04-01", "2024-09-30"), P)
+    whole = D.fetch_lake(*args, FakeWeb(items, np, cloudy=("a03",)), str(tmp_path / "whole"))
+    with pytest.raises(SystemExit):
+        D.fetch_lake(*args, FakeWeb(items, np, cloudy=("a03",), broken=("a06",)), str(tmp_path / "cut"))
+    w = FakeWeb([], np)                                                                         # a changed catalogue must not change the choice
+    again = D.fetch_lake(*args, w, str(tmp_path / "cut"))
+    assert {b[0] for b in w.bands} == {"a06", "a07", "a08"}
+    plain = lambda got: ([{k: v for k, v in i.items() if k != "retrievedAt"} for i in got["images"]], got["refused"], got["sha256"])  # noqa: E731
+    assert plain(again) == plain(whole)
+    with open(tmp_path / "cut" / "a02.npz", "ab") as fh:
+        fh.write(b"x")
+    with pytest.raises(SystemExit, match="changed since download"):
+        D.fetch_lake(*args, w, str(tmp_path / "cut"))
 
 
 def test_the_whole_download_with_a_fake_network_feeds_the_measurement(tmp_path, monkeypatch, capsys):
@@ -298,7 +546,8 @@ def test_the_whole_download_with_a_fake_network_feeds_the_measurement(tmp_path, 
     home.mkdir()
     ledger = lambda out=None: PRL.Ledger(home, p["protocolId"], "0" * 64, [out] if out else [], result_steps=D.RESULT_STEPS, gh=issue)  # noqa: E731
     items = [item(f"a{d:02d}", f"2024-05-{d:02d}", cloud=d) for d in range(2, 9)] + [item("b", "2024-07-05"), item("c", "2024-07-06")]
-    for name, value in {"protocol": lambda: p, "require_approval": lambda p, c: None, "open_ledger": ledger, "Web": lambda p: FakeWeb(items, np),
+    items[0]["assets"]["green"]["href"] += "?sig=SECRET"
+    for name, value in {"protocol": lambda: p, "require_approval": lambda p, c: None, "open_ledger": ledger, "Web": lambda p, m: FakeWeb(items, np),
                         "verified_inputs": lambda p, w: {"polygons": "", "levels:X|MS": ""}, "load_curves": lambda: {"X|MS": curve()},
                         "polygons": lambda path, lakes: {"X|MS": SQUARE}, "read_levels": lambda path, a, b: LEVELS,
                         "frame_of": lambda g, e, pad: ({"epsg": e, "rows": 9, "cols": 9}, np.ones((9, 9), bool))}.items():
@@ -309,7 +558,12 @@ def test_the_whole_download_with_a_fake_network_feeds_the_measurement(tmp_path, 
     D.fetch("seen", str(tmp_path / "img"), "1")
     assert capsys.readouterr().out.strip() == "X|MS {0: 6, 3: 2}"                              # counts only, never a share
     top = tmp_path / "img" / "seen"
-    outline, imgs = D.load_images(str(top), json.loads((top / "manifest.json").read_text())["lakes"]["X|MS"])
+    note = json.loads((top / "manifest.json").read_text())
+    first = note["lakes"]["X|MS"]["images"][0]
+    assert note["licence"] == P["source"]["licence"] and note["collection"] == "landsat-c2-l2" and re.match(r"20\d\d-\d\d-\d\dT", first["retrievedAt"])
+    assert first["urls"] == {b: f"https://images.invalid/a02/{b}.TIF" for b in P["source"]["bands"]} and "SECRET" not in (top / "manifest.json").read_text()
+    assert (home / "_ledgers" / "DEPTH-DATED-IMAGE-1.bytes.json.lock").exists()                 # the byte count sits beside the ledger, not in --images
+    outline, imgs = D.load_images(str(top), note["lakes"]["X|MS"])
     assert outline.all() and len(imgs) == 8 and imgs[0]["qa"].shape == (9, 9)
     with pytest.raises(SystemExit, match="never fetched twice"):
         D.fetch("seen", str(tmp_path / "img"), "1")
@@ -325,21 +579,34 @@ def test_the_frame_follows_the_landsat_grid():
     assert not mask[:9].any() and mask.sum() * 0.0009 == pytest.approx(D.outline_size(SQUARE)[0], rel=0.01) and np.flatnonzero(mask.any(0))[0] >= 9
 
 
-def test_a_scene_is_cut_exactly_to_the_lake_frame(tmp_path, monkeypatch):
+def test_a_scene_is_cut_exactly_to_the_lake_frame_through_our_own_connection(tmp_path, monkeypatch, server):
     np, rasterio = pytest.importorskip("numpy"), pytest.importorskip("rasterio")
     from rasterio.transform import from_origin
-    a, path = np.arange(400, dtype="uint16").reshape(20, 20) + 100, str(tmp_path / "s.tif")
-    with rasterio.open(path, "w", driver="GTiff", height=20, width=20, count=1, dtype="uint16", crs="EPSG:32615", transform=from_origin(300015, 3900015, 30, 30)) as d:
+    base, files, hits = server
+    a, path = np.random.default_rng(1).integers(100, 60000, (900, 900), dtype="uint16"), str(tmp_path / "s.tif")
+    with rasterio.open(path, "w", driver="GTiff", height=900, width=900, count=1, dtype="uint16", crs="EPSG:32615", transform=from_origin(300015, 3900015, 30, 30),
+                       tiled=True, blockxsize=256, blockysize=256) as d:
         d.write(a, 1)
-    w = D.Web(P)
-    monkeypatch.setattr(w, "signed", lambda href: path)
-    it, frame = {"assets": {b: {"href": path} for b in ("green", "qa_pixel")}}, {"epsg": 32615, "west": 300015 + 17 * 30, "north": 3900015 - 60, "cols": 5, "rows": 4}
-    got = w.read(it, "green", frame)
-    assert (got[:, :3] == a[2:6, 17:20]).all() and (got[:, 3:] == 0).all()
-    assert (w.read(it, "qa_pixel", frame)[:, 3:] == 1).all()                                    # outside the scene is fill, never clear
+    with open(path, "rb") as fh:
+        files["/s.tif"] = fh.read()
+    w = D.Web(P, meter(tmp_path))
+    monkeypatch.setattr(w, "signed", lambda href: base + href + "?sig=SECRET")
+    frame = {"epsg": 32615, "west": 300015 + 897 * 30, "north": 3900015 - 60, "cols": 5, "rows": 4}
+    got = w.read("/s.tif", "green", frame)
+    assert (got[:, :3] == a[2:6, 897:]).all() and (got[:, 3:] == 0).all()
+    assert w.meter.used < len(files["/s.tif"]) / 3                                              # only the pieces that were needed
+    assert (w.read("/s.tif", "qa_pixel", frame)[:, 3:] == 1).all()                              # outside the scene is fill, never clear
     for bad in ({"west": frame["west"] + 15}, {"epsg": 32616}):
-        with pytest.raises(ValueError):
-            w.read(it, "green", dict(frame, **bad))
+        with pytest.raises(D.SceneMismatch):
+            w.read("/s.tif", "green", dict(frame, **bad))
+    for name, limit in (("/redirect.tif", 1 << 62), ("/s.tif", 65536)):                         # at the first request, then in the middle of the file
+        files["redirect_from"] = limit
+        with pytest.raises(SystemExit, match="redirect"):
+            w.read(name, "green", dict(frame, north=3900015 - 600 * 30))
+    assert hits == []
+    files["/page.tif"] = b"<html>Service unavailable</html>"
+    with pytest.raises(OSError):
+        w.read("/page.tif", "green", frame)
 
 
 # ---- the recorded run, start to finish, on a fake lake set and a fake #51
@@ -363,7 +630,7 @@ def run(tmp_path, monkeypatch):
     p, issue = copy.deepcopy(P), FakeIssue()
     names = [f"L{i}" for i in range(12)]
     for s in p["sets"].values():
-        s.update(growPadPx=60, variantPadsPx=[], lakes={k: {"edgesFt": [3, 6]} for k in names})
+        s.update(lakes={k: {"edgesFt": [3, 6]} for k in names})
     p["sets"]["seen"]["missedPoints"] = [{"lake": k, "edgeFt": 6, "oldGap": 0.2} for k in names[:3]]
     area = [100 * (1 - 0.02 * (30 - i)) for i in range(41)]                                     # the bowl's own rating: 2% of the pool surface per ft
     curves = {k: {"elevFt": [70.0 + i for i in range(41)], "areaAc": area, "poolFt": 100.0} for k in names}
@@ -386,7 +653,9 @@ def run(tmp_path, monkeypatch):
     monkeypatch.setattr(D, "open_ledger", ledger)
     monkeypatch.setattr(D, "load_curves", lambda: curves)
     monkeypatch.setattr(D, "typical", lambda lake, x: 0.3)
-    monkeypatch.setattr(D, "verified_inputs", lambda p, which: {})
+    level = tmp_path / "levels.csv"
+    level.write_text("the registered input")
+    monkeypatch.setattr(D, "input_files", lambda p, which: {"levels": (str(level), PRL.sha256_bytes(b"the registered input"))})
     monkeypatch.setattr(D, "rated_km2", lambda c: 3.1416 * 2500 * 0.0009)
     monkeypatch.setattr(D.SS, "post", issue.post)
     monkeypatch.setattr(D.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout="", stderr=""))
@@ -400,7 +669,9 @@ def test_the_counted_run_needs_the_seen_lakes_first_and_runs_once(run, monkeypat
     with pytest.raises(LedgerRefusal):
         go("evaluate", "counted", "early")
     go("seen-lakes", "seen", "seen")
-    assert json.loads((folder / "seen" / "result.json").read_text())["attribution"]["answer"] == "MOSTLY_THE_METHOD"
+    seen = json.loads((folder / "seen" / "result.json").read_text())
+    assert seen["attribution"]["answer"] == "MOSTLY_THE_METHOD" and seen["countedRun"] == "GO"
+    assert set(seen["rowsCheckRuns"]) == {"qaWater", "pad100px", "pad50px", "pad150px"}         # the counted run's own limits are exercised too
     go("evaluate", "counted", "first")
     res = json.loads((folder / "first" / "result.json").read_text())
     assert res["primary"]["verdict"] in D.PASSES and res["primary"]["pairs"] == 24 and res["validationStatusChange"] == "none"
@@ -408,6 +679,90 @@ def test_the_counted_run_needs_the_seen_lakes_first_and_runs_once(run, monkeypat
     with pytest.raises(LedgerRefusal):
         go("evaluate", "counted", "second")
     assert [c["body"].split(":")[0] for c in issue.comments] == ["Run anchor", "Run start", "Run result", "Run start", "Run result"]
+
+
+def test_every_registered_check_run_reaches_the_verdict(run, monkeypatch):
+    """Spoil one re-measurement at a time: the pass must turn INCONCLUSIVE and name it."""
+    go, folder, _ = run
+    go("seen-lakes", "seen", "seen")
+    p, curves, real = D.protocol(), D.load_curves(), D.measure_lake
+    with open(folder / "images" / "counted" / "manifest.json", encoding="utf-8") as fh:
+        note = json.load(fh)
+    top = str(folder / "images" / "counted")
+    for name, how, pad in (("qaWater", "qa", 100), ("pad50px", "mndwi", 50), ("pad150px", "mndwi", 150)):
+        def spoiled(outline, imgs, m, h, d, how=how, pad=pad):
+            out = real(outline, imgs, m, h, d)
+            if (h, d) == (how, pad):
+                for s in out["steps"].values():
+                    s["dry"] = 0.0
+            return out
+        monkeypatch.setattr(D, "measure_lake", spoiled)
+        got = D.compare(p, "counted", D.measure_all(p, "counted", top, note), curves)["primary"]
+        assert got["verdict"] == "INCONCLUSIVE" and [w.split(":")[0] for w in got["why"]] == [name]
+
+
+def test_a_lake_whose_pool_area_is_far_off_the_rating_is_flagged(run, monkeypatch):
+    go, folder, _ = run
+    p, curves = D.protocol(), D.load_curves()
+    lake = lambda km2: {"measured": True, "poolKm2": km2, "poolLevelFt": 100.0, "steps": {"6": {"levelFt": 92.0, "dry": 0.16, "images": 2}}}  # noqa: E731
+    right = D.rated_km2(None)
+    m = {k: {"L0": lake(right * 1.24), "L1": lake(right * 1.26), "L2": lake(right * 0.74)} for k in ("primary", "qaWater", "pad50px", "pad150px")}
+    assert D.compare(p, "counted", m, curves)["flaggedLakes"] == ["L1", "L2"]
+
+
+def test_uncommitted_changes_stop_every_scored_step(run, monkeypatch):
+    go, folder, _ = run
+    monkeypatch.setattr(D.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=" M dated_image.py\n", stderr=""))
+    with pytest.raises(SystemExit, match="not clean"):
+        go("seen-lakes", "seen", "seen")
+
+
+def test_the_blind_gate_comes_before_any_rating(run, monkeypatch):
+    go, folder, _ = run
+    p, curves = D.protocol(), D.load_curves()
+    one = {"measured": True, "poolKm2": 7.0, "poolLevelFt": 100.0, "steps": {"6": {"levelFt": 92.0, "dry": 0.9, "images": 2}}}
+    m = {k: dict.fromkeys(list(curves)[:9], one) for k in ("primary", "qaWater", "pad50px", "pad150px")}
+    monkeypatch.setattr(D, "decide", lambda *a: pytest.fail("scored although the blind gate had failed"))
+    got = D.compare(p, "counted", m, curves)["primary"]
+    assert got == {"verdict": "INCONCLUSIVE", "why": ["9 pairs, 20 needed", "9 lakes, 10 needed"]}
+
+
+def test_a_development_fault_is_counted_not_judged_and_stops_the_counted_run(run, monkeypatch):
+    ok = {f"L{i}": {"measured": i < 3, "steps": {}} for i in range(6)}
+    few = {f"L{i}": {"measured": i < 2, "steps": {}} for i in range(6)}
+    assert D.faults({"primary": ok, "pad100px": ok}, P) == []
+    assert D.faults({"primary": few, "pad100px": ok}, P) and D.faults({"primary": ok, "pad100px": few}, P)
+    go, folder, _ = run
+    monkeypatch.setattr(D, "faults", lambda m, p: ["primary: 2 lakes measured, 3 needed"])
+    go("seen-lakes", "seen", "seen")
+    assert json.loads((folder / "seen" / "result.json").read_text())["countedRun"] == "STOP"
+    with pytest.raises(SystemExit, match="new id"):
+        go("evaluate", "counted", "first")
+    monkeypatch.setattr(D, "require_approval", lambda p, c: None)
+    with pytest.raises(SystemExit, match="new id"):
+        D.fetch("counted", str(folder / "elsewhere"), "1")
+
+
+def test_changed_code_cannot_run_the_counted_step(run, monkeypatch):
+    go, folder, _ = run
+    go("seen-lakes", "seen", "seen")
+    changed = folder / "dated_image.py"
+    with open(D.__file__, encoding="utf-8") as fh:
+        changed.write_text(fh.read() + "\n# one more line\n")
+    monkeypatch.setattr(D, "__file__", str(changed))
+    with pytest.raises(SystemExit, match="the code changed"):
+        go("evaluate", "counted", "first")
+    assert not (folder / "first").exists()
+
+
+def test_a_changed_input_file_stops_every_step(run, monkeypatch):
+    go, folder, _ = run
+    (folder / "levels.csv").write_text("something else")
+    with pytest.raises(SystemExit, match="input hash differs"):
+        go("seen-lakes", "seen", "seen")
+    monkeypatch.setattr(D, "require_approval", lambda p, c: None)
+    with pytest.raises(SystemExit, match="input hash differs"):
+        D.fetch("seen", str(folder / "elsewhere"), "1")
 
 
 def test_a_changed_image_file_stops_the_run_before_any_value(run):
@@ -420,6 +775,14 @@ def test_a_changed_image_file_stops_the_run_before_any_value(run):
 
 
 # ---- the frozen files
+def test_the_approval_text_in_the_plan_is_what_the_tool_accepts(tmp_path, monkeypatch):
+    with open(os.path.join(D.REPO, P["plan"]), encoding="utf-8") as fh:
+        text = re.search(r"```\n(## Owner approval .*?)```", fh.read(), re.S)[1]
+    (tmp_path / "s.json").write_text(json.dumps({"sources": [{"status": "ACTIVE", "hosts": P["source"]["hosts"]}]}))
+    monkeypatch.setattr(D, "REGISTRY", str(tmp_path / "s.json"))
+    D.require_approval(P, "1", comment(text))
+
+
 def test_the_marks_are_the_first_tests_marks_or_stricter():
     old = S.protocol()["criteria"]
     assert all(CRIT[k] == old[k] for k in ("toleranceAbs", "minShareWithin", "maxMaeFt", "minPairs")) and CRIT["minLakes"] >= old["minLakes"]
@@ -428,7 +791,9 @@ def test_the_marks_are_the_first_tests_marks_or_stricter():
 def test_counted_lakes_are_new_and_enough():
     counted, seen = P["sets"]["counted"], P["sets"]["seen"]
     assert not set(counted["lakes"]) & set(S.protocol()["lakes"]) and set(seen["lakes"]) <= set(S.protocol()["lakes"])
-    assert counted["window"][0] > "2021-12-31" and len(counted["lakes"]) == 30 and sum(len(v["edgesFt"]) for v in counted["lakes"].values()) == 41
+    past = P["selection"]["earlierSatelliteComparison"]["lakes"]
+    assert len(past) == 11 and not set(counted["lakes"]) & set(past) and {"Patoka Lake|IN", "Brookville Lake|IN", "Cave Run Lake|KY"} <= set(past)
+    assert counted["window"][0] > "2021-12-31" and len(counted["lakes"]) == 27 and sum(len(v["edgesFt"]) for v in counted["lakes"].values()) == 38
     assert set(counted["lakes"]) <= set(S.load_curves())
 
 
