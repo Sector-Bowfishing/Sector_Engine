@@ -3,7 +3,7 @@
 //  Sector — Lake Brain: read-only clients for the fleet providers (Access2Water, RISE, NWPS) and the history / operator-level sources
 //
 //  Everything here is a GET against a public API, fetches only the series a binding names, and is polite:
-//  one request at a time per host where the host asks for it (IEM HADS: >= 15 s apart, 429 backs off), one Access2Water
+//  one request at a time per host where the host asks for it (IEM HADS: >= 15 s apart, 429 backs off within a per-run budget), one Access2Water
 //  listing per district per run, a self-identifying User-Agent.
 //
 //  Traps handled (each one cost the research a false binding or a wrong history):
@@ -118,21 +118,92 @@ actor A2WDistrictCache {
     }
 }
 
+/// What HTTP 429 cost the HADS pulls of one run.
+struct HADSBackoffStats: Equatable, Sendable {
+    /// HTTP 429 answers.
+    var refusals = 0
+    /// Seconds of waiting after a 429, summed over the lakes (lakes wait side by side, so the run loses at most this much time).
+    var waitedSeconds: TimeInterval = 0
+    /// Pulls that had asked at least once when the source was closed for the run.
+    var pullsGivenUp = 0
+    /// Pulls that sent no request because the source was already closed.
+    var pullsSkipped = 0
+    /// No further HADS request is sent in this run.
+    var closed = false
+}
+
 /// IEM asks callers to stay under about one request per 15-20 s; one gate for the whole process.
+///
+/// It also holds the run's one budget for waiting after HTTP 429, shared by every lake. Without it each request could wait
+/// 60 + 120 + 240 + 480 s, and more than 30 lakes read HADS, so a run could wait for hours and be killed at its 60 minute limit with nothing published.
+/// A wait that no longer fits the budget closes HADS for the rest of the run. That happens in two cases, and in both asking again is
+/// pointless: the lakes together have spent the budget, or one request was refused three times, after waits of 60 and 120 s
+/// (the third wait, 240 s, does not fit). The rate limit is on the caller, not on a station, so the next lake would be refused too.
+/// The next run starts with a new gate and asks again.
 actor HADSGate {
+    /// 5 minutes: a normal run takes about 8 minutes, so a refused one ends near 13, under the 60 minute kill and the hourly cadence. It is
+    /// enough for five lakes that each need one 60 s wait. More buys little: a lake needs one good pull a day and there is a run every hour.
+    static let defaultBackoffBudget: TimeInterval = 300
+
+    let backoffBudget: TimeInterval
+    private(set) var stats = HADSBackoffStats()
     private var last = Date.distantPast
+    private let clock: LakeUSGSShadowClock
+    private let log: @Sendable (String) -> Void
+
+    /// `log` goes to stderr by default: it is not buffered, so the lines survive a run that is killed.
+    init(backoffBudget: TimeInterval = HADSGate.defaultBackoffBudget, clock: LakeUSGSShadowClock = .system,
+         log: @escaping @Sendable (String) -> Void = { FileHandle.standardError.write(Data("\($0)\n".utf8)) }) {
+        self.backoffBudget = backoffBudget
+        self.clock = clock
+        self.log = log
+    }
+
     func wait(minGap: TimeInterval) async {
         let wake = last.addingTimeInterval(minGap)
-        let now = Date()
-        if wake > now { try? await Task.sleep(nanoseconds: UInt64(wake.timeIntervalSince(now) * 1_000_000_000)) }
-        last = Date()
+        let now = clock.now()
+        if wake > now { await clock.sleep(wake.timeIntervalSince(now)) }
+        last = clock.now()
+    }
+
+    /// `wait(minGap:)`, then whether the request may be sent. False, without waiting, once the source is closed for the run.
+    func turn(minGap: TimeInterval) async -> Bool {
+        guard !stats.closed else { return false }
+        await wait(minGap: minGap)
+        return !stats.closed   // another lake may have closed it meanwhile
+    }
+
+    /// After an HTTP 429: waits `seconds` and returns true when the request may be sent again.
+    func backOff(_ seconds: TimeInterval) async -> Bool {
+        stats.refusals += 1
+        guard !stats.closed else { return false }
+        guard stats.waitedSeconds + seconds <= backoffBudget else {
+            stats.closed = true
+            log("\(summary); a further \(Int(seconds)) s does not fit, no more HADS requests in this run")
+            return false
+        }
+        stats.waitedSeconds += seconds   // taken before the wait, so lakes that wait at the same time share one budget
+        log("\(summary); waiting \(Int(seconds)) s")
+        await clock.sleep(seconds)
+        return !stats.closed
+    }
+
+    /// A pull ended without its data because the source is closed for the run.
+    func pullStopped(asked: Bool) {
+        if asked { stats.pullsGivenUp += 1 } else { stats.pullsSkipped += 1 }
+    }
+
+    /// The counts on one line for the job log.
+    var summary: String {
+        "HADS (IEM): \(stats.refusals) x HTTP 429, waited \(Int(stats.waitedSeconds)) of at most \(Int(backoffBudget)) s, "
+            + "\(stats.pullsGivenUp) pulls given up, \(stats.pullsSkipped) skipped"
     }
 }
 
 /// Mutable client state of `PublicLakeLevelFeeds` for the fleet providers.
 final class LakeFleetClients: @unchecked Sendable {
     let a2w = A2WDistrictCache()
-    let hads = HADSGate()
+    let hads: HADSGate
     static let a2wBase = "https://water.usace.army.mil/cda/reporting"
     static let nwpsBase = "https://api.water.noaa.gov/nwps/v1"
     static let riseBase = "https://data.usbr.gov/rise/api"
@@ -140,7 +211,7 @@ final class LakeFleetClients: @unchecked Sendable {
     static let usgsBase = "https://waterservices.usgs.gov/nwis"
     /// Minimum seconds between two IEM requests.
     var hadsGapSeconds: TimeInterval = 15
-    /// GET used by the CDEC and USGS-history readers (url, Accept, timeout). Tests inject recorded answers.
+    /// GET used by the CDEC, HADS and USGS-history readers (url, Accept, timeout). Tests inject recorded answers.
     let transport: @Sendable (_ url: String, _ accept: String, _ timeout: TimeInterval) async -> LakeFeedHTTP.Response?
     /// Which USGS API the USGS readers use (`LAKE_USGS_API`, default legacy; LakeLevelFeedsUSGSWaterData.swift).
     let usgsMode: LakeUSGSAPIMode
@@ -154,8 +225,10 @@ final class LakeFleetClients: @unchecked Sendable {
     init(transport: @escaping @Sendable (_ url: String, _ accept: String, _ timeout: TimeInterval) async -> LakeFeedHTTP.Response? = { url, accept, timeout in
         await LakeFeedHTTP.get(url, accept: accept, timeout: timeout)
     }, usgsMode: LakeUSGSAPIMode = .fromEnvironment(), waterData: LakeUSGSWaterDataClient = .live(),
-         shadowLog: @escaping @Sendable (String) -> Void = { print($0) }, shadowGovernor: LakeUSGSShadowGovernor = .shared) {
+         shadowLog: @escaping @Sendable (String) -> Void = { print($0) }, shadowGovernor: LakeUSGSShadowGovernor = .shared,
+         hads: HADSGate = HADSGate()) {
         self.transport = transport
+        self.hads = hads
         self.usgsMode = usgsMode
         self.waterData = waterData
         self.shadowLog = shadowLog
@@ -418,7 +491,9 @@ final class LakeFleetClients: @unchecked Sendable {
     // MARK: HADS (IEM archive of the NWS DCP stream)
 
     /// Pool-elevation history of an NWS location id, 3-year chunks newest first, one request per `hadsGapSeconds`.
-    /// A 429 backs off (60 s, doubling). The walk stops at the first empty chunk; any failed chunk fails the whole pull.
+    /// A 429 backs off (60 s, doubling) within the run's shared budget (`HADSGate`); once that is spent the pull fails without asking again.
+    /// The walk stops at the first empty chunk; any failed chunk fails the whole pull. A failed pull is nil: the caller keeps the archived
+    /// history as it is, builds the baseline from it and asks again next run.
     func hadsDaily(lid: String, pe: String, offsetFt: Double, since: String?, now: Date, timeZone: TimeZone) async -> [DailyLevel]? {
         let prefix = pe.uppercased() + "IR"
         let src = "hads:\(lid):\(pe.uppercased())"
@@ -426,6 +501,7 @@ final class LakeFleetClients: @unchecked Sendable {
         let floorYear = max(since.flatMap { Int($0.prefix(4)) } ?? 2009, 2009)
         var out: [DailyLevel] = []
         var hi = thisYear
+        var asked = false
         while hi >= floorYear {
             let lo = max(floorYear, hi - 2)
             let sts = "\(lo)-01-01T00:00Z"
@@ -434,10 +510,15 @@ final class LakeFleetClients: @unchecked Sendable {
             let url = "\(Self.hadsBase)?stations=\(lid)&sts=\(sts)&ets=\(ets)&what=txt&delim=comma"
             var body: Data?
             var wait: TimeInterval = 60
-            for _ in 0..<4 {
-                await hads.wait(minGap: hadsGapSeconds)
-                let r = await LakeFeedHTTP.get(url, accept: "text/plain", timeout: 300)
-                if let r, r.status == 429 { try? await Task.sleep(nanoseconds: UInt64(wait * 1e9)); wait *= 2; continue }
+            while true {   // ends: every further turn costs at least 60 s of a finite budget
+                guard await hads.turn(minGap: hadsGapSeconds) else { await hads.pullStopped(asked: asked); return nil }
+                asked = true
+                let r = await transport(url, "text/plain", 300)
+                if let r, r.status == 429 {
+                    guard await hads.backOff(wait) else { await hads.pullStopped(asked: true); return nil }
+                    wait *= 2
+                    continue
+                }
                 if let r, r.isSuccess { body = r.body }
                 break
             }
@@ -476,6 +557,9 @@ final class LakeFleetClients: @unchecked Sendable {
 // MARK: - PublicLakeLevelFeeds: operator levels
 
 extension PublicLakeLevelFeeds {
+
+    /// What HTTP 429 from the HADS archive cost this run, on one line for the job log.
+    public func hadsSummary() async -> String { await fleet.hads.summary }
 
     /// Today's value of one operator level.
     func operatorLevelValue(_ r: OperatorLevelRef, day: String, timeZone: TimeZone) async -> Double? {

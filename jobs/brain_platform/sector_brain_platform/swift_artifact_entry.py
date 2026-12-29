@@ -18,6 +18,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import uuid
 from typing import Callable
 
@@ -53,6 +54,23 @@ def store_for(artifact_dir: str | None, artifact_bucket: str | None):
     return GcsRestObjectStore(artifact_bucket, TokenProvider())
 
 
+def run_job(command: list[str]) -> subprocess.CompletedProcess:
+    """Runs the Swift job and collects its output. stderr is also passed on line by line as it arrives: a runner that kills this process at the
+    job's time limit loses everything collected so far, and the job's progress lines are what says where the time went."""
+    errors: list[str] = []
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace") as p:
+        def pass_on():
+            for line in p.stderr:
+                errors.append(line)
+                sys.stderr.write(line)
+                sys.stderr.flush()
+        reader = threading.Thread(target=pass_on, daemon=True)
+        reader.start()
+        out = p.stdout.read()
+        reader.join()
+    return subprocess.CompletedProcess(command, p.returncode, out, "".join(errors))
+
+
 def main(argv, *, brain_id: str, builder, bucket_env: str, add_job_args: Callable[[argparse.ArgumentParser], None],
          job_command: Callable[[argparse.Namespace, str], list[str]], validate: Callable[[argparse.Namespace], str | None] | None = None) -> int:
     """The CLI both Brains share. `add_job_args` declares the Brain's own job flags; `job_command(a, dir)` builds the dry-run command line; `validate(a)` (optional)
@@ -78,7 +96,7 @@ def main(argv, *, brain_id: str, builder, bucket_env: str, add_job_args: Callabl
         src = a.from_dir
         if a.job:
             src = td
-            r = subprocess.run(job_command(a, td), capture_output=True, text=True)
+            r = run_job(job_command(a, td))
             sys.stdout.write(r.stdout[-2000:])
             if r.returncode != 0:
                 print(f"FAILED (nothing stored): {os.path.basename(a.job)} exit {r.returncode}: {r.stderr[-500:]}", file=sys.stderr)

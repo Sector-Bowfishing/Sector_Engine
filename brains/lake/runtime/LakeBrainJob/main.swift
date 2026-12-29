@@ -29,6 +29,9 @@ import Foundation
 import SectorEngine
 import LakeBrain
 
+// Line-buffered stdout: a job whose output is a pipe or a file otherwise loses every buffered line when it is killed at its time limit.
+setvbuf(stdout, nil, _IOLBF, 0)
+
 let argv = CommandLine.arguments
 func flag(_ name: String) -> String? { argv.firstIndex(of: name).flatMap { $0 + 1 < argv.count ? argv[$0 + 1] : nil } }
 func flags(_ name: String) -> [String] { argv.indices.filter { argv[$0] == name && $0 + 1 < argv.count }.map { argv[$0 + 1] } }
@@ -125,6 +128,7 @@ for l in r.lakes {
 for e in r.archiveErrors { print("  ! \(e)") }
 for w in r.warnings { print("  ~ \(w)") }
 if let e = r.presenceError { print("  ! presence: \(e)") }
+print(await feeds.hadsSummary())
 print("\(r.ok ? "✓" : "✗") \(r.lakes.count) lakes in \(r.durationMs) ms · health \(r.health)")
 if let e = r.writeError { print("✗ \(e)") }
 // LAKE_USGS_API=shadow only: wait (bounded by the 20 s per-read deadline) for detached kind=site comparisons, then one summary line.
