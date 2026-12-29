@@ -19,24 +19,24 @@ A Brain keeps four things, and only the first one is needed to run:
 
 ### Lake level (production)
 - **Learned and kept:** `lake-knowledge-2026-11-26.1`, 0.65 MB, in the image. Species presence release in `gs://sector-lake-brain` (presence/latest.json).
-- **Summaries:** the prediction ledger (`gs://sector-lake-brain/predictions/…`, one small file a run) and `gs://sector-brain-history` publish records (planned at under 50 MB a year).
+- **Summaries:** the prediction ledger (`gs://sector-lake-brain/predictions/…`, one small file a run) and publish records for `gs://sector-brain-history` (planned at under 50 MB a year; that bucket **does not exist yet**, per `docs/architecture/data/DATA_RETENTION_AND_ROLLBACK.md`). Ledger size not measured.
 - **Sealed test:** the operator-truth set (`LAKE_BRAIN_OPERATOR_TRUTH_PREREGISTRATION.md`). Size off-repo not measured.
 - **Raw window:** keep the **newest** baseline version (0.03 GB for all 285 lakes) plus one version a month. Drop the other daily versions (most of today's 0.80 GB) once each one is in the bucket archive. USGS, USACE and USBR readings can be downloaded again. TVA can't (see Water Temp).
 - **Mini/SSD:** job data 1.00 GB → about 0 once the archive lives in the bucket. Research 4.55 GB → about 3.45 GB if the 1.1 GB `analysis/tmp` turns out to be scratch (not checked).
 
 ### Water Clarity (production)
 - **Learned and kept:** `water-clarity-knowledge-2026-10-20.1`, 14 KB, in the image.
-- **Summaries:** publish records in `gs://sector-brain-history`.
+- **Summaries:** publish records, meant for `gs://sector-brain-history` (not created yet). Size not measured; a few KB a publish by design.
 - **Sealed test:** none recorded separately. The H1 shadow output (under 0.001 GB) is its evidence so far.
 - **Raw window:** none needed. It reads the Engine service, the public `gs://sector-lake-surface` and the Brain database, and keeps nothing on the Mac.
 - **Mini/SSD:** job data 0 → 0. Research 0.92 GB, unchanged (public satellite inputs, can be downloaded again; a 90-day window is enough if it grows).
 
 ### Water Temp (production)
 - **Learned and kept:** `water-temp-knowledge-2026-11-03.1`, 22 KB, in the image.
-- **Summaries:** publish records; per-lake RMSE checks.
+- **Summaries:** publish records (same bucket, not created yet) and per-lake RMSE checks. Size not measured; small.
 - **Sealed test:** the protected-truth sets (`docs/brains/water-temp-protected-truth-v1`…`v8`, protocols in the repo, 60 KB for v8). Their held-out readings off-repo were not measured. Never trimmed.
 - **Raw window:** satellite and skin-temperature test inputs (0.02 GB) can be downloaded again: 30 days after each test is scored. **The TVA dam archive (0.07 GB) is kept forever** (see "Can't be downloaded again").
-- **Mini/SSD:** 0.09 GB → 0.09 GB (it's tiny; the change is that a copy also lives in the bucket). Research 3.48 GB, unchanged.
+- **Mini/SSD:** 0.09 GB → about 0.07 GB (the TVA archive stays; a copy also goes to the bucket). Research 3.48 GB, unchanged.
 
 ### Wind (not production yet)
 - **Learned and kept:** `wind-knowledge-2026-10-20.1`, 8 KB, in the image. Live store `gs://sector-wind-candidate/wind/v1`.
@@ -49,30 +49,30 @@ A Brain keeps four things, and only the first one is needed to run:
 
 ### Sector Intelligence
 - **Learned and kept:** `sector-intelligence-knowledge-2026-10-20.1`, 12 KB, in the image. It combines other Brains' outputs and keeps no raw data of its own.
-- **Summaries:** SI-NOW score records (posted on #51). **Sealed test:** the SI-NOW registered runs. **Raw window:** none.
+- **Summaries:** SI-NOW score records (posted on #51; KB-sized). **Sealed test:** the SI-NOW registered runs. **Raw window:** none.
 - **Mini/SSD:** 0 job data; research 0.05 GB, unchanged.
 
 ### Fish
 - **Learned and kept:** the biology bundle in `gs://sector-biology-private/biology/v1` (size not measured). Approved 39-lake presence list (in the repo).
-- **Summaries and sealed tests:** the frozen, hash-pinned lists (FISH-SPAWN-LIST-1/2, FISH-PRESENCE-LIST-1/2/3), all in the repo and small.
+- **Summaries and sealed tests:** the frozen, hash-pinned lists (FISH-SPAWN-LIST-1/2, FISH-PRESENCE-LIST-1/2/3), all in the repo; size not measured, KB-sized files.
 - **Raw window:** source surveys are public and can be downloaded again; keep the hashed copies the frozen lists point to, drop working copies after 90 days.
 - **Mini/SSD:** research 0.62 GB, about unchanged.
 
 ### Depth
 - **Learned and kept:** `depth-knowledge-candidate-2026-10-20.1`, 1.2 MB, in the image (not approved).
-- **Summaries and sealed test:** DEPTH-SAT-SHARE-1 and the wider backtest records (in the repo).
+- **Summaries and sealed test:** DEPTH-SAT-SHARE-1 and the wider backtest records (in the repo; size not measured).
 - **Raw window:** bathymetry and satellite inputs are public: 90 days after a test is scored.
 - **Mini/SSD:** research 1.61 GB, about unchanged.
 
 ### Vegetation
 - **Learned and kept:** `vegetation-knowledge-candidate-2026-10-20.1`, 0.24 MB, in the image (not approved).
-- **Summaries and sealed test:** the per-lake readings with acquisition dates, and the single-use backtests (records on #51).
+- **Summaries and sealed test:** the per-lake readings with acquisition dates, and the single-use backtests (records on #51; size not measured).
 - **Raw window:** Sentinel-2 scenes can be downloaded again: 90 days. The 3.3 GB `analysis/tmp` is dropped after a check that nothing points into it.
 - **Mini/SSD:** research 6.62 GB → about 3.3 GB.
 
 ### Generation (within Lake)
 - **Learned and kept:** `generation-knowledge-candidate-2026-12-27.1`, 0.39 MB, in the image.
-- **Summaries and sealed test:** DAM-RELEASE-RETRO-2026-12-28 (in the repo).
+- **Summaries and sealed test:** DAM-RELEASE-RETRO-2026-12-28 (in the repo; size not measured).
 - **Raw window:** Army Corps release records can be read again; nothing kept on the Mac. **Mini/SSD:** 0 → 0.
 
 ## Mac mini and SSD, today versus after (GB)
@@ -108,7 +108,7 @@ This is about their **data**, per Michael's 2026-12-28 14:17 CT rule, not about 
 | Water Clarity | None | Nothing | $0 |
 | Water Temp | None in its own job. It shares the TVA archive (0.07 GB), written only on the Mac since 2026-10-14 | (a) one create-only upload of the local TVA archive to `gs://sector-water-temp-archive`; (b) either Pulse writes the archive to the bucket (**needs a write credential: IAM, Michael only**) or the paused cloud job is resumed (**about $1.60 a month, and resuming is Michael's call**) | under $0.01 for storage |
 
-**No new bucket is needed.** Every destination above already exists, including the research-backup bucket made under CERT-4 on 2026-10-15. The off-Mac copies of Wind raw (up to 13.5 GB) and the internal duplicates (19.5 GB) would cost about $0.27 and $0.39 a month in Standard storage. **All buckets together: under $1 a month.**
+**The moves above need no new bucket:** `gs://sector-lake-brain`, `gs://sector-water-temp-archive` and the research-backup bucket (made under CERT-4 on 2026-10-15) exist. **The summaries' home, `gs://sector-brain-history`, does not exist yet** (`DATA_RETENTION_AND_ROLLBACK.md`); until it is created, the Lake ledger stays in `gs://sector-lake-brain` and the other summaries stay in the repo and on #51. Creating it is decision 7 below. The off-Mac copies of Wind raw (up to 13.5 GB) and the internal duplicates (19.5 GB) would cost about $0.27 and $0.39 a month in Standard storage. **All buckets together, including `sector-brain-history` at under 50 MB a year: under $1 a month** (list prices, not checked against the bill).
 
 ## Decisions for Michael (yes or no)
 
@@ -118,5 +118,6 @@ This is about their **data**, per Michael's 2026-12-28 14:17 CT rule, not about 
 4. Lake: give Pulse a write credential on `gs://sector-lake-brain` so its archive lives in the bucket (IAM)?
 5. TVA archive: a Pulse write credential on `gs://sector-water-temp-archive` (IAM), or resume the paused cloud job (about $1.60 a month)?
 6. Vegetation `analysis/tmp` (3.3 GB) and Lake `analysis/tmp` (1.1 GB): drop after a check that nothing points into them?
+7. Create the planned private `gs://sector-brain-history` bucket for publish records and score history (a few cents a month)?
 
 Each yes is carried out by the session it names, with the deletion steps listed on #51 before they run. Nothing in this plan is approved by this file.
