@@ -47,10 +47,12 @@ FIRST_RESULT = os.path.join(HERE, "records", "DEPTH-SAT-SHARE-1.result.json")
 CANDIDATES = os.path.join(REPO, "brains", "depth", "runtime", "knowledge", "candidates.json")
 REGISTRY = os.path.join(REPO, "tools", "research", "sources.json")
 RESULT_STEPS = frozenset({"seen-lakes", "evaluate"})
+FETCH = {"seen": "fetch-seen", "counted": "fetch-counted"}                       # ledger steps that give no result: which folder, which manifest
 KEY = "primary"
 PASSES = ("PASS_ALL", "PASS_SHARE_ONLY")
 PX = 20                                  # metres: the image grid of the short-wave infrared and scene-class bands
 TILE = 109800                            # metres: side of one Sentinel-2 tile
+FLOOR = 1                                # stored band values: 0 is no data, 1 stands for everything too dark to measure
 
 
 def protocol() -> dict:
@@ -129,22 +131,32 @@ def tile_name(zone: int, e: int, k: int) -> list:
 
 
 def tiles_for(geometry: dict, pad_m: float) -> dict:
-    """{zone, tiles}: the fewest tile columns and rows that hold the whole frame, from the north-west; a tile with no shoreline within pad_m is left
-    out. Each entry lists the names one place can have. A pixel in the overlap of two tiles is taken from the first in this order."""
+    """{zone, tiles, marginM}: the tiles the shoreline itself needs, and no more, so that no date is lost to the growth margin. The fewest columns and
+    rows that hold the shoreline; of equal choices the one that holds most of the margin too, then the western or southern one; then, from the last
+    tile back, a tile is left out if the others already hold every shoreline point. marginM: how far past the shoreline box the tiles reach on their
+    shortest side, at most pad_m. Each entry lists the names one place can have. A pixel in the overlap of two tiles is taken from the first in this order."""
     lon = [q[0] for ring in rings(geometry) for q in ring]
     zone = int(((min(lon) + max(lon)) / 2 + 180) // 6) + 1
-    f, pts = frame_of(geometry, zone, pad_m)
-    east, south = f["west"] + f["cols"] * PX, f["north"] - f["rows"] * PX
-    left, top = (lambda e: math.floor(e * 100000 / 60) * 60), (lambda k: math.ceil((k + 1) * 100000 / 60) * 60)
-    cols, rows, x, y = [], [], f["west"], f["north"]
-    while not cols or x < east:
-        cols.append(max(e for e in range(1, 9) if left(e) <= x))
-        x = left(cols[-1]) + TILE
-    while not rows or y > south:
-        rows.append(min(k for k in range(100) if top(k) >= y))
-        y = top(rows[-1]) - TILE
-    near = lambda e, k: any(left(e) - pad_m <= a <= left(e) + TILE + pad_m and top(k) - TILE - pad_m <= b <= top(k) + pad_m for a, b in pts)  # noqa: E731
-    return {"zone": zone, "tiles": [tile_name(zone, e, k) for k in rows for e in cols if near(e, k)]}
+    pts = [utm(x, y, zone) for ring in rings(geometry) for x, y, *_ in ring]
+    left, low = (lambda e: math.floor(e * 100000 / 60) * 60), (lambda k: math.ceil((k + 1) * 100000 / 60) * 60 - TILE)
+
+    def line(values, start, numbers):
+        a, b = min(values), max(values)
+        for n in range(1, 9):
+            fits = [i for i in numbers if start(i) <= a and start(i + n - 1) + TILE >= b]
+            if fits:
+                held = lambda i: min(b + pad_m, start(i + n - 1) + TILE) - max(a - pad_m, start(i))  # noqa: E731
+                i = max(fits, key=lambda i: (held(i), -i))
+                return list(range(i, i + n)), min(pad_m, a - start(i), start(i + n - 1) + TILE - b)
+        raise ValueError("outline too large")
+    cols, side = line([q[0] for q in pts], left, range(1, 9))
+    rows, end = line([q[1] for q in pts], low, range(100))
+    holds = {(k, e): {i for i, (x, y) in enumerate(pts) if left(e) <= x <= left(e) + TILE and low(k) <= y <= low(k) + TILE} for k in reversed(rows) for e in cols}
+    for t in reversed(list(holds)):
+        rest = [v for u, v in holds.items() if u != t]
+        if rest and holds[t] <= set().union(*rest):
+            del holds[t]
+    return {"zone": zone, "tiles": [tile_name(zone, e, k) for k, e in holds], "marginM": int(min(side, end))}
 
 
 def series_files(root: str, curve: dict, rule: dict) -> list[str]:
@@ -198,18 +210,19 @@ def clear(scl):
 
 
 def water(img: dict, how: str):
-    """MNDWI > 0 is green > short-wave infrared. Both bands of a file share one scale and offset, so the stored numbers compare directly.
-    A stored short-wave infrared of 0 with green above 0 is therefore water: the producer cuts very dark values off at 0."""
+    """MNDWI > 0 is green > short-wave infrared, on the stored numbers. That takes both bands of a scene to carry the same offset, which is assumed, not
+    checked. Water is often too dark for the short-wave infrared band and is then stored at the floor, so floor with green above it is water."""
     return img["green"] > img["swir"] if how == "mndwi" else img["scl"] == WATER_CLASS
 
 
 def usable(img: dict):
-    """Clear, and at least one of the two bands above 0. Both at 0 says nothing about water: that pixel counts as not seen."""
-    return clear(img["scl"]) & ((img["green"] > 0) | (img["swir"] > 0))
+    """Clear, and at least one of the two bands above the floor. With both at the floor or below, 1 is compared with 1 and says nothing about water:
+    that pixel counts as not seen."""
+    return clear(img["scl"]) & ((img["green"] > FLOOR) | (img["swir"] > FLOOR))
 
 
 def no_swir(img: dict, limit: float) -> bool:
-    """Is the short-wave infrared missing rather than dark? Clear land is never that dark, so land pixels at 0 give a missing band away."""
+    """Is the short-wave infrared missing rather than dark? Missing is stored as 0, dark as 1. Judged on clear land, where the band always has a value."""
     import numpy as np
     land = np.isin(img["scl"], LAND_CLASSES)
     return not land.any() or float((img["swir"][land] == 0).mean()) > limit
@@ -268,16 +281,16 @@ def measure_lake(outline, images: list, m: dict, how: str, pad: int) -> dict:
         v = ok[i["id"]] & pool
         k = v & core
         if v.sum() < m["minClearShare"] * n:
-            drop.append([i["id"], "cloud over the pool surface"])
+            drop.append([i["id"], "too little of the pool surface seen (cloud, or both bands at the floor)"])
         elif not k.any() or (wet[i["id"]] & k).sum() < m["minCoreWet"] * k.sum():
             drop.append([i["id"], "always-wet core not seen as water (glint, haze or missed cloud)"])
         else:
             good.append((i["step"], i["level"], float((wet[i["id"]] & v).sum() / v.sum()), i["date"]))
             sky = outline & clear(i["scl"])
-            zero += [int((v & (i["swir"] == 0)).sum()), int(v.sum()), int((sky & ~ok[i["id"]]).sum()), int(sky.sum())]
+            zero += [int((v & (i["swir"] <= FLOOR)).sum()), int(v.sum()), int((sky & ~ok[i["id"]]).sum()), int(sky.sum())]
     ref = [g for g in good if g[0] == 0]
     out = {"measured": False, "poolKm2": n * PX * PX / 1e6, "poolImages": len(ref), "steps": {}, "dropped": drop,
-           "swirZeroShare": float(zero[0] / max(1, zero[1])), "bothZeroShare": float(zero[2] / max(1, zero[3]))}
+           "swirFloorShare": float(zero[0] / max(1, zero[1])), "bothFloorShare": float(zero[2] / max(1, zero[3]))}
     if len(ref) < m["minPoolImages"]:
         return dict(out, why=f"{len(ref)} good at-pool images")
     f = [g[2] for g in ref]
@@ -554,13 +567,14 @@ class Web:
         return got
 
     def info(self, tile: str, date: str, name: str):
-        """[scene cloud %, processing baseline] from the scene's own description file, or None if it has none or lacks the cloud figure."""
+        """[scene cloud %, processing baseline, was the offset applied (null = not said)] from the scene's own description file, or None if it has none or lacks the cloud figure."""
         url = self.address(tile, date, f"{name}/{name}.json")
         self.check(url)
         try:
             q = json.loads(self._send(url))["properties"]
             cloud = q.get("eo:cloud_cover")
-            return None if cloud is None else [float(cloud), str(q.get("s2:processing_baseline") or q.get("sentinel:processing_baseline") or "0")]
+            return None if cloud is None else [float(cloud), str(q.get("s2:processing_baseline") or q.get("sentinel:processing_baseline") or "0"),
+                                               q.get("earthsearch:boa_offset_applied", q.get("sentinel:boa_offset_applied"))]
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return None
@@ -666,25 +680,32 @@ def wanted(levels: dict, pool: float, steps, p: dict) -> dict:
     return {d: [at[d], day[d]] for d in sorted(day) if at[d] is not None}
 
 
-def ranked(listed: dict, want: dict, tiles: list, rule: dict) -> list:
-    """Candidate images [step, mean scene cloud, date, id, level, parts] in the registered order, from names, cloud figures and levels only.
-    listed: {tile: {scene name: [cloud %, baseline]}}. An image is one satellite on one date with a scene for every place the lake needs; for each place
-    the newest processing is used (highest baseline, then highest number, then name)."""
-    best = {}
+def ranked(listed: dict, want: dict, tiles: list, rule: dict) -> tuple[list, list]:
+    """(candidate images [step, mean scene cloud, date, id, level, scenes] in the registered order, dropped dates [date, id, reason]), from names,
+    descriptions and levels only. listed: {tile: {scene name: [cloud %, baseline, offset applied]}}. An image is one satellite on one date with a scene
+    for every place the lake needs. For each place only the highest processing baseline is used. Several scenes of that baseline (a repeat, or one pass
+    delivered in two parts) are all kept, highest number first: joining fills from the first that has data, so parts add up and repeats change nothing."""
+    found = {}
     for spot, names in enumerate(tiles):
         for tile in names:
-            for name, (cloud, base) in listed.get(tile, {}).items():
+            for name, (cloud, base, offset) in listed.get(tile, {}).items():
                 sat, _, d, n = SCENE.fullmatch(name).groups()
-                rank = ([int(x) for x in re.findall(r"\d+", base)], int(n), name)
-                have = best.setdefault((f"{d[:4]}-{d[4:6]}-{d[6:]}", sat), {})
-                if spot not in have or rank > have[spot][0]:
-                    have[spot] = (rank, tile, name, cloud)
-    out = []
-    for (date, sat), have in best.items():
-        cloud = sum(v[3] for v in have.values()) / len(have)
-        if len(have) == len(tiles) and date in want and cloud <= rule["maxSceneCloudPct"]:
-            out.append([want[date][0], round(cloud, 4), date, f"S2{sat}_{date.replace('-', '')}", want[date][1], [[have[i][1], have[i][2]] for i in range(len(tiles))]])
-    return sorted(out, key=lambda c: c[:4])
+                found.setdefault((f"{d[:4]}-{d[4:6]}-{d[6:]}", sat), {}).setdefault(spot, []).append(
+                    ([int(x) for x in re.findall(r"\d+", base)], int(n), name, tile, cloud, base, offset))
+    out, dropped = [], []
+    for (date, sat), have in sorted(found.items()):
+        sid = f"S2{sat}_{date.replace('-', '')}"
+        lack = ["/".join(names) for spot, names in enumerate(tiles) if spot not in have]
+        if lack:
+            dropped.append([date, sid, "no usable scene for tile " + ", ".join(lack)])
+            continue
+        use = [sorted((v for v in have[i] if v[0] == max(x[0] for x in have[i])), key=lambda v: (-v[1], v[2])) for i in range(len(tiles))]
+        cloud = sum(sum(v[4] for v in g) / len(g) for g in use) / len(use)
+        if cloud > rule["maxSceneCloudPct"]:
+            dropped.append([date, sid, f"scene cloud {cloud:.1f}%"])
+            continue
+        out.append([want[date][0], round(cloud, 4), date, sid, want[date][1], [[v[3], v[2], v[5], v[6]] for g in use for v in g]])
+    return sorted(out, key=lambda c: c[:4]), dropped
 
 
 def outline_mask(geometry: dict, frame: dict):
@@ -715,7 +736,7 @@ def fetch_lake(name: str, geometry: dict, levels: dict, pool: float, lake: dict,
     from protocol_run_ledger import sha256_file
     rule = p["images"]
     os.makedirs(folder, exist_ok=True)
-    state, g = os.path.join(folder, "progress.json"), {"listedAt": now(), "listed": {}, "unusable": [], "order": None, "faults": {}, "done": {}}
+    state, g = os.path.join(folder, "progress.json"), {"listedAt": now(), "listed": {}, "unusable": [], "order": None, "dropped": [], "faults": {}, "done": {}}
     if os.path.exists(state):
         with open(state, encoding="utf-8") as fh:
             g = json.load(fh)
@@ -737,10 +758,10 @@ def fetch_lake(name: str, geometry: dict, levels: dict, pool: float, lake: dict,
                 months[month] = found
                 g["unusable"] += odd
                 save_json(state, g)
-        g["order"] = ranked({t: {s: v for m in months.values() for s, v in m.items()} for t, months in g["listed"].items()}, want, lake["tiles"], rule)
+        g["order"], g["dropped"] = ranked({t: {s: v for m in months.values() for s, v in m.items()} for t, months in g["listed"].items()}, want, lake["tiles"], rule)
         save_json(state, g)
     frame = frame_of(geometry, lake["zone"], pad_m)[0]
-    out = {"lake": name, "images": [], "refused": [], "candidates": len(g["order"]), "unusable": g["unusable"], "listedAt": g["listedAt"], "frame": frame, "sha256": {}}
+    out = {"lake": name, "images": [], "refused": [], "candidates": len(g["order"]), "unusable": g["unusable"], "droppedDates": g["dropped"], "listedAt": g["listedAt"], "frame": frame, "sha256": {}}
     if not g["order"]:
         return out
     outline = outline_mask(geometry, frame)
@@ -777,29 +798,32 @@ def fetch_lake(name: str, geometry: dict, levels: dict, pool: float, lake: dict,
             days.add(date)
             out["sha256"][sid + ".npz"] = got["sha256"]
             out["images"].append({"id": sid, "date": date, "level": level, "step": step, "cloud": cloud, "retrievedAt": got["retrievedAt"],
-                                  "folders": [web.address(t, date, s) for t, s in parts]})
+                                  "scenes": [{"folder": web.address(t, date, s), "baseline": b, "offsetApplied": o, "used": s in got["used"]} for t, s, b, o in parts]})
     return out
 
 
 def one_image(web, date: str, parts: list, frame: dict, outline, rule: dict, path: str) -> dict:
-    """Join the image's tiles: every pixel takes all three bands from the first tile that has data there."""
+    """Join the image's scenes: every pixel takes all three bands from the first scene that has data there. A scene that adds no pixel is not read further."""
     import numpy as np
-    img, pick = {}, []
+    img, pick, left = {}, [], np.ones(outline.shape, bool)
     for short, band in (("scl", "SCL"), ("swir", "B11"), ("green", "B03")):
-        got = [web.read(web.address(t, date, f"{s}/{band}.tif"), band, frame) for t, s in parts]
-        if band == "SCL":
-            left = np.ones(outline.shape, bool)
-            for a in got:
+        total = np.zeros(outline.shape, "uint16")
+        for n, (tile, name, *_) in enumerate(parts):
+            if band != "SCL" and not pick[n].any():
+                continue
+            a = web.read(web.address(tile, date, f"{name}/{band}.tif"), band, frame)
+            if band == "SCL":
                 pick.append(left & (a != 0))
-                left &= a == 0
-        img[short] = sum(np.where(w, a, 0) for w, a in zip(pick, got)).astype("uint16")
+                left = left & (a == 0)
+            total[pick[n]] = a[pick[n]]
+        img[short] = total
         if band == "SCL":
-            share = float(clear(img["scl"])[outline].mean())
+            share = float(clear(total)[outline].mean())
             if share < rule["minClearOutline"]:
                 return {"refused": round(share, 3)}
         if band == "B11" and no_swir(img, rule["maxLandSwirZero"]):
             return {"refused": "short-wave infrared missing"}
-    return {"sha256": save_npz(path, **img), "retrievedAt": now()}
+    return {"sha256": save_npz(path, **img), "retrievedAt": now(), "used": [q[1] for q, w in zip(parts, pick) if w.any()]}
 
 
 def slug(lake: str) -> str:
@@ -814,6 +838,34 @@ def cleared(led) -> dict:
     return seen
 
 
+def fetched(led, which: str) -> str | None:
+    """The sha256 of the set's manifest as the ledger has it, or None while the set is not complete."""
+    return next((e["outputs"]["manifest"] for e in led.entries() if (e["step"], e["key"], e["status"]) == (FETCH[which], KEY, "COMPLETED")), None)
+
+
+def claim(led, which: str, top: str) -> None:
+    """One download per set and protocol, in one folder. The ledger remembers the folder from the first request on: a second folder, or the first one
+    emptied and started again, is refused, because either could give a second choice of images. A stopped download goes on in its own folder."""
+    from protocol_run_ledger import sha256_bytes
+    if fetched(led, which):
+        raise SystemExit("this set is already complete under this protocol: it is never fetched twice")
+    begun = [e["inputs"]["folder"] for e in led.entries() if e["step"] == FETCH[which] and e["status"] == "INPUTS_BOUND"]
+    here = sha256_bytes(os.path.realpath(top).encode())
+    if begun and (begun != [here] or not os.path.exists(os.path.join(top, "started.json"))):
+        raise SystemExit("this set's download began in another folder, or its folder was emptied: it goes on there or not at all")
+    if not begun:
+        if os.path.exists(top):
+            raise SystemExit("the image folder must be new")
+        os.makedirs(top)
+        save_json(os.path.join(top, "started.json"), {"at": now()})
+        led.bind_inputs(FETCH[which], KEY, {"folder": here})
+
+
+def close(led, which: str, manifest: str) -> None:
+    led.begin(FETCH[which], KEY)
+    led.complete(FETCH[which], KEY, outputs={"manifest": Path(manifest)})
+
+
 def fetch(which: str, images: str, comment_id: str) -> None:
     p = protocol()
     require_approval(p, comment_id)
@@ -824,8 +876,7 @@ def fetch(which: str, images: str, comment_id: str) -> None:
     files, curves, sets = verified_inputs(p, which), load_curves(), p["sets"][which]
     web = Web(p, Meter(os.path.join(led.dir, p["protocolId"] + ".bytes.json"), int(p["source"]["ceilingGB"] * 1e9)))
     geo, top = polygons(files["polygons"], sets["lakes"]), os.path.join(images, which)
-    if os.path.exists(os.path.join(top, "manifest.json")):
-        raise SystemExit("this set is already complete; it is never fetched twice")
+    claim(led, which, top)
     done = {}
     for k, v in sets["lakes"].items():
         folder = os.path.join(top, slug(k))
@@ -833,6 +884,7 @@ def fetch(which: str, images: str, comment_id: str) -> None:
         print(k, {s: sum(i["step"] == s for i in done[k]["images"]) for s in [0] + v["edgesFt"]}, flush=True)
     save_json(os.path.join(top, "manifest.json"), {"protocol": p["protocolId"], "set": which, "approvalComment": int(comment_id), "collection": p["source"]["collection"],
                                                    "licence": p["source"]["licence"], "credit": p["source"]["credit"], "completedAt": now(), "lakes": done})
+    close(led, which, os.path.join(top, "manifest.json"))
 
 
 # ---- the two scored steps -----------------------------------------------------------------------------------------------------
@@ -925,11 +977,13 @@ def run_step(step: str, which: str, images: str, out: str) -> None:
     with open(os.path.join(top, "manifest.json"), encoding="utf-8") as fh:
         manifest = json.load(fh)
     led = open_ledger(out)
+    from protocol_run_ledger import sha256_file
+    if fetched(led, which) != sha256_file(os.path.join(top, "manifest.json")):
+        raise SystemExit("these are not the images this protocol downloaded: the ledger has another manifest or none")
     import depth_brain.rating as rating
     code = {"runner": os.path.abspath(__file__), "satellite_share.py": SS.__file__, "rating.py": rating.__file__}
     bound = {k: Path(v) for k, v in {**files, **code, "protocol": PROTOCOL_PATH, "images": os.path.join(top, "manifest.json")}.items()}
     if step == "evaluate":
-        from protocol_run_ledger import sha256_file
         run = cleared(led)["run"]
         used = next(e["inputs"] for e in led.entries() if e["status"] == "STARTED" and e["step"] == "seen-lakes" and e["run"] == run)
         if any(used[k] != sha256_file(v) for k, v in code.items()):
@@ -990,11 +1044,11 @@ def main(argv=None) -> None:
         for which in p["sets"]:
             verified_inputs(p, which)
         got = select(p, SS.lake_data_root(), curves)
-        want = {k: {x: v[x] for x in ("path", "edgesFt", "steadyDays", "zone", "tiles")} for k, v in p["sets"]["counted"]["lakes"].items()}
+        want = {k: {x: v[x] for x in ("path", "edgesFt", "steadyDays", "zone", "tiles", "marginM")} for k, v in p["sets"]["counted"]["lakes"].items()}
         if got != want:
             raise SystemExit(f"the rules do not reproduce the registered lakes: {sorted(set(got) ^ set(want)) or 'same lakes, different steps, days, tiles or files'}")
         geo = polygons(os.path.join(SS.lake_data_root(), p["shared"]["polygons"]["path"]), p["sets"]["seen"]["lakes"])
-        if any(tiles_for(geo[k], widest(p["sets"]["seen"])) != {x: v[x] for x in ("zone", "tiles")} for k, v in p["sets"]["seen"]["lakes"].items()):
+        if any(tiles_for(geo[k], widest(p["sets"]["seen"])) != {x: v[x] for x in ("zone", "tiles", "marginM")} for k, v in p["sets"]["seen"]["lakes"].items()):
             raise SystemExit("the rules do not reproduce the development lakes' tiles")
         print("counted lakes", len(got), "pairs", sum(len(v["edgesFt"]) for v in got.values()), "reproduced; all input hashes match")
 

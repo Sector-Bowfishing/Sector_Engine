@@ -8,7 +8,7 @@ This replaces DEPTH-DATED-IMAGE-1, a draft on Landsat images from two Microsoft 
 
 ## The question for Michael
 
-May the Mac mini download parts of public Sentinel-2 images for this test, about 11 GB and never more than 20 GB, from one open Amazon bucket, at no cost and with no account?
+May the Mac mini download parts of public Sentinel-2 images for this test, about 10 GB and never more than 20 GB, from one open Amazon bucket, at no cost and with no account?
 
 - `sentinel-cogs.s3.us-west-2.amazonaws.com`
 
@@ -46,11 +46,11 @@ When a lake stands about 3 or 6 ft below pool, the share of the pool surface tha
 | Lake level | Stored daily level on the image date. The days before and after must be within 0.25 ft, and the level within 0.5 ft of the depth step |
 | Images | Sentinel-2 L2A. One satellite on one date, with every tile the lake needs. Least cloudy first (60% or less), then earliest; one per date, up to 6 at pool and 4 per depth step |
 | Scene list | The bucket's own folder list, by tile, year and month. An incomplete list stops the download |
-| Duplicate versions | Highest processing baseline, then highest number in the name |
-| Tiles | Joined on one 20 m grid. Each pixel takes all its bands from the first tile that has data there |
+| Several scenes of one tile and date | Only the highest processing baseline. If more than one scene has it, all are joined, highest number first. So a pass delivered in parts adds up, and a repeat changes nothing |
+| Tiles | Only the tiles the shoreline needs, joined on one 20 m grid. Each pixel takes all its bands from the first scene that has data there |
 | Cloud | Scene classes: no data, defective, cloud, cloud shadow, thin cirrus and snow don't count. At least 95% of the lake outline must be clear, then 90% of the measured pool surface. Images whose always-wet water doesn't look like water are dropped |
 | Water | Green brighter than short-wave infrared (MNDWI above 0). The producer's own water class is a check run |
-| Short-wave infrared of 0 | Very dark water is stored as 0, so 0 with green above 0 counts as water. If both are 0, the pixel counts as not seen. Both shares are reported. If over 1% of clear land is 0, the band is missing and the image is refused |
+| Very dark values | In these files 0 means no data and 1 means too dark to measure. Open water is often at 1 in short-wave infrared, so 1 or less with green above 1 counts as water. If both bands are at 1 or less, the pixel counts as not seen. Both shares are reported. If over 1% of clear land is 0, the band is missing and the image is refused |
 | Minimum per lake | 3 good images at pool, 2 at a depth step |
 | Minimum for a verdict | 20 pairs from 10 lakes, checked before any Depth number is used |
 
@@ -89,6 +89,7 @@ When a lake stands about 3 or 6 ft below pool, the share of the pool surface tha
 - Only 10 of the 38 pairs, at 9 lakes, have a rated dry share above 0.13. The rest can miss only if the lake dries much more than Depth says. C1b and C2 carry the test.
 - A badly wrong Depth fails. A Depth that is a quarter off everywhere, or wrong at only some lakes, can pass.
 - A right Depth can fail if the satellite errors are large. Trees and plants hide shallow water, and ponds or mud look wet; both make the seen dry share too small.
+- Bright dry lakebed can be misread as cloud and left out. That also favours images showing less dry ground, and would make a right Depth look too high.
 - **Why the slightly wrong Depth now passes less often.** With small errors it passed 96% of runs on the first list of 30 lakes, and it passes 49% on these 27. The three lakes that were removed (Patoka, Brookville and Cave Run) dry less than a typical lake: 0.05 to 0.11 rated, against 0.09 to 0.17. So even a Depth that is a quarter off beat the "typical lake" guess there by a wide margin. Without them its lead is smaller. It still beats both guesses on average, but often in under 95% of the lake resamples. In a check of 150 runs with small errors, that rule caused every block (80 of 80). The marks did not change.
 - PASS_ALL needs small errors. With expected errors even an exact Depth gets PASS_SHARE_ONLY.
 
@@ -112,15 +113,21 @@ The size or direction of any gap between Depth and the images is never a fault. 
 
 | Source | Host | Terms and robots.txt | Download |
 |---|---|---|---|
-| Sentinel-2 L2A: scene classes, short-wave infrared, green | `sentinel-cogs.s3.us-west-2.amazonaws.com` | Copernicus Sentinel data, free and open; credit line "Contains modified Copernicus Sentinel data". **The exact terms are not recorded in this repo, and the host is not in `tools/research/sources.json`.** Vegetation research found no robots.txt there on 2026-12-27; the tool checks again before its first request | Counted lakes about 8.3 GB (up to 314 images); development lakes about 2.9 GB (up to 100); lists and descriptions about 0.2 GB. The tool stops at 20 GB |
+| Sentinel-2 L2A: scene classes, short-wave infrared, green | `sentinel-cogs.s3.us-west-2.amazonaws.com` | Copernicus Sentinel data, free and open; credit line "Contains modified Copernicus Sentinel data". **The exact terms are not recorded in this repo, and the host is not in `tools/research/sources.json`.** Vegetation research found no robots.txt there on 2026-12-27; the tool checks again before its first request | Counted lakes about 7.8 GB (up to 314 images); development lakes about 2.2 GB (up to 100); lists and descriptions about 0.2 GB. The tool stops at 20 GB |
 | Army Corps daily lake levels (CWMS) | None: files already on the mini, fixed by hash | Registered as `usace-cwms` | 0 |
 | Ratings and lake outlines | None: already stored, fixed by hash | As in the first test | 0 |
 
 Sizes are estimates: whole file blocks around each lake, at an assumed compression. Green is read from the file's own half-size copy at 20 m, which saves about 8 GB. If a file has no such copy, the download stops. If the host refuses or redirects, the download stops too. No other host is tried.
 
-The tool counts the body of every reply, across restarts and both sets of lakes. Each request is counted at the most it may bring before it is sent. That is corrected only when the reply arrives whole, so a broken transfer stays counted in full. Headers and network overhead are not counted. Image addresses are built from tile names, never taken from a reply, and the image reader may open GeoTIFF files only. For each image the tool records the address, the retrieval time, the licence and the credit line.
+The tool counts the body of every reply, across restarts and both sets of lakes. Each request is counted at the most it may bring before it is sent. That is corrected only when the reply arrives whole, so a broken transfer stays counted in full. Headers and network overhead are not counted. Image addresses are built from tile names, never taken from a reply, and the image reader may open GeoTIFF files only. For each image the tool records the address, the retrieval time, the licence and the credit line, with each scene's processing baseline and offset flag. It also lists every date dropped for a missing tile or for cloud.
 
-**Lakes that need joined tiles:** 8 of the 27 (Beaver, Bull Shoals, El Dorado, Eufaula, Lanier, Sam Rayburn, Texoma, Tuttle Creek), and 2 development lakes. Tile names were worked out by formula and match the names stored for other lakes. If an orbit covers only part of a lake, it has fewer images or drops out before scoring.
+Each set of lakes is downloaded once under this protocol. The run ledger records the folder at the start and the finished list at the end. A second folder is refused, and only the recorded images can be scored.
+
+**Lakes that need joined tiles:** 5 of the 27 (Bull Shoals, El Dorado, Eufaula, Lanier, Texoma). Tile names were worked out by formula and match the names stored for other lakes. If an orbit covers only part of a lake, it has fewer images or drops out before scoring.
+
+**Lakes where the growth margin is cut short:** a second tile is never added just for the margin, because that would cost dates. On one side the tiles reach less than the 4,500 m limit past the outline at Beaver (2,791 m), Sam Rayburn (2,485 m) and Tuttle Creek (1,120 m), and less than 9,900 m at the development lakes Allatoona (8,717 m) and Okatibbee (4,179 m). Pool surface beyond that is not seen, so the growth checks are weaker there.
+
+**Not checked: the offset.** The water rule needs both bands of a scene to carry the same offset. That is an assumption. Six stored Vegetation images from this bucket say the offset was not applied, but their values show it was, so the flag can be wrong.
 
 **Sentinel-2 images already used at these lakes:**
 - Vegetation research stored images from 2017 to 2019 at Keystone, Wilson and Allatoona. They are older than the counted dates, and Allatoona is a development lake.

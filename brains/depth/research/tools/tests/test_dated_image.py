@@ -5,6 +5,7 @@ import http.server
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -159,22 +160,46 @@ def test_a_masked_patch_never_changes_the_dry_share(cls):
     assert not m["dropped"] and m["steps"]["6"]["dry"] == pytest.approx(0.12, abs=0.01)
 
 
-def test_very_dark_water_stored_as_zero_is_water_and_is_reported():
+def test_water_is_green_strictly_above_short_wave_infrared():
+    np = pytest.importorskip("numpy")
+    img = {"green": np.array([100, 101, 99, 2, 1], "uint16"), "swir": np.array([100, 100, 100, 1, 1], "uint16")}
+    assert D.water(img, "mndwi").tolist() == [False, True, False, True, False]
+
+
+def test_the_floor_is_one_and_zero_is_no_data():
+    np = pytest.importorskip("numpy")
+    img = {"scl": np.full(7, 6), "green": np.array([1, 1, 0, 0, 2, 1, 300]), "swir": np.array([1, 0, 1, 0, 1, 2, 1])}
+    assert D.usable(img).tolist() == [False, False, False, False, True, True, True]             # both at the floor or below: not seen
+    assert D.FLOOR == P["measure"]["floorValue"] == 1
+
+
+@pytest.mark.parametrize("low", [0, 1])
+def test_very_dark_water_is_water_and_is_reported(low):
     np = pytest.importorskip("numpy")
     s = scenes(np)
     for i in s:
-        i["swir"][i["scl"] == 6] = 0
+        i["swir"][i["scl"] == 6] = low
     m = D.measure_lake(np.ones((121, 121), bool), s, P["measure"], "mndwi", 60)
-    assert m["steps"]["6"]["dry"] == pytest.approx(0.12, abs=0.01) and not m["dropped"] and m["swirZeroShare"] > 0.8 and m["bothZeroShare"] == 0
+    assert m["steps"]["6"]["dry"] == pytest.approx(0.12, abs=0.01) and not m["dropped"] and m["swirFloorShare"] > 0.8 and m["bothFloorShare"] == 0
+
+
+@pytest.mark.parametrize("low", [0, 1])
+def test_water_dark_in_both_bands_is_not_seen_and_never_counts_as_dry(low):
+    """The third review's case: with both bands at the floor, 1 > 1 is false, and water used to count as dry ground."""
+    np = pytest.importorskip("numpy")
+    s, outline = scenes(np), np.zeros((121, 121), bool)
+    outline[40:81, 40:81] = True
     for i in s:
-        i["green"][58:63, 58:63] = i["swir"][58:63, 58:63] = 0                                  # nothing in either band: not seen, neither wet nor dry
-    m = D.measure_lake(np.ones((121, 121), bool), s, P["measure"], "mndwi", 60)
-    assert not m["dropped"] and 0 < m["bothZeroShare"] < 0.01
-    s = scenes(np)
-    for i in s[4:]:
-        i["green"][55:62, 55:62] = i["swir"][55:62, 55:62] = 0
-    m = D.measure_lake(np.ones((121, 121), bool), s, P["measure"], "mndwi", 60)
-    assert m["steps"]["6"]["dry"] == pytest.approx(0.12, abs=0.01) and m["bothZeroShare"] > 0
+        if i["step"]:
+            i["green"][55:75, 55:75] = i["swir"][55:75, 55:75] = low                            # 400 px, 5% of the lake, at the low level only
+    m = D.measure_lake(outline, s, P["measure"], "mndwi", 60)
+    assert not m["dropped"] and m["steps"]["6"]["dry"] == pytest.approx(0.12, abs=0.012)
+    assert m["bothFloorShare"] == pytest.approx(3 * 400 / (7 * 41 * 41), abs=1e-6)              # over the outline's clear pixels only, all seven images
+    for i in s:
+        if i["step"]:
+            i["green"][40:90, 40:90] = i["swir"][40:90, 40:90] = low                            # a third of the lake: too little is seen
+    m = D.measure_lake(outline, s, P["measure"], "mndwi", 60)
+    assert not m["measured"] and [d[0] for d in m["dropped"]] == ["s0", "s1", "s2"]
 
 
 # ---- scoring
@@ -507,6 +532,20 @@ def test_a_short_or_wrong_piece_is_a_fault_not_data(shop):
     assert w._send(URL, span=(0, 100)) == (b"y" * 60, 60)
 
 
+def test_a_reply_that_never_says_its_length_is_not_trusted(shop):
+    """Without a length or chunks, a reply that ends early looks the same as a whole one."""
+    def silent(h):
+        h.send_response(206)
+        h.send_header("Content-Range", "bytes 0-99/900")
+        h.end_headers()
+        h.wfile.write(b"x" * 100)
+        h.close_connection = True
+    shop.files["/x.tif"], w = silent, shop.web()
+    with pytest.raises(OSError):
+        w._send(URL, span=(0, 100))
+    assert w.meter.used == 100
+
+
 # ---- the byte count
 def test_the_byte_count_survives_restarts_and_stops_at_the_ceiling(shop, tmp_path):
     shop.files["/x.tif"] = b"x" * 900
@@ -618,10 +657,12 @@ def test_a_scene_description_is_read_or_missing_and_never_guessed(shop):
     w, name = shop.web(), "S2A_16SFC_20240502_0_L2A"
     at = f"/{MAY}{name}/{name}.json"
     ask = lambda: w.info("16SFC", "2024-05-02", name)  # noqa: E731
-    shop.files[at] = json.dumps({"properties": {"eo:cloud_cover": 12.5, "s2:processing_baseline": "05.10"}}).encode()
-    assert ask() == [12.5, "05.10"]
-    shop.files[at] = json.dumps({"properties": {"eo:cloud_cover": 0, "sentinel:processing_baseline": "02.08"}}).encode()
-    assert ask() == [0.0, "02.08"]
+    shop.files[at] = json.dumps({"properties": {"eo:cloud_cover": 12.5, "s2:processing_baseline": "05.10", "earthsearch:boa_offset_applied": True}}).encode()
+    assert ask() == [12.5, "05.10", True]
+    shop.files[at] = json.dumps({"properties": {"eo:cloud_cover": 0, "sentinel:processing_baseline": "02.08", "sentinel:boa_offset_applied": False}}).encode()
+    assert ask() == [0.0, "02.08", False]
+    shop.files[at] = json.dumps({"properties": {"eo:cloud_cover": 1}}).encode()
+    assert ask() == [1.0, "0", None]                                                            # not said is recorded as not said
     shop.files[at] = json.dumps({"properties": {}}).encode()
     assert ask() is None
     del shop.files[at]
@@ -646,34 +687,61 @@ def test_map_metres_and_tile_names():
     assert D.tile_name(16, 3, 35) == ["16RCA", "16SCA"]                                         # on the 32 degree line: both letters are looked for
 
 
-def test_tiles_hold_the_whole_frame_and_no_more():
-    box = lambda w, s, e, n: {"type": "Polygon", "coordinates": [[[w, s], [e, s], [e, n], [w, n], [w, s]]]}  # noqa: E731
-    small = D.tiles_for(box(-86.3, 34.0, -86.2, 34.1), 3000)
-    assert small == {"zone": 16, "tiles": [["16SEC"]]}
+def box(w, s, e, n):
+    return {"type": "Polygon", "coordinates": [[[w, s], [e, s], [e, n], [w, n], [w, s]]]}
+
+
+def test_only_the_tiles_the_shoreline_needs():
+    assert D.tiles_for(box(-86.3, 34.0, -86.2, 34.1), 3000) == {"zone": 16, "tiles": [["16SEC"]], "marginM": 3000}
     assert D.tiles_for(box(-86.3, 34.0, -85.6, 34.1), 3000)["tiles"] == [["16SEC"], ["16SFC"]]
     assert D.tiles_for(box(-86.3, 34.0, -86.2, 34.6), 3000)["tiles"] == [["16SED"], ["16SEC"]]
-    for s in P["sets"].values():
-        assert all(v["zone"] and v["tiles"] for v in s["lakes"].values())
+    near = D.tiles_for(box(-86.3, 34.0, -85.83, 34.1), 3000)                                    # ends about 1.8 km inside 16SEC's east edge
+    assert near["tiles"] == [["16SEC"]] and 1000 < near["marginM"] < 3000                       # the margin alone never asks for a second tile
+    assert D.tiles_for(box(-85.88, 34.0, -85.83, 34.1), 3000) == {"zone": 16, "tiles": [["16SFC"]], "marginM": 3000}     # both hold it: the one with more margin
+    ell = {"type": "Polygon", "coordinates": [[[-86.3, 34.0], [-85.6, 34.0], [-85.6, 34.05], [-86.25, 34.05], [-86.25, 34.6], [-86.3, 34.6], [-86.3, 34.0]]]}
+    assert D.tiles_for(ell, 3000)["tiles"] == [["16SED"], ["16SEC"], ["16SFC"]]                 # nothing of the lake is in the fourth
+    many = {k: len(v["tiles"]) for s in P["sets"].values() for k, v in s["lakes"].items() if len(v["tiles"]) > 1}
+    assert len(many) == 5 and set(many.values()) == {2}
+
+
+def test_the_download_covers_the_widest_growth_check(lake, monkeypatch, tmp_path):
+    assert [D.widest(P["sets"][s]) for s in ("counted", "seen")] == [4500, 9900]
+    np, get = lake
+    pads = []
+    monkeypatch.setattr(D, "frame_of", lambda g, z, pad: (pads.append(pad), ({"epsg": 32600 + z, "west": 0, "north": 0, "rows": 9, "cols": 9}, []))[1])
+    assert D.fetch_lake("X", SQUARE, LEVELS, 100.0, ONE, D.widest(P["sets"]["counted"]), P, FakeWeb([scene("0502")], np), str(tmp_path / "w"))["images"]
+    assert pads == [4500]
 
 
 def test_image_order_and_rules():
     rule, want = P["images"], D.wanted(LEVELS, 100.0, [3], P)
     assert min(want) == "2024-05-02" and max(want) == "2024-07-30" and want["2024-07-05"] == [3, 97.0]
     s = lambda sat, d, n=0, t="15SYV": f"S2{sat}_{t}_2024{d}_{n}_L2A"  # noqa: E731
-    listed = {"15SYV": {s("A", "0520"): [5, "05.10"], s("B", "0504"): [5, "05.10"], s("A", "0502"): [20, "05.10"], s("A", "0705"): [1, "05.10"], s("A", "0506"): [61, "05.10"],
-                        s("A", "0615"): [1, "05.10"]}}
-    got = D.ranked(listed, want, ONE["tiles"], rule)
+    listed = {"15SYV": {s("A", "0520"): [5, "05.10", True], s("B", "0504"): [5, "05.10", True], s("A", "0502"): [20, "05.10", True], s("A", "0705"): [1, "05.10", True], s("A", "0506"): [61, "05.10", True],
+                        s("A", "0705", 1): [1, "05.10", True]}}
+    got, dropped = D.ranked(listed, want, ONE["tiles"], rule)
     assert [(c[0], c[3]) for c in got] == [(0, "S2B_20240504"), (0, "S2A_20240520"), (0, "S2A_20240502"), (3, "S2A_20240705")]
+    assert dropped == [["2024-05-06", "S2A_20240506", "scene cloud 61.0%"]]
 
 
 def test_one_version_per_tile_and_every_tile_from_one_satellite():
     want, s = D.wanted(LEVELS, 100.0, [3], P), lambda sat, d, n, t: f"S2{sat}_{t}_2024{d}_{n}_L2A"
-    first = {s("A", "0504", 0, "15SYV"): [10, "05.10"], s("A", "0504", 1, "15SYV"): [30, "04.00"], s("A", "0504", 2, "15SYV"): [20, "05.10"],
-             s("A", "0509", 0, "15SYV"): [0, "05.10"], s("A", "0514", 0, "15SYV"): [0, "05.10"]}
-    listed = {"15SYV": first, "15SYU": {s("A", "0504", 0, "15SYU"): [40, "05.10"], s("B", "0509", 0, "15SYU"): [0, "05.10"]}, "15RYU": {s("A", "0504", 0, "15RYU"): [0, "05.11"]}}
-    got = D.ranked(listed, want, TWO["tiles"], P["images"])
-    # 9 May: two satellites, never mixed. 14 May: a tile is missing. 4 May: highest baseline, then highest number, in each place.
-    assert [(c[3], c[1], c[5]) for c in got] == [("S2A_20240504", 10.0, [["15SYV", s("A", "0504", 2, "15SYV")], ["15RYU", s("A", "0504", 0, "15RYU")]])]
+    first = {s("A", "0504", 0, "15SYV"): [10, "05.10", True], s("A", "0504", 1, "15SYV"): [30, "04.00", True], s("A", "0504", 2, "15SYV"): [20, "05.10", True],
+             s("A", "0509", 0, "15SYV"): [0, "05.10", True], s("A", "0514", 0, "15SYV"): [0, "05.10", True]}
+    listed = {"15SYV": first, "15SYU": {s("A", "0504", 0, "15SYU"): [40, "05.10", True], s("B", "0509", 0, "15SYU"): [0, "05.10", True]}, "15RYU": {s("A", "0504", 0, "15RYU"): [0, "05.11", True]}}
+    got, dropped = D.ranked(listed, want, TWO["tiles"], P["images"])
+    # 4 May: the highest baseline in each place, all its scenes, highest number first. 9 May: two satellites, never mixed. 14 May: a tile is missing.
+    assert [(c[3], c[1]) for c in got] == [("S2A_20240504", 7.5)]
+    assert got[0][5] == [["15SYV", s("A", "0504", 2, "15SYV"), "05.10", True], ["15SYV", s("A", "0504", 0, "15SYV"), "05.10", True], ["15RYU", s("A", "0504", 0, "15RYU"), "05.11", True]]
+    assert dropped == [["2024-05-09", "S2A_20240509", "no usable scene for tile 15SYU/15RYU"], ["2024-05-09", "S2B_20240509", "no usable scene for tile 15SYV"],
+                       ["2024-05-14", "S2A_20240514", "no usable scene for tile 15SYU/15RYU"]]
+
+
+def test_version_numbers_are_compared_as_numbers():
+    want, s = D.wanted(LEVELS, 100.0, [3], P), lambda n: f"S2A_15SYV_20240504_{n}_L2A"
+    order = lambda listed: [q[1] for q in D.ranked({"15SYV": listed}, want, ONE["tiles"], P["images"])[0][0][5]]  # noqa: E731
+    assert order({s(n): [5, "05.10", True] for n in (9, 10, 2)}) == [s(10), s(9), s(2)]
+    assert order({s(0): [5, "5.9", True], s(1): [5, "5.10", True]}) == [s(1)]
 
 
 class FakeWeb:
@@ -689,7 +757,7 @@ class FakeWeb:
 
     def info(self, tile, date, name):
         self.asked.append(name)
-        return [self.cloud.get(name, int(date[8:])), "05.10"]
+        return [self.cloud.get(name, int(date[8:])), "05.10", True]
 
     def read(self, url, band, frame):
         sid = url.split("/")[-2]
@@ -751,10 +819,14 @@ def test_no_more_than_three_tries_per_wanted_image(lake):
 
 def test_scenes_that_cannot_be_used_are_recorded(lake, monkeypatch):
     np, get = lake
-    w = FakeWeb([scene("0502"), scene("0504"), "S2A_15SYV_20240506_0_L2A_old", scene("0705")], np)
-    monkeypatch.setattr(w, "info", lambda t, d, n: None if n == scene("0504") else [1.0, "05.10"])
+    stray = [scene("0508", tile="15SYU"), "S2A_15SYV_20240602_0_L2A"]                           # another tile, another month: listed where they don't belong
+    w = FakeWeb([scene("0502"), scene("0504"), "S2A_15SYV_20240506_0_L2A_old", scene("0705"), scene("0709")], np, cloud={scene("0709"): 77})
+    real = w.scenes
+    monkeypatch.setattr(w, "scenes", lambda t, m: real(t, m) + (stray if m == "2024-05" else []))
+    monkeypatch.setattr(w, "info", lambda t, d, n: None if n == scene("0504") else [w.cloud.get(n, 1.0), "05.10", True])
     got = get(w, "one")
-    assert got["unusable"] == [scene("0504"), "S2A_15SYV_20240506_0_L2A_old"] and [i["id"] for i in got["images"]] == ["S2A_20240502", "S2A_20240705"]
+    assert got["droppedDates"] == [["2024-07-09", "S2A_20240709", "scene cloud 77.0%"]]
+    assert got["unusable"] == [scene("0504"), "S2A_15SYV_20240506_0_L2A_old", *stray] and [i["id"] for i in got["images"]] == ["S2A_20240502", "S2A_20240705"]
 
 
 def test_a_restart_keeps_the_lists_and_every_saved_image(lake, tmp_path):
@@ -803,12 +875,38 @@ def test_two_tiles_are_joined_pixel_by_pixel(tmp_path):
             a[:, 6:] = 0 if west else a[:, 6:]
             a[:, :4] = a[:, :4] if west else 0
             return a
-    parts, path = [["15SYV", scene("0504")], ["15SYU", scene("0504", tile="15SYU")]], str(tmp_path / "x.npz")
+    parts, path = [["15SYV", scene("0504"), "05.10", True], ["15SYU", scene("0504", tile="15SYU"), "05.10", True]], str(tmp_path / "x.npz")
     got = D.one_image(Half([], np), "2024-05-04", parts, {}, np.ones((4, 10), bool), P["images"], path)
     with np.load(path) as z:
         assert z["scl"][0].tolist() == [6] * 6 + [4] * 4 and z["swir"][0].tolist() == [50] * 6 + [2050] * 4 and (z["green"] == 900).all()
     assert "sha256" in got
     assert D.one_image(Half([], np), "2024-05-04", parts[:1], {}, np.ones((4, 10), bool), P["images"], path) == {"refused": 0.6}
+
+
+def test_two_parts_of_one_scene_add_up_and_a_repeat_changes_nothing(tmp_path):
+    """One pass can arrive as two scenes of the same tile and date, each with part of the lake. A full repeat adds no pixel and only its classes are read."""
+    np = pytest.importorskip("numpy")
+
+    class Parts(FakeWeb):
+        def read(self, url, band, frame):
+            sid = url.split("/")[-2]
+            self.bands.append((sid, band))
+            a = np.full((4, 10), {"SCL": 5, "B11": 3000, "B03": 900}[band] + int(sid.split("_")[3]), "uint16")
+            if band == "SCL":
+                a[:] = 5
+            a[:, slice(0, 6) if "_1_L2A" in sid else slice(6, 10) if "_0_L2A" in sid and split else slice(0, 0)] = 0
+            return a
+    name, path = lambda n: f"S2A_15SYV_20240504_{n}_L2A", str(tmp_path / "x.npz")  # noqa: E731
+    parts = [["15SYV", name(n), "05.10", True] for n in (1, 0)]
+    split, w = True, Parts([], np)
+    got = D.one_image(w, "2024-05-04", parts, {}, np.ones((4, 10), bool), P["images"], path)
+    with np.load(path) as z:
+        assert (z["scl"] == 5).all() and z["swir"][0].tolist() == [3000] * 6 + [3001] * 4 and z["green"][0].tolist() == [900] * 6 + [901] * 4
+    assert got["used"] == [name(1), name(0)]
+    assert D.one_image(w, "2024-05-04", parts[:1], {}, np.ones((4, 10), bool), P["images"], path) == {"refused": 0.4}      # one part alone would be lost
+    split, w = False, Parts([], np)
+    got = D.one_image(w, "2024-05-04", [["15SYV", name(n), "05.10", True] for n in (3, 2)], {}, np.ones((4, 10), bool), P["images"], path)
+    assert got["used"] == [name(3)] and [b for b in w.bands if b[0] == name(2)] == [(name(2), "SCL")]
 
 
 def test_an_image_without_short_wave_infrared_is_refused_but_dark_water_is_not(tmp_path):
@@ -822,11 +920,12 @@ def test_an_image_without_short_wave_infrared_is_refused_but_dark_water_is_not(t
             if band == "B11":
                 a[5:, land:] = 3000
             return a
-    args = ("2024-05-04", [["15SYV", scene("0504")]], {}, np.ones((10, 100), bool), P["images"], str(tmp_path / "x.npz"))
+    args = ("2024-05-04", [["15SYV", scene("0504"), "05.10", True]], {}, np.ones((10, 100), bool), P["images"], str(tmp_path / "x.npz"))
     land = 0
     assert "sha256" in D.one_image(Dark([], np), *args)
     for land in (2, 100):                                                                       # 2% and all of the clear land at 0
         assert D.one_image(Dark([], np), *args) == {"refused": "short-wave infrared missing"}
+    assert not D.no_swir({"scl": np.full((2, 2), 5), "swir": np.ones((2, 2))}, 0.01)            # 1 is a dark value, not a missing one
     assert D.no_swir({"scl": np.full((2, 2), 6), "swir": np.zeros((2, 2))}, 0.01)                # no clear land to judge by: refused
 
 
@@ -847,18 +946,32 @@ def test_the_whole_download_with_a_fake_network_feeds_the_measurement(tmp_path, 
     with pytest.raises(PRL.LedgerRefusal):
         D.fetch("seen", str(tmp_path / "img"), "1")                                             # not anchored on #51 yet
     issue.post(ledger().post_anchor_text())
-    D.fetch("seen", str(tmp_path / "img"), "1")
+    real, stops = D.fetch_lake, [SystemExit("the line went down")]
+    monkeypatch.setattr(D, "fetch_lake", lambda *a: (_ for _ in ()).throw(stops.pop()) if stops else real(*a))
+    with pytest.raises(SystemExit, match="line went down"):
+        D.fetch("seen", str(tmp_path / "img"), "1")
+    with pytest.raises(SystemExit, match="another folder"):
+        D.fetch("seen", str(tmp_path / "second"), "1")                                          # begun once: no second choice of images elsewhere
+    shutil.copytree(tmp_path / "img", tmp_path / "copy")
+    with pytest.raises(SystemExit, match="another folder"):
+        D.fetch("seen", str(tmp_path / "copy"), "1")                                            # nor in a copy, which could go its own way
+    (tmp_path / "img").rename(tmp_path / "aside")
+    with pytest.raises(SystemExit, match="emptied"):
+        D.fetch("seen", str(tmp_path / "img"), "1")
+    (tmp_path / "aside").rename(tmp_path / "img")
+    D.fetch("seen", str(tmp_path / "img"), "1")                                                 # it goes on where it stopped
     assert capsys.readouterr().out.strip() == "X|MS {0: 6, 3: 2}"                              # counts only, never a share
     top = tmp_path / "img" / "seen"
     note = json.loads((top / "manifest.json").read_text())
     first = note["lakes"]["X|MS"]["images"][0]
     assert note["licence"] == P["source"]["licence"] and "Copernicus" in note["credit"] and re.match(r"20\d\d-\d\d-\d\dT", first["retrievedAt"])
-    assert first["folders"] == [f"https://{HOST}/sentinel-s2-l2a-cogs/15/S/YV/2024/5/{scene('0502')}"]
+    assert first["scenes"] == [{"folder": f"https://{HOST}/sentinel-s2-l2a-cogs/15/S/YV/2024/5/{scene('0502')}", "baseline": "05.10", "offsetApplied": True, "used": True}]
     assert (home / "_ledgers" / f"{P['protocolId']}.bytes.json.lock").exists()                  # the byte count sits beside the ledger, not in --images
     outline, imgs = D.load_images(str(top), note["lakes"]["X|MS"])
     assert outline.all() and len(imgs) == 8 and imgs[0]["scl"].shape == (9, 9)
-    with pytest.raises(SystemExit, match="never fetched twice"):
-        D.fetch("seen", str(tmp_path / "img"), "1")
+    for folder in ("img", "another"):                                                           # per protocol, whatever the folder
+        with pytest.raises(SystemExit, match="never fetched twice"):
+            D.fetch("seen", str(tmp_path / folder), "1")
     with pytest.raises(PRL.LedgerRefusal):
         D.fetch("counted", str(tmp_path / "img"), "1")                                          # the development run comes first
 
@@ -894,6 +1007,11 @@ def test_a_failed_read_that_the_image_library_hides_is_never_returned_as_data(sh
     shop.files["/x.tif"] = body
     w = shop.web()
     assert w.read(URL, "SCL", frame).shape == (5, 5)
+    for size in ((10, 10), (20, 10), (60, 60)):                                                 # a file on another pixel size is refused, not stretched
+        monkeypatch.setattr(Src, "res", size)
+        with pytest.raises(D.SceneMismatch):
+            w.read(URL, "SCL", frame)
+    monkeypatch.setattr(Src, "res", (20, 20))
     shop.files["/x.tif"] = lambda h: (shop.say(h, body[:65536], 206, Content_Range="bytes 0-65535/300000") if shop.span(h)[0] == 0 else shop.say(h, b"", 503))
     with pytest.raises(OSError):
         w.read(URL, "SCL", frame)
@@ -1024,6 +1142,8 @@ def run(tmp_path, monkeypatch):
     monkeypatch.setattr(D.SS, "post", issue.post)
     monkeypatch.setattr(D.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout="", stderr=""))
     issue.post(ledger().post_anchor_text())
+    for which in p["sets"]:
+        D.close(ledger(), which, str(images / which / "manifest.json"))                         # as the download records it
     return lambda step, which, out: D.run_step(step, which, str(images), str(tmp_path / out)), tmp_path, issue
 
 
@@ -1079,6 +1199,15 @@ def test_uncommitted_changes_stop_every_scored_step(run, monkeypatch):
     monkeypatch.setattr(D.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=" M dated_image.py\n", stderr=""))
     with pytest.raises(SystemExit, match="not clean"):
         go("seen-lakes", "seen", "seen")
+
+
+def test_only_the_images_this_protocol_downloaded_are_scored(run):
+    go, folder, issue = run
+    note = folder / "images" / "seen" / "manifest.json"
+    note.write_text(note.read_text() + " ")
+    with pytest.raises(SystemExit, match="not the images"):
+        go("seen-lakes", "seen", "seen")
+    assert len(issue.comments) == 1 and not (folder / "seen").exists()
 
 
 def test_results_are_never_written_inside_the_repository(run, monkeypatch, tmp_path):
