@@ -41,13 +41,15 @@ DESCRIPTOR = {
 }
 
 
-REFRESH_AFTER_HOURS = 24.0
+# Below 24 on purpose: the orchestrator checks hourly and a run stamps its time after the check, so 24 would leave gaps of 25-26 h.
+REFRESH_AFTER_HOURS = 22.0
 
 
 def plan(published: dict | None, pointer: dict, brain_version: str, published_age_hours: float | None = None) -> dict:
     """Decide whether the species-knowledge publish is warranted. Pure: no I/O.
-    `published_age_hours`: hours since the published `lastSuccessfulRun`; None (unknown) never triggers the daily refresh. The age stays in the
-    reason on purpose: the orchestrator fingerprints the reasons, and an identical reason after a failed refresh would never be retried."""
+    `published_age_hours`: hours since the published `lastSuccessfulRun`; None (unknown) never triggers the daily refresh. The reason names both the
+    last publish time and the age on purpose: the orchestrator fingerprints the reasons and skips one it has already processed. The time makes each
+    day's reason new; the age lets a failed refresh be retried the next hour (within the orchestrator's bounded retries)."""
     reasons = []
     if not published:
         reasons.append("nothing published yet")
@@ -61,7 +63,8 @@ def plan(published: dict | None, pointer: dict, brain_version: str, published_ag
         if (published.get("health") or "HEALTHY") != "HEALTHY":
             reasons.append(f"last publish health {published.get('health')}")
         if published_age_hours is not None and published_age_hours >= REFRESH_AFTER_HOURS:
-            reasons.append(f"daily refresh: last publish {published_age_hours} h ago >= {REFRESH_AFTER_HOURS:g} h (knowledge unchanged unless another reason says so)")
+            reasons.append(f"daily refresh: last publish {published.get('lastSuccessfulRun')}, {published_age_hours} h ago >= {REFRESH_AFTER_HOURS:g} h "
+                           "(knowledge unchanged unless another reason says so)")
     return {"component": "speciesKnowledge", "action": "PUBLISH" if reasons else "SKIP",
             "reasons": reasons or ["published state matches upstream; nothing to do"]}
 

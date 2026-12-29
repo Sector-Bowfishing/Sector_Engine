@@ -156,11 +156,11 @@ MANIFEST: dict[str, dict] = {
     },
     "biological-brain": {
         "displayName": "Biological Brain (species knowledge)", "owner": "biological-state", "kind": "in-process (brain-orchestrator)",
-        "classification": "INTERNAL", "environment": "cloud-run-job", "trigger": "orchestrator", "expectedRunsPerDay": 0,
-        "purpose": "Version-driven: publishes only when the private research bundle's researchVersion / manifest changes (its own plan()). No cron.",
+        "classification": "INTERNAL", "environment": "cloud-run-job", "trigger": "orchestrator", "expectedRunsPerDay": 1,
+        "purpose": "Publishes when the private research bundle's researchVersion / manifest changes, and about once a day to re-verify and republish the same release (its own plan()). No cron.",
         "inputs": ["bundle:biology (private)"], "outputs": ["/species/{id}", "/brains/biological-state"], "brainDependencies": [],
         "statePaths": ["/brains/biological-state", "/health/brains/biological-state", "/species"], "brainPublishInJob": True,
-        "retryPolicy": "orchestrator backoff", "freshnessPolicy": "VERSION (never by age)",
+        "retryPolicy": "orchestrator backoff", "freshnessPolicy": "VERSION (knowledge never goes stale by age; the published copy is refreshed about once a day)",
     },
     "sector-intelligence-brain": {
         "displayName": "Sector Intelligence (pilot evaluation)", "owner": "sector-intelligence", "kind": "in-process (brain-orchestrator)",

@@ -38,9 +38,9 @@ class PlanAgeTests(unittest.TestCase):
     P = {"researchVersion": "v2", "manifestSha256": "abc"}
     PUB = {"researchVersion": "v2", "manifestSha256": "abc", "version": "b1", "health": "HEALTHY"}
 
-    def test_due_at_24_hours_and_not_before(self):
-        self.assertEqual(orch.plan(self.PUB, self.P, "b1", 23.99)["action"], "SKIP")
-        self.assertEqual(orch.plan(self.PUB, self.P, "b1", 24.0)["action"], "PUBLISH")
+    def test_due_at_the_threshold_and_not_before(self):
+        self.assertEqual(orch.plan(self.PUB, self.P, "b1", orch.REFRESH_AFTER_HOURS - 0.01)["action"], "SKIP")
+        self.assertEqual(orch.plan(self.PUB, self.P, "b1", orch.REFRESH_AFTER_HOURS)["action"], "PUBLISH")
 
     def test_an_unknown_age_never_triggers_it(self):
         self.assertEqual(orch.plan(self.PUB, self.P, "b1", None)["action"], "SKIP")
@@ -49,9 +49,23 @@ class PlanAgeTests(unittest.TestCase):
         a, b = (orch.plan(self.PUB, self.P, "b1", h)["reasons"] for h in (24.5, 25.5))
         self.assertNotEqual(a, b)
 
-    def test_inside_the_readiness_tools_26_hour_window(self):
-        # hourly plan checks: the refresh starts at most 1 h after it is due, before a publication counts as stale (brain_readiness default 26 h)
-        self.assertLessEqual(orch.REFRESH_AFTER_HOURS + 1, 26)
+    def test_the_same_age_on_another_day_gives_a_new_reason(self):
+        a, b = (orch.plan({**self.PUB, "lastSuccessfulRun": t}, self.P, "b1", 22.0)["reasons"] for t in ("2026-12-28T00:50:09Z", "2026-12-28T22:50:09Z"))
+        self.assertNotEqual(a, b)
+
+    def test_hourly_checks_leave_no_gap_of_a_day_even_when_each_run_ends_late(self):
+        # 60 days of hourly checks; the run stamps its time 5, 60 or 600 s after the check
+        for late in (5, 60, 600):
+            check, last, gaps = dt.datetime(2026, 1, 1, 0, 50, tzinfo=dt.timezone.utc), None, []
+            for _ in range(60 * 24):
+                age = None if last is None else bp.age_hours(last.strftime("%Y-%m-%dT%H:%M:%SZ"), check)
+                if last is None or orch.plan(self.PUB, self.P, "b1", age)["action"] == "PUBLISH":
+                    done = check + dt.timedelta(seconds=late)
+                    gaps += [] if last is None else [(done - last).total_seconds() / 3600]
+                    last = done
+                check += dt.timedelta(hours=1)
+            self.assertLess(max(gaps), 24)
+            self.assertGreaterEqual(min(gaps), orch.REFRESH_AFTER_HOURS)
 
 
 class RunTests(unittest.TestCase):
