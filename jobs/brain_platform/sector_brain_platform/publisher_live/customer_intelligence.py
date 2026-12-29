@@ -9,7 +9,7 @@ Source: `lakes/{k}/states/intelligence` (contract intelligence-evaluation-v1). G
   1. readiness   the Brain's registry AND the evaluation itself say BETA. Lower is not served; higher does not fit NOT_VALIDATED (new schema version)
   2. evaluation  an EVALUATED_PILOT evaluation of this lake, of the known version, that says NOT_VALIDATED
   3. abstention  the Brain did not abstain, and its counts match its inputs
-  4. age         made at most MAX_AGE_HOURS ago and not in the future
+  4. age         made at most MAX_AGE_HOURS ago and not in the future; its oldest input is from before it, by at most MAX_INPUT_AGE_HOURS
 
 Only Sector Intelligence's own statement is copied. Its `drivers`, `limitingFactors` and `inputs.*` values restate other Brains (a modeled water
 temperature, a level at a lake that is not validated, which fish are recorded there), and those have their own copies, rules and refusals.
@@ -29,6 +29,7 @@ BRAIN_ID = "sector-intelligence"
 READINESS, VALIDATION = "BETA", "NOT_VALIDATED"
 EVALUATION_STATUS, EVALUATION_VERSION = "EVALUATED_PILOT", "intelligence-eval-v1"
 MAX_AGE_HOURS = 24                       # the Brain re-evaluates at least this often even when no input changed (orchestration.plan)
+MAX_INPUT_AGE_HOURS = 168                # an older input time can't be real: the Brain uses no input older than about a day
 MIN_FRESH_INPUTS = 3                     # below this the Brain abstains (evaluation.MIN_FRESH_INPUTS)
 INPUTS = ("lake", "waterTemp", "waterClarity", "wind", "biology")
 INPUT_STATUSES = ("PUBLISHED", "DEGRADED", "STALE", "NOT_PUBLISHED")
@@ -83,7 +84,9 @@ def copy_for(state, lake_id: str, *, readiness: str | None, runner: str, publish
     oldest = CC.utc(raw_oldest)
     if at is None or (raw_oldest is not None and oldest is None):
         return None, "MALFORMED"
-    if CC.future(at, now) or CC.future(oldest, now) or now - at > dt.timedelta(hours=MAX_AGE_HOURS):
+    if oldest is not None and not dt.timedelta(0) <= at - oldest <= dt.timedelta(hours=MAX_INPUT_AGE_HOURS):
+        return None, "MALFORMED"                 # a wrong input time means the evaluation can't be trusted: no copy, not a copy without it
+    if CC.future(at, now) or now - at > dt.timedelta(hours=MAX_AGE_HOURS):
         return None, "STALE"
     copy = {"schema": SCHEMA, "lakeId": lake_id, "status": "AVAILABLE", "validationStatus": VALIDATION, "readiness": READINESS,
             "evaluationStatus": EVALUATION_STATUS, "evaluationVersion": EVALUATION_VERSION, "brainVersion": version, "evaluatedAt": CC._iso(at),

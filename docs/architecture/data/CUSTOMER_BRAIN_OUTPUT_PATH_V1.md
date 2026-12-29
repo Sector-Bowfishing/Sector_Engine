@@ -183,6 +183,8 @@ Direction: Michael, Sector_Ops #51 comment 8173827447, item 2 (the app feed; the
 - **Engine:** `SectorIntelligenceOutputAPI`, used only for the optional `sectorIntelligence` object in `/conditions`, behind
   `SECTOR_CONDITIONS_INTELLIGENCE_OUTPUT=1` (default off).
 - **Writes nothing today, even if wired and on:** every customer copy needs its Brain at `BETA`, and Sector Intelligence is at `CALIBRATION`.
+- **`inputs.biology` gives away private information:** `NOT_PUBLISHED` means the lake has no fish-presence record, and any other value means it has one.
+  CG-3.2-5 calls per-lake presence private, so Michael must decide on this before `SECTOR_CONDITIONS_INTELLIGENCE_OUTPUT` goes on.
 - **Turning it on still needs Michael:** `BETA`, or a decision to serve it at `CALIBRATION` (a change to the copy and the reader); the Publisher
   wiring; the reader and its access; both switches; and the Cortex family. The Brain's own state says `customerPath.consumesThisEvaluation: false`,
   which its contract fixes, so that statement has to change first.

@@ -26,19 +26,28 @@ same bytes as before. On: a key appears only when a fresh customer copy passes e
 - **Age limit 24 h** for an evaluation: the Brain re-evaluates at least that often when it runs.
 - **`fish.validationStatus` is a constant** (`NOT_VALIDATED`): the copy carries no status, and Fish has no adopted validation.
 
+## After the independent review (clean at `b5b9d776`)
+- **Whole-request test:** `testAWholeRequestFollowsTheSwitchesAndItsOwnLake` runs `SectorEngineAPI.conditions(..., providers:)` at two lakes with no network. It fails when the `apply` call is
+  deleted, when both switches are forced on, and when one lake is hard-coded. It needed a small injection point, `ConditionsLiveInputs`; its defaults are the same shared services as before.
+- **`oldestInputAt`:** a time after `evaluatedAt`, or over 7 days before it, now drops the whole object, in the Publisher and the Engine. A wrong input time means the copy can't be trusted,
+  and dropping only the field would hide that. The Brain uses no input older than 26 h.
+- **Not done: cancelling the reads when a request has no live input.** `withDeadline` doesn't pass a cancel on to its work, so one line would change nothing. The reads end within 1 s anyway.
+
 ## Client check, repeated here by reading source
 iOS `v4.1.0-28` (`f3f28514`) and Michael-Master (`06737f5b`), Android Michael-Master (`5fc4914e`), Web main (`e9815331`): each reads named keys and skips unknown ones. None loops over the
 top-level keys. iOS and Android keep the raw body in their on-device cache and parse it again the same way. Only source was read; no app was run.
 
 ## Checks
 - **Swift:** this Mac's `swift build` fails on any commit (its package tools don't match its compiler) and it has no XCTest. The library was compiled
-  directly with `swiftc`, with a stub in place of the network client, and seven test files ran on a small XCTest stand-in: 106 tests, 0 failures. Removing three gates made the new tests fail. The full suite runs in CI.
-- **Python (local, offline):** brain_platform 1284, brain-orchestrator 403, brain-publisher 62, brain-scores 43, tools/deploy 164, tools/runner 10, tools/cutover 35,
+  directly with `swiftc`, with a stub in place of the network client, and seven test files ran on a small XCTest stand-in: 107 tests, 0 failures. Removing three gates made the new tests fail. The full suite runs in CI.
+- **Python (local, offline):** brain_platform 1288, brain-orchestrator 403, brain-publisher 62, brain-scores 43, tools/deploy 164, tools/runner 10, tools/cutover 35,
   Sector Intelligence 135 and Fish 614 (2 skipped) passed. tools/architecture and verification are in the PR.
 - **Cortex:** `ops-check` 0 findings. `data-check` has one finding more than main (587 against 586): the new path has no registered family, like every other customer copy (CG-3.2-6).
   `research-check` is unchanged (88). `mission-audit` has 4 findings, all on Brain packages this change does not touch.
 
 ## For Michael, before this can show a value
+- **Decide on `inputs.biology` before `SECTOR_CONDITIONS_INTELLIGENCE_OUTPUT` goes on.** `NOT_PUBLISHED` tells anyone reading the feed that the lake has no fish-presence record, and
+  any other value that it has one. `docs/cortex/CORTEX_GAPS.md` (CG-3.2-5) calls per-lake presence private. The choices are to accept that or to leave `biology` out of the object.
 - `BETA` for each Brain, or a decision to serve Sector Intelligence at `CALIBRATION`.
 - Wiring each writer into the Publisher, the reader's access, and then each switch.
 - Sector Intelligence's state says `customerPath.consumesThisEvaluation: false`, fixed by its contract. That must change before its switch goes on.

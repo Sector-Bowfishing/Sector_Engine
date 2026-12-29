@@ -97,13 +97,19 @@ STALE4 = {s: {"status": "STALE"} for s in ("lake", "waterTemp", "waterClarity", 
     ({"provenance__qualityFlags": None}, "MALFORMED"), ({"provenance__brainVersion": ""}, "MALFORMED"), ({"synthesis__inputsFresh": 5}, "MALFORMED"),
     ({"inputs__moon": {"status": "PUBLISHED"}}, "MALFORMED"), ({"inputs__wind": {"status": "FINE"}}, "MALFORMED"), ({"inputs": None}, "MALFORMED"),
     ({"generatedAt": "2026-10-12T23:00:00"}, "MALFORMED"), ({"freshness__sourceObservationAt": "x"}, "MALFORMED"),
-    ({"generatedAt": "2026-10-11T23:59:59Z"}, "STALE"), ({"generatedAt": "2026-10-13T00:10:01Z"}, "STALE"),
-    ({"freshness__sourceObservationAt": "2026-10-14T00:00:00Z"}, "STALE"),
+    ({"freshness__sourceObservationAt": "0001-01-01T00:00:00Z"}, "MALFORMED"), ({"freshness__sourceObservationAt": "2026-10-05T22:59:59Z"}, "MALFORMED"),
+    ({"freshness__sourceObservationAt": "2026-10-12T23:00:01Z"}, "MALFORMED"),
+    ({"generatedAt": "2026-10-11T23:59:59Z", "freshness__sourceObservationAt": "2026-10-11T22:00:00Z"}, "STALE"), ({"generatedAt": "2026-10-13T00:10:01Z"}, "STALE"),
 ])
 def test_each_failing_gate_writes_no_copy_and_withdraws_a_stored_one(over, reason):
     writes, why = plan(updates(**over))
     assert writes == {} and why[LAKE] == reason
     assert [c["status"] for c in plan(updates(**over), previous=plan()[0])[0].values()] == ["UNKNOWN"]
+
+
+@pytest.mark.parametrize("oldest", ["2026-10-05T23:00:00Z", "2026-10-12T23:00:00Z"])
+def test_an_input_time_at_either_limit_is_copied(oldest):
+    assert plan(updates(freshness__sourceObservationAt=oldest))[0][PATH]["oldestInputAt"] == oldest
 
 
 def test_the_oldest_input_time_is_left_out_when_the_brain_states_none():
@@ -124,6 +130,7 @@ def test_the_engine_reads_what_the_publisher_writes():
     for name, value in (("copySchema", I.SCHEMA), ("brainId", I.BRAIN_ID), ("evaluationStatus", I.EVALUATION_STATUS), ("evaluationVersion", I.EVALUATION_VERSION),
                         ("notValidated", I.VALIDATION), ("readinessServed", I.READINESS)):
         assert f'{name} = "{value}"' in SWIFT, name
+    assert f"maxInputAgeHours: Double = {I.MAX_INPUT_AGE_HOURS}\n" in SWIFT
     assert f"maxAgeHours: Double = {I.MAX_AGE_HOURS}\n" in SWIFT and f"minFreshInputs = {I.MIN_FRESH_INPUTS}\n" in SWIFT
     for name, values in (("inputNames", I.INPUTS), ("inputStatuses", I.INPUT_STATUSES)):
         assert set(re.findall(r'"(\w+)"', re.search(rf"{name}: Set<String> = \[([^\]]*)\]", SWIFT).group(1))) == set(values)

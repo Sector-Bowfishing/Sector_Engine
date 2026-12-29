@@ -85,7 +85,7 @@ Engine deploy, so this no longer needs a Cloud Shell login. Both are empty by de
 |---|---|---|---|
 | `ENGINE_USGS_FLOW_API`, `ENGINE_USGS_SITE_API` | `legacy` | `shadow`: also asks the new USGS service, and compares in the log | Not directly: the new answer is never served. But it adds requests on the same USGS key as the live level and flow reads, so turn it off if USGS answers 429. `v1`, which customers would see, is refused here |
 | `SECTOR_WIND_FORECAST_MODEL` | `best_match` | `ncep_nbm_conus`: nights 2 to 7 of the outlook use NBM wind (WS-3) | **Yes** |
-| `SECTOR_CONDITIONS_INTELLIGENCE_OUTPUT` | `0` | `1`: `/conditions` may carry `sectorIntelligence` (CONDITIONS_CONSOLIDATION_SPEC_V1.md, "Sector Intelligence and Fish") | No app shows it, but anyone reading the feed can see it. Adds nothing until the Brain reader is set and the Publisher writes the copy |
+| `SECTOR_CONDITIONS_INTELLIGENCE_OUTPUT` | `0` | `1`: `/conditions` may carry `sectorIntelligence` (CONDITIONS_CONSOLIDATION_SPEC_V1.md, "Sector Intelligence and Fish") | No app shows it, but anyone reading the feed can see it. Adds nothing until the Brain reader is set and the Publisher writes the copy. **Michael must decide first:** `inputs.biology` = `NOT_PUBLISHED` tells anyone that the lake has no fish-presence record (any other value, that it has one), and `docs/cortex/CORTEX_GAPS.md` (CG-3.2-5) calls per-lake presence private |
 | `SECTOR_CONDITIONS_FISH_OUTPUT` | `0` | `1`: `/conditions` may carry `fish`, which names the target fish confirmed in a lake | As above. It makes that lake's list public |
 
 - **The inputs approve nothing.** Turning a switch on needs an Owner approval comment (Sector_Ops #51 or #53) that names the switch and the value. The

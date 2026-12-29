@@ -72,6 +72,58 @@ final class ConditionsBrainFeedTests: XCTestCase {
         String(decoding: try JSONSerialization.data(withJSONObject: v, options: [.sortedKeys, .withoutEscapingSlashes]), as: UTF8.self)
     }
 
+    // MARK: the whole request
+
+    /// One `/conditions` request at a directory lake, with one made-up gauge reading as its only live input and no network.
+    static func request(_ lakeId: String, _ feed: ConditionsBrainFeed, _ reader: BrainOutputReader) async throws -> [String: Any] {
+        let at = try XCTUnwrap(LakeDirectory.all.first { $0.id == lakeId }).coordinate
+        let gauge = WaterLevelReading(siteCode: "00000001", siteName: "Synthetic gauge", parameterCode: "00065", parameterName: "Gage height, ft",
+                                      value: 5, unit: "ft", dateTime: now, latitude: at.latitude, longitude: at.longitude, trend: .steady, change: 0)
+        var p = ConditionsTileProviders(reader: reader, nwsReading: { _, _ in nil }, boundDam: { _ in nil }, boundGeneration: { _, _, _, _ in nil },
+                                        now: { Self.now }, breaker: TileBreakerRegistry(log: { _ in }), shadowRunner: TileShadowRunner(), log: { _ in })
+        p.brainFeed = feed
+        p.inputs = ConditionsLiveInputs(
+            flags: { .allOff }, config: { .default },
+            snapshot: { _ in
+                ConditionsSnapshot(weather: nil, water: gauge, discharge: nil, waterTemp: nil, waterTempModel: nil, turbidity: nil,
+                                   generation: nil, alerts: [], mrms: nil, fetchedAt: Self.now)
+            },
+            forecast: { _, _, _ in nil })
+        let response = await SectorEngineAPI.conditions(lat: at.latitude, lon: at.longitude, date: now, providers: p)
+        var o = try object(SectorEngineAPI.makeEncoder().encode(try XCTUnwrap(response)))
+        XCTAssertEqual((o["resolvedLake"] as? [String: Any])?["id"] as? String, lakeId)
+        XCTAssertNotNil(o.removeValue(forKey: "generatedAt"), "the request's own clock time, the one value that differs between two requests")
+        return o
+    }
+
+    func testAWholeRequestFollowsTheSwitchesAndItsOwnLake() async throws {
+        let lakes = ["Guntersville|AL", "Wheeler|AL"]
+        // Real lake ids, made-up copies: every species the output knows, so this says nothing about either lake.
+        let species = LakeFishOutputAPI.speciesNames.map(\.id)
+        var nodes: [String: String] = [:]
+        for id in lakes {
+            nodes[SectorIntelligenceOutputAPI.copyPath(id)] = Self.intelligence(["lakeId": id])
+            nodes[LakeFishOutputAPI.copyPath(id)] = Self.fish(["lakeId": id, "species": species])
+        }
+        for id in lakes {
+            let si = SectorIntelligenceOutputAPI.copyPath(id), fish = LakeFishOutputAPI.copyPath(id)
+            let quiet = Reader(nodes)
+            let off = try await Self.request(id, ConditionsBrainFeed(), quiet)
+            XCTAssertEqual(quiet.read, [], "off reads nothing")
+            for (feed, keys, paths) in [(ConditionsBrainFeed(), [], []), (ConditionsBrainFeed(intelligence: true), ["sectorIntelligence"], [si]),
+                                        (ConditionsBrainFeed(fish: true), ["fish"], [fish]),
+                                        (Self.bothOn, ["fish", "sectorIntelligence"], [fish, si])] as [(ConditionsBrainFeed, [String], [String])] {
+                let reader = Reader(nodes)
+                var o = try await Self.request(id, feed, reader)
+                XCTAssertEqual(reader.read, paths)
+                XCTAssertEqual(Set(o.keys).subtracting(off.keys).sorted(), keys)
+                for k in keys { XCTAssertEqual((o.removeValue(forKey: k) as? [String: Any])?["lakeId"] as? String, id, k) }
+                let rest = try Self.canonical(o), before = try Self.canonical(off)
+                XCTAssertEqual(rest, before, "nothing else in the response changes")
+            }
+        }
+    }
+
     // MARK: off
 
     func testBothSwitchesAreOffUnlessExactlyOne() {
@@ -175,7 +227,9 @@ final class ConditionsBrainFeedTests: XCTestCase {
             ("time without a zone", Self.intelligence(["evaluatedAt": "2027-01-01T11:00:00"])),
             ("no time", Self.intelligence(["evaluatedAt": nil])),
             ("unreadable input time", Self.intelligence(["oldestInputAt": "yesterday"])),
-            ("input time in the future", Self.intelligence(["oldestInputAt": "2027-01-02T00:00:00Z"])),
+            ("input time in year 1", Self.intelligence(["oldestInputAt": "0001-01-01T00:00:00Z"])),
+            ("input over 7 days before the evaluation", Self.intelligence(["oldestInputAt": "2026-12-25T10:59:59Z"])),
+            ("input after the evaluation", Self.intelligence(["oldestInputAt": "2027-01-01T11:00:01Z"])),
             ("retyped count", Self.intelligence(["inputsFresh": "4"])),
             ("count does not match the inputs", Self.intelligence(["inputsFresh": 5, "inputsDegraded": 0])),
             ("degraded count does not match", Self.intelligence(["inputsDegraded": 0])),
@@ -193,6 +247,11 @@ final class ConditionsBrainFeedTests: XCTestCase {
             lakeId: Self.lake, reader: Reader([Self.siPath: Self.intelligence(["evaluatedAt": "2026-12-31T12:00:00Z", "oldestInputAt": nil])]), now: Self.now)
         XCTAssertNotNil(edge, "exactly 24 h old is still served, and the input time is optional")
         XCTAssertNil(edge?.oldestInputAt)
+        for oldest in ["2026-12-25T11:00:00Z", "2027-01-01T11:00:00Z"] {
+            let o = await SectorIntelligenceOutputAPI.output(
+                lakeId: Self.lake, reader: Reader([Self.siPath: Self.intelligence(["oldestInputAt": oldest])]), now: Self.now)
+            XCTAssertEqual(o?.oldestInputAt, ISO8601DateFormatter().date(from: oldest))
+        }
     }
 
     func testAnyBrokenFishCopyLeavesTheKeyOut() async {

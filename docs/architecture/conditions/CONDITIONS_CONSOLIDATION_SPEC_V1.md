@@ -193,7 +193,8 @@ Two more optional top-level keys on `GET /conditions`. They are not tiles: no `c
 
 - **Off:** nothing is read and the response bytes are unchanged.
 - **On:** a key is present only for a resolved lake whose copy is `AVAILABLE`, for that exact lake, and fresh (`evaluatedAt` at most 24 h old; `reviewedAt` at most 730 days). Otherwise the key is left out; there is no reason code and no placeholder.
-- **`oldestInputAt` is optional.** `sectorIntelligence` has no rating and no advice, because the Brain makes none.
+- **`inputs.biology` gives away private information.** `NOT_PUBLISHED` means the lake has no fish-presence record; any other value means it has one. CORTEX_GAPS (CG-3.2-5) calls per-lake presence private, so Michael must decide on this before `SECTOR_CONDITIONS_INTELLIGENCE_OUTPUT` goes on.
+- **`oldestInputAt` is optional.** If it is there but unreadable, later than `evaluatedAt`, or over 7 days before it, the whole object is left out. `sectorIntelligence` has no rating and no advice, because the Brain makes none.
 - **Time:** both reads start with the request and get 1 s from then. A slower read is dropped. The 5-minute response cache applies, so a key can appear or go up to 5 minutes late.
 - **A species that is not named is not known to be in the lake.** It is never reported as absent.
 

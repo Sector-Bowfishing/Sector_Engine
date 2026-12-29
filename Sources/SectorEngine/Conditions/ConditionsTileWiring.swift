@@ -42,6 +42,19 @@ import CoreLocation
 
 // MARK: - Sources
 
+/// The live inputs of one request. Production uses the shared services; a test injects its own to run a whole request with no
+/// network.
+struct ConditionsLiveInputs: Sendable {
+    var flags: @Sendable () async -> TileFlags = { await TileFlagsStore.shared.current() }
+    var config: @Sendable () async -> ConditionsConfig = { await RemoteConfigStore.shared.current() }
+    var snapshot: @Sendable (CLLocationCoordinate2D) async -> ConditionsSnapshot = {
+        await ConditionsSnapshotProvider.shared.snapshot(for: $0)
+    }
+    var forecast: @Sendable (_ at: CLLocationCoordinate2D, _ now: Date, _ windModel: String?) async -> ConditionsForecast? = {
+        await ConditionsForecastService.forecast(for: $0, now: $1, windModel: $2)
+    }
+}
+
 /// The new sources the wired tiles read, injectable for tests.
 struct ConditionsTileProviders: Sendable {
     var reader: BrainOutputReader?
@@ -60,6 +73,7 @@ struct ConditionsTileProviders: Sendable {
     var lakeLevelEligibility: LakeLevelEligibility = .fromEnvironment()
     /// The switches for the optional `sectorIntelligence` and `fish` objects (both off by default). They are not tiles.
     var brainFeed: ConditionsBrainFeed = .fromEnvironment()
+    var inputs = ConditionsLiveInputs()
 
     /// The production sources. The reader comes from `BrainOutputReaderConfig` (none by default).
     static let live = ConditionsTileProviders(

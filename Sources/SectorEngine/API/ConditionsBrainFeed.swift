@@ -56,6 +56,8 @@ public enum SectorIntelligenceOutputAPI {
     public static let copySchema = "sector-customer-intelligence-v1"
     /// The same bounds the Publisher applies (customer_intelligence.py), checked again on every request.
     public static let maxAgeHours: Double = 24
+    /// An input older than this before the evaluation can't be real: the Brain uses none older than about a day.
+    static let maxInputAgeHours: Double = 168
     static let evaluationStatus = "EVALUATED_PILOT", evaluationVersion = "intelligence-eval-v1", notValidated = "NOT_VALIDATED"
     /// The only readiness that fits NOT_VALIDATED: below BETA nothing is published, and above it a new copy version is needed.
     static let readinessServed = "BETA"
@@ -100,7 +102,9 @@ public enum SectorIntelligenceOutputAPI {
               c.inputsDegraded == c.inputs.count - c.inputsFresh else { return nil }
         var oldest: Date?
         if let stated = c.oldestInputAt {
-            guard let at = BrainCopyRead.past(stated, now: now) else { return nil }
+            // A wrong input time means the copy can't be trusted, so the whole object goes, not just this field.
+            guard let at = BrainCopyRead.date(stated), at <= evaluatedAt,
+                  evaluatedAt.timeIntervalSince(at) <= maxInputAgeHours * 3600 else { return nil }
             oldest = at
         }
         return SectorIntelligenceDTO(lakeId: lakeId, brainId: brainId, status: c.status, validationStatus: c.validationStatus,
