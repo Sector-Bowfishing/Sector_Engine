@@ -293,7 +293,7 @@
       "classification": "SERVE",
       "currentOwner": null,
       "currentWriters": [
-        "none (PLACEHOLDER: Publisher writer drafted, not wired; switch PUBLISHER_CUSTOMER_INTELLIGENCE=1, default off)"
+        "none (PLACEHOLDER: Publisher writer wired into the customer lane; switch PUBLISHER_CUSTOMER_INTELLIGENCE absent, default off)"
       ],
       "currentReaders": [
         "none (customer Engine reader drafted; no read access granted)"

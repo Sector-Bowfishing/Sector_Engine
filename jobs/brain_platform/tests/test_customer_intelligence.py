@@ -118,10 +118,70 @@ def test_the_oldest_input_time_is_left_out_when_the_brain_states_none():
     assert "oldestInputAt" not in plan(u)[0][PATH]
 
 
-def test_it_is_a_registered_placeholder_and_not_wired():
+def test_it_is_a_registered_placeholder_wired_behind_its_own_switch():
     fams = [f for f in CUSTOMER_COPY_FAMILIES if f.match("/" + I.copy_path(LAKE))]
     assert len(fams) == 1 and fams[0].status == "PLACEHOLDER"
-    assert I.COPY not in {name for name, _ in LANE.LANE.values()} and I.BRAIN_ID not in LANE.LANE
+    assert LANE.LANE[I.BRAIN_ID] == (I.COPY, I.SWITCH)
+    assert [b for b, (name, _sw) in LANE.LANE.items() if name == I.COPY] == [I.BRAIN_ID]
+
+
+class _Db:
+    def __init__(self, tree=None):
+        self.tree, self.gets, self.updates = copy.deepcopy(tree or {}), [], []
+
+    def get(self, path):
+        self.gets.append(path)
+        node = self.tree
+        for part in [p for p in path.strip("/").split("/") if p]:
+            node = node.get(part) if isinstance(node, dict) else None
+        return copy.deepcopy(node)
+
+    def update(self, u):
+        self.updates.append(copy.deepcopy(u))
+
+
+def _lane(u, env, db, now=NOW):
+    return LANE.write_pass(I.BRAIN_ID, u, {"publishId": "p"}, rtdb=db, env=env, runner="pulse", now=now)
+
+
+def _beta_registry(u):
+    u["/brains/sector-intelligence"]["status"] = "BETA"
+    return u
+
+
+@pytest.mark.parametrize("env", [None, {}, {"PUBLISHER_CUSTOMER_CLARITY": "1"}])
+def test_the_lane_does_nothing_while_the_switch_is_absent(env):
+    db = _Db({"customer": {"lakes": {"Guntersville_AL": {"intelligence": {"lakeId": LAKE, "status": "AVAILABLE"}}}}})
+    assert _lane(_beta_registry(updates()), env, db) is None
+    assert db.gets == [] and db.updates == []
+
+
+def test_the_lane_writes_the_copy_when_on_and_both_say_beta():
+    db = _Db()
+    rep = _lane(_beta_registry(updates()), ON, db)
+    assert db.updates == [plan()[0]] and list(db.updates[0]) == [PATH]
+    assert rep["copy"] == I.COPY and rep["switchedOn"] and rep["readiness"] == "BETA" and rep["written"] == 1
+
+
+def test_the_lane_writes_nothing_at_todays_calibration_registry():
+    db = _Db()
+    rep = _lane(updates(), ON, db)                       # registry says CALIBRATION, as the Brain does today
+    assert db.updates == [] and rep["written"] == 0 and rep["readiness"] == "CALIBRATION"
+
+
+def test_the_lane_withdraws_a_stored_copy_once_when_switched_off():
+    db = _Db({"customer": {"lakes": {"Guntersville_AL": {"intelligence": {"lakeId": LAKE, "status": "AVAILABLE"}}}}})
+    _lane(_beta_registry(updates()), {I.SWITCH: "0"}, db)
+    assert db.updates == [{PATH: {"schema": I.SCHEMA, "lakeId": LAKE, "status": "UNKNOWN", "runner": "pulse", "publishId": "p"}}]
+    db2 = _Db({"customer": {"lakes": {"Guntersville_AL": {"intelligence": db.updates[0][PATH]}}}})
+    _lane(_beta_registry(updates()), {I.SWITCH: "0"}, db2)
+    assert db2.updates == []
+
+
+def test_the_lane_refuses_any_key_but_its_own_copy():
+    for k in (PATH.replace("intelligence", "fish"), "lakes/Guntersville_AL/states/intelligence", "customer/lakes/A.B/intelligence"):
+        assert not LANE.key_allowed(I.BRAIN_ID, k)
+    assert LANE.key_allowed(I.BRAIN_ID, PATH)
 
 
 def test_the_engine_reads_what_the_publisher_writes():
