@@ -83,6 +83,9 @@ def validate_manifest(m: dict) -> list[str]:
                 errs.append(f"{bid}->{d.get('id')}: requirement {d.get('requirement')!r}")
             if d.get("onStale") not in ON_STALE:
                 errs.append(f"{bid}->{d.get('id')}: onStale {d.get('onStale')!r}")
+            w = d.get("waitAfterGrantMinutes")                  # optional: the consumer waits this long after the upstream's runner grant (orchestrate.upstream_grant_pending)
+            if w is not None and (isinstance(w, bool) or not isinstance(w, (int, float)) or not 0 < w <= 180):
+                errs.append(f"{bid}->{d.get('id')}: waitAfterGrantMinutes {w!r} (a number above 0 and at most 180)")
     for jid, j in (m.get("jobs") or {}).items():
         if j.get("classification") not in SCHEDULE_CLASSES:
             errs.append(f"job {jid}: classification {j.get('classification')!r}")

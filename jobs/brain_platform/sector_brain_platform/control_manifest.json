@@ -106,7 +106,7 @@
         {"id": "wind", "requirement": "OPTIONAL", "maxAgeHours": 6, "onStale": "DEPENDENCY_STALE", "provisional": true},
         {"id": "biological-state", "requirement": "OPTIONAL", "maxAgeHours": 168, "onStale": "DEPENDENCY_STALE", "provisional": true},
         {"id": "water-clarity", "requirement": "OPTIONAL", "maxAgeHours": 72, "onStale": "DEPENDENCY_STALE", "provisional": true},
-        {"id": "water-temp", "requirement": "OPTIONAL", "maxAgeHours": 48, "onStale": "DEPENDENCY_STALE", "provisional": true},
+        {"id": "water-temp", "requirement": "OPTIONAL", "maxAgeHours": 48, "onStale": "DEPENDENCY_STALE", "provisional": true, "waitAfterGrantMinutes": 90},
         {"id": "lake-brain", "requirement": "OPTIONAL", "maxAgeHours": 24, "onStale": "DEPENDENCY_STALE", "provisional": true}
       ],
       "schedule": {"class": "MANUAL", "owner": "NONE"},
