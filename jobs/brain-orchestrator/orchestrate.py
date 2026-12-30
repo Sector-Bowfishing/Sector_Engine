@@ -466,6 +466,29 @@ def regrant_cooldown_minutes(manifest: dict, brain_id: str) -> int:
     return max(RL.DEFAULT_TTL_MINUTES, int(float(hours) * 60))
 
 
+def upstream_grant_pending(a, manifest: dict, brain_id: str, now: dt.datetime) -> str | None:
+    """Why this Brain should wait for an upstream run that was granted to a runner but is probably not published yet, or None (Sector_Ops #51, 2026-12-30).
+
+    An edge opts in with `waitAfterGrantMinutes`. A run granted in one cycle is normally published by the end of the next, so a consumer started in either reads
+    the PREVIOUS output, and its own re-grant cooldown then keeps it from reading the new one. Sector Intelligence did that in 59 of 59 runs one cycle after Water
+    Temp. `started_async` does not cover this: it only knows Cloud Run jobs started in this cycle. The wait goes by time, not by publication: after a skipped cycle
+    or a late publication the consumer still reads the previous output, and a failed upstream run never holds it longer than the window. A grant ledger that cannot
+    be read does not hold it (printed): the worst case is one run on the previous output."""
+    edges = [d for d in ((manifest.get("brains") or {}).get(brain_id) or {}).get("dependencies", []) if d.get("waitAfterGrantMinutes")]
+    if not edges:
+        return None
+    try:
+        store = build_publication_store(a.artifact_store_dir, a.artifact_bucket)
+        view = RL.orchestrator_view(store) if store is not None else None
+        for d in edges if view is not None else []:
+            recent = RL.grants_since(view, d["id"], iso(now - dt.timedelta(minutes=d["waitAfterGrantMinutes"])))
+            if recent:
+                return f"UPSTREAM_GRANTED:{d['id']}:{recent[-1]['cycleId']} (waits {d['waitAfterGrantMinutes']} min for its publication)"
+    except Exception as e:                                       # noqa: BLE001 - see the docstring
+        print(f"WARN  {brain_id:20s} upstream grants unreadable ({type(e).__name__}): not waiting", flush=True)
+    return None
+
+
 def grant_to_primary(a, brain_id: str, now: dt.datetime, cooldown_minutes: int = 360) -> tuple[bool, str, dict | None]:
     """--runner-leases, a Brain whose policy primary is not the cloud (Sector_Ops #51 C1): the Orchestrator grants that runner the lease for this cycle and starts
     nothing itself. A fresh lease of the same holder means its cycle is still in progress (not granted again). Unreadable store or policy = no grant (fail closed)."""
@@ -871,6 +894,11 @@ def main(argv=None) -> int:
                 print(f"HOLD {b:20s} {gwhy}", flush=True)
                 continue
             if runner_path:
+                pending = None if a.run_now == b else upstream_grant_pending(a, manifest, b, now)     # a run asked for by a person never waits
+                if pending:
+                    deferred.append({"brainId": b, "why": f"runner lease: {pending}; evaluated again next cycle"})
+                    print(f"HOLD  {b:20s} runner lease: {pending}", flush=True)
+                    continue
                 gok, gwhy2, gdoc = grant_to_primary(a, b, now, regrant_cooldown_minutes(manifest, b))
                 if gok:
                     starts += 1
