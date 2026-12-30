@@ -269,3 +269,8 @@ Rows evaluated for the new copy, reader and feed keys only; no score, rubric, va
 - Honest absence: PASS. A missing, stale, malformed, abstained or slow copy leaves the key out (`ConditionsBrainFeedTests`, `test_customer_intelligence.py`).
 - Phone contract (Sector_Ops #53 rule 1): PASS. 1.1.0 only adds optional fields; iOS build 28 decodes the new response.
 - CUSTOMER-lane family declared in Cortex: PARTIAL. `/customer/lakes/{lakeKey}/intelligence` is a PLACEHOLDER, not wired and not declared (CG-3.2-6).
+
+### 2026-12-30: Sector Intelligence waits for a granted Water Temp run (`sessions/2026-12-30-si-wait-water-temp.md`)
+
+- PL-01 (dependency order): PARTIAL. A consumer could start before an upstream run granted to a runner was published; `waitAfterGrantMinutes` closes it for `sector-intelligence -> water-temp` once merged and deployed (`test_upstream_grant_wait.py`).
+- PL-17 (limits, single flight): PASS. Run limits and the re-grant cooldown are unchanged; the wait can only delay a grant.
