@@ -41,6 +41,10 @@ def test_one_dead_connection_costs_about_half_a_minute(tmp_path, monkeypatch):
     assert clock["tries"] == 2 and clock["s"] < 35
 
 
+def test_the_limit_is_above_every_normal_reply():
+    assert ingest.METAR_TIMEOUT_S >= 3 * 8, "182 of the 183 replies without a dead connection took up to 8 s"
+
+
 def test_five_dead_connections_in_a_row_still_get_the_readings(tmp_path, monkeypatch):
     clock = _server(monkeypatch, dead=5)
     store = LocalStore(str(tmp_path))

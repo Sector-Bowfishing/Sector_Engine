@@ -275,7 +275,7 @@ def ingest_rtma(store, cfg: dict, when: datetime, points: PointCutouts | None = 
 
 
 IEM = "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py"
-# One UTC day of stations normally answers in about 1 s, but about 1 request in 5 meets a dead connection (229 requests, 2026-12-20..30). Give up on
+# One UTC day of stations normally answers in about 1 s, but 56 of 239 requests met a dead connection (2026-12-21..30). Give up on
 # one early and try again: a server that never answers costs at most about 3.5 min per day asked for (6 x 30 s plus the waits between tries). The old
 # 4 x 300 s allowed 20 min per day; an hourly run asks for up to two days, and Pulse stops wind-central at 25 min, which would lose the whole run.
 METAR_TIMEOUT_S = 30
