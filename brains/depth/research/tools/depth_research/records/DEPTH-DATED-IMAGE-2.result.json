@@ -1,0 +1,470 @@
+{
+ "flaggedLakes": [],
+ "poolArea": {
+  "Beaver|AR": {
+   "ratedKm2": 115.00508388100009,
+   "satelliteKm2": 100.7244
+  },
+  "Bull Shoals Lake|AR": {
+   "ratedKm2": 194.2695143,
+   "satelliteKm2": 171.7196
+  },
+  "Caesar Creek Lake|OH": {
+   "ratedKm2": 11.460707520000001,
+   "satelliteKm2": 10.4788
+  },
+  "Cherry Creek Reservoir|CO": {
+   "ratedKm2": 3.5410025000000003,
+   "satelliteKm2": 3.402
+  },
+  "Clearwater Lake|MO": {
+   "ratedKm2": 7.1224736,
+   "satelliteKm2": 6.4704
+  },
+  "Cochiti Lake|NM": {
+   "ratedKm2": 4.86027886,
+   "satelliteKm2": 5.234
+  },
+  "El Dorado Lake|KS": {
+   "ratedKm2": 32.604620242200006,
+   "satelliteKm2": 31.0144
+  },
+  "Green River Lake|KY": {
+   "ratedKm2": 33.21055659,
+   "satelliteKm2": 30.4732
+  },
+  "Greers Ferry|AR": {
+   "ratedKm2": 128.66748558400005,
+   "satelliteKm2": 118.7392
+  },
+  "Kanopolis Lake|KS": {
+   "ratedKm2": 12.0394085,
+   "satelliteKm2": 12.5436
+  },
+  "Keystone Lake|OK": {
+   "ratedKm2": 65.4019519576,
+   "satelliteKm2": 74.5056
+  },
+  "Lake Eufaula|OK": {
+   "ratedKm2": 378.55947184,
+   "satelliteKm2": 369.9932
+  },
+  "Lake Texoma|TX": {
+   "ratedKm2": 306.75198800000004,
+   "satelliteKm2": 279.2868
+  },
+  "Lanier (Sidney Lanier)|GA": {
+   "ratedKm2": 155.97407812,
+   "satelliteKm2": 137.6572
+  },
+  "Melvern Lake|KS": {
+   "ratedKm2": 28.044618394200004,
+   "satelliteKm2": 26.2636
+  },
+  "Milford Lake|KS": {
+   "ratedKm2": 62.718236280000006,
+   "satelliteKm2": 60.8828
+  },
+  "Norfork|AR": {
+   "ratedKm2": 88.01313471,
+   "satelliteKm2": 76.6584
+  },
+  "Perry Lake|KS": {
+   "ratedKm2": 41.38723722,
+   "satelliteKm2": 41.096
+  },
+  "Possum Kingdom Lake|TX": {
+   "ratedKm2": 72.49545004000001,
+   "satelliteKm2": 65.0616
+  },
+  "Sam Rayburn Reservoir|TX": {
+   "ratedKm2": 455.6359674,
+   "satelliteKm2": 411.0548
+  },
+  "Shenango River Lake|PA": {
+   "ratedKm2": 14.368376430000001,
+   "satelliteKm2": 13.1804
+  },
+  "Table Rock Lake|MO": {
+   "ratedKm2": 174.01498,
+   "satelliteKm2": 148.5276
+  },
+  "Tuttle Creek Lake|KS": {
+   "ratedKm2": 44.110774,
+   "satelliteKm2": 40.9856
+  },
+  "Weiss|AL": {
+   "ratedKm2": 121.51506522000001,
+   "satelliteKm2": 103.3448
+  },
+  "West Point|GA": {
+   "ratedKm2": 104.66798704,
+   "satelliteKm2": 86.7472
+  },
+  "Wilson Lake|KS": {
+   "ratedKm2": 34.95272982,
+   "satelliteKm2": 34.9584
+  }
+ },
+ "primary": {
+  "biasShare": 0.010686396807562521,
+  "bigPairs": 10,
+  "bigWithin": 1.0,
+  "criteria": {
+   "C1": true,
+   "C1b": true,
+   "C2": true,
+   "C3": false
+  },
+  "lakes": 26,
+  "maeFt": 1.1294721153846032,
+  "maeShare": {
+   "generic": 0.037675322360402226,
+   "rating": 0.029490840067628327,
+   "zero": 0.08618332078991683
+  },
+  "pairs": 36,
+  "resampleWins": 0.8355,
+  "shareWithinTolerance": 1.0,
+  "variants": {
+   "pad1500m": "PASS_SHARE_ONLY",
+   "pad4500m": "PASS_SHARE_ONLY",
+   "sceneWater": "FAIL",
+   "withoutFlaggedLakes": "PASS_SHARE_ONLY"
+  },
+  "verdict": "INCONCLUSIVE",
+  "why": [
+   "sceneWater: FAIL",
+   "beats both guesses in only 84% of lake resamples"
+  ]
+ },
+ "protocol": "DEPTH-DATED-IMAGE-2",
+ "rows": [
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 2.93,
+   "generic": 0.08173985244182586,
+   "lake": "Beaver|AR",
+   "observed": 0.03548332388058828,
+   "predicted": 0.03431764160700769,
+   "x": 2.8299999999999272
+  },
+  {
+   "edgeFt": 6.0,
+   "equivalentFt": 7.75,
+   "generic": 0.1713562223504339,
+   "lake": "Beaver|AR",
+   "observed": 0.09397117038059855,
+   "predicted": 0.07205390290358976,
+   "x": 5.940000000000055
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 1.32,
+   "generic": 0.08314733511884961,
+   "lake": "Bull Shoals Lake|AR",
+   "observed": 0.01431567086491714,
+   "predicted": 0.030963053641891145,
+   "x": 2.884999999999877
+  },
+  {
+   "edgeFt": 6.0,
+   "equivalentFt": 6.34,
+   "generic": 0.17940423281133266,
+   "lake": "Bull Shoals Lake|AR",
+   "observed": 0.06766077322381725,
+   "predicted": 0.06645656165757126,
+   "x": 6.224999999999909
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 5.4,
+   "generic": 0.08286583858344221,
+   "lake": "Caesar Creek Lake|OH",
+   "observed": 0.06864826610049535,
+   "predicted": 0.03698416944460695,
+   "x": 2.871399999999994
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 0.87,
+   "generic": 0.07887463110898008,
+   "lake": "Cherry Creek Reservoir|CO",
+   "observed": 0.04399190135365161,
+   "predicted": 0.09329975327244788,
+   "x": 2.741649999999936
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 3.21,
+   "generic": 0.09797673216735366,
+   "lake": "Clearwater Lake|MO",
+   "observed": 0.13061673662944573,
+   "predicted": 0.14005297643942746,
+   "x": 3.44500000000005
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 1.32,
+   "generic": 0.07613304875737292,
+   "lake": "Cochiti Lake|NM",
+   "observed": 0.0980684509613522,
+   "predicted": 0.17096538621436094,
+   "x": 2.6449499999998807
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 2.77,
+   "generic": 0.09004674602810527,
+   "lake": "El Dorado Lake|KS",
+   "observed": 0.09567182374110406,
+   "predicted": 0.11222874697052213,
+   "x": 3.1424500000000535
+  },
+  {
+   "edgeFt": 6.0,
+   "equivalentFt": 5.55,
+   "generic": 0.17483199588240733,
+   "lake": "El Dorado Lake|KS",
+   "observed": 0.20605995415358502,
+   "predicted": 0.2257285302265626,
+   "x": 6.1293000000000575
+  },
+  {
+   "edgeFt": 6.0,
+   "equivalentFt": 4.89,
+   "generic": 0.1810876100075985,
+   "lake": "Green River Lake|KY",
+   "observed": 0.08711220559192812,
+   "predicted": 0.1104641453991109,
+   "x": 6.28995000000009
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 2.05,
+   "generic": 0.08568080393748476,
+   "lake": "Greers Ferry|AR",
+   "observed": 0.0210973429779322,
+   "predicted": 0.0299995604919981,
+   "x": 2.965000000000032
+  },
+  {
+   "edgeFt": 6.0,
+   "equivalentFt": 5.88,
+   "generic": 0.18167374291242241,
+   "lake": "Greers Ferry|AR",
+   "observed": 0.058090772661370305,
+   "predicted": 0.06238973058159516,
+   "x": 6.315000000000055
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 4.91,
+   "generic": 0.08652529354370028,
+   "lake": "Kanopolis Lake|KS",
+   "observed": 0.13110371105632224,
+   "predicted": 0.06654466163991389,
+   "x": 3.0008499999999003
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 4.93,
+   "generic": 0.08202134897723326,
+   "lake": "Keystone Lake|OK",
+   "observed": 0.127289607592045,
+   "predicted": 0.07444000034666612,
+   "x": 2.838950000000068
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 2.78,
+   "generic": 0.08399182472505856,
+   "lake": "Lake Eufaula|OK",
+   "observed": 0.07924804520339457,
+   "predicted": 0.08303795322748975,
+   "x": 2.9116500000000087
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 1.68,
+   "generic": 0.06945218009945847,
+   "lake": "Lake Texoma|TX",
+   "observed": 0.05753823968221439,
+   "predicted": 0.08850564063529255,
+   "x": 2.4118499999999585
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 2.04,
+   "generic": 0.08652529354370028,
+   "lake": "Lanier (Sidney Lanier)|GA",
+   "observed": 0.027142071758927022,
+   "predicted": 0.03973547664651014,
+   "x": 3.0049999999998818
+  },
+  {
+   "edgeFt": 6.0,
+   "equivalentFt": 5.76,
+   "generic": 0.1689658969457108,
+   "lake": "Lanier (Sidney Lanier)|GA",
+   "observed": 0.07454947798387956,
+   "predicted": 0.07574073479399912,
+   "x": 5.855000000000018
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 2.35,
+   "generic": 0.08298700463638914,
+   "lake": "Melvern Lake|KS",
+   "observed": 0.11005705047423264,
+   "predicted": 0.13342603886746165,
+   "x": 2.8887999999999465
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 1.79,
+   "generic": 0.09004674602810527,
+   "lake": "Milford Lake|KS",
+   "observed": 0.09166417446439534,
+   "predicted": 0.1295639326270796,
+   "x": 3.1368999999999687
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 3.28,
+   "generic": 0.0806138663002079,
+   "lake": "Norfork|AR",
+   "observed": 0.048158332306008855,
+   "predicted": 0.04169336765791895,
+   "x": 2.785000000000082
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 2.62,
+   "generic": 0.06965591775497586,
+   "lake": "Perry Lake|KS",
+   "observed": 0.07563353527812089,
+   "predicted": 0.06940694680056851,
+   "x": 2.4073000000000775
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 2.1,
+   "generic": 0.0808953628356153,
+   "lake": "Possum Kingdom Lake|TX",
+   "observed": 0.05435109371067981,
+   "predicted": 0.07342700062795829,
+   "x": 2.7978999999999132
+  },
+  {
+   "edgeFt": 6.0,
+   "equivalentFt": 4.32,
+   "generic": 0.1622515436615709,
+   "lake": "Possum Kingdom Lake|TX",
+   "observed": 0.12301609096988086,
+   "predicted": 0.1766160894976721,
+   "x": 5.71124999999995
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 1.2,
+   "generic": 0.09322417523199417,
+   "lake": "Sam Rayburn Reservoir|TX",
+   "observed": 0.018941488692384212,
+   "predicted": 0.07352161113282739,
+   "x": 3.253900000000016
+  },
+  {
+   "edgeFt": 6.0,
+   "equivalentFt": 3.52,
+   "generic": 0.1689658969457108,
+   "lake": "Sam Rayburn Reservoir|TX",
+   "observed": 0.07886892019447411,
+   "predicted": 0.1370908484343526,
+   "x": 5.863500000000016
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 2.89,
+   "generic": 0.08545442875283588,
+   "lake": "Shenango River Lake|PA",
+   "observed": 0.11843025199866264,
+   "predicted": 0.12264696832767774,
+   "x": 2.9827500000001237
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 7.01,
+   "generic": 0.08005087322939967,
+   "lake": "Table Rock Lake|MO",
+   "observed": 0.0872786606758883,
+   "predicted": 0.035348837209301986,
+   "x": 2.769999999999982
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 2.76,
+   "generic": 0.082164529930908,
+   "lake": "Tuttle Creek Lake|KS",
+   "observed": 0.09489118399264473,
+   "predicted": 0.09729975478651762,
+   "x": 2.858399999999847
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 1.0,
+   "generic": 0.08435779581219428,
+   "lake": "Weiss|AL",
+   "observed": 0.06040205185710357,
+   "predicted": 0.17559592145137531,
+   "x": 2.9388000000000147
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 1.37,
+   "generic": 0.0733650942661099,
+   "lake": "West Point|GA",
+   "observed": 0.04213622776151593,
+   "predicted": 0.07733785437102557,
+   "x": 2.541400000000067
+  },
+  {
+   "edgeFt": 6.0,
+   "equivalentFt": 5.48,
+   "generic": 0.16045042927025355,
+   "lake": "West Point|GA",
+   "observed": 0.16173328791626718,
+   "predicted": 0.16638120028181136,
+   "x": 5.643699999999967
+  },
+  {
+   "edgeFt": 10.0,
+   "equivalentFt": 11.1,
+   "generic": 0.25800036217674943,
+   "lake": "West Point|GA",
+   "observed": 0.30914232632066174,
+   "predicted": 0.2806853471604108,
+   "x": 9.955299999999966
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 2.29,
+   "generic": 0.08117685937101612,
+   "lake": "Wilson Lake|KS",
+   "observed": 0.04081269051121328,
+   "predicted": 0.047841456534286494,
+   "x": 2.8116499999998723
+  },
+  {
+   "edgeFt": 6.0,
+   "equivalentFt": 6.4,
+   "generic": 0.16269129275831046,
+   "lake": "Wilson Lake|KS",
+   "observed": 0.10922731026888122,
+   "predicted": 0.09095852608398133,
+   "x": 5.654999999999973
+  }
+ ],
+ "set": "counted",
+ "validationStatusChange": "none"
+}

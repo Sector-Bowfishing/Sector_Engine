@@ -29,7 +29,8 @@
    "bowfisherDecision": "Whether a flat is shallower or deeper than usual tonight.",
    "currentEvidence": [
     "brains/depth/research/tools/depth_research/records/field_validation_prereg.json",
-    "brains/depth/research/tools/depth_research/records/DEPTH-SAT-SHARE-1.result.json"
+    "brains/depth/research/tools/depth_research/records/DEPTH-SAT-SHARE-1.result.json",
+    "brains/depth/research/tools/depth_research/records/DEPTH-DATED-IMAGE-2.result.json"
    ],
    "stopCondition": "Stop when effective depth is compared with historical survey and gauge records on a pre-declared sample, or when none are usable.",
    "expectedOutput": "A PASSED / FAILED / INSUFFICIENT_DATA record from historical survey and gauge data; the earlier preregistered field plan is kept as an optional extension.",

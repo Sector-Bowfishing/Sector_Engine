@@ -1,0 +1,860 @@
+{
+ "attribution": {
+  "answer": "MOSTLY_THE_METHOD",
+  "lakes": {
+   "Enid Lake|MS": "MISS_GONE",
+   "Grenada Lake|MS": "MISS_GONE",
+   "Sardis Lake|MS": "UNCLEAR"
+  },
+  "points": [
+   {
+    "datedGap": 0.050722522859833,
+    "edgeFt": 6,
+    "lake": "Enid Lake|MS",
+    "oldGap": 0.148,
+    "reading": "MISS_GONE"
+   },
+   {
+    "datedGap": null,
+    "edgeFt": 10,
+    "lake": "Enid Lake|MS",
+    "oldGap": 0.205,
+    "reading": "NOT_MEASURED"
+   },
+   {
+    "datedGap": 0.06502027715066527,
+    "edgeFt": 6,
+    "lake": "Grenada Lake|MS",
+    "oldGap": 0.179,
+    "reading": "MISS_GONE"
+   },
+   {
+    "datedGap": 0.04134504715461956,
+    "edgeFt": 10,
+    "lake": "Grenada Lake|MS",
+    "oldGap": 0.241,
+    "reading": "MISS_GONE"
+   },
+   {
+    "datedGap": null,
+    "edgeFt": 10,
+    "lake": "Sardis Lake|MS",
+    "oldGap": 0.174,
+    "reading": "NOT_MEASURED"
+   }
+  ]
+ },
+ "attributionCheckRuns": {
+  "pad1500m": {
+   "answer": "UNCLEAR",
+   "lakes": {
+    "Enid Lake|MS": "STILL_MISSES",
+    "Grenada Lake|MS": "UNCLEAR",
+    "Sardis Lake|MS": "UNCLEAR"
+   },
+   "points": [
+    {
+     "datedGap": 0.13690882973679233,
+     "edgeFt": 6,
+     "lake": "Enid Lake|MS",
+     "oldGap": 0.148,
+     "reading": "STILL_MISSES"
+    },
+    {
+     "datedGap": null,
+     "edgeFt": 10,
+     "lake": "Enid Lake|MS",
+     "oldGap": 0.205,
+     "reading": "NOT_MEASURED"
+    },
+    {
+     "datedGap": 0.10599937352754663,
+     "edgeFt": 6,
+     "lake": "Grenada Lake|MS",
+     "oldGap": 0.179,
+     "reading": "UNCLEAR"
+    },
+    {
+     "datedGap": 0.0915357577468659,
+     "edgeFt": 10,
+     "lake": "Grenada Lake|MS",
+     "oldGap": 0.241,
+     "reading": "MISS_GONE"
+    },
+    {
+     "datedGap": null,
+     "edgeFt": 10,
+     "lake": "Sardis Lake|MS",
+     "oldGap": 0.174,
+     "reading": "NOT_MEASURED"
+    }
+   ]
+  },
+  "pad3000m": {
+   "answer": "UNCLEAR",
+   "lakes": {
+    "Enid Lake|MS": "UNCLEAR",
+    "Grenada Lake|MS": "UNCLEAR",
+    "Sardis Lake|MS": "UNCLEAR"
+   },
+   "points": [
+    {
+     "datedGap": 0.12816494654808167,
+     "edgeFt": 6,
+     "lake": "Enid Lake|MS",
+     "oldGap": 0.148,
+     "reading": "UNCLEAR"
+    },
+    {
+     "datedGap": null,
+     "edgeFt": 10,
+     "lake": "Enid Lake|MS",
+     "oldGap": 0.205,
+     "reading": "NOT_MEASURED"
+    },
+    {
+     "datedGap": 0.09735196927778422,
+     "edgeFt": 6,
+     "lake": "Grenada Lake|MS",
+     "oldGap": 0.179,
+     "reading": "UNCLEAR"
+    },
+    {
+     "datedGap": 0.06948819261996703,
+     "edgeFt": 10,
+     "lake": "Grenada Lake|MS",
+     "oldGap": 0.241,
+     "reading": "MISS_GONE"
+    },
+    {
+     "datedGap": null,
+     "edgeFt": 10,
+     "lake": "Sardis Lake|MS",
+     "oldGap": 0.174,
+     "reading": "NOT_MEASURED"
+    }
+   ]
+  },
+  "pad4500m": {
+   "answer": "UNCLEAR",
+   "lakes": {
+    "Enid Lake|MS": "UNCLEAR",
+    "Grenada Lake|MS": "MISS_GONE",
+    "Sardis Lake|MS": "UNCLEAR"
+   },
+   "points": [
+    {
+     "datedGap": 0.09991915631674245,
+     "edgeFt": 6,
+     "lake": "Enid Lake|MS",
+     "oldGap": 0.148,
+     "reading": "UNCLEAR"
+    },
+    {
+     "datedGap": null,
+     "edgeFt": 10,
+     "lake": "Enid Lake|MS",
+     "oldGap": 0.205,
+     "reading": "NOT_MEASURED"
+    },
+    {
+     "datedGap": 0.08596792962105937,
+     "edgeFt": 6,
+     "lake": "Grenada Lake|MS",
+     "oldGap": 0.179,
+     "reading": "MISS_GONE"
+    },
+    {
+     "datedGap": 0.05853786853038151,
+     "edgeFt": 10,
+     "lake": "Grenada Lake|MS",
+     "oldGap": 0.241,
+     "reading": "MISS_GONE"
+    },
+    {
+     "datedGap": null,
+     "edgeFt": 10,
+     "lake": "Sardis Lake|MS",
+     "oldGap": 0.174,
+     "reading": "NOT_MEASURED"
+    }
+   ]
+  },
+  "sceneWater": {
+   "answer": "NOT_THE_METHOD",
+   "lakes": {
+    "Enid Lake|MS": "STILL_MISSES",
+    "Grenada Lake|MS": "STILL_MISSES",
+    "Sardis Lake|MS": "UNCLEAR"
+   },
+   "points": [
+    {
+     "datedGap": 0.18918060167412235,
+     "edgeFt": 6,
+     "lake": "Enid Lake|MS",
+     "oldGap": 0.148,
+     "reading": "STILL_MISSES"
+    },
+    {
+     "datedGap": null,
+     "edgeFt": 10,
+     "lake": "Enid Lake|MS",
+     "oldGap": 0.205,
+     "reading": "NOT_MEASURED"
+    },
+    {
+     "datedGap": 0.2243573458482815,
+     "edgeFt": 6,
+     "lake": "Grenada Lake|MS",
+     "oldGap": 0.179,
+     "reading": "STILL_MISSES"
+    },
+    {
+     "datedGap": 0.19911046693003848,
+     "edgeFt": 10,
+     "lake": "Grenada Lake|MS",
+     "oldGap": 0.241,
+     "reading": "STILL_MISSES"
+    },
+    {
+     "datedGap": null,
+     "edgeFt": 10,
+     "lake": "Sardis Lake|MS",
+     "oldGap": 0.174,
+     "reading": "NOT_MEASURED"
+    }
+   ]
+  }
+ },
+ "countedRun": "GO",
+ "faults": [],
+ "flaggedLakes": [
+  "Okatibbee Lake|MS"
+ ],
+ "poolArea": {
+  "Allatoona|GA": {
+   "ratedKm2": 48.003853320000005,
+   "satelliteKm2": 41.5348
+  },
+  "Enid Lake|MS": {
+   "ratedKm2": 65.2758518,
+   "satelliteKm2": 60.006
+  },
+  "Grenada Lake|MS": {
+   "ratedKm2": 144.9585252,
+   "satelliteKm2": 128.606
+  },
+  "Lake Shelbyville|IL": {
+   "ratedKm2": 44.623106476000075,
+   "satelliteKm2": 41.8336
+  },
+  "Okatibbee Lake|MS": {
+   "ratedKm2": 19.8815352138,
+   "satelliteKm2": 13.9536
+  },
+  "Sardis Lake|MS": {
+   "ratedKm2": 131.76576160000002,
+   "satelliteKm2": 123.2156
+  }
+ },
+ "protocol": "DEPTH-DATED-IMAGE-2",
+ "rows": [
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 1.65,
+   "generic": 0.09669046163623624,
+   "lake": "Allatoona|GA",
+   "observed": 0.03691757254575534,
+   "predicted": 0.07519001995885481,
+   "x": 3.3736000000000104
+  },
+  {
+   "edgeFt": 6.0,
+   "equivalentFt": 5.64,
+   "generic": 0.17165501302602082,
+   "lake": "Allatoona|GA",
+   "observed": 0.12397196102107444,
+   "predicted": 0.1307608040357979,
+   "x": 5.948100000000068
+  },
+  {
+   "edgeFt": 10.0,
+   "equivalentFt": 10.12,
+   "generic": 0.274818845180614,
+   "lake": "Allatoona|GA",
+   "observed": 0.21891906524932614,
+   "predicted": 0.22549603340914642,
+   "x": 10.426449999999932
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 2.38,
+   "generic": 0.08572858698799629,
+   "lake": "Enid Lake|MS",
+   "observed": 0.09320270923754259,
+   "predicted": 0.11711607171645862,
+   "x": 2.9916999999999803
+  },
+  {
+   "edgeFt": 6.0,
+   "equivalentFt": 4.91,
+   "generic": 0.18087816256537398,
+   "lake": "Enid Lake|MS",
+   "observed": 0.1886538216374648,
+   "predicted": 0.2393763444972978,
+   "x": 6.341700000000003
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 1.38,
+   "generic": 0.09213633628662804,
+   "lake": "Grenada Lake|MS",
+   "observed": 0.0573327149276287,
+   "predicted": 0.1341526716126417,
+   "x": 3.2183499999999867
+  },
+  {
+   "edgeFt": 6.0,
+   "equivalentFt": 4.78,
+   "generic": 0.18445562738283705,
+   "lake": "Grenada Lake|MS",
+   "observed": 0.19871549955300705,
+   "predicted": 0.2637357767036723,
+   "x": 6.473349999999982
+  },
+  {
+   "edgeFt": 10.0,
+   "equivalentFt": 9.19,
+   "generic": 0.2662964409961439,
+   "lake": "Grenada Lake|MS",
+   "observed": 0.3635479571189095,
+   "predicted": 0.4048930042735291,
+   "x": 10.343349999999987
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 2.92,
+   "generic": 0.08298700463638914,
+   "lake": "Lake Shelbyville|IL",
+   "observed": 0.10818149870651272,
+   "predicted": 0.10709647579489942,
+   "x": 2.8900000000001
+  },
+  {
+   "edgeFt": 6.0,
+   "equivalentFt": 6.74,
+   "generic": 0.15734703425180735,
+   "lake": "Lake Shelbyville|IL",
+   "observed": 0.23987945318356185,
+   "predicted": 0.199151143598211,
+   "x": 5.5200000000000955
+  },
+  {
+   "edgeFt": 3.0,
+   "equivalentFt": 0.23,
+   "generic": 0.07223935861409703,
+   "lake": "Okatibbee Lake|MS",
+   "observed": 0.02369333966691134,
+   "predicted": 0.17570719191564124,
+   "x": 2.4960000000000377
+  },
+  {
+   "edgeFt": 6.0,
+   "equivalentFt": 1.98,
+   "generic": 0.14949855509320528,
+   "lake": "Okatibbee Lake|MS",
+   "observed": 0.147373026660502,
+   "predicted": 0.3358252420164233,
+   "x": 5.221499999999992
+  },
+  {
+   "edgeFt": 6.0,
+   "equivalentFt": 5.53,
+   "generic": 0.18115741497720905,
+   "lake": "Sardis Lake|MS",
+   "observed": 0.16994460961645919,
+   "predicted": 0.19513784033899942,
+   "x": 6.349999999999994
+  }
+ ],
+ "rowsCheckRuns": {
+  "pad1500m": [
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 1.65,
+    "generic": 0.09669046163623624,
+    "lake": "Allatoona|GA",
+    "observed": 0.03691757254575534,
+    "predicted": 0.07519001995885481,
+    "x": 3.3736000000000104
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 5.64,
+    "generic": 0.17165501302602082,
+    "lake": "Allatoona|GA",
+    "observed": 0.12397196102107444,
+    "predicted": 0.1307608040357979,
+    "x": 5.948100000000068
+   },
+   {
+    "edgeFt": 10.0,
+    "equivalentFt": 10.12,
+    "generic": 0.274818845180614,
+    "lake": "Allatoona|GA",
+    "observed": 0.21891906524932614,
+    "predicted": 0.22549603340914642,
+    "x": 10.426449999999932
+   },
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 1.2,
+    "generic": 0.08686931682421642,
+    "lake": "Enid Lake|MS",
+    "observed": 0.04702654711861898,
+    "predicted": 0.11855192581972765,
+    "x": 3.0333499999999844
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 2.65,
+    "generic": 0.18199517221271821,
+    "lake": "Enid Lake|MS",
+    "observed": 0.10370453421664205,
+    "predicted": 0.24061336395343438,
+    "x": 6.383350000000007
+   },
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 1.11,
+    "generic": 0.09213633628662804,
+    "lake": "Grenada Lake|MS",
+    "observed": 0.0460881339084499,
+    "predicted": 0.1341526716126417,
+    "x": 3.2183499999999867
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 3.79,
+    "generic": 0.18445562738283705,
+    "lake": "Grenada Lake|MS",
+    "observed": 0.1577364031761257,
+    "predicted": 0.2637357767036723,
+    "x": 6.473349999999982
+   },
+   {
+    "edgeFt": 10.0,
+    "equivalentFt": 7.83,
+    "generic": 0.2662964409961439,
+    "lake": "Grenada Lake|MS",
+    "observed": 0.3133572465266632,
+    "predicted": 0.4048930042735291,
+    "x": 10.343349999999987
+   },
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 2.9,
+    "generic": 0.08298700463638914,
+    "lake": "Lake Shelbyville|IL",
+    "observed": 0.10735938029845327,
+    "predicted": 0.10709647579489942,
+    "x": 2.8900000000001
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 6.72,
+    "generic": 0.15734703425180735,
+    "lake": "Lake Shelbyville|IL",
+    "observed": 0.2390893595084559,
+    "predicted": 0.199151143598211,
+    "x": 5.5200000000000955
+   },
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 0.23,
+    "generic": 0.07223935861409703,
+    "lake": "Okatibbee Lake|MS",
+    "observed": 0.02369333966691134,
+    "predicted": 0.17570719191564124,
+    "x": 2.4960000000000377
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 1.98,
+    "generic": 0.14949855509320528,
+    "lake": "Okatibbee Lake|MS",
+    "observed": 0.147373026660502,
+    "predicted": 0.3358252420164233,
+    "x": 5.221499999999992
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 5.53,
+    "generic": 0.18115741497720905,
+    "lake": "Sardis Lake|MS",
+    "observed": 0.16994460961645919,
+    "predicted": 0.19513784033899942,
+    "x": 6.349999999999994
+   }
+  ],
+  "pad3000m": [
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 1.65,
+    "generic": 0.09669046163623624,
+    "lake": "Allatoona|GA",
+    "observed": 0.03691757254575534,
+    "predicted": 0.07519001995885481,
+    "x": 3.3736000000000104
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 5.64,
+    "generic": 0.17165501302602082,
+    "lake": "Allatoona|GA",
+    "observed": 0.12397196102107444,
+    "predicted": 0.1307608040357979,
+    "x": 5.948100000000068
+   },
+   {
+    "edgeFt": 10.0,
+    "equivalentFt": 10.12,
+    "generic": 0.274818845180614,
+    "lake": "Allatoona|GA",
+    "observed": 0.21891906524932614,
+    "predicted": 0.22549603340914642,
+    "x": 10.426449999999932
+   },
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 1.23,
+    "generic": 0.08686931682421642,
+    "lake": "Enid Lake|MS",
+    "observed": 0.04797797242167856,
+    "predicted": 0.11855192581972765,
+    "x": 3.0333499999999844
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 2.88,
+    "generic": 0.18199517221271821,
+    "lake": "Enid Lake|MS",
+    "observed": 0.11244841740535272,
+    "predicted": 0.24061336395343438,
+    "x": 6.383350000000007
+   },
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 1.17,
+    "generic": 0.09213633628662804,
+    "lake": "Grenada Lake|MS",
+    "observed": 0.04855157785425157,
+    "predicted": 0.1341526716126417,
+    "x": 3.2183499999999867
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 4.0,
+    "generic": 0.18445562738283705,
+    "lake": "Grenada Lake|MS",
+    "observed": 0.1663838074258881,
+    "predicted": 0.2637357767036723,
+    "x": 6.473349999999982
+   },
+   {
+    "edgeFt": 10.0,
+    "equivalentFt": 8.43,
+    "generic": 0.2662964409961439,
+    "lake": "Grenada Lake|MS",
+    "observed": 0.33540481165356206,
+    "predicted": 0.4048930042735291,
+    "x": 10.343349999999987
+   },
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 2.92,
+    "generic": 0.08298700463638914,
+    "lake": "Lake Shelbyville|IL",
+    "observed": 0.10818149870651272,
+    "predicted": 0.10709647579489942,
+    "x": 2.8900000000001
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 6.74,
+    "generic": 0.15734703425180735,
+    "lake": "Lake Shelbyville|IL",
+    "observed": 0.23987945318356185,
+    "predicted": 0.199151143598211,
+    "x": 5.5200000000000955
+   },
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 0.23,
+    "generic": 0.07223935861409703,
+    "lake": "Okatibbee Lake|MS",
+    "observed": 0.02369333966691134,
+    "predicted": 0.17570719191564124,
+    "x": 2.4960000000000377
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 1.98,
+    "generic": 0.14949855509320528,
+    "lake": "Okatibbee Lake|MS",
+    "observed": 0.147373026660502,
+    "predicted": 0.3358252420164233,
+    "x": 5.221499999999992
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 5.53,
+    "generic": 0.18115741497720905,
+    "lake": "Sardis Lake|MS",
+    "observed": 0.16994460961645919,
+    "predicted": 0.19513784033899942,
+    "x": 6.349999999999994
+   }
+  ],
+  "pad4500m": [
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 1.65,
+    "generic": 0.09669046163623624,
+    "lake": "Allatoona|GA",
+    "observed": 0.03691757254575534,
+    "predicted": 0.07519001995885481,
+    "x": 3.3736000000000104
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 5.64,
+    "generic": 0.17165501302602082,
+    "lake": "Allatoona|GA",
+    "observed": 0.12397196102107444,
+    "predicted": 0.1307608040357979,
+    "x": 5.948100000000068
+   },
+   {
+    "edgeFt": 10.0,
+    "equivalentFt": 10.12,
+    "generic": 0.274818845180614,
+    "lake": "Allatoona|GA",
+    "observed": 0.21891906524932614,
+    "predicted": 0.22549603340914642,
+    "x": 10.426449999999932
+   },
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 1.32,
+    "generic": 0.08686931682421642,
+    "lake": "Enid Lake|MS",
+    "observed": 0.05177419668250649,
+    "predicted": 0.11855192581972765,
+    "x": 3.0333499999999844
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 3.61,
+    "generic": 0.18199517221271821,
+    "lake": "Enid Lake|MS",
+    "observed": 0.14069420763669194,
+    "predicted": 0.24061336395343438,
+    "x": 6.383350000000007
+   },
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 1.18,
+    "generic": 0.09213633628662804,
+    "lake": "Grenada Lake|MS",
+    "observed": 0.04894911938161317,
+    "predicted": 0.1341526716126417,
+    "x": 3.2183499999999867
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 4.27,
+    "generic": 0.18445562738283705,
+    "lake": "Grenada Lake|MS",
+    "observed": 0.17776784708261295,
+    "predicted": 0.2637357767036723,
+    "x": 6.473349999999982
+   },
+   {
+    "edgeFt": 10.0,
+    "equivalentFt": 8.73,
+    "generic": 0.2662964409961439,
+    "lake": "Grenada Lake|MS",
+    "observed": 0.3463551357431476,
+    "predicted": 0.4048930042735291,
+    "x": 10.343349999999987
+   },
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 2.92,
+    "generic": 0.08298700463638914,
+    "lake": "Lake Shelbyville|IL",
+    "observed": 0.10818149870651272,
+    "predicted": 0.10709647579489942,
+    "x": 2.8900000000001
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 6.74,
+    "generic": 0.15734703425180735,
+    "lake": "Lake Shelbyville|IL",
+    "observed": 0.23987945318356185,
+    "predicted": 0.199151143598211,
+    "x": 5.5200000000000955
+   },
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 0.23,
+    "generic": 0.07223935861409703,
+    "lake": "Okatibbee Lake|MS",
+    "observed": 0.02369333966691134,
+    "predicted": 0.17570719191564124,
+    "x": 2.4960000000000377
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 1.98,
+    "generic": 0.14949855509320528,
+    "lake": "Okatibbee Lake|MS",
+    "observed": 0.147373026660502,
+    "predicted": 0.3358252420164233,
+    "x": 5.221499999999992
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 5.53,
+    "generic": 0.18115741497720905,
+    "lake": "Sardis Lake|MS",
+    "observed": 0.16994460961645919,
+    "predicted": 0.19513784033899942,
+    "x": 6.349999999999994
+   }
+  ],
+  "sceneWater": [
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 0.27,
+    "generic": 0.09669046163623624,
+    "lake": "Allatoona|GA",
+    "observed": 0.005889795276839971,
+    "predicted": 0.07519001995885481,
+    "x": 3.3736000000000104
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 1.78,
+    "generic": 0.17165501302602082,
+    "lake": "Allatoona|GA",
+    "observed": 0.03981203979659831,
+    "predicted": 0.1307608040357979,
+    "x": 5.948100000000068
+   },
+   {
+    "edgeFt": 10.0,
+    "equivalentFt": 4.59,
+    "generic": 0.274818845180614,
+    "lake": "Allatoona|GA",
+    "observed": 0.10158190440867221,
+    "predicted": 0.22549603340914642,
+    "x": 10.426449999999932
+   },
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 0.22,
+    "generic": 0.08686931682421642,
+    "lake": "Enid Lake|MS",
+    "observed": 0.008441083030769736,
+    "predicted": 0.11855192581972765,
+    "x": 3.0333499999999844
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 1.31,
+    "generic": 0.18199517221271821,
+    "lake": "Enid Lake|MS",
+    "observed": 0.05143276227931204,
+    "predicted": 0.24061336395343438,
+    "x": 6.383350000000007
+   },
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 0.2,
+    "generic": 0.09213633628662804,
+    "lake": "Grenada Lake|MS",
+    "observed": 0.008002422386538033,
+    "predicted": 0.1341526716126417,
+    "x": 3.2183499999999867
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 0.95,
+    "generic": 0.18445562738283705,
+    "lake": "Grenada Lake|MS",
+    "observed": 0.039378430855390834,
+    "predicted": 0.2637357767036723,
+    "x": 6.473349999999982
+   },
+   {
+    "edgeFt": 10.0,
+    "equivalentFt": 4.95,
+    "generic": 0.2662964409961439,
+    "lake": "Grenada Lake|MS",
+    "observed": 0.2057825373434906,
+    "predicted": 0.4048930042735291,
+    "x": 10.343349999999987
+   },
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 1.56,
+    "generic": 0.08298700463638914,
+    "lake": "Lake Shelbyville|IL",
+    "observed": 0.05848375860452171,
+    "predicted": 0.10709647579489942,
+    "x": 2.8900000000001
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 4.18,
+    "generic": 0.15734703425180735,
+    "lake": "Lake Shelbyville|IL",
+    "observed": 0.1526598108471765,
+    "predicted": 0.199151143598211,
+    "x": 5.5200000000000955
+   },
+   {
+    "edgeFt": 3.0,
+    "equivalentFt": 0.1,
+    "generic": 0.07223935861409703,
+    "lake": "Okatibbee Lake|MS",
+    "observed": 0.009950766498182939,
+    "predicted": 0.17570719191564124,
+    "x": 2.4960000000000377
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 1.2,
+    "generic": 0.14949855509320528,
+    "lake": "Okatibbee Lake|MS",
+    "observed": 0.10210326254349567,
+    "predicted": 0.3358252420164233,
+    "x": 5.221499999999992
+   },
+   {
+    "edgeFt": 6.0,
+    "equivalentFt": 0.39,
+    "generic": 0.18115741497720905,
+    "lake": "Sardis Lake|MS",
+    "observed": 0.010733142151962749,
+    "predicted": 0.19513784033899942,
+    "x": 6.349999999999994
+   }
+  ]
+ },
+ "set": "seen",
+ "validationStatusChange": "none"
+}
