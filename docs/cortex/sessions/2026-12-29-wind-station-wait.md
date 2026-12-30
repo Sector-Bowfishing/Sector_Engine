@@ -12,7 +12,7 @@ Wind's live runs at 01:59Z and 02:55Z on 2026-12-30 took 556 s and 507 s, agains
 | 01:59Z | Caught up five forecast cycles missed while the schedule was paused. Expected | run report: NBM 20Z to 00Z |
 | 02:55Z | About 285 s waiting for the station server (IEM), which never answered. The run finished without that request's readings | run report `errors`; ledger: last row 02:58:11Z, ingest ended about 03:02:55Z |
 
-- **How often:** 47 of 229 station requests in the 7-day test job's ledger (2026-12-20 to 12-30) took 76 s or more, in steps of about 75 s: one or more dead connections, then an answer. The other 182 took 0 to 8 s, except one of 35 s. These are gaps between ledger rows, so they are upper limits.
+- **How often:** 46 of 229 station requests in the 7-day test job's ledger (2026-12-20 to 12-30) took 76 s or more, in steps of about 75 s: one or more dead connections, then an answer. Of the rest, 182 took 0 to 8 s and one took 35 s. These are gaps between ledger rows, so they are upper limits.
 - **Risk:** the request allowed 4 tries of 300 s. An hourly run asks for up to two days, so up to about 40 minutes. Pulse stops `wind-central` at 1,500 s, and the whole run would be lost. **This has not happened.**
 - **Not a fault:** the high CPU figures on those runs (366 s, 318 s). Pulse's figure counts every job that ends during the run (`system/sandbox.py`, `RUSAGE_CHILDREN`), so it included Lake's.
 
