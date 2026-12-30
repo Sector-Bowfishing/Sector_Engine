@@ -7,7 +7,7 @@ Branch `cortex/si-wait-water-temp-2026-12-30` from `46be585b`. Written by the Ma
 **Not live.** It changes when Sector Intelligence starts, so merging it is Michael's decision, and it takes effect only with an Orchestrator deploy.
 
 ## Finding
-Sector Intelligence usually reads a Water Temp result that is past its 6-hour limit, although a newer one exists or is about to. Source: the 101 Sector Intelligence artifacts Pulse has saved (first self-started runs in November, to 2026-12-30T02:06Z), each compared with Pulse's Water Temp run times.
+Sector Intelligence usually reads a Water Temp result that is past its 6-hour limit, although a newer one exists or is about to. Source: the 101 Sector Intelligence artifacts Pulse has saved (2026-11-17 to 2026-12-30T02:06Z), each compared with Pulse's Water Temp run times.
 
 | Sector Intelligence started | Runs | Read a fresh Water Temp |
 |---|---|---|
