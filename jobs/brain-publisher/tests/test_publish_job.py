@@ -500,7 +500,93 @@ def test_the_customer_lane_database_refuses_any_key_but_the_brains_own_copy():
 
 def test_the_deploy_passes_customer_switches_only_when_set_and_only_0_or_1():
     sh = open(os.path.join(JOB, "deploy-job.sh"), encoding="utf-8").read()
-    assert "for v in PUBLISHER_CUSTOMER_LAKE_LEVEL PUBLISHER_CUSTOMER_CLARITY PUBLISHER_CUSTOMER_WATER_TEMP PUBLISHER_CUSTOMER_INTELLIGENCE; do" in sh
+    assert "for v in PUBLISHER_CUSTOMER_LAKE_LEVEL PUBLISHER_CUSTOMER_CLARITY PUBLISHER_CUSTOMER_WATER_TEMP PUBLISHER_CUSTOMER_INTELLIGENCE PUBLISHER_CUSTOMER_FISH; do" in sh
     assert '[[ -z "${!v+x}" ]] && continue' in sh and '[[ "${!v}" == "0" || "${!v}" == "1" ]]' in sh
     assert "DEPLOYMENT_VERSION=brain-publisher@$COMMIT$CUSTOMER_ENV" in sh
     assert not re.search(r"PUBLISHER_CUSTOMER_\w+=1", sh)                                  # nothing turns a copy on by default
+
+
+# ---- the lake-fish copy (step 7) ---------------------------------------------------------------------------------------------------------------------
+
+def test_the_fish_step_runs_once_only_in_a_live_enabled_pass_and_never_changes_a_publication(tmp_path):
+    seen = []
+    fish = lambda on: seen.append(on) or {"written": 0}
+    w = World(); w.produce()
+    assert "fishCopy" not in w.run(cutover(tmp_path), live=False, fish_copy=fish)
+    assert w.run(cutover(tmp_path), live=True, control=PAUSED, fish_copy=fish)["status"] == "HELD" and seen == []
+    rep = w.run(cutover(tmp_path), live=True, fish_copy=fish)
+    assert seen == [False] and rep["fishCopy"] == {"written": 0} and rep["published"] == 1          # Fish is not enabled in ENABLED
+    assert "fishCopy" not in w.run(cutover(tmp_path), live=True, fish_copy=lambda on: None)
+
+    def boom(on):
+        raise RuntimeError("bucket refused")
+    rep = w.run(cutover(tmp_path), live=True, fish_copy=boom)
+    assert rep["status"] == "DONE" and [p["brainId"] for p in rep["problems"]] == ["biological-state"]
+
+
+FISH_ON = {"PUBLISHER_CUSTOMER_FISH": "1", "PUBLISHER_CUSTOMER_FISH_LIST": "gs://private-bkt/fish/list.json"}
+FISH_COPY = {"Test_Lake_ZZ": {"fish": {"lakeId": "Test Lake|ZZ", "status": "AVAILABLE", "species": ["bowfin"]}}}
+
+
+class FishDb:
+    def __init__(self, **tree):
+        self.tree, self.sent = tree, []
+
+    def get(self, path):
+        return self.tree.get(path.split("/")[0])
+
+    def update(self, u):
+        self.sent.append(u)
+
+
+def fish_step(env, db, status=200, body=b"{}"):
+    """The real reader over a fake HTTP transport."""
+    from sector_brain_platform.object_bucket import read_object
+    calls = []
+
+    class Tok:
+        def token(self):
+            return "t"
+
+    def transport(method, url, data, headers):
+        calls.append((method, url))
+        return status, body
+    return J.make_fish_copy(env, db, lambda b, k: read_object(b, k, Tok(), transport=transport), publish_id="p"), calls
+
+
+def test_the_fish_step_reads_a_list_at_any_private_object():
+    lst = {"schema": "fish-presence-list-v1", "owner": "biological-state", "status": "APPROVED", "version": "1", "reviewedAt": J._iso(dt.datetime.now(dt.timezone.utc)),
+           "lakes": [{"lakeId": "Test Lake|ZZ", "species": [{"speciesId": "bowfin", "evidence": "CONFIRMED"}]}]}
+    db = FishDb(brains="BETA")
+    step, calls = fish_step(FISH_ON, db, body=json.dumps(lst).encode())
+    assert step(True)["written"] == 1 and list(db.sent[0]) == ["customer/lakes/Test_Lake_ZZ/fish"]
+
+
+@pytest.mark.parametrize("env,status,body", [(FISH_ON, 404, b""), (FISH_ON, 403, b"gs://private-bkt/fish"), (FISH_ON, 200, b"not json"), (FISH_ON, 200, b"null"),
+                                             ({"PUBLISHER_CUSTOMER_FISH": "1"}, 200, b"{}")])
+def test_a_missing_or_unreadable_list_is_reported_without_its_location_and_withdraws_nothing(tmp_path, env, status, body):
+    db = FishDb(brains="BETA", customer=FISH_COPY)
+    rep = World().run(cutover(tmp_path), live=True, fish_copy=fish_step(env, db, status, body)[0], admin_ref="approval/test")
+    assert db.sent == [] and [p["kind"] for p in rep["problems"]] == ["CUSTOMER_COPY_FAILED"] and "private-bkt" not in json.dumps(rep)
+
+
+def test_the_fish_step_opens_nothing_unless_its_switch_is_on():
+    assert fish_step({}, FishDb())[0] is None and fish_step({"PUBLISHER_CUSTOMER_FISH_LIST": "gs://bkt/list.json"}, FishDb())[0] is None
+    step, calls = fish_step({**FISH_ON, "PUBLISHER_CUSTOMER_FISH": "0"}, db := FishDb(customer=FISH_COPY))
+    assert step(True)["written"] == 1 and calls == [] and db.sent[0]["customer/lakes/Test_Lake_ZZ/fish"]["status"] == "UNKNOWN"
+    step, calls = fish_step(FISH_ON, FishDb(brains="BETA"))
+    step(True)
+    assert calls == [("GET", "https://storage.googleapis.com/storage/v1/b/private-bkt/o/fish%2Flist.json?alt=media")]
+
+
+@pytest.mark.parametrize("live,switch,wired", [(True, None, False), (True, "1", True), (False, "1", False)])
+def test_main_wires_the_fish_step_only_live_and_only_with_its_switch(monkeypatch, live, switch, wired):
+    from sector_brain_platform import rtdb
+    seen = {}
+    monkeypatch.setattr(rtdb.BrainRtdb, "get", lambda self, path: None)
+    monkeypatch.setattr(J, "run_pass", lambda **kw: seen.update(kw) or {"brains": {}})
+    monkeypatch.delenv("PUBLISHER_CUSTOMER_FISH", raising=False)
+    if switch:
+        monkeypatch.setenv("PUBLISHER_CUSTOMER_FISH", switch)
+    assert J.main(["--artifact-bucket", "b"] + (["--live"] if live else [])) == 0
+    assert (seen["fish_copy"] is not None) is wired

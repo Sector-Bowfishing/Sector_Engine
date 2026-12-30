@@ -232,7 +232,7 @@ PUB_ARGS="$(j "$STATE/pub-before-describe.json" "' '.join($C.get('args') or [])"
 PUB_MEM="$(j "$STATE/pub-before-describe.json" "(($C.get('resources') or {}).get('limits') or {}).get('memory') or ''")"
 PUB_BUCKET="$(j "$STATE/pub-before-describe.json" "next((e.get('value','') for e in $C.get('env') or [] if e.get('name')=='PUBLICATION_ARTIFACT_BUCKET'), '')")"
 PUB_SA="$(j "$STATE/pub-before-describe.json" 'd["spec"]["template"]["spec"]["template"]["spec"].get("serviceAccountName") or ""')"
-PUB_SWITCHES="$(j "$STATE/pub-before-describe.json" "','.join(sorted(e['name']+'='+str(e.get('value','')) for e in $C.get('env') or [] if e.get('name','').startswith('PUBLISHER_CUSTOMER')))")"
+PUB_SWITCHES="$(j "$STATE/pub-before-describe.json" "','.join(sorted(e['name']+'='+('(set)' if e['name'].endswith('_LIST') else str(e.get('value',''))) for e in $C.get('env') or [] if e.get('name','').startswith('PUBLISHER_CUSTOMER')))")"
 say "  Publisher before: commit $PUB_COMMIT, args '$PUB_ARGS', memory $PUB_MEM, switches ${PUB_SWITCHES:-none}"
 DO_PUB=1
 PUB_SKIP=""
@@ -384,7 +384,7 @@ else
     sleep 60
   done
   STAGE="publisher"                                 # from here any failure puts the Publisher back (on_exit)
-  env -u PUBLISHER_CUSTOMER_LAKE_LEVEL -u PUBLISHER_CUSTOMER_CLARITY -u PUBLISHER_CUSTOMER_WATER_TEMP -u PUBLISHER_CUSTOMER_INTELLIGENCE -u JOB -u SA_NAME -u MAX_ARTIFACTS \
+  env -u PUBLISHER_CUSTOMER_LAKE_LEVEL -u PUBLISHER_CUSTOMER_CLARITY -u PUBLISHER_CUSTOMER_WATER_TEMP -u PUBLISHER_CUSTOMER_INTELLIGENCE -u PUBLISHER_CUSTOMER_FISH -u PUBLISHER_CUSTOMER_FISH_LIST -u JOB -u SA_NAME -u MAX_ARTIFACTS \
       MICHAEL_APPROVED_BRAIN_PUBLISHER_DEPLOY=yes PUBLISHER_MODE=live PUBLICATION_ARTIFACT_BUCKET="$PUB_BUCKET" \
       PROJECT_ID="$PROJECT_ID" REGION="$REGION" bash jobs/brain-publisher/deploy-job.sh || stop "the Publisher's deploy-job.sh failed"
   gcloud run jobs describe "$PUB" --region "$REGION" --project "$PROJECT_ID" --format=json > "$STATE/pub-after-describe.json"

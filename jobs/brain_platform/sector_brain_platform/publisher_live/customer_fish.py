@@ -1,8 +1,10 @@
-"""The Publisher's CUSTOMER-lane Fish copy, `customer/lakes/{k}/fish`: which target fish live in this lake. DRAFT, NOT WIRED.
+"""The Publisher's CUSTOMER-lane Fish copy, `customer/lakes/{k}/fish`: which target fish live in this lake.
+Wired into the Publisher job as its own step (publish_job.py step 7), switch absent = nothing read or written.
 
 Schema sector-customer-lake-fish-v1: {schema, lakeId, status, species, reviewedAt, listVersion, runner, publishId}.
 Source: Fish's reviewed presence list (schema fish-presence-list-v1), passed in by the caller. The list is private research, so it is never in
-this repository and nothing here knows where it is. Gates, all fail closed:
+this repository; the job reads it from the private object named by PUBLISHER_CUSTOMER_FISH_LIST. The combined Fish package is never published
+centrally (cutover_order.json), so this copy cannot follow a Fish publication like the customer_lane.py copies. Gates, all fail closed:
 
   0. switch      PUBLISHER_CUSTOMER_FISH=1 (default off: nothing computed; a stored copy is withdrawn with UNKNOWN once)
   1. readiness   the Fish Brain (biological-state) is BETA or higher (same rule as the level copy)
@@ -15,14 +17,16 @@ Only confirmed species are named. A species that is not listed is not known to b
 from __future__ import annotations
 
 import datetime as dt
+import re
 from collections.abc import Mapping
 
-from ..keys import lake_key
+from ..keys import key_collisions, lake_key
 from . import customer_copies as CC
 
 SCHEMA = "sector-customer-lake-fish-v1"
 COPY = "fish"
 SWITCH = "PUBLISHER_CUSTOMER_FISH"
+LIST_ENV = "PUBLISHER_CUSTOMER_FISH_LIST"   # gs://<private bucket>/<object>; the owner chooses it. Needed only with the switch on
 SOURCE_SCHEMA, OWNER = "fish-presence-list-v1", "biological-state"
 MAX_AGE_DAYS = 730                       # fish populations change over years; a list nobody has reviewed for two years is not served
 #: the only species the tile may name, in the order it names them
@@ -51,7 +55,7 @@ def list_reviewed_at(doc, now: dt.datetime) -> tuple[dt.datetime | None, str]:
 
 
 def _rows(doc) -> dict:
-    """{lakeId: row}; a lake listed twice is ambiguous and gets no row."""
+    """{lakeId: row}; a lake listed twice, or two lakes that share one database key, are ambiguous and get no row."""
     out, twice = {}, set()
     rows = doc.get("lakes") if isinstance(doc, dict) else None
     for r in rows if isinstance(rows, list) else []:
@@ -59,6 +63,7 @@ def _rows(doc) -> dict:
             if r["lakeId"] in out:
                 twice.add(r["lakeId"])
             out[r["lakeId"]] = r
+    twice.update(lid for ids in key_collisions(out).values() for lid in ids)
     return {k: v for k, v in out.items() if k not in twice}
 
 
@@ -95,3 +100,55 @@ def plan(doc, previous: dict, *, readiness: str | None, runner: str, publish_id:
                 "listVersion": doc["version"], "runner": CC.check_runner(runner), "publishId": publish_id}, "AVAILABLE"
 
     return CC.plan_lakes(rows, previous, path_for=copy_path, copy_for=copy_for, unknown_for=unknown_for)
+
+
+_KEY = re.compile(r"^customer/lakes/[^/.#$\[\]]+/fish$")
+_LIST = re.compile(r"^gs://([a-z0-9][a-z0-9._-]+)/([A-Za-z0-9._/-]+)$")          # the same pattern as deploy-job.sh
+
+
+def configured(env) -> bool:
+    """True when the switch is present with any value. Absent = this step does nothing at all."""
+    return isinstance(env, Mapping) and SWITCH in env
+
+
+def list_location(env) -> tuple[str, str]:
+    """(bucket, object) of the private list. Unset or malformed raises (without the value): it is never read as "no list"."""
+    m = _LIST.fullmatch(env.get(LIST_ENV) or "")
+    if not m:
+        raise ValueError(f"{LIST_ENV} must be gs://<bucket>/<object>")
+    return m.group(1), m.group(2)
+
+
+def assert_keys(writes: dict) -> None:
+    bad = sorted(k for k in writes if not _KEY.match(str(k)))
+    if bad:
+        raise PermissionError(f"fish copy write refused on {len(bad)} key(s) outside customer/lakes/{{k}}/fish")
+
+
+def _content(copy) -> dict | None:
+    return {k: v for k, v in copy.items() if k not in ("runner", "publishId")} if isinstance(copy, dict) else None
+
+
+def write_pass(*, load_list, rtdb, env, runner: str, publish_id: str, now: dt.datetime, brain_enabled: bool = True) -> dict | None:
+    """One bounded pass. None when the switch is absent (nothing read, nothing written). `load_list()` returns the parsed list; it is
+    called only with the switch on and Fish at BETA or higher. A list that is missing or can't be read raises, so that never withdraws a copy. A copy whose content is unchanged is
+    not rewritten. While the Fish Brain is disabled nothing new is computed, but switching off still withdraws. The report has counts only."""
+    if not configured(env):
+        return None
+    on = enabled(env)
+    out = {"schema": "sector-customer-fish-pass-v1", "copy": COPY, "switchedOn": on}
+    if on and not brain_enabled:
+        return {**out, "status": "HELD", "reason": "Brain disabled in the execution control", "written": 0}
+    readiness = rtdb.get(f"brains/{OWNER}/status") if on else None
+    readiness = readiness if isinstance(readiness, str) else None
+    doc = load_list() if on and CC.ready(readiness) else None
+    stored = rtdb.get("customer/lakes")
+    previous = {f"customer/lakes/{k}/{COPY}": n[COPY] for k, n in (stored.items() if isinstance(stored, dict) else [])
+                if isinstance(n, dict) and isinstance(n.get(COPY), dict)}
+    writes, why = plan(doc, previous, readiness=readiness, runner=runner, publish_id=publish_id, now=now, env=env)
+    writes = {k: v for k, v in writes.items() if _content(previous.get(k)) != _content(v)}
+    assert_keys(writes)
+    if writes:
+        rtdb.update(writes)
+    reasons = {r: list(why.values()).count(r) for r in sorted(set(why.values()))}
+    return {**out, "status": "DONE", "readiness": readiness, "listRead": doc is not None, "written": len(writes), "reasons": reasons}
