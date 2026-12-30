@@ -1,0 +1,1283 @@
+{
+ "id": "CWMS-LATENESS-2026-12-30",
+ "status": "exploratory, after scoring",
+ "records": [
+  {
+   "lakes": [
+    "Arkabutla Lake|MS"
+   ],
+   "daily": true,
+   "liveRounds1to4": {
+    "shared": 4,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798632000000,
+    "entryDelayHours": 3.01
+   },
+   "agesAt8pmHours": [
+    62.0,
+    62.0,
+    62.0,
+    86.0,
+    86.0,
+    38.0,
+    62.0,
+    86.0,
+    62.0,
+    62.0,
+    86.0,
+    110.0,
+    62.0,
+    62.0,
+    62.0,
+    62.0,
+    62.0,
+    86.0,
+    110.0,
+    62.0,
+    62.0,
+    38.0,
+    62.0,
+    86.0,
+    110.0,
+    134.0,
+    158.0
+   ]
+  },
+  {
+   "lakes": [
+    "Bankhead|AL"
+   ],
+   "daily": false,
+   "liveRounds1to4": {
+    "shared": 86,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798660800000,
+    "entryDelayHours": 1.2
+   },
+   "agesAt8pmHours": [
+    21.0,
+    45.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    21.0,
+    21.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    21.0,
+    45.0,
+    69.0,
+    2.0,
+    2.0
+   ]
+  },
+  {
+   "lakes": [
+    "Branched Oak Lake|NE"
+   ],
+   "daily": false,
+   "liveRounds1to4": {
+    "shared": 93,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798664400000,
+    "entryDelayHours": 0.41
+   },
+   "agesAt8pmHours": [
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "lakes": [
+    "Carlyle Lake|IL"
+   ],
+   "daily": true,
+   "liveRounds1to4": {
+    "shared": 4,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798610400000,
+    "entryDelayHours": 7.28
+   },
+   "agesAt8pmHours": [
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    44.0,
+    44.0,
+    20.0,
+    20.0,
+    44.0,
+    20.0,
+    44.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0
+   ]
+  },
+  {
+   "lakes": [
+    "Don Pedro|CA"
+   ],
+   "daily": false,
+   "liveRounds1to4": {
+    "shared": 58,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798617600000,
+    "entryDelayHours": 13.23
+   },
+   "agesAt8pmHours": [
+    20.0,
+    20.0,
+    20.0,
+    44.0,
+    68.0,
+    20.0,
+    20.0,
+    20.0,
+    44.0,
+    20.0,
+    44.0,
+    68.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    44.0,
+    68.0,
+    20.0,
+    20.0,
+    20.0,
+    44.0,
+    68.0,
+    92.0,
+    116.0,
+    20.0
+   ]
+  },
+  {
+   "lakes": [
+    "Enid Lake|MS"
+   ],
+   "daily": true,
+   "liveRounds1to4": {
+    "shared": 4,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798632000000,
+    "entryDelayHours": 3.01
+   },
+   "agesAt8pmHours": [
+    62.0,
+    62.0,
+    62.0,
+    86.0,
+    86.0,
+    38.0,
+    62.0,
+    86.0,
+    62.0,
+    62.0,
+    86.0,
+    110.0,
+    62.0,
+    62.0,
+    62.0,
+    62.0,
+    62.0,
+    86.0,
+    110.0,
+    62.0,
+    62.0,
+    38.0,
+    62.0,
+    86.0,
+    110.0,
+    134.0,
+    158.0
+   ]
+  },
+  {
+   "lakes": [
+    "Folsom|CA"
+   ],
+   "daily": false,
+   "liveRounds1to4": {
+    "shared": 90,
+    "reentered": 90,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798646400000,
+    "entryDelayHours": 5.98
+   },
+   "agesAt8pmHours": [
+    101.0,
+    121.0,
+    121.0,
+    120.0,
+    120.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    120.0,
+    121.0,
+    121.0,
+    121.0,
+    120.0,
+    120.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    120.0
+   ]
+  },
+  {
+   "lakes": [
+    "Fort Gibson Lake|OK"
+   ],
+   "daily": false,
+   "liveRounds1to4": {
+    "shared": 92,
+    "reentered": 92,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798664400000,
+    "entryDelayHours": 0.87
+   },
+   "agesAt8pmHours": [
+    null,
+    null,
+    129.0,
+    153.0,
+    177.0,
+    201.0,
+    225.0,
+    249.0,
+    273.0,
+    297.0,
+    321.0,
+    345.0,
+    369.0,
+    393.0,
+    417.0,
+    441.0,
+    465.0,
+    489.0,
+    513.0,
+    537.0,
+    561.0,
+    585.0,
+    609.0,
+    633.0,
+    657.0,
+    681.0,
+    705.0
+   ]
+  },
+  {
+   "lakes": [
+    "Fort Peck Lake|MT"
+   ],
+   "daily": false,
+   "liveRounds1to4": {
+    "shared": 80,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798610400000,
+    "entryDelayHours": 7.37
+   },
+   "agesAt8pmHours": [
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0
+   ]
+  },
+  {
+   "lakes": [
+    "Grand Lake o' the Cherokees|OK"
+   ],
+   "daily": false,
+   "liveRounds1to4": {
+    "shared": 92,
+    "reentered": 92,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798664400000,
+    "entryDelayHours": 0.87
+   },
+   "agesAt8pmHours": [
+    null,
+    null,
+    129.0,
+    153.0,
+    177.0,
+    201.0,
+    225.0,
+    249.0,
+    273.0,
+    297.0,
+    321.0,
+    345.0,
+    369.0,
+    393.0,
+    417.0,
+    441.0,
+    465.0,
+    489.0,
+    513.0,
+    537.0,
+    561.0,
+    585.0,
+    609.0,
+    633.0,
+    657.0,
+    681.0,
+    705.0
+   ]
+  },
+  {
+   "lakes": [
+    "Grenada Lake|MS"
+   ],
+   "daily": true,
+   "liveRounds1to4": {
+    "shared": 4,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798632000000,
+    "entryDelayHours": 3.01
+   },
+   "agesAt8pmHours": [
+    62.0,
+    62.0,
+    62.0,
+    86.0,
+    86.0,
+    38.0,
+    62.0,
+    86.0,
+    62.0,
+    62.0,
+    86.0,
+    110.0,
+    62.0,
+    62.0,
+    62.0,
+    62.0,
+    62.0,
+    86.0,
+    110.0,
+    62.0,
+    62.0,
+    38.0,
+    62.0,
+    86.0,
+    110.0,
+    134.0,
+    158.0
+   ]
+  },
+  {
+   "lakes": [
+    "Jordan|AL"
+   ],
+   "daily": false,
+   "liveRounds1to4": {
+    "shared": 86,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798660800000,
+    "entryDelayHours": 1.19
+   },
+   "agesAt8pmHours": [
+    56.0,
+    80.0,
+    104.0,
+    128.0,
+    152.0,
+    176.0,
+    200.0,
+    224.0,
+    248.0,
+    272.0,
+    296.0,
+    320.0,
+    21.0,
+    21.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    21.0,
+    45.0,
+    69.0,
+    2.0,
+    2.0
+   ]
+  },
+  {
+   "lakes": [
+    "Lake Buchanan|TX"
+   ],
+   "daily": false,
+   "liveRounds1to4": {
+    "shared": 93,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798664400000,
+    "entryDelayHours": 0.87
+   },
+   "agesAt8pmHours": [
+    1.0,
+    1.0,
+    1.0,
+    2.0,
+    1.0,
+    1.0,
+    1.0,
+    2.0,
+    3.0,
+    3.0,
+    3.0,
+    3.0,
+    8.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "lakes": [
+    "Lake Martin|AL"
+   ],
+   "daily": false,
+   "liveRounds1to4": {
+    "shared": 86,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798660800000,
+    "entryDelayHours": 1.19
+   },
+   "agesAt8pmHours": [
+    56.0,
+    80.0,
+    104.0,
+    128.0,
+    152.0,
+    176.0,
+    200.0,
+    224.0,
+    248.0,
+    272.0,
+    296.0,
+    320.0,
+    21.0,
+    21.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    21.0,
+    45.0,
+    69.0,
+    2.0,
+    2.0
+   ]
+  },
+  {
+   "lakes": [
+    "Lake Oahe|ND",
+    "Lake Oahe|SD"
+   ],
+   "daily": false,
+   "liveRounds1to4": {
+    "shared": 80,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798610400000,
+    "entryDelayHours": 7.37
+   },
+   "agesAt8pmHours": [
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0
+   ]
+  },
+  {
+   "lakes": [
+    "Lake Sakakawea|ND"
+   ],
+   "daily": false,
+   "liveRounds1to4": {
+    "shared": 80,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798610400000,
+    "entryDelayHours": 7.37
+   },
+   "agesAt8pmHours": [
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0,
+    21.0
+   ]
+  },
+  {
+   "lakes": [
+    "Lake Shelbyville|IL"
+   ],
+   "daily": true,
+   "liveRounds1to4": {
+    "shared": 4,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798610400000,
+    "entryDelayHours": 7.2
+   },
+   "agesAt8pmHours": [
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    44.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    44.0,
+    68.0
+   ]
+  },
+  {
+   "lakes": [
+    "Lay|AL"
+   ],
+   "daily": false,
+   "liveRounds1to4": {
+    "shared": 86,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798660800000,
+    "entryDelayHours": 1.19
+   },
+   "agesAt8pmHours": [
+    56.0,
+    80.0,
+    104.0,
+    128.0,
+    152.0,
+    176.0,
+    200.0,
+    224.0,
+    248.0,
+    272.0,
+    296.0,
+    320.0,
+    21.0,
+    21.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    21.0,
+    45.0,
+    69.0,
+    2.0,
+    2.0
+   ]
+  },
+  {
+   "lakes": [
+    "Logan Martin|AL"
+   ],
+   "daily": false,
+   "liveRounds1to4": {
+    "shared": 86,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798660800000,
+    "entryDelayHours": 1.19
+   },
+   "agesAt8pmHours": [
+    56.0,
+    80.0,
+    104.0,
+    128.0,
+    152.0,
+    176.0,
+    200.0,
+    224.0,
+    248.0,
+    272.0,
+    296.0,
+    320.0,
+    21.0,
+    21.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    21.0,
+    45.0,
+    69.0,
+    2.0,
+    2.0
+   ]
+  },
+  {
+   "lakes": [
+    "Oroville|CA"
+   ],
+   "daily": false,
+   "liveRounds1to4": {
+    "shared": 89,
+    "reentered": 89,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798664400000,
+    "entryDelayHours": 1.16
+   },
+   "agesAt8pmHours": [
+    101.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0,
+    121.0
+   ]
+  },
+  {
+   "lakes": [
+    "Ouachita (L. Ouachita)|AR"
+   ],
+   "daily": true,
+   "liveRounds1to4": {
+    "shared": 4,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798632000000,
+    "entryDelayHours": 3.16
+   },
+   "agesAt8pmHours": [
+    62.0,
+    38.0,
+    62.0,
+    86.0,
+    86.0,
+    38.0,
+    62.0,
+    86.0,
+    62.0,
+    62.0,
+    86.0,
+    110.0,
+    62.0,
+    62.0,
+    62.0,
+    62.0,
+    62.0,
+    86.0,
+    110.0,
+    62.0,
+    62.0,
+    38.0,
+    62.0,
+    86.0,
+    110.0,
+    134.0,
+    158.0
+   ]
+  },
+  {
+   "lakes": [
+    "Possum Kingdom Lake|TX"
+   ],
+   "daily": false,
+   "liveRounds1to4": {
+    "shared": 92,
+    "reentered": 92,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798660800000,
+    "entryDelayHours": 1.7
+   },
+   "agesAt8pmHours": [
+    null,
+    null,
+    null,
+    null,
+    214.0,
+    214.0,
+    214.0,
+    214.0,
+    214.0,
+    214.0,
+    214.0,
+    214.0,
+    214.0,
+    214.0,
+    214.0,
+    214.0,
+    214.0,
+    214.0,
+    214.0,
+    214.0,
+    214.0,
+    214.0,
+    214.0,
+    214.0,
+    214.0,
+    214.0,
+    214.0
+   ]
+  },
+  {
+   "lakes": [
+    "Rend Lake|IL"
+   ],
+   "daily": true,
+   "liveRounds1to4": {
+    "shared": 4,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798610400000,
+    "entryDelayHours": 7.62
+   },
+   "agesAt8pmHours": [
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0
+   ]
+  },
+  {
+   "lakes": [
+    "Sardis Lake|MS"
+   ],
+   "daily": true,
+   "liveRounds1to4": {
+    "shared": 4,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798632000000,
+    "entryDelayHours": 3.01
+   },
+   "agesAt8pmHours": [
+    62.0,
+    62.0,
+    62.0,
+    86.0,
+    86.0,
+    38.0,
+    62.0,
+    86.0,
+    62.0,
+    62.0,
+    86.0,
+    110.0,
+    62.0,
+    62.0,
+    62.0,
+    62.0,
+    62.0,
+    86.0,
+    110.0,
+    62.0,
+    62.0,
+    38.0,
+    62.0,
+    86.0,
+    110.0,
+    134.0,
+    158.0
+   ]
+  },
+  {
+   "lakes": [
+    "Seminole|GA"
+   ],
+   "daily": false,
+   "liveRounds1to4": {
+    "shared": 370,
+    "reentered": 25,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798659900000,
+    "entryDelayHours": 0.99
+   },
+   "agesAt8pmHours": [
+    55.2,
+    79.2,
+    103.2,
+    127.2,
+    151.2,
+    175.2,
+    199.2,
+    223.2,
+    247.2,
+    271.2,
+    295.2,
+    319.2,
+    8.0,
+    8.0,
+    8.0,
+    8.0,
+    7.5,
+    8.0,
+    8.0,
+    6.8,
+    7.5,
+    7.5,
+    6.5,
+    8.0,
+    8.0,
+    8.0,
+    7.5
+   ]
+  },
+  {
+   "lakes": [
+    "Smith (Lewis Smith)|AL"
+   ],
+   "daily": false,
+   "liveRounds1to4": {
+    "shared": 86,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798660800000,
+    "entryDelayHours": 1.19
+   },
+   "agesAt8pmHours": [
+    56.0,
+    80.0,
+    104.0,
+    128.0,
+    152.0,
+    176.0,
+    200.0,
+    224.0,
+    248.0,
+    272.0,
+    296.0,
+    320.0,
+    21.0,
+    21.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    21.0,
+    45.0,
+    69.0,
+    2.0,
+    2.0
+   ]
+  },
+  {
+   "lakes": [
+    "Tuttle Creek Lake|KS"
+   ],
+   "daily": true,
+   "liveRounds1to4": {
+    "shared": 4,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798632000000,
+    "entryDelayHours": 0.56
+   },
+   "agesAt8pmHours": [
+    null,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0,
+    14.0
+   ]
+  },
+  {
+   "lakes": [
+    "Wappapello Lake|MO"
+   ],
+   "daily": true,
+   "liveRounds1to4": {
+    "shared": 4,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798610400000,
+    "entryDelayHours": 7.34
+   },
+   "agesAt8pmHours": [
+    20.0,
+    20.0,
+    44.0,
+    44.0,
+    44.0,
+    20.0,
+    44.0,
+    44.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    44.0,
+    44.0,
+    44.0,
+    44.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    20.0,
+    44.0,
+    68.0
+   ]
+  },
+  {
+   "lakes": [
+    "Weiss|AL"
+   ],
+   "daily": false,
+   "liveRounds1to4": {
+    "shared": 86,
+    "reentered": 0,
+    "valueChanged": 0
+   },
+   "newestLive": {
+    "stampMs": 1798660800000,
+    "entryDelayHours": 1.19
+   },
+   "agesAt8pmHours": [
+    56.0,
+    80.0,
+    104.0,
+    128.0,
+    152.0,
+    176.0,
+    200.0,
+    224.0,
+    248.0,
+    272.0,
+    296.0,
+    320.0,
+    21.0,
+    21.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    21.0,
+    45.0,
+    69.0,
+    2.0,
+    2.0
+   ]
+  }
+ ]
+}
