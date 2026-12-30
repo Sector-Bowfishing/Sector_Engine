@@ -26,7 +26,7 @@ The last eight runs all read a stale one.
 - Pulse's run folders fit that. In 42 cycles Lake and Water Temp ran together six cycles after Sector Intelligence's last run, which is when it could be due again. In 40 of them Sector Intelligence ran one cycle later.
 - What starts it is any change in its inputs, including each new Lake result, not only Water Temp turning stale. (The first version of this record blamed that alone; the independent review corrected it.)
 
-**The limit has been 4 since 2026-12-29** ([8177025633](https://github.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-8177025633)), so the one-cycle pattern describes the old setting. The problem has not gone away: the two runs since then started in the *same* cycle as Water Temp, and both read a stale result.
+**The limit has been 4 since 2026-12-29** ([8177025633](https://github.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-8177025633)), so the near-total regularity describes the old setting. The problem has not gone away. All three runs since then read a stale result: one started one cycle after Water Temp and two in the same cycle.
 
 The Orchestrator was designed to avoid this: a consumer waits when its upstream was started in this cycle. That rule only knows Cloud Run jobs (`started_async`), and Water Temp has run on Pulse since November.
 
@@ -39,12 +39,12 @@ The Orchestrator was designed to avoid this: a consumer waits when its upstream 
 
 **Cost:** Sector Intelligence notes that Water Temp has gone stale up to two hours later than now. If Water Temp's run fails, Sector Intelligence still starts after the wait and reports Water Temp as stale.
 
-**Expected effect, from a simulation only.** The reviewer ran the real Orchestrator cycle over 120 simulated hours with changing inputs, at the current limit of 4 and with Wind on:
+**Expected effect, from a simulation only.** The reviewer ran the real Orchestrator cycle over 120 simulated hours with changing inputs and no skipped cycles, at the current limit of 4 and with Wind on:
 
-| | Sector Intelligence runs after the first | In the same cycle as Water Temp, or the next (too early) | Two cycles after |
-|---|---|---|---|
-| Without the wait | 18 | 8 | 1 |
-| With it | 17 | 0 | 17 |
+| | Sector Intelligence runs after the first | In the same cycle as Water Temp, or the next (too early) | Two cycles after | Three to six cycles after |
+|---|---|---|---|---|
+| Without the wait | 18 | 8 | 1 | 9 |
+| With it | 17 | 0 | 17 | 0 |
 
 **Limits:**
 - The live effect is not measured.
