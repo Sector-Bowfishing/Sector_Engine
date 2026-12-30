@@ -14,13 +14,13 @@ This document changes no code, score, validation status, switch, Firebase data o
 | Generation has | Decision | Why |
 |---|---|---|
 | Ownership of dam releases | **Moves to Lake** | Lake's D2 decision already gives it observed outflow; this ends the double ownership (CG-3.1-20) |
-| Army Corps outflow reading (Python) | **Rebuilt in Lake's Swift reader** | Lake already reads pool levels from the same service, with retries and a run-wide stop when it fails. A second runtime would double the requests |
+| Army Corps outflow reading (Python) | **Rebuilt in Lake's Swift reader** | Lake already reads pool levels from the same service, with retries and a run-wide stop when it fails. One reader keeps those limits in one place |
 | Rules: never estimate, never turn megawatts into flow, a river gauge never sets the dam's status | **Move as Lake rules** | Still right; the 12-28 gauge test supports the last one |
-| Source access list (`source_access.json`) | **Moves as is** | Lake must refuse TVA, RISE or USGS OGC additions the same way |
+| Source access list (`source_access.json`) | **Its rule moves, for new release bindings only** | A new release binding may only use a source marked ALLOWED. It does not govern Lake's existing TVA and RISE level readers, which it would otherwise block |
 | Dam catalog, 427 lakes (`dams.json`) | **Moves as research input** | Useful for finding series; not approved knowledge |
 | Schedule readers (TVA, SWPA) | **Stay off, not ported** | TVA needs permission. SWPA's access check is open and it has no past record to test. Later work under LB-17 |
 | Reclamation (RISE) and USGS OGC readers | **Not ported** | Their robots.txt disallows them |
-| `/lakes/{k}/states/generation`, `/brains/generation` and the other Generation paths | **Retired, never created by us** | Lake's own state carries the release |
+| `/lakes/{k}/states/generation`, `/brains/generation` and the other Generation paths | **Never written** | Lake's own state carries the release |
 | Draft score rubric | **Retired** | No score is proposed |
 
 ## Which lakes, and on what evidence
@@ -29,24 +29,31 @@ This document changes no code, score, validation status, switch, Firebase data o
 |---|---|---|---|---|
 | Carlyle, IL | Pass | Pass, daily | Yes | **First group** |
 | Shelbyville, IL | Pass | Pass, daily; once 68 h old | Yes | **First group** |
-| Tuttle Creek, KS | Pass | Pass, daily | Yes | **First group** |
+| Tuttle Creek, KS | Pass | Pass, daily; no value on the first evening | Yes | **First group** |
 | Wappapello, MO | Failed as registered; passes only with corrected dates | Pass, daily | Yes | Second group: needs a fresh gauge check |
 | Rend, IL | Couldn't be scored | Pass, daily | No reviewed binding | Second group: needs a binding and a gauge check |
 | Branched Oak, NE | Failed; the gauge is 13.9 km away | Pass, hourly | Yes | Second group: needs a better check |
 | Lake Buchanan, TX | Not tested | Pass, hourly | Yes | Second group: needs a gauge check |
-| Folsom, Grand Lake, Possum Kingdom, Seminole | Pass | Failed; entry times unreliable | Not reviewed here | Wait for the 8 PM recording below |
+| Grand Lake, Possum Kingdom, Seminole | Pass | Failed; entry times unreliable | Yes | Wait for the 8 PM recording below |
+| Folsom, CA | Pass | Failed, and 4 to 6 h old in every live read | No reviewed binding | Unlikely as hourly. Wait for the recording |
 | All others | Failed or not tested | Failed or not tested | Mixed | `UNKNOWN` |
 
 The first group gives **the latest daily release, never "releasing now"**. It adds little for tonight on its own. Its value is proving the path safely before live lakes are added.
 
 ## Changes in Lake
-1. **A release source of its own, per lake.** Today a release is only taken from the source that supplied the level, and is called stale by that source's timing (`LakeLevelClassifier.releaseState`). A daily release beside a 30-minute level would always look stale. Each approved lake gets a release binding: series, office, kind (hourly or daily), what its time stamp means, and its own stale limit (3 h or 48 h, as tested).
-2. **Say what kind of value it is.** Add two optional fields to `LakeReleaseState`: `period` (`DAILY_MEAN`, `DAILY_READING`, `HOURLY`) and `periodEnd`. Existing fields keep their names and meaning. This is an additive public-contract change and needs Michael's yes.
-3. **Time stamps.** Carlyle, Shelbyville and Wappapello stamp at local clock midnight, Tuttle Creek at 12:00 UTC. The binding records this. A fixed offset caused the 12-28 date error.
-4. **Abstain by default.** No binding, a failed read, wrong units or an old value gives no release (`UNKNOWN`). Zero from the operator is a real value and is kept; TVA's existing "zero means no value" rule is not changed.
-5. **Off until approved.** The bindings go into a candidate knowledge release. Without an approved release, Lake publishes exactly what it does today.
+1. **A release source of its own, per lake.** Today a release is only taken from the source that supplied the level, and is called stale by that source's timing (`LakeLevelClassifier.releaseState`). A daily release beside a 30-minute level would always look stale. Each lake gets a release binding: series, office, kind, what its time stamp means, and its own stale limit (3 h or 48 h, as tested).
+2. **An off switch that has to be built.** Lake compiles its bindings into the program and never checks whether a knowledge release was approved. The three lakes in the first group already have reviewed *level* bindings, so without a new gate the next routine deploy could publish releases. Therefore:
+   - release bindings live in **their own file**, outside the approved level-binding release, so that approval is untouched;
+   - each has its own `candidate` or `reviewed` status, and the runner reads and publishes only `reviewed` ones;
+   - every one starts as `candidate`;
+   - a test proves that with only candidates, Lake makes no extra request and its output is identical to today's.
+3. **Say what kind of value it is.** Add optional fields to `LakeReleaseState`: `period` (`DAILY_MEAN`, `DAILY_READING`, `HOURLY_MEAN`, `HOURLY_READING`) and `periodEnd`, the end of the time an average covers. `observationTime` stays the operator's own stamp. Existing fields keep their names and meaning. The schema describes `release` only as an object today, so its fields should be typed there too.
+4. **Time stamps.** Carlyle, Shelbyville and Wappapello stamp at local clock midnight; Tuttle Creek's values are stamped 12:00 UTC (seen in the stored responses). The binding records this. A fixed offset caused the 12-28 date error.
+5. **Old and missing values.** An old value is handled as TVA's is today: published with `stale: true`, and readers must treat stale as unknown. No binding, a failed read or wrong units gives no release. Zero from the Army Corps is a real value and is kept; TVA's "zero means no value" rule is not changed.
+6. **When the level is missing, so is the release,** as today. Changing that would alter what a lake state means and isn't needed for the first group. A failed release read adds a flag; it doesn't fail the lake or the run.
+7. **Provider ownership.** `usace-cwms-release` in `providers/PROVIDERS.json` belongs to Generation. It moves to Lake and is added to Lake's `brain.json`. Lake's contract says a new LB-09 provider needs its own approval.
 
-Load: one extra request per approved lake per run, inside the existing Army Corps retry and stop limits.
+Load: one extra request per reviewed release binding per run, inside the existing Army Corps retry and stop limits.
 
 ## Order of work
 
@@ -54,30 +61,33 @@ Load: one extra request per approved lake per run, inside the existing Army Corp
 |---|---|---|
 | 1 | Record what the Army Corps service shows at 8 PM each evening for 27 evenings, all 29 records. Plan and marks on #51 first | Start of the recording |
 | 2 | Gauge checks for the second group, with corrected dates and hand-checked gauge pairs | No |
-| 3 | Lake code and tests behind a candidate release; dry runs compared with today's output | No, while nothing is published |
-| 4 | Approve the release bindings and the two new fields | **Yes** |
-| 5 | Retire Generation in the platform files (below) | **Yes: the edit list, and any deletion** |
+| 3 | Lake code and tests on a branch, all bindings `candidate`; dry runs compared with today's output. **Not merged before step 4**, because it adds public fields | No |
+| 4 | Approve the new fields, the provider move and each lake's release binding | **Yes** |
+| 5 | Mark Generation RETIRED (below) | **Yes, to merge** |
 | 6 | LB-09 validation status and rubric | **Yes, separately** |
 
 Steps 1 and 2 can run while step 3 is built. Step 5 doesn't have to wait for step 4.
 
-## Retiring Generation's wiring
-These name Generation today and must change together, as in the Weather and Moon retirement:
-- `jobs/brain_platform/sector_brain_platform/`: `control_manifest.json`, `keys.py`, `cutover_order.json`, `publisher/registry.py`
-- `jobs/brain-orchestrator/orchestrate.py` (planned executor); `Sources/SectorEngine/Brain/BrainPlatform.swift`
-- `platform/security/identity_split_plan.json` and `publisher_security_plan.json` (**security files: ask first**)
-- `providers/PROVIDERS.json`: the five sources Generation owns
-- The tests that list the Brains, and `docs/brains/GENERATION_BRAIN_*.md`
+## Retiring Generation
+Follow the Weather and Moon retirement ([#394](https://github.com/Sector-Bowfishing/Sector_Engine/pull/394)): mark it, stop it from starting, keep the entries.
 
-**Not the same thing, leave alone:** the app's Generation tile reads the Engine's own `generation` value (`ConditionsSnapshot.swift`, `conditions_sources.py`), not this Brain. Object-storage "generation" numbers are unrelated too.
+**Changes:**
+- `control_manifest.json`: a `retirement` block. `orchestrate.planned_executors` already refuses a Brain that has one.
+- `cutover_order.json`; `brains/generation/brain.json` and `README.md` notes; `docs/brains/GENERATION_BRAIN_*.md` marked retired
+- `tools/ops/brain_readiness.py` and its test, so it leaves the readiness table
+- The tests that list active or planned Brains
+- `docs/cortex/engineering-status/inputs/decisions.json`: withdraw Generation's open decisions, including D-H (moving dam releases *away* from Lake). Keep the TVA permission item, re-homed to Lake. Regenerate the status files.
+- `docs/cortex/CORTEX_GAPS.md`: withdraw CG-3.1-20
 
-`brains/generation/` stays on disk as an archive until Michael approves deleting it.
+**Stay as they are:** `keys.py`, `publisher/registry.py`, `BrainPlatform.swift`, `stable_brain_ids.json` and both `platform/security` plans keep the id. Stable ids are never reused, and no security file needs to change. The draft rubric stays an unused draft. `brains/generation/` stays on disk until Michael approves deleting it; that would need its own search for readers.
+
+**The app's Generation tile is separate.** It never reads this Brain. Its live values come from the Engine, and when switched to `serve` it can take the *choice of dam* from a different Lake binding (`GenerationBindingOutput.swift`). The new release bindings must not feed that path.
 
 ## Risks
 - **Entry times can mislead.** The service replaces them when old values are entered again. Only values seen live at 8 PM prove timing for most lakes.
 - **Small evidence.** Three lakes, one year of gauge data, one December of timing. No flood.
-- **TVA.** Lake's existing TVA reader is outside this design and is not extended. TVA's robots.txt disallows automated reading, so its standing depends on the permission request.
-- **Cortex.** Its architecture already lists dam releases under Lake, so no Cortex change is needed for ownership. CG-3.1-20 should be closed as "folded into Lake" in a Cortex session.
+- **TVA and RISE.** Lake already has readers for both, outside this design and not extended by it. Both sites' robots.txt files disallow automated reading, so their standing depends on the permission requests.
+- **Cortex.** Its architecture already lists dam releases under Lake, so no Cortex change is needed for ownership. Only the gap row CG-3.1-20 is withdrawn.
 
 ## Done when
-Lake publishes a release for each approved lake with the right period and age, publishes `UNKNOWN` everywhere else, nothing outside the archive names a Generation Brain, and the app's Generation tile has not changed.
+Lake publishes a release with the right period and age for each approved lake whose level is observed, and none for lakes without an approved source. TVA lakes are unchanged. Generation is registered as RETIRED, can't be started, and no live component reads it. The app's Generation tile has not changed.
