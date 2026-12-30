@@ -58,7 +58,7 @@ Each cycle (`orchestrate.py`):
    (`run.py --write`, their plan() decides). A run whose `after[]` upstream was *started asynchronously this cycle*
    waits for the next wake-up (Intelligence re-evaluates after Lake / Water Temp have published). A run *granted to a runner*
    (Pulse) is not an asynchronous start, so an edge can ask for the same wait with `waitAfterGrantMinutes`: Intelligence waits 90
-   minutes after a Water Temp grant, which covers the granting cycle and the next one, in which the result is published. **Wind** keeps its
+   minutes after a Water Temp grant, which covers the granting cycle and the next one, in which the result is normally published. **Wind** keeps its
    own cron and **Water Clarity** stays manual: both are planned for visibility and never started here.
 4. **Scores / control** (`score_brains.py --write --if-changed`) only when a Brain's `lastSuccessfulRun` changed
    since the last cycle, something published this cycle, or a job record changed — never on a blind timer.

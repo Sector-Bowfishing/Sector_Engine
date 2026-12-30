@@ -1,7 +1,7 @@
 """Sector Intelligence waits for a Water Temp run that was granted but not published yet (Sector_Ops #51, 2026-12-30).
 
-Water Temp turning stale changes Sector Intelligence's fingerprint in the same cycles in which Water Temp's new run is granted and published. Started then, Sector
-Intelligence read the previous Water Temp and its 6 h re-grant cooldown hid the new one: 59 of 59 recorded runs one cycle after Water Temp read a stale state."""
+Started in the cycle that grants Water Temp, or in the next, Sector Intelligence reads the previous Water Temp and its 6 h re-grant cooldown then hides the new one:
+59 of 59 recorded runs one cycle after Water Temp read a stale state."""
 import copy
 import datetime as dt
 import os
@@ -64,11 +64,18 @@ def test_the_wait_is_shorter_than_the_upstream_cadence():
     assert 90 < OR.regrant_cooldown_minutes(man, WT)                         # so a failing or never-publishing Water Temp cannot hold it twice in a row
 
 
-def test_an_unreadable_store_does_not_hold_here(monkeypatch):
+def test_an_unreadable_store_does_not_hold_and_says_so(monkeypatch, capsys):
     class Broken:
         def list(self, prefix):
             raise OSError("down")
-    assert pending(monkeypatch, Broken()) is None and pending(monkeypatch, None) is None
+    assert pending(monkeypatch, None) is None and capsys.readouterr().out == ""
+    assert pending(monkeypatch, Broken()) is None and "upstream grants unreadable (OSError): not waiting" in capsys.readouterr().out
+
+
+def test_a_dry_run_reports_the_wait_and_grants_nothing(world, monkeypatch, capsys):
+    store = MemoryObjectStore()
+    granted(store, WT, 60, dt.datetime.now(dt.timezone.utc))
+    assert "UPSTREAM_GRANTED" in cycle(world, monkeypatch, capsys, store, ["--dry-run"]) and RL.read(store, SI)[0] is None
 
 
 @pytest.mark.parametrize("value, ok", [(90, True), (180, True), (0, False), (-5, False), (181, False), ("90", False), (True, False)])

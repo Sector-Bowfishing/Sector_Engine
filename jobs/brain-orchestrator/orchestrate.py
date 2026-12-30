@@ -469,10 +469,11 @@ def regrant_cooldown_minutes(manifest: dict, brain_id: str) -> int:
 def upstream_grant_pending(a, manifest: dict, brain_id: str, now: dt.datetime) -> str | None:
     """Why this Brain should wait for an upstream run that was granted to a runner but is probably not published yet, or None (Sector_Ops #51, 2026-12-30).
 
-    An edge opts in with `waitAfterGrantMinutes`. A run granted in one cycle is published by the end of the next, so a consumer started in either reads the
-    PREVIOUS output, and its own re-grant cooldown then keeps it from reading the new one. Sector Intelligence did that in 59 of 59 runs one cycle after Water Temp.
-    `started_async` does not cover this: it only knows Cloud Run jobs started in this cycle. The wait is bounded by the window, so a failed upstream run never holds
-    the consumer longer. An unreadable grant ledger does not hold it here: grant_to_primary reads the same store and fails closed."""
+    An edge opts in with `waitAfterGrantMinutes`. A run granted in one cycle is normally published by the end of the next, so a consumer started in either reads
+    the PREVIOUS output, and its own re-grant cooldown then keeps it from reading the new one. Sector Intelligence did that in 59 of 59 runs one cycle after Water
+    Temp. `started_async` does not cover this: it only knows Cloud Run jobs started in this cycle. The wait goes by time, not by publication: after a skipped cycle
+    or a late publication the consumer still reads the previous output, and a failed upstream run never holds it longer than the window. A grant ledger that cannot
+    be read does not hold it (printed): the worst case is one run on the previous output."""
     edges = [d for d in ((manifest.get("brains") or {}).get(brain_id) or {}).get("dependencies", []) if d.get("waitAfterGrantMinutes")]
     if not edges:
         return None
@@ -483,8 +484,8 @@ def upstream_grant_pending(a, manifest: dict, brain_id: str, now: dt.datetime) -
             recent = RL.grants_since(view, d["id"], iso(now - dt.timedelta(minutes=d["waitAfterGrantMinutes"])))
             if recent:
                 return f"UPSTREAM_GRANTED:{d['id']}:{recent[-1]['cycleId']} (waits {d['waitAfterGrantMinutes']} min for its publication)"
-    except Exception:                                            # noqa: BLE001 - see the docstring
-        return None
+    except Exception as e:                                       # noqa: BLE001 - see the docstring
+        print(f"WARN  {brain_id:20s} upstream grants unreadable ({type(e).__name__}): not waiting", flush=True)
     return None
 
 

@@ -19,30 +19,46 @@ Sector Intelligence usually reads a Water Temp result that is past its 6-hour li
 
 The last eight runs all read a stale one.
 
-**Cause (from the code, and consistent with every run above):**
-1. Water Temp is due when its result passes 6 h, so its run is granted in the same cycle in which it turns `STALE`.
-2. That `STALE` is part of Sector Intelligence's fingerprint (`sector_intelligence_brain.fingerprint`), so its own plan says PUBLISH.
-3. The Orchestrator grants Sector Intelligence before Water Temp's new result is published. All 59 one-cycle runs saw Water Temp's status as `STALE`.
-4. Sector Intelligence then may not be granted again for 6 h (`regrant_cooldown_minutes`), and an hourly schedule makes that 7 cycles. Water Temp is on the same 7-cycle rhythm, so the two stay locked in this order.
+**Cause:** Sector Intelligence is started before Water Temp's new result is published. It then may not be granted again for 6 h (`regrant_cooldown_minutes`), so it misses the new result.
+
+**Why it was so regular:** the limit on starts per cycle, which was 2.
+- Sector Intelligence is ordered last. When Lake and Water Temp were both due they used both starts, and it slipped to the next cycle.
+- Pulse's run folders fit that. In 42 cycles Lake and Water Temp ran together six cycles after Sector Intelligence's last run, which is when it could be due again. In 40 of them Sector Intelligence ran one cycle later.
+- What starts it is any change in its inputs, including each new Lake result, not only Water Temp turning stale. (The first version of this record blamed that alone; the independent review corrected it.)
+
+**The limit has been 4 since 2026-12-29** ([8177025633](https://github.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-8177025633)), so the one-cycle pattern describes the old setting. The problem has not gone away: the two runs since then started in the *same* cycle as Water Temp, and both read a stale result.
 
 The Orchestrator was designed to avoid this: a consumer waits when its upstream was started in this cycle. That rule only knows Cloud Run jobs (`started_async`), and Water Temp has run on Pulse since November.
 
 ## Change
 - A dependency edge may set `waitAfterGrantMinutes`. While the upstream has a runner grant that recent, the consumer is not granted, and is evaluated again next cycle.
-- Only `sector-intelligence -> water-temp` sets it: 90 minutes, which covers the granting cycle and the next.
+- Only `sector-intelligence -> water-temp` sets it: 90 minutes, which covers the granting cycle and the next in a normal hourly schedule.
 - Lake is not included. It is granted every hour, so waiting for it would hold Sector Intelligence for ever.
 - A run a person asks for (`--run-now`) never waits. The first version got this wrong; a test caught it.
 - The run limits, the 6 h cooldown and every other Brain are unchanged.
 
 **Cost:** Sector Intelligence notes that Water Temp has gone stale up to two hours later than now. If Water Temp's run fails, Sector Intelligence still starts after the wait and reports Water Temp as stale.
 
-**Not shown:** the effect live. A simple replay of the schedule did not reproduce the recorded order of runs, so no predicted figure is given. This does not make Lake, Clarity or Wind fresh for Sector Intelligence.
+**Expected effect, from a simulation only.** The reviewer ran the real Orchestrator cycle over 120 simulated hours with changing inputs, at the current limit of 4 and with Wind on:
+
+| | Sector Intelligence runs after the first | In the same cycle as Water Temp, or the next (too early) | Two cycles after |
+|---|---|---|---|
+| Without the wait | 18 | 8 | 1 |
+| With it | 17 | 0 | 17 |
+
+**Limits:**
+- The live effect is not measured.
+- The wait goes by time, not by publication. A skipped cycle or a late publication still gives an old result; 2 of the 20 two-cycle runs above were like that. Checking for the publication itself would be sturdier.
+- With `SI_JOB_PLAN` or in local mode (neither appears to be in use), a held start may not be tried again next cycle. The re-grant cooldown already has the same weakness.
+- It reads every past Water Temp grant record in each cycle where Sector Intelligence is due (over 100 small reads, growing slowly).
+- It does not make Lake, Clarity or Wind fresh for Sector Intelligence.
 
 ## Checks
 | Check | Result |
 |---|---|
-| New tests (16) | Pass; the full-cycle test fails when the wait is switched off |
-| Orchestrator and platform suites | 1,719 passed |
+| New tests (17) | Pass; the full-cycle test fails when the wait is switched off |
+| Orchestrator and platform suites | 1,720 passed |
+| Independent agent review | No blocking defect in the code. It corrected the cause, asked for a printed warning when grants cannot be read, and listed the limits above |
 | `ops-check` | 0 findings |
 | `mission-audit` / `data-check` | 4 / 590 findings, the same counts as without this change |
 
