@@ -2,7 +2,7 @@
 
 Standards: Rehtac Cortex 3.2.0 @ 12f9635 (clean), pack sector/engine
 
-**Status: draft, 2026-12-29. Nothing has been downloaded or scored.** The exact rules are in [the protocol file](../../../brains/depth/research/tools/depth_research/records/DEPTH-DATED-IMAGE-2.protocol.json). If this page and that file differ, the file wins.
+**Status: run once on 2026-12-30. The verdict is INCONCLUSIVE** ([result](../../cortex/sessions/2026-12-30-depth-dated-image-2-result.md)). The rest of this page is the plan as it stood before the run. The exact rules are in [the protocol file](../../../brains/depth/research/tools/depth_research/records/DEPTH-DATED-IMAGE-2.protocol.json). If this page and that file differ, the file wins.
 
 This replaces DEPTH-DATED-IMAGE-1, a draft on Landsat images from two Microsoft hosts. **That draft was never anchored and never run.** Its image addresses needed a signed access token, which Cortex may count as a credential. Sentinel-2 images are in an open bucket that needs none. The pass marks and the 27 counted lakes are the same.
 
