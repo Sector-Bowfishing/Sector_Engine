@@ -275,6 +275,11 @@ def ingest_rtma(store, cfg: dict, when: datetime, points: PointCutouts | None = 
 
 
 IEM = "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py"
+# One UTC day of stations normally answers in about 1 s, but 56 of 239 requests met a dead connection (2026-12-21..30). Give up on
+# one early and try again: a server that never answers costs at most about 3.5 min per day asked for (6 x 30 s plus the waits between tries). The old
+# 4 x 300 s allowed 20 min per day; an hourly run asks for up to two days, and Pulse stops wind-central at 25 min, which would lose the whole run.
+METAR_TIMEOUT_S = 30
+METAR_TRIES = 6
 
 
 def ingest_metar_day(store, cfg: dict, day: datetime) -> int:
@@ -286,7 +291,7 @@ def ingest_metar_day(store, cfg: dict, day: datetime) -> int:
          ("latlon", "no"), ("missing", "M"), ("trace", "T"), ("direct", "no"), ("report_type", "3"), ("report_type", "4"),
          ("year1", day.year), ("month1", day.month), ("day1", day.day), ("year2", d2.year), ("month2", d2.month), ("day2", d2.day)]
     q += [("station", s) for s in cfg["stations"]]
-    txt = fetch(IEM + "?" + urllib.parse.urlencode(q), timeout=300).decode()
+    txt = fetch(IEM + "?" + urllib.parse.urlencode(q), timeout=METAR_TIMEOUT_S, tries=METAR_TRIES).decode()
     KT = 0.514444
     rows = []
     for r in csv.DictReader(io.StringIO(txt)):
