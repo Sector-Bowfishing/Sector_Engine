@@ -75,7 +75,11 @@ for v in PUBLISHER_CUSTOMER_LAKE_LEVEL PUBLISHER_CUSTOMER_CLARITY PUBLISHER_CUST
   [[ "${!v}" == "0" || "${!v}" == "1" ]] || { echo "$v must be 0 or 1 (or unset)" >&2; exit 2; }
   CUSTOMER_ENV="$CUSTOMER_ENV,$v=${!v}"
 done
-# Where the private lake-fish list is (publisher_live/customer_fish.py). A location, not a switch; carried like the switches.
+# Where the private lake-fish list is (publisher_live/customer_fish.py). A location, not a switch; carried like the switches,
+# never printed (it is private), and passed as an empty value to clear it.
+show() { printf '%s' "${1#,}" | sed -E 's#(PUBLISHER_CUSTOMER_FISH_LIST=)[^,]*#\1(set)#'; }
+CLEARED=""
+[[ -n "${PUBLISHER_CUSTOMER_FISH_LIST+x}" && -z "$PUBLISHER_CUSTOMER_FISH_LIST" ]] && CLEARED=",PUBLISHER_CUSTOMER_FISH_LIST"
 if [[ -n "${PUBLISHER_CUSTOMER_FISH_LIST:-}" ]]; then
   [[ "$PUBLISHER_CUSTOMER_FISH_LIST" =~ ^gs://[a-z0-9][a-z0-9._-]+/[A-Za-z0-9._/-]+$ ]] || { echo "PUBLISHER_CUSTOMER_FISH_LIST must be gs://<bucket>/<object>" >&2; exit 2; }
   CUSTOMER_ENV="$CUSTOMER_ENV,PUBLISHER_CUSTOMER_FISH_LIST=$PUBLISHER_CUSTOMER_FISH_LIST"
@@ -102,13 +106,13 @@ for k in ("PUBLISHER_CUSTOMER_LAKE_LEVEL", "PUBLISHER_CUSTOMER_CLARITY", "PUBLIS
             sys.exit(f"the live job has {k}={env[k]!r}; pass {k}=0 or {k}=1 explicitly")
         out += f",{k}={env[k]}"
 k = "PUBLISHER_CUSTOMER_FISH_LIST"
-if k in env and k not in passed:
+if env.get(k) != "" and k in env and k not in passed:
     if not re.fullmatch(r"gs://[a-z0-9][a-z0-9._-]+/[A-Za-z0-9._/-]+", env[k] or ""):
         sys.exit(f"the live job has a malformed {k}; pass it explicitly")
     out += f",{k}={env[k]}"
 print(out)
-' "$(echo "$CUSTOMER_ENV" | tr ',' '\n' | cut -d= -f1 | paste -sd, -)")" || { echo "cannot read the live job's customer switches" >&2; exit 2; }
-  [[ -n "$CARRIED" ]] && echo "carried from the live job (not passed here): ${CARRIED#,}"
+' "$(echo "$CUSTOMER_ENV$CLEARED" | tr ',' '\n' | cut -d= -f1 | paste -sd, -)")" || { echo "cannot read the live job's customer switches" >&2; exit 2; }
+  [[ -n "$CARRIED" ]] && echo "carried from the live job (not passed here): $(show "$CARRIED")"
   CUSTOMER_ENV="$CUSTOMER_ENV$CARRIED"
 elif grep -qF "Cannot find job [$JOB]" "$DESC_ERR"; then       # only gcloud's job-missing message; a bad region/project or a missing gcloud refuses
   echo "no live $JOB job: no customer switches to carry"
@@ -116,7 +120,7 @@ else
   cat "$DESC_ERR" >&2; echo "cannot describe the live $JOB job; refusing to deploy without knowing its customer switches" >&2; exit 2
 fi
 
-echo "▶ job $JOB (mode $PUBLISHER_MODE; commit $COMMIT; customer copies: ${CUSTOMER_ENV:-not configured})"
+echo "▶ job $JOB (mode $PUBLISHER_MODE; commit $COMMIT; customer copies: $(show "${CUSTOMER_ENV:-not configured}"))"
 CONTEXT="$(mktemp -d)"
 trap 'rm -rf "$CONTEXT" "$DESC_ERR"' EXIT
 stage_context "$CONTEXT"

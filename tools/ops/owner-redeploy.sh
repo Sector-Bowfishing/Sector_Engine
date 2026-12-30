@@ -232,7 +232,7 @@ PUB_ARGS="$(j "$STATE/pub-before-describe.json" "' '.join($C.get('args') or [])"
 PUB_MEM="$(j "$STATE/pub-before-describe.json" "(($C.get('resources') or {}).get('limits') or {}).get('memory') or ''")"
 PUB_BUCKET="$(j "$STATE/pub-before-describe.json" "next((e.get('value','') for e in $C.get('env') or [] if e.get('name')=='PUBLICATION_ARTIFACT_BUCKET'), '')")"
 PUB_SA="$(j "$STATE/pub-before-describe.json" 'd["spec"]["template"]["spec"]["template"]["spec"].get("serviceAccountName") or ""')"
-PUB_SWITCHES="$(j "$STATE/pub-before-describe.json" "','.join(sorted(e['name']+'='+str(e.get('value','')) for e in $C.get('env') or [] if e.get('name','').startswith('PUBLISHER_CUSTOMER')))")"
+PUB_SWITCHES="$(j "$STATE/pub-before-describe.json" "','.join(sorted(e['name']+'='+('(set)' if e['name'].endswith('_LIST') else str(e.get('value',''))) for e in $C.get('env') or [] if e.get('name','').startswith('PUBLISHER_CUSTOMER')))")"
 say "  Publisher before: commit $PUB_COMMIT, args '$PUB_ARGS', memory $PUB_MEM, switches ${PUB_SWITCHES:-none}"
 DO_PUB=1
 PUB_SKIP=""

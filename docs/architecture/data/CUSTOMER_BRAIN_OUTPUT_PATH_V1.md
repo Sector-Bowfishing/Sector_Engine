@@ -161,7 +161,8 @@ Direction: Michael's chat of 2026-12-27 ("Yes, lake fish first"; the tile switch
   default off). **Wired** as the Publisher job's own last step (`publish_job.py` step 7; Michael, Sector_Ops #51 comment 8233061083, item 2), because the
   combined Fish package is never published centrally. The live job doesn't set the switch, so nothing is read or written. `0` withdraws stored copies.
 - **List location:** `PUBLISHER_CUSTOMER_FISH_LIST=gs://<private bucket>/<object>`, read only with the switch on. Not set anywhere: Michael chooses it
-  and grants the Publisher read access. No list means no copy; a failed read is reported and withdraws nothing.
+  and grants the Publisher read access. A list that is unset, missing or
+  unreadable is reported as `CUSTOMER_COPY_FAILED` and changes nothing; to withdraw, set the switch to `0`. The location is never printed.
 - **Source:** Fish's reviewed presence list (`fish-presence-list-v1`), which must be `APPROVED` and reviewed within 730 days. Only species
   whose evidence is `CONFIRMED` are named. That means one of: one official survey names the fish in that lake and a second reader independently
   read the same (Michael, chat, 2026-12-27); two different sources agree (FISH-PRESENCE-LIST-1; these can be record fish or agency records); or, for

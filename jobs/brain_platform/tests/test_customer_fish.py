@@ -116,7 +116,13 @@ def test_pass_writes_only_fish_copies_once_and_reports_counts_only():
 @pytest.mark.parametrize("status", [None, "CALIBRATION"])
 def test_pass_below_beta_writes_nothing(status):
     db = Db({"brains/biological-state/status": status})
-    assert run(db)["written"] == 0 and db.sent == []
+    assert run(db, load=boom)["written"] == 0 and db.sent == []
+    db.tree["customer/lakes"] = stored(plan()[0])                              # a drop below BETA withdraws even when the list can't be read
+    assert run(db, load=boom)["written"] == 1 and [c["status"] for c in db.sent[0].values()] == ["UNKNOWN"]
+
+
+def test_two_lakes_that_share_a_database_key_get_no_copy():
+    assert plan(doc(row("A B|ZZ"), row("A.B|ZZ"), row()))[0].keys() == {"customer/lakes/Test_Lake_ZZ/fish"}
 
 
 def test_pass_off_withdraws_without_reading_the_list_even_when_fish_is_disabled():
@@ -138,8 +144,8 @@ def test_pass_an_unreadable_list_raises_and_withdraws_nothing():
 
 
 def test_list_location_is_a_private_object_or_absent():
-    assert F.list_location({}) is None and F.list_location({F.LIST_ENV: "gs://my-bkt/a/b.json"}) == ("my-bkt", "a/b.json")
-    for bad in ("https://x/y", "gs://bucket", "/tmp/x", "gs://bkt/a b"):
+    assert F.list_location({F.LIST_ENV: "gs://my-bkt/a/b.json"}) == ("my-bkt", "a/b.json")
+    for bad in ("", "gs://b1/a=b.json", "gs://bkt/a\n", "https://x/y", "gs://bucket", "/tmp/x", "gs://bkt/a b"):
         with pytest.raises(ValueError):
             F.list_location({F.LIST_ENV: bad})
 

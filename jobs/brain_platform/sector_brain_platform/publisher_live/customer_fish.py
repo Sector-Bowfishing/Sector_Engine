@@ -20,13 +20,13 @@ import datetime as dt
 import re
 from collections.abc import Mapping
 
-from ..keys import lake_key
+from ..keys import key_collisions, lake_key
 from . import customer_copies as CC
 
 SCHEMA = "sector-customer-lake-fish-v1"
 COPY = "fish"
 SWITCH = "PUBLISHER_CUSTOMER_FISH"
-LIST_ENV = "PUBLISHER_CUSTOMER_FISH_LIST"   # gs://<private bucket>/<object>; the owner chooses it. Absent = no list, so no lake gets a copy
+LIST_ENV = "PUBLISHER_CUSTOMER_FISH_LIST"   # gs://<private bucket>/<object>; the owner chooses it. Needed only with the switch on
 SOURCE_SCHEMA, OWNER = "fish-presence-list-v1", "biological-state"
 MAX_AGE_DAYS = 730                       # fish populations change over years; a list nobody has reviewed for two years is not served
 #: the only species the tile may name, in the order it names them
@@ -55,7 +55,7 @@ def list_reviewed_at(doc, now: dt.datetime) -> tuple[dt.datetime | None, str]:
 
 
 def _rows(doc) -> dict:
-    """{lakeId: row}; a lake listed twice is ambiguous and gets no row."""
+    """{lakeId: row}; a lake listed twice, or two lakes that share one database key, are ambiguous and get no row."""
     out, twice = {}, set()
     rows = doc.get("lakes") if isinstance(doc, dict) else None
     for r in rows if isinstance(rows, list) else []:
@@ -63,6 +63,7 @@ def _rows(doc) -> dict:
             if r["lakeId"] in out:
                 twice.add(r["lakeId"])
             out[r["lakeId"]] = r
+    twice.update(lid for ids in key_collisions(out).values() for lid in ids)
     return {k: v for k, v in out.items() if k not in twice}
 
 
@@ -102,7 +103,7 @@ def plan(doc, previous: dict, *, readiness: str | None, runner: str, publish_id:
 
 
 _KEY = re.compile(r"^customer/lakes/[^/.#$\[\]]+/fish$")
-_LIST = re.compile(r"^gs://([a-z0-9][a-z0-9._-]+)/([^\s,;#?]+)$")
+_LIST = re.compile(r"^gs://([a-z0-9][a-z0-9._-]+)/([A-Za-z0-9._/-]+)$")          # the same pattern as deploy-job.sh
 
 
 def configured(env) -> bool:
@@ -110,12 +111,9 @@ def configured(env) -> bool:
     return isinstance(env, Mapping) and SWITCH in env
 
 
-def list_location(env) -> tuple[str, str] | None:
-    """(bucket, object) of the private list, None when it is not set. A malformed value raises: it is never read as "no list"."""
-    raw = env.get(LIST_ENV) if isinstance(env, Mapping) else None
-    if not raw:
-        return None
-    m = _LIST.match(raw)
+def list_location(env) -> tuple[str, str]:
+    """(bucket, object) of the private list. Unset or malformed raises (without the value): it is never read as "no list"."""
+    m = _LIST.fullmatch(env.get(LIST_ENV) or "")
     if not m:
         raise ValueError(f"{LIST_ENV} must be gs://<bucket>/<object>")
     return m.group(1), m.group(2)
@@ -132,8 +130,8 @@ def _content(copy) -> dict | None:
 
 
 def write_pass(*, load_list, rtdb, env, runner: str, publish_id: str, now: dt.datetime, brain_enabled: bool = True) -> dict | None:
-    """One bounded pass. None when the switch is absent (nothing read, nothing written). `load_list()` returns the parsed list or None; it is
-    called only with the switch on. An error while reading raises, so an outage never withdraws a copy. A copy whose content is unchanged is
+    """One bounded pass. None when the switch is absent (nothing read, nothing written). `load_list()` returns the parsed list; it is
+    called only with the switch on and Fish at BETA or higher. A list that is missing or can't be read raises, so that never withdraws a copy. A copy whose content is unchanged is
     not rewritten. While the Fish Brain is disabled nothing new is computed, but switching off still withdraws. The report has counts only."""
     if not configured(env):
         return None
@@ -142,11 +140,12 @@ def write_pass(*, load_list, rtdb, env, runner: str, publish_id: str, now: dt.da
     if on and not brain_enabled:
         return {**out, "status": "HELD", "reason": "Brain disabled in the execution control", "written": 0}
     readiness = rtdb.get(f"brains/{OWNER}/status") if on else None
-    doc = load_list() if on else None
+    readiness = readiness if isinstance(readiness, str) else None
+    doc = load_list() if on and CC.ready(readiness) else None
     stored = rtdb.get("customer/lakes")
     previous = {f"customer/lakes/{k}/{COPY}": n[COPY] for k, n in (stored.items() if isinstance(stored, dict) else [])
                 if isinstance(n, dict) and isinstance(n.get(COPY), dict)}
-    writes, why = plan(doc, previous, readiness=readiness if isinstance(readiness, str) else None, runner=runner, publish_id=publish_id, now=now, env=env)
+    writes, why = plan(doc, previous, readiness=readiness, runner=runner, publish_id=publish_id, now=now, env=env)
     writes = {k: v for k, v in writes.items() if _content(previous.get(k)) != _content(v)}
     assert_keys(writes)
     if writes:

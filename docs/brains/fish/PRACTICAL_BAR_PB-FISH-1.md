@@ -7,7 +7,7 @@ The criteria below are the draft's, word for word (`FISH_PRACTICAL_BAR_DRAFT_202
 the capability rubrics and `biological-state-score-v1` stay as they are: this bar changes no score or rubric. A change to a criterion needs Michael.
 
 Question it answers: **can the app tell a bowfisher which target fish are in this lake and whether they are likely spawning (in the shallows) now, without
-saying anything false?**
+saying anything false?** Thresholds are set before any new data is read.
 
 | # | Criterion | Bar | Owner | Data (all public) |
 |---|---|---|---|---|

@@ -98,3 +98,13 @@ class GcsRestObjectStore:
             token = d.get("nextPageToken")
             if not token:
                 return sorted(names)
+
+
+def read_object(bucket: str, key: str, tokens, transport=None) -> bytes:
+    """One read of one object in a private bucket that is not the artifact store, so the store's key prefixes do not apply. Read only. Any failure,
+    a missing object included, raises StorageError with the HTTP status only: the location is private and must not reach a log or a report."""
+    store = GcsRestObjectStore(bucket, tokens, transport=transport)
+    st, body = store._call("GET", f"{API}/storage/v1/b/{bucket}/o/{urllib.parse.quote(key, safe='')}?alt=media")
+    if not 200 <= st < 300:
+        raise StorageError(f"private object read -> HTTP {st}")
+    return body

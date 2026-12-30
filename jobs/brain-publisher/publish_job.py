@@ -157,7 +157,7 @@ def make_customer_lane(env: dict, db_for, *, runner_for, clock=lambda: dt.dateti
     return lane
 
 
-def make_fish_copy(environ, db, open_bucket, *, publish_id: str, clock=lambda: dt.datetime.now(dt.timezone.utc)):
+def make_fish_copy(environ, db, read_object, *, publish_id: str, clock=lambda: dt.datetime.now(dt.timezone.utc)):
     """-> fish_copy(brain_enabled) for run_pass, or None when PUBLISHER_CUSTOMER_FISH is absent (the default: no client is made, nothing is read)."""
     from sector_brain_platform.publisher_live import customer_fish as CF
     if not CF.configured(environ):
@@ -165,9 +165,10 @@ def make_fish_copy(environ, db, open_bucket, *, publish_id: str, clock=lambda: d
     env = {k: environ[k] for k in (CF.SWITCH, CF.LIST_ENV) if k in environ}
 
     def load():
-        at = CF.list_location(env)
-        raw = open_bucket(at[0]).get(at[1]) if at else None
-        return None if raw is None else json.loads(raw)
+        doc = json.loads(read_object(*CF.list_location(env)))
+        if not isinstance(doc, dict):
+            raise ValueError("the fish list is not a JSON object")
+        return doc
 
     return lambda brain_enabled: CF.write_pass(load_list=load, rtdb=db, env=env, runner="cloud", publish_id=publish_id, now=clock(), brain_enabled=brain_enabled)
 
@@ -188,7 +189,7 @@ def main(argv=None) -> int:
     if not a.artifact_bucket:
         print("REFUSED: no artifact bucket (--artifact-bucket / PUBLICATION_ARTIFACT_BUCKET)", file=sys.stderr)
         return 2
-    from sector_brain_platform.object_bucket import GcsRestObjectStore
+    from sector_brain_platform.object_bucket import GcsRestObjectStore, read_object
     from sector_brain_platform.publisher import PublishHistory, default_registry
     from sector_brain_platform.publisher_live.authorization import BrainAuthorization, LiveAuthorization
     from sector_brain_platform.publisher_live.publisher import LivePublisher
@@ -218,7 +219,7 @@ def main(argv=None) -> int:
         policy = RL.load_policy()
         raw = _Raw(RTDB_URL, tokens, brain_id=None)
         lane = make_customer_lane(customer_env(), lambda _b: raw, runner_for=lambda b: RL.primary(policy, b))
-        fish = make_fish_copy(os.environ, raw, lambda b: GcsRestObjectStore(b, tokens), publish_id="fish-list@" + _iso(dt.datetime.now(dt.timezone.utc)))
+        fish = make_fish_copy(os.environ, raw, lambda b, k: read_object(b, k, tokens), publish_id="fish-list@" + _iso(dt.datetime.now(dt.timezone.utc)))
     report = run_pass(store=store, control=control, cutover_path=CUTOVER, make_publisher=make_publisher, live=a.live, max_artifacts=a.max_artifacts, admin_ref=a.admin_ref,
                       customer_lane=lane, fish_copy=fish)
     report["deploymentVersion"] = os.environ.get("DEPLOYMENT_VERSION")
