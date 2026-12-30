@@ -500,7 +500,43 @@ def test_the_customer_lane_database_refuses_any_key_but_the_brains_own_copy():
 
 def test_the_deploy_passes_customer_switches_only_when_set_and_only_0_or_1():
     sh = open(os.path.join(JOB, "deploy-job.sh"), encoding="utf-8").read()
-    assert "for v in PUBLISHER_CUSTOMER_LAKE_LEVEL PUBLISHER_CUSTOMER_CLARITY PUBLISHER_CUSTOMER_WATER_TEMP PUBLISHER_CUSTOMER_INTELLIGENCE; do" in sh
+    assert "for v in PUBLISHER_CUSTOMER_LAKE_LEVEL PUBLISHER_CUSTOMER_CLARITY PUBLISHER_CUSTOMER_WATER_TEMP PUBLISHER_CUSTOMER_INTELLIGENCE PUBLISHER_CUSTOMER_FISH; do" in sh
     assert '[[ -z "${!v+x}" ]] && continue' in sh and '[[ "${!v}" == "0" || "${!v}" == "1" ]]' in sh
     assert "DEPLOYMENT_VERSION=brain-publisher@$COMMIT$CUSTOMER_ENV" in sh
     assert not re.search(r"PUBLISHER_CUSTOMER_\w+=1", sh)                                  # nothing turns a copy on by default
+
+
+# ---- the lake-fish copy (step 7) ---------------------------------------------------------------------------------------------------------------------
+
+def test_the_fish_step_runs_once_only_in_a_live_enabled_pass_and_never_changes_a_publication(tmp_path):
+    seen = []
+    fish = lambda on: seen.append(on) or {"written": 0}
+    w = World(); w.produce()
+    assert "fishCopy" not in w.run(cutover(tmp_path), live=False, fish_copy=fish)
+    assert w.run(cutover(tmp_path), live=True, control=PAUSED, fish_copy=fish)["status"] == "HELD" and seen == []
+    rep = w.run(cutover(tmp_path), live=True, fish_copy=fish)
+    assert seen == [False] and rep["fishCopy"] == {"written": 0} and rep["published"] == 1          # Fish is not enabled in ENABLED
+    assert "fishCopy" not in w.run(cutover(tmp_path), live=True, fish_copy=lambda on: None)
+
+    def boom(on):
+        raise RuntimeError("bucket refused")
+    rep = w.run(cutover(tmp_path), live=True, fish_copy=boom)
+    assert rep["status"] == "DONE" and [p["brainId"] for p in rep["problems"]] == ["biological-state"]
+
+
+def test_the_fish_step_opens_nothing_unless_its_switch_is_on():
+    opened = []
+
+    class Bucket:
+        def get(self, key):
+            return opened.append(key) or None
+
+    class Db:
+        def get(self, path):
+            return None
+    make = lambda env: J.make_fish_copy(env, Db(), lambda b: opened.append(b) or Bucket(), publish_id="p")
+    assert make({}) is None and make({"PUBLISHER_CUSTOMER_FISH_LIST": "gs://bkt/list.json"}) is None
+    assert make({"PUBLISHER_CUSTOMER_FISH": "0", "PUBLISHER_CUSTOMER_FISH_LIST": "gs://bkt/list.json"})(True)["written"] == 0 and opened == []
+    assert make({"PUBLISHER_CUSTOMER_FISH": "1"})(True)["listRead"] is False and opened == []
+    make({"PUBLISHER_CUSTOMER_FISH": "1", "PUBLISHER_CUSTOMER_FISH_LIST": "gs://bkt/list.json"})(True)
+    assert opened == ["bkt", "list.json"]

@@ -12,8 +12,10 @@ One execution = one bounded pass, started by brain-orchestrator (no schedule of 
   6. customer copies     only with --live and only for a Brain whose PUBLISHER_CUSTOMER_* switch is set (absent = nothing, the default): after a verified
                          publication, that Brain's CUSTOMER-lane copy (customer/lakes/{k}/level | clarity | waterTemp | intelligence) in one separate, key-guarded update
                          (publisher_live/customer_lane.py). A copy failure is reported and never undoes the publication.
+  7. lake-fish copy      only with --live and only when PUBLISHER_CUSTOMER_FISH is set (absent = nothing, the default): customer/lakes/{k}/fish from Fish's private
+                         reviewed list (publisher_live/customer_fish.py). Its own step because the combined Fish package is never published centrally.
 
-The job writes only publishes/ in the artifact store, the producing Brain's validated paths in the Brain database, and (step 6, switch set) that Brain's own customer copy. It never writes /scores, /control, /health, /jobs,
+The job writes only publishes/ in the artifact store, the producing Brain's validated paths in the Brain database, and (steps 6 and 7, switch set) that Brain's own customer copy. It never writes /scores, /control, /health, /jobs,
 never builds an artifact, never runs a Brain and never changes a schedule. Release approval is required (PackagedReleaseResolver require_approved=True); there is no exception flag.
 
 usage:
@@ -47,10 +49,10 @@ def _iso(t):
 
 
 def run_pass(*, store, control: dict, cutover_path: str | None, make_publisher, live: bool, max_artifacts: int = DEFAULT_MAX, admin_ref: str | None = None,
-             clock=lambda: dt.datetime.now(dt.timezone.utc), customer_lane=None) -> dict:
+             clock=lambda: dt.datetime.now(dt.timezone.utc), customer_lane=None, fish_copy=None) -> dict:
     """The whole pass with every client injected. `store` is the raw artifact store (wrapped here in the Publisher job's view); `make_publisher(brain_id)` returns a LivePublisher
     whose history uses the same view. `customer_lane(brain_id, result)` (optional) runs after a live PUBLISHED/RECOVERED result and returns a small
-    report or None (lane not configured for that Brain: nothing is added). Returns the report; raises nothing for a single bad request (it becomes a problem entry)."""
+    report or None (lane not configured for that Brain: nothing is added). `fish_copy(brain_enabled)` (optional) runs once, last, in a live pass. Returns the report; raises nothing for a single bad request (it becomes a problem entry)."""
     view = PR.publisher_job_view(store)
     report = {"schema": "sector-publisher-pass-v1", "startedAt": _iso(clock()), "mode": "LIVE" if live else "DRY_RUN", "adminRef": admin_ref,
               "executionControl": {"state": control.get("state"), "reason": control.get("reason")}, "brains": {}, "problems": [], "published": 0}
@@ -95,6 +97,14 @@ def run_pass(*, store, control: dict, cutover_path: str | None, make_publisher, 
                     entry["customerCopies"] = lane
             out["results"].append(entry)
             report["published"] += 1 if live and res.result.value in ("PUBLISHED", "RECOVERED") else 0
+    if live and fish_copy is not None:
+        try:
+            fish = fish_copy(bool(admin_ref) or EC.brain_enabled(control, "biological-state"))
+        except Exception as e:                                                 # noqa: BLE001 - reported; it never affects a publication
+            fish = {"error": f"{type(e).__name__}: {str(e)[:200]}"}
+            report["problems"].append({"kind": "CUSTOMER_COPY_FAILED", "brainId": "biological-state", "why": fish["error"]})
+        if fish is not None:
+            report["fishCopy"] = fish
     report["status"] = report.get("status") or "DONE"
     report["finishedAt"] = _iso(clock())
     return report
@@ -147,6 +157,21 @@ def make_customer_lane(env: dict, db_for, *, runner_for, clock=lambda: dt.dateti
     return lane
 
 
+def make_fish_copy(environ, db, open_bucket, *, publish_id: str, clock=lambda: dt.datetime.now(dt.timezone.utc)):
+    """-> fish_copy(brain_enabled) for run_pass, or None when PUBLISHER_CUSTOMER_FISH is absent (the default: no client is made, nothing is read)."""
+    from sector_brain_platform.publisher_live import customer_fish as CF
+    if not CF.configured(environ):
+        return None
+    env = {k: environ[k] for k in (CF.SWITCH, CF.LIST_ENV) if k in environ}
+
+    def load():
+        at = CF.list_location(env)
+        raw = open_bucket(at[0]).get(at[1]) if at else None
+        return None if raw is None else json.loads(raw)
+
+    return lambda brain_enabled: CF.write_pass(load_list=load, rtdb=db, env=env, runner="cloud", publish_id=publish_id, now=clock(), brain_enabled=brain_enabled)
+
+
 def _release_dir(brain_id: str) -> str:
     """The Brain's packaged knowledge release staged into this image (deploy-job.sh copies brains/<dir>/runtime/knowledge-release.json + its files to releases/<brainId>/)."""
     return os.path.join(HERE, "releases", brain_id)
@@ -186,15 +211,16 @@ def main(argv=None) -> int:
         db = RtdbRestPublisherClient(RTDB_URL, brain_id=brain_id, tokens=tokens, armed=True) if a.live else _ReadOnlyRtdb(reader)
         return LivePublisher(default_registry(), PublishHistory(view), db, LiveAuthorization(BrainAuthorization(brain_id, cut[brain_id]["approvalRef"])),
                              release_resolver=PackagedReleaseResolver(_release_dir(brain_id), brain_id, require_approved=True))
-    lane = None
+    lane = fish = None
     if a.live:
         from sector_brain_platform import runner_lease as RL
         from sector_brain_platform.rtdb import BrainRtdb as _Raw
         policy = RL.load_policy()
         raw = _Raw(RTDB_URL, tokens, brain_id=None)
         lane = make_customer_lane(customer_env(), lambda _b: raw, runner_for=lambda b: RL.primary(policy, b))
+        fish = make_fish_copy(os.environ, raw, lambda b: GcsRestObjectStore(b, tokens), publish_id="fish-list@" + _iso(dt.datetime.now(dt.timezone.utc)))
     report = run_pass(store=store, control=control, cutover_path=CUTOVER, make_publisher=make_publisher, live=a.live, max_artifacts=a.max_artifacts, admin_ref=a.admin_ref,
-                      customer_lane=lane)
+                      customer_lane=lane, fish_copy=fish)
     report["deploymentVersion"] = os.environ.get("DEPLOYMENT_VERSION")
     if a.out:
         with open(a.out, "w", encoding="utf-8") as fh:

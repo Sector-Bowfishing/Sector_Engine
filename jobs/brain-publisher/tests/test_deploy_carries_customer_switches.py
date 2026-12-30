@@ -129,3 +129,18 @@ def test_malformed_describe_output_refuses_the_deploy(tmp_path):
 def test_a_secret_backed_switch_refuses_the_deploy(tmp_path):
     r, deploy, sw = run(tmp_path, {"PUBLISHER_CUSTOMER_CLARITY": None})
     assert r.returncode == 2 and deploy == []
+
+
+def test_the_fish_switch_and_its_list_location_are_carried_and_checked(tmp_path):
+    live = {"PUBLISHER_CUSTOMER_FISH": "0", "PUBLISHER_CUSTOMER_FISH_LIST": "gs://private-bkt/fish/list.json"}
+    r, deploy, sw = run(tmp_path, live)
+    assert r.returncode == 0, r.stderr
+    assert sw == live
+    for i, (env, passed) in enumerate([({}, {"PUBLISHER_CUSTOMER_FISH": "yes"}), ({}, {"PUBLISHER_CUSTOMER_FISH_LIST": "gs://b,X=1"}),
+                                       ({"PUBLISHER_CUSTOMER_FISH_LIST": "x"}, {})]):
+        d = tmp_path / str(i)
+        d.mkdir()
+        r, deploy, sw = run(d, env, **passed)
+        assert r.returncode != 0 and deploy == []
+    owner = open(os.path.join(HERE, "..", "..", "..", "tools", "ops", "owner-redeploy.sh"), encoding="utf-8").read()
+    assert "-u PUBLISHER_CUSTOMER_FISH -u PUBLISHER_CUSTOMER_FISH_LIST " in owner

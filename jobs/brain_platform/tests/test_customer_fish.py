@@ -74,7 +74,83 @@ def test_a_lake_listed_twice_or_dropped_is_withdrawn():
         assert plan(d, previous=stored)[0]["customer/lakes/Test_Lake_ZZ/fish"]["status"] == "UNKNOWN"
 
 
-def test_it_is_a_registered_placeholder_and_not_wired():
+class Db:
+    def __init__(self, tree=None):
+        self.tree, self.gets, self.sent = tree or {}, [], []
+
+    def get(self, path):
+        self.gets.append(path)
+        return self.tree.get(path)
+
+    def update(self, u):
+        self.sent.append(u)
+
+
+def run(db, env=ON, load=doc, **kw):
+    return F.write_pass(load_list=load, rtdb=db, env=env, runner="cloud", publish_id="p", now=NOW, **kw)
+
+
+def boom():
+    raise OSError("list unreadable")
+
+
+def stored(w):
+    return {k.split("/")[2]: {"fish": c, "clarity": {"status": "AVAILABLE"}} for k, c in w.items()}
+
+
+def test_pass_absent_switch_touches_nothing():
+    db = Db()
+    assert run(db, env={}, load=boom) is None and run(db, env={F.LIST_ENV: "gs://bkt/x"}, load=boom) is None
+    assert db.gets == db.sent == []
+
+
+def test_pass_writes_only_fish_copies_once_and_reports_counts_only():
+    db = Db({"brains/biological-state/status": "BETA"})
+    rep = run(db)
+    assert list(db.sent[0]) == ["customer/lakes/Test_Lake_ZZ/fish"] and rep["written"] == 1 and rep["reasons"] == {"AVAILABLE": 1}
+    assert "Test" not in str(rep) and "bowfin" not in str(rep)
+    again = Db({"brains/biological-state/status": "BETA", "customer/lakes": stored(db.sent[0])})
+    assert F.write_pass(load_list=doc, rtdb=again, env=ON, runner="cloud", publish_id="later", now=NOW)["written"] == 0 and again.sent == []
+
+
+@pytest.mark.parametrize("status", [None, "CALIBRATION"])
+def test_pass_below_beta_writes_nothing(status):
+    db = Db({"brains/biological-state/status": status})
+    assert run(db)["written"] == 0 and db.sent == []
+
+
+def test_pass_off_withdraws_without_reading_the_list_even_when_fish_is_disabled():
+    db = Db({"customer/lakes": stored(plan()[0])})
+    assert run(db, env={F.SWITCH: "0"}, load=boom, brain_enabled=False)["written"] == 1
+    assert [c["status"] for c in db.sent[0].values()] == ["UNKNOWN"]
+
+
+def test_pass_with_fish_disabled_computes_nothing():
+    db = Db({"customer/lakes": stored(plan()[0])})
+    assert run(db, load=boom, brain_enabled=False)["status"] == "HELD" and db.gets == db.sent == []
+
+
+def test_pass_an_unreadable_list_raises_and_withdraws_nothing():
+    db = Db({"brains/biological-state/status": "BETA", "customer/lakes": stored(plan()[0])})
+    with pytest.raises(OSError):
+        run(db, load=boom)
+    assert db.sent == []
+
+
+def test_list_location_is_a_private_object_or_absent():
+    assert F.list_location({}) is None and F.list_location({F.LIST_ENV: "gs://my-bkt/a/b.json"}) == ("my-bkt", "a/b.json")
+    for bad in ("https://x/y", "gs://bucket", "/tmp/x", "gs://bkt/a b"):
+        with pytest.raises(ValueError):
+            F.list_location({F.LIST_ENV: bad})
+
+
+@pytest.mark.parametrize("key", ["customer/lakes/A/clarity", "customer/lakes/A/B/fish", "brains/biological-state/fish", "customer/lakes/fish"])
+def test_no_other_key_can_be_written(key):
+    with pytest.raises(PermissionError):
+        F.assert_keys({key: {}})
+
+
+def test_it_is_a_registered_placeholder_with_its_own_step_not_a_lane_entry():
     fams = [f for f in CUSTOMER_COPY_FAMILIES if f.match("/" + F.copy_path("Test Lake|ZZ"))]
     assert len(fams) == 1 and fams[0].status == "PLACEHOLDER"
     assert F.COPY not in {name for name, _ in LANE.LANE.values()} and F.OWNER not in LANE.LANE

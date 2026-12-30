@@ -154,11 +154,14 @@ Gaps (each needs the owning Brain, then the owner):
 Registered as `PLACEHOLDER` in `publisher/paths.py` (`CUSTOMER_COPY_FAMILIES`) and the path ownership matrix. Client rules: proposed in
 `platform/security/rtdb.rules.customer-copies.PROPOSED.json` (deny every client, as today), not applied.
 
-### Fish: which target fish live in this lake (2026-12-28, draft)
+### Fish: which target fish live in this lake (wired 2026-12-30, switch absent)
 Direction: Michael's chat of 2026-12-27 ("Yes, lake fish first"; the tile switched off). It follows §3 and §6.
 
 - **Copy:** `/customer/lakes/{k}/fish`, schema `sector-customer-lake-fish-v1`, planned by `customer_fish.py` (`PUBLISHER_CUSTOMER_FISH=1`,
-  default off). **Not wired** into the Publisher job, so the switch does nothing yet.
+  default off). **Wired** as the Publisher job's own last step (`publish_job.py` step 7; Michael, Sector_Ops #51 comment 8233061083, item 2), because the
+  combined Fish package is never published centrally. The live job doesn't set the switch, so nothing is read or written. `0` withdraws stored copies.
+- **List location:** `PUBLISHER_CUSTOMER_FISH_LIST=gs://<private bucket>/<object>`, read only with the switch on. Not set anywhere: Michael chooses it
+  and grants the Publisher read access. No list means no copy; a failed read is reported and withdraws nothing.
 - **Source:** Fish's reviewed presence list (`fish-presence-list-v1`), which must be `APPROVED` and reviewed within 730 days. Only species
   whose evidence is `CONFIRMED` are named. That means one of: one official survey names the fish in that lake and a second reader independently
   read the same (Michael, chat, 2026-12-27); two different sources agree (FISH-PRESENCE-LIST-1; these can be record fish or agency records); or, for
@@ -168,7 +171,7 @@ Direction: Michael's chat of 2026-12-27 ("Yes, lake fish first"; the tile switch
 - **In `/conditions`:** the optional `fish` object, behind `SECTOR_CONDITIONS_FISH_OUTPUT=1` (default off; Michael, Sector_Ops #51 comment 8173827447,
   item 2). It is not a tile: no flag key and no `tileSources` entry. Shape: CONDITIONS_CONSOLIDATION_SPEC_V1.md, "Sector Intelligence and Fish".
 - **List approved** (Michael, chat, 2026-12-27): 39 lakes, version `approved-2026-12-28.1`. It stays private until the tile is on.
-- **Turning it on still needs Michael:** Fish at `BETA`; the Publisher wiring; the reader and its access; the switches, which make per-lake
+- **Turning it on still needs Michael:** Fish at `BETA`; the list's private location and the Publisher's access to it; the reader and its access; the switches, which make per-lake
   presence public; the Cortex family; and an app screen.
 
 ### Sector Intelligence: that a lake was evaluated, and on which inputs (2026-12-29; wired, switch absent)
