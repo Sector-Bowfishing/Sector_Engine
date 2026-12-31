@@ -330,18 +330,18 @@ With Q2 = yes ("water plants") no version is above 4 %. **So no protocol is anch
 
 **Status: DEVELOPMENT on the 68 already-used Minnesota lakes. No gate, threshold in §5–§7, validation state, score, runtime default or protocol changes. No fresh lake was opened. The 70 % found mark stays on each judged lake (Michael, 2026-12-30: no to pooling "for now: fix those lakes first").**
 
-Detector in this section: near-infrared above the lake's own open water ≥ 0.05, NDVI ≥ 0.35, with the water-first rule of A12.
+Detector in this section, unless stated: a research detector, **not v0.3 and not what VEG-AWAY-1 is written for**: near-infrared above the lake's own open water ≥ 0.05, NDVI ≥ 0.35, with the water-first rule of A12.
 
 **Causes**
 
 | Lake | What fails | Cause | How sure |
 |---|---|---|---|
 | Birch (11041200) | All 43 misses (48 % found) | Every one lies in beds of one floating pondweed (code PN) that the survey labels "Sparse". The images show open water there | Clear |
-| Ann (33004000) | 20 of 45 false marks | In ponds joined to the lake only by a channel of at most 40 m. The USGS outline includes them; no surveyed stand lies there | Likely: without them the outline is closer to the state's lake area (653 acres) |
-| Chisago | 8 of 19 false marks | The same, in one side pond | Likely, same reason |
+| Ann (33004000) | 20 of 45 false marks | In ponds joined to the lake only by a channel of at most 40 m. The USGS outline includes them; no surveyed stand lies there | Likely: without them the outline goes from 682 to 639 acres, against the state's 653 |
+| Chisago | 8 of 19 false marks | The same, in one side pond | Possible: without it the outline goes from 1,044 to 1,024 acres, still well above the state's 944 |
 | Ann, Chisago | The other false marks | Mostly beside mapped beds. The detector marks faint cells | Partly fixed by asking for a stronger signal (0.05 or 0.06 instead of 0.04) |
 
-The false-mark counts are for the 0.04 setting. The density label explains misses on every used lake that has it, not only Birch:
+The false-mark counts are for the 0.04 setting. The survey's density label goes with the misses on three used lakes. Sparse beds hold all the misses on Birch and Green, about half on Middle Crooked (23 of 42), and about a third (79 of 246) over all lakes. Most other misses are in beds with no label:
 
 | Survey label of the floating bed | Cells | Found |
 |---|---|---|
@@ -349,6 +349,8 @@ The false-mark counts are for the 0.04 setting. The density label explains misse
 | Moderate | 26 | 85 % |
 | Sparse | 89 (Birch 43, Middle Crooked 25, Green 21) | **11 %** |
 | No label | 1,369 | 89 % |
+
+Two cautions. About three quarters of the sparse cells are one species (PN), so label and species are hard to separate; 12 of the 13 PN cells that are not labelled sparse were found, which weakly points to the label. Green's sparse beds were surveyed about four weeks after that lake's reference date, so timing could matter there. (Species and date figures: independent reviewer.)
 
 **Two possible repairs, both to what is scored, not to the detector**
 
@@ -362,7 +364,19 @@ The false-mark counts are for the 0.04 setting. The density label explains misse
 | Sparse beds only | 13 of 15 | 19 % |
 | Both | **15 of 15** | 80 % (20 % inconclusive) |
 
-**The 80 % is too optimistic.** Both repairs and the setting were found by studying these same lakes, and a draw from 15 lakes that all pass cannot fail. If 15 passes in 15 is read as a per-lake chance with a flat prior, 9 judged lakes all pass about 64 % of the time, still before allowing for the choice made here. The thinnest lakes at 0.05 are Ann (precision 0.83), Spider (recall 0.77), Pickerel (0.77) and Hinds (0.78). Side ponds joined by up to 100 m instead of 40 m would not repair Ann. Only 677 of 3,952 stands on the used lakes carry a density label, so unlabelled sparse beds can still fail a lake.
+**With both repairs, the result depends on the detector setting:**
+
+| Detector, both repairs | Judged lakes meeting both marks | Chance of passing |
+|---|---|---|
+| v0.3 with water-first | 12 of 15 | 9 % |
+| 0.04 | 14 of 15 (Ann fails) | 39 % |
+| 0.05 | 15 of 15 | 80 % |
+| 0.06 | 15 of 15 | 80 % |
+| 0.05, side ponds cut at 100 m | 14 of 15 (Ann fails) | 39 % |
+
+**The 80 % is too optimistic.** Both repairs and the setting were found by studying these same lakes, and a draw from 15 lakes that all pass almost never fails. If 15 passes in 15 is read as a per-lake chance with a flat prior, 9 or 10 judged lakes all pass about 62 to 64 % of the time, still before allowing for the choice made here. The thinnest lakes at 0.05 are Ann (precision 0.83), Spider (recall 0.77), Pickerel (0.77) and Hinds (0.78). Chisago is about as thin (precision 0.88). Cutting side ponds at 60 m also removes 52 cells from Deer and 6 from North Center, without changing the lake counts. Only 677 of 3,952 stands on the used lakes carry a density label, so unlabelled sparse beds can still fail a lake.
+
+**Repair 1 also changes scoring after the failures were seen.** VEG-AWAY-1 does not include it; it needs a new locked plan that says so.
 
 **Repair 2 narrows the claim** to floating plants other than beds surveyed as sparse, and it was proposed after seeing the failures. **It is therefore Michael's decision, and no test is anchored on it.** What the state means by "Sparse" could not be read: its metadata page needs a browser, and its download host bars automated reads. If he agrees, the plan would show the result with sparse beds counted as well.
 
@@ -370,9 +384,9 @@ The false-mark counts are for the 0.04 setting. The density label explains misse
 
 | | Development | Unseen until a locked test |
 |---|---|---|
-| Upper pools | 11, 12 | 13, 7, 5A, 6, 4, 10, 8, 9 |
-| Lower pools | 22, 18, 16, 21, 20 | 1, 19, 17, 3, 26, 15, 14, 24, 2, 25 |
+| Pools 1 to 13 | 11, 12 | 13, 1, 7, 5A, 6, 4, 3, 10, 8, 2, 9 |
+| Pools 14 to 26 | 22, 18, 16, 21, 20 | 19, 17, 26, 15, 14, 24, 25 |
 
-The Illinois River and the open river below Pool 26 are unseen reserves. A script must cut out the development pools without reading, printing or summarising the others. If the file cannot be split by pool that way, stop and record it.
+Only two of the first group are for development because Pool 5 is already used from that stretch, and because a sealed test needs many unseen pools there: more water plants are expected in it than further down (general knowledge, not read from the map). The Illinois River and the open river below Pool 26 are unseen reserves. A script must cut out the development pools without reading, printing or summarising the others. If the file cannot be split by pool that way, stop and record it.
 
-**Correction to A12:** the 2020 map's own key says `Sv` is "Submersed aquatic vegetation", which confirms the reading used there. The 2015 and 2020 maps share one classification.
+**Note on A12:** the 2020 map's metadata file defines `Sv` as "Submersed aquatic vegetation" (`2020_LCU_UMRS.xml`, already in the research home since October, SHA-256 `ecac8d03…`; class definitions only, no map contents). That supports the reading of `Sv` in the 2015 Pool 5 map, whose own metadata does not define it.
