@@ -98,6 +98,20 @@ def test_an_image_that_reads_two_depths_gets_no_claim_under_any_rule():
     tight = O.measure_lake(disc(np), s, dict(M, maxRampGapFt=-1), 20)                            # every image is over the limit
     assert len(plain["images"]["primary"]) == 2 and not plain["dropped"]
     assert not tight["measured"] and not any(tight["images"].values()) and all("dryness scales" in d[1] for d in tight["dropped"]) and len(tight["dropped"]) == 2
+    assert tight["rampGap"] == plain["images"] and not any(plain["rampGap"].values())             # kept aside, to be reported
+
+
+def test_what_the_ramp_gap_rule_hides_is_reported_beside_the_verdict(monkeypatch):
+    monkeypatch.setattr(D, "typical", lambda lake, x: 0.045 * x)
+    m, lv, pools = world()
+    ref = {k: {"km2": 10.0, "from": "table"} for k in m}
+    run = lambda m: O.compare(P, {str(d): m for d in (P["growPadM"], *P["variantPadsM"])}, lv, pools, ref)  # noqa: E731
+    a = run(m)
+    im = m["L0"]["images"]["primary"]
+    m["L0"] = dict(m["L0"], images={w: im[1:] for w in O.WAYS}, rampGap={w: [dict(im[0], readFt=im[0]["readFt"] + (2 if w == "wideRamp" else 0))] for w in O.WAYS})
+    b = run(m)
+    assert a["withoutRampGapRule"]["primary"]["pairs"] == b["withoutRampGapRule"]["primary"]["pairs"] == 48 and len(b["rows"]) == 47
+    assert b["withoutRampGapRule"]["wideRamp"]["maeFt"] == pytest.approx(2 / 4 / 12) and b["primary"]["verdict"] == "PASS"
 
 
 def test_hazy_images_are_dropped():

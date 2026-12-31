@@ -188,6 +188,7 @@ def measure_lake(outline, images: list, m: dict, pad: int) -> dict:
     wide = {i["id"]: i["readFt"] for i in out["images"]["wideRamp"]}
     apart = {i["id"] for i in out["images"]["primary"] if abs(i["readFt"] - wide[i["id"]]) > m["maxRampGapFt"]}
     drop += [[i, "the two dryness scales read different depths (haze)"] for i in sorted(apart)]
+    out["rampGap"] = {w: [i for i in v if i["id"] in apart] for w, v in out["images"].items()}      # kept, so that the cost of this rule can be reported
     out["images"] = {w: [i for i in v if i["id"] not in apart] for w, v in out["images"].items()}  # no claim, for any water rule; no level is used
     out["measured"] = bool(out["images"]["primary"])
     return out if out["measured"] else dict(out, why="no counted image with a curve from other years")
@@ -347,7 +348,12 @@ def compare(p: dict, measures: dict, levels: dict, pools: dict, areas: dict) -> 
     rows = join(main, levels, pools, "primary")
     checks = {**{w: join(main, levels, pools, w) for w in WAYS[1:]}, **{f"pad{d}m": join(measures[str(d)], levels, pools, "primary") for d in p["variantPadsM"]}}
     why = enough(main, crit)
-    return {"protocol": p["protocolId"], "rows": rows, "rowsCheckRuns": checks, "poolArea": size, "flaggedLakes": flagged, "noClaimLakes": out, "validationStatusChange": "none",
+    every = {k: dict(v, measured=any(v["images"][KEY]) or any(v.get("rampGap", {}).get(KEY, [])), images={w: q + v.get("rampGap", {}).get(w, []) for w, q in v["images"].items()}) for k, v in main.items()}
+    told = {}                                                                   # beside the verdict, never part of it: the scores had the ramp-gap rule not been there
+    for w in ("primary", "wideRamp"):
+        q = join(every, levels, pools, w)
+        told[w] = {"pairs": len(q), "lakes": len({z["lake"] for z in q}), "maeFt": feet(q, 1)["ft"] if q else None}
+    return {"protocol": p["protocolId"], "rows": rows, "rowsCheckRuns": checks, "poolArea": size, "flaggedLakes": flagged, "noClaimLakes": out, "withoutRampGapRule": told, "validationStatusChange": "none",
             "primary": {"verdict": "INCONCLUSIVE", "why": why} if why else decide(rows, checks, flagged, crit)}
 
 
