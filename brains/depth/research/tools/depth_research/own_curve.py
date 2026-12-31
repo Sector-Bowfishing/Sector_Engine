@@ -76,13 +76,20 @@ def usable_steps(days: dict, p: dict) -> tuple[list, list]:
     return [c for c in line[1:] if c in ok and test and c <= min(z for z in line if z > max(test))], test
 
 
+def pool_reference(curve: dict | None, outline_km2: float) -> dict:
+    """The area a lake's satellite pool surface is held against: the operator's table where there is one (as in DEPTH-DATED-IMAGE-2), else the outline.
+    A table under half or over twice the outline has wrong units and is not used."""
+    table = D.rated_km2(curve) if curve else 0
+    return {"km2": round(table, 1), "from": "table"} if 0.5 <= table / outline_km2 <= 2 else {"km2": round(outline_km2, 1), "from": "outline"}
+
+
 def select(p: dict, root: str) -> dict:
     """The counted lakes, from outlines and stored levels only (no image): every lake that can be read at all four counted steps, then lakes with fewer,
     in the order of the sha256 of their names, up to `lakes`. The rest are held back."""
     rule = p["selection"]
     with open(D.CANDIDATES, encoding="utf-8") as fh:
         cand = {c["lakeId"]: c for c in json.load(fh)["candidates"]}
-    geo = polygons(os.path.join(root, p["shared"]["polygons"]["path"]), list(rule["levelFiles"]))
+    geo, curves = polygons(os.path.join(root, p["shared"]["polygons"]["path"]), list(rule["levelFiles"])), load_curves()
     fit = {}
     for k, path in rule["levelFiles"].items():
         c, (km2, edge) = cand[k], D.outline_size(geo[k])
@@ -92,7 +99,7 @@ def select(p: dict, root: str) -> dict:
         days = step_days(read_levels(os.path.join(root, path), *p["window"]), pool, p)
         cal, test = usable_steps(days, p)
         if test:
-            fit[k] = {"path": path, "poolFt": pool, "outlineKm2": round(km2, 1), "calibrateFt": cal, "testFt": test, "steadyDays": {f"{x:g}": len(v) for x, v in days.items()},
+            fit[k] = {"path": path, "poolFt": pool, "poolArea": pool_reference(curves.get(k), km2), "calibrateFt": cal, "testFt": test, "steadyDays": {f"{x:g}": len(v) for x, v in days.items()},
                       **D.tiles_for(geo[k], max([p["growPadM"], *p["variantPadsM"]]))}
     first = sorted(fit, key=lambda k: (len(fit[k]["testFt"]) < len(p["testFt"]), hashlib.sha256(k.encode()).hexdigest()))
     return {k: fit[k] for k in sorted(first[:rule["lakes"]])}
@@ -178,6 +185,10 @@ def measure_lake(outline, images: list, m: dict, pad: int) -> dict:
             rel = [median([gap(way, t, g) for g in by[s]]) for s in steps]
             depth = strip_ft(t, [by[s] for s in steps], [c[0] for c in curve], way, m["minStripPixels"])
             out["images"][way].append({"id": t["i"]["id"], "date": t["i"]["date"], "step": t["i"]["step"], "steps": steps, "curve": curve, "rel": rel, "dry": rel[0], "readFt": depth})
+    wide = {i["id"]: i["readFt"] for i in out["images"]["wideRamp"]}
+    apart = {i["id"] for i in out["images"]["primary"] if abs(i["readFt"] - wide[i["id"]]) > m["maxRampGapFt"]}
+    drop += [[i, "the two dryness scales read different depths (haze)"] for i in sorted(apart)]
+    out["images"] = {w: [i for i in v if i["id"] not in apart] for w, v in out["images"].items()}  # no claim, for any water rule; no level is used
     out["measured"] = bool(out["images"]["primary"])
     return out if out["measured"] else dict(out, why="no counted image with a curve from other years")
 
@@ -300,8 +311,9 @@ def decide(rows: list, checks: dict, flagged, crit: dict) -> dict:
 
 
 def enough(measures: dict, crit: dict) -> list:
-    """The blind gate: too little to score, decided from image counts alone."""
-    ok = {k: {i["step"] for i in v["images"]["primary"]} for k, v in measures.items() if v["measured"]}
+    """The blind gate: too little to score, decided from image counts alone. As in `join`, a step only counts if the curve has a step beyond it."""
+    ok = {k: {i["step"] for i in v["images"]["primary"] if max(i["steps"]) > i["step"]} for k, v in measures.items() if v["measured"]}
+    ok = {k: v for k, v in ok.items() if v}
     n = sum(map(len, ok.values()))
     return ([f"{n} pairs, {crit['minPairs']} needed"] if n < crit["minPairs"] else []) + ([f"{len(ok)} lakes, {crit['minLakes']} needed"] if len(ok) < crit["minLakes"] else [])
 
@@ -324,13 +336,18 @@ def measure_all(p: dict, top: str, notes: dict, pools: dict) -> dict:
 
 
 def compare(p: dict, measures: dict, levels: dict, pools: dict, areas: dict) -> dict:
+    """`areas`: {lake: pool_reference}. Before any level is used, a doubtful pool surface at a lake with only an outline takes the lake out (no claim).
+    At a lake with an operator's table it flags the lake, as in DEPTH-DATED-IMAGE-2."""
     crit, main = p["marks"], measures[str(p["growPadM"])]
-    size = {k: {"satelliteKm2": v["poolKm2"], "outlineKm2": areas[k]} for k, v in main.items() if v["measured"]}
-    flagged = sorted(k for k, a in size.items() if abs(a["satelliteKm2"] / a["outlineKm2"] - 1) > crit["flagAreaDiff"])
+    size = {k: {"satelliteKm2": v["poolKm2"], "referenceKm2": areas[k]["km2"], "from": areas[k]["from"]} for k, v in main.items() if v["measured"]}
+    doubtful = sorted(k for k, a in size.items() if abs(a["satelliteKm2"] / a["referenceKm2"] - 1) > crit["flagAreaDiff"])
+    flagged, out = ([k for k in doubtful if size[k]["from"] == w] for w in ("table", "outline"))
+    measures = {pad: {k: v for k, v in m.items() if k not in out} for pad, m in measures.items()}
+    main = measures[str(p["growPadM"])]
     rows = join(main, levels, pools, "primary")
     checks = {**{w: join(main, levels, pools, w) for w in WAYS[1:]}, **{f"pad{d}m": join(measures[str(d)], levels, pools, "primary") for d in p["variantPadsM"]}}
     why = enough(main, crit)
-    return {"protocol": p["protocolId"], "rows": rows, "rowsCheckRuns": checks, "poolArea": size, "flaggedLakes": flagged, "validationStatusChange": "none",
+    return {"protocol": p["protocolId"], "rows": rows, "rowsCheckRuns": checks, "poolArea": size, "flaggedLakes": flagged, "noClaimLakes": out, "validationStatusChange": "none",
             "primary": {"verdict": "INCONCLUSIVE", "why": why} if why else decide(rows, checks, flagged, crit)}
 
 
@@ -352,7 +369,10 @@ def verified_inputs(p: dict) -> dict:
 
 
 def code_files() -> dict:
-    return {"own_curve.py": os.path.abspath(__file__), "dated_image.py": os.path.abspath(D.__file__), "satellite_share.py": os.path.abspath(SS.__file__)}
+    import protocol_run_ledger
+    from depth_brain import rating                                              # the "typical other lake" guess comes from here
+    mods = {"own_curve.py": __file__, "dated_image.py": D.__file__, "satellite_share.py": SS.__file__, "rating.py": rating.__file__, "protocol_run_ledger.py": protocol_run_ledger.__file__}
+    return {k: os.path.abspath(v) for k, v in mods.items()}
 
 
 def check_code(p: dict) -> None:
@@ -413,7 +433,7 @@ def evaluate(images: str, out: str) -> None:
         raise SystemExit("these are not the images this protocol downloaded: the ledger has another manifest or none")
     with open(mpath, encoding="utf-8") as fh:
         notes = json.load(fh)["lakes"]
-    pools, areas = {k: v["poolFt"] for k, v in p["lakes"].items()}, {k: v["outlineKm2"] for k, v in p["lakes"].items()}
+    pools, areas = {k: v["poolFt"] for k, v in p["lakes"].items()}, {k: v["poolArea"] for k, v in p["lakes"].items()}
     bound = {k: Path(v) for k, v in {**files, **code_files(), "protocol": PROTOCOL_PATH, "images": mpath}.items()}
     os.makedirs(out)                                                            # refuses an existing folder
     led.bind_inputs("evaluate", KEY, bound)

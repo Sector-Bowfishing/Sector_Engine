@@ -91,6 +91,15 @@ def test_counted_levels_never_reach_the_measurement():
     assert "level" not in json.dumps(O.measure_lake(disc(np), s, M, 20))
 
 
+def test_an_image_that_reads_two_depths_gets_no_claim_under_any_rule():
+    np = pytest.importorskip("numpy")
+    s = shots(np, ((3.2, "2023"), (3.3, "2024")))
+    plain = O.measure_lake(disc(np), s, M, 20)
+    tight = O.measure_lake(disc(np), s, dict(M, maxRampGapFt=-1), 20)                            # every image is over the limit
+    assert len(plain["images"]["primary"]) == 2 and not plain["dropped"]
+    assert not tight["measured"] and not any(tight["images"].values()) and all("dryness scales" in d[1] for d in tight["dropped"]) and len(tight["dropped"]) == 2
+
+
 def test_hazy_images_are_dropped():
     np = pytest.importorskip("numpy")
     s = shots(np, ((3.2, "2023"), (3.3, "2024")))
@@ -236,6 +245,34 @@ def test_too_few_lakes_is_inconclusive(judge):
     assert O.enough(m, P["marks"]) == ["9 lakes, 10 needed"]
 
 
+def test_a_step_the_curve_does_not_reach_past_is_not_counted_before_scoring():
+    image = lambda step, steps: {"step": step, "steps": steps}  # noqa: E731
+    m = {f"L{i}": {"measured": True, "images": {"primary": [image(3, [0, 1.5, 6]), image(8, [0, 1.5, 6])]}} for i in range(20)}
+    assert O.enough(m, P["marks"]) == []
+    assert O.enough(dict(list(m.items())[:19]), P["marks"]) == ["19 pairs, 20 needed"]          # the 8 ft images get no claim, so they do not help
+
+
+def test_a_doubtful_pool_surface_flags_a_lake_with_a_table_and_drops_one_without(monkeypatch):
+    monkeypatch.setattr(D, "typical", lambda lake, x: 0.045 * x)
+    m, lv, pools = world(lakes=14)
+    ms = {str(d): m for d in (P["growPadM"], *P["variantPadsM"])}
+    area = lambda km2, f: {"km2": km2, "from": f}  # noqa: E731
+    ref = {k: area(10.0, "table") for k in m}
+    run = lambda **k: O.compare(P, ms, lv, pools, {**ref, **k})  # noqa: E731
+    assert run()["primary"]["verdict"] == "PASS" and not run()["noClaimLakes"]
+    a = run(L0=area(14.0, "outline"), L1=area(14.0, "table"))
+    assert a["noClaimLakes"] == ["L0"] and a["flaggedLakes"] == ["L1"] and a["primary"]["verdict"] == "PASS"
+    assert "L0" not in {q["lake"] for rows in (a["rows"], *a["rowsCheckRuns"].values()) for q in rows}
+    assert run(**{f"L{i}": area(14.0, "table") for i in range(3)})["primary"]["verdict"] == "INCONCLUSIVE"
+    assert run(**{f"L{i}": area(14.0, "outline") for i in range(5)})["primary"] == {"verdict": "INCONCLUSIVE", "why": ["9 lakes, 10 needed"]}
+
+
+def test_the_pool_area_is_held_against_the_operators_table_where_it_is_sound():
+    curve = {"poolFt": 100, "elevFt": [90, 100], "areaAc": [500.0, 1000.0]}                      # 4.05 km2 at pool
+    assert O.pool_reference(curve, 5.0) == {"km2": 4.0, "from": "table"}
+    assert O.pool_reference(curve, 0.01) == {"km2": 0.0, "from": "outline"} and O.pool_reference(None, 5.0) == {"km2": 5.0, "from": "outline"}
+
+
 # ---- the download gate and the recorded run
 def test_only_the_named_approval_opens_the_download():
     body = {"issue_url": "x/51", "body": "## Owner approval (Michael, x)\n" + P["source"]["hosts"][0]}
@@ -263,7 +300,7 @@ def test_the_recorded_run_scores_once(tmp_path, monkeypatch):
     np = pytest.importorskip("numpy")
     import protocol_run_ledger as PRL
     p, issue, names = copy.deepcopy(P), FakeIssue(), [f"L{i}" for i in range(11)]
-    p["lakes"] = {k: {"poolFt": 100.0, "outlineKm2": 3.1416 * 3600 * 0.0004} for k in names}
+    p["lakes"] = {k: {"poolFt": 100.0, "poolArea": {"km2": 3.1416 * 3600 * 0.0004, "from": "table"}} for k in names}
     proto, home, images = tmp_path / "p.json", tmp_path / "home", tmp_path / "images"
     proto.write_text(json.dumps(p))
     home.mkdir()

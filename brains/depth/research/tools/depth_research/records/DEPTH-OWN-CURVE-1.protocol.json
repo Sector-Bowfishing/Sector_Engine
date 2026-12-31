@@ -22,7 +22,7 @@
   ],
   "note": "Every attempt raises the chance of a lucky pass. Each uses lakes no earlier attempt used, and no mark is loosened."
  },
- "claim": "A lake's own dated images, taken on days with a known level, give a dry-area-to-depth curve that is right to 0.5 ft on average at levels and in years the curve never saw, at lakes never used before whose own images show at least 0.5% of the surface drying per foot. Steeper lakes get no depth. It is a candidate for Depth's knowledge, not the release that is live today: that release uses operator area tables.",
+ "claim": "A lake's own dated images, taken on days with a known level, give a dry-area-to-depth curve that is right to 0.5 ft on average at levels and in years the curve never saw, at lakes never used before whose own images show at least 0.5% of the surface drying per foot. Steeper lakes get no depth, nor do levels outside the lake's known levels, nor lakes with only an outline whose pool area cannot be confirmed. It is a candidate for Depth's knowledge, not the release that is live today: that release uses operator area tables.",
  "window": [
   "2017-04-01",
   "2026-09-30"
@@ -48,7 +48,7 @@
   1500
  ],
  "selection": {
-  "lakes": 23,
+  "lakes": 31,
   "minStepDays": 8,
   "minStepYears": 2,
   "maxEdgePixelShare": 0.3,
@@ -57,30 +57,38 @@
    "SAME_SOURCE",
    "SAME_DATUM"
   ],
-  "note": "levelFiles: every lake with an outline, a stored level series and a pool level in the repo whose levels reach both sides of a counted step, minus every lake used in DEPTH-SAT-SHARE-1, DEPTH-DATED-IMAGE-2 or the October 2026 comparison, and minus Clarks Hill / Thurmond GA (the same water as a used lake) and Kerr Reservoir VA (the same water as Kerr Lake NC). All that meet this rule are counted, none is held back: a simulation showed that 14 lakes would often leave too few to decide. A next attempt would need lakes with newly gathered levels. movedToPractice lakes do not meet the rule (datum not settled, too much shore for their size, or over 400 km2); they were read for two practice checks and are never counted. No image of a counted lake was looked at. The image list, not the images, of Berlin Lake for some months was fetched once by a practice download that was stopped.",
+  "note": "levelFiles: lakes with an outline, a stored measured level series (USGS or Army Corps) and a pool level in the repo whose levels reach both sides of a counted step, minus every lake used in DEPTH-SAT-SHARE-1, DEPTH-DATED-IMAGE-2, the October 2026 comparison or this attempt's practice, and minus Clarks Hill / Thurmond GA and Kerr Reservoir VA (the same water as a used and a counted lake). Left out: series from data.usbr.gov (that site forbids automated reads), rule curves, and series of mixed origin. All that meet the rule are counted. Oahe and Tahoe are in levelFiles but fail it (over 400 km2). The first list had 23 lakes with an approved live gauge link; the 8 without one were added on 2026-12-31 for more power, from levels and outlines only. movedToPractice lakes fail the rule and were read for practice; none is counted. No image of a counted lake was looked at. Berlin, Ashtabula, Pend Oreille and Stockton were named as practice lakes for some hours on 2026-12-31 and taken back before any image was read; only Berlin's list of images for some months was fetched. Depth contours of Berlin and Jennings Randolph are on disk from other work and were not used.",
   "levelFiles": {
+   "Allegheny Reservoir|PA": "datasets/binding/history/cwms_LRP_Kinzua-Lake.Elev.Inst.1Hour.0.OBS.csv.gz",
    "Arkabutla Lake|MS": "datasets/binding/history/cwms_MVK_Arkabutla_Lake.Elev.Inst.1Day.0.Manual.csv.gz",
+   "Bay Springs Lake|MS": "datasets/binding2/history/cwms-sam_SAM_Whitten_Whitten.Elev.Inst.15Minutes.0.Raw-USGS.csv.gz",
    "Berlin Lake|OH": "datasets/binding/history/usgs_03090000_62615.csv.gz",
+   "Bowman-Haley Reservoir|ND": "datasets/binding/history/cwms_NWDM_BOHA.Elev.Inst.1Hour.0.Best-NWO.csv.gz",
    "Broken Bow Lake|OK": "datasets/binding/history/cwms_SWL_Broken_Bow_Dam-Headwater.Elev.Inst.1Hour.0.Decodes-rev.csv.gz",
    "Canyon Ferry Lake|MT": "datasets/binding/history/cwms_NWDM_CAFE.Elev.Inst.1Day.0.Raw-USBR.csv.gz",
+   "Canyon Lake|TX": "datasets/binding/history/cwms_SWF_SMCT2.Elev.Inst._1Day.0.Decodes-Rev.csv.gz",
    "Center Hill Lake|TN": "datasets/binding/history/cwms_LRN_CEHT1-CENTER_HILL.Elev-Pool.Inst.1Hour.0.man-rev.csv.gz",
    "Chatfield Reservoir|CO": "datasets/plan/history/cwms/NWDM_CHFI.Elev.Inst.1Hour.0.Best-NWO.csv.gz",
    "Dale Hollow Lake|TN": "datasets/binding/history/cwms_LRN_DLHT1-DALE_HOLLOW.Elev-Pool.Inst.1Hour.0.man-rev.csv.gz",
    "DeGray|AR": "datasets/binding/history/cwms_MVK_Degray_Lake.Elev.Inst.1Day.0.Manual.csv.gz",
    "Fern Ridge Reservoir|OR": "datasets/binding/history/usgs_14168000_62614.csv.gz",
    "Great Sacandaga Lake|NY": "datasets/binding/history/usgs_01323500_62614.csv.gz",
+   "Harlan County Lake|NE": "datasets/binding/history/cwms_NWDM_HACO.Elev.Inst.1Day.0.Raw-USBR.csv.gz",
+   "Isabella|CA": "datasets/binding/history/cwms_SPK_Lake_Isabella-Pool.Elev.Inst._1Day.0.Calc-val.csv.gz",
    "Jennings Randolph Lake|MD": "datasets/binding/history/cwms_NAB_Randolph.Elev.Inst.15Minutes.0.Best-NAB.csv.gz",
    "Kerr Lake (John H. Kerr)|NC": "datasets/binding2/history/cwms-saw_SAW_ROA_JHK_ROA_JHK.Elev.Inst.5Minutes.0.USGS-raw.csv.gz",
    "Lake Ashtabula|ND": "datasets/binding/history/usgs_05057500_62614.csv.gz",
    "Lake Buchanan|TX": "datasets/binding/history/cwms_SWF_BUDT2.Elev.Inst.1Hour.0.LCRA-Web-Rev.csv.gz",
    "Lake Cumberland|KY": "datasets/binding/history/cwms_LRN_WLCK2-WOLF_CREEK.Elev-Pool.Inst.1Hour.0.man-rev.csv.gz",
    "Lake Fork Reservoir|TX": "datasets/binding/history/usgs_08018800_62614.csv.gz",
+   "Lake Martin|AL": "datasets/binding/history/cwms_SAM_Martin.Elev.Inst.1Hour.0.Raw-APCO.csv.gz",
    "Lake Oahe|SD": "datasets/binding2/history/cwms-nwdm_NWDM_OAHE_OAHE.Elev.Inst.1Hour.0.Best-MRBWM.csv.gz",
    "Lake Pend Oreille|ID": "datasets/plan/history/cwms/NWDP_HOPI.Elev-Lake.Inst.1Hour.0.GOES-REV.csv.gz",
    "Lake Tahoe|NV": "datasets/binding/history/cwms_SPK_Lake_Tahoe.Elev.Inst._1Day.0.MANUAL.csv.gz",
    "Lake Travis|TX": "datasets/binding/history/cwms_SWF_MSDT2.Elev.Inst.1Hour.0.LCRA-Web-Rev.csv.gz",
    "Ouachita (L. Ouachita)|AR": "datasets/binding/history/cwms_MVK_Blakely.Elev.Inst.1Day.0.Manual.csv.gz",
    "Raystown Lake|PA": "datasets/binding/history/cwms_NAB_Raystown.Elev.Inst.15Minutes.0.Best-NAB.csv.gz",
+   "Salamonie Lake|IN": "datasets/binding/history/cwms_LRL_Salamonie-Lake.Elev.Inst.15Minutes.0.USGS-raw.csv.gz",
    "Stockton Lake|MO": "datasets/binding/history/cwms_NWDM_STON.Elev.Inst.1Hour.0.Best-NWK.csv.gz",
    "Tiber Reservoir (Lake Elwell)|MT": "datasets/binding/history/cwms_NWDM_TIBR.Elev.Inst.1Day.0.Raw-USBR.csv.gz",
    "Wanaque Reservoir|NJ": "datasets/binding/history/usgs_01386990_62614.csv.gz"
@@ -90,16 +98,24 @@
    "Lake Tahoe|NV"
   ],
   "movedToPractice": [
+   "Beech Fork Lake|WV",
+   "Blue Marsh Lake|PA",
    "Coeur d'Alene|ID",
    "Flathead Lake|MT",
    "Hebgen Lake|MT",
    "Herrington Lake|KY",
+   "Hoover Reservoir|OH",
    "Indian Lake|NY",
+   "Jackson Lake|WY",
    "Lake Bistineau|LA",
    "Lake Chelan|WA",
+   "Mark Twain Lake|MO",
    "Percy Priest Lake|TN",
+   "Philpott Lake|VA",
    "Smith (Lewis Smith)|AL",
-   "Spruce Run Reservoir|NJ"
+   "Spruce Run Reservoir|NJ",
+   "Stonewall Jackson Lake|WV",
+   "Wild Horse Reservoir|NV"
   ]
  },
  "images": {
@@ -124,7 +140,7 @@
   "minCoreWet": 0.95,
   "maxWaterSpread": 300,
   "dryAbove": 500,
-  "rule": "Pool surface: water in more than half of the clear at-pool images, grown from the outline, as before. An image in which under minWetSeen of the clear pool surface looks like water is dropped first (cloud or smoke marked clear). Open water: surface that is wet in every clear calibration image, less one pixel at its edge. A pixel is dry if its short-wave infrared is more than dryAbove above the image's own open-water median. An image is dropped if under 90% of the surface is clear, under 95% of open water looks like water, or open water's 10th to 90th percentile spread is above maxWaterSpread (haze, glint). Two images are compared only on pixels clear in both. The curve is straight lines between the pool, 1.5, 6 and 12 ft step medians. For each counted image the curve uses only images of other calendar years, at least minPoolImages at pool and minStepImages at a step, and at least minSteps steps with the pool counted: a bend cannot be found from two. If that image's main-rule curve rises by less than minRisePerFt (share of the pool surface per foot, from the pool to its lowest step) the shore is too steep: no claim is made for the image under any water rule. This uses calibration images only. The depth is read between the last step the image is drier than and the next one, from the strip only: pixels whose dryness rises by more than half between those two steps (step medians, pixel by pixel). For this each pixel has a dryness from 0 (partDry[0] above open water) to 1 (partDry[1] above it), so shore pixels that are partly dry count in part. How far the strip has gone from its look at the upper step to its look at the lower one is turned into feet along the lake's bend, a least-squares curve share = c + a*x + b*x*x with a and b not below 0, fitted to that image's calibration images. With under minStripPixels pixels in the strip the middle of the bracket is taken. Counted images reach the measurement without their level.",
+  "rule": "Pool surface: water in more than half of the clear at-pool images, grown from the outline, as before. An image in which under minWetSeen of the clear pool surface looks like water is dropped first (cloud or smoke marked clear). Open water: surface that is wet in every clear calibration image, less one pixel at its edge. A pixel is dry if its short-wave infrared is more than dryAbove above the image's own open-water median. An image is dropped if under 90% of the surface is clear, under 95% of open water looks like water, or open water's 10th to 90th percentile spread is above maxWaterSpread (haze, glint). Two images are compared only on pixels clear in both. The curve is straight lines between the pool, 1.5, 6 and 12 ft step medians. For each counted image the curve uses only images of other calendar years, at least minPoolImages at pool and minStepImages at a step, and at least minSteps steps with the pool counted: a bend cannot be found from two. If that image's main-rule curve rises by less than minRisePerFt (share of the pool surface per foot, from the pool to its lowest step) the shore is too steep: no claim is made for the image under any water rule. This uses calibration images only. The depth is read between the last step the image is drier than and the next one, from the strip only: pixels whose dryness rises by more than half between those two steps (step medians, pixel by pixel). For this each pixel has a dryness from 0 (partDry[0] above open water) to 1 (partDry[1] above it), so shore pixels that are partly dry count in part. How far the strip has gone from its look at the upper step to its look at the lower one is turned into feet along the lake's bend, a least-squares curve share = c + a*x + b*x*x with a and b not below 0, fitted to that image's calibration images. With under minStripPixels pixels in the strip the middle of the bracket is taken. If the depths read with the main and the wide dryness ramp differ by more than maxRampGapFt, the image gets no claim under any water rule: haze has moved one of them. Counted images reach the measurement without their level. In scoring, a level is only used if the image's curve has a known level beyond that step and the image's true level lies inside the curve: this rule does use the level, and it limits the claim to levels inside the lake's own calibrated range.",
   "checks": "wideRamp: the same reading with the dryness ramp wideRamp and a pixel dry above its middle. greenSwir: dry means green is not brighter than short-wave infrared (the last test's main rule). producerMap: dry means not the producer's scene class 6. pad1500m: 1,500 m growth.",
   "partDry": [
    150,
@@ -137,7 +153,8 @@
   "minStripPixels": 20,
   "minWetSeen": 0.2,
   "minSteps": 3,
-  "minRisePerFt": 0.005
+  "minRisePerFt": 0.005,
+  "maxRampGapFt": 1.0
  },
  "marks": {
   "toleranceAbs": 0.13,
@@ -157,8 +174,8 @@
   "C3": "lake-balanced mean depth error at most 0.5 ft (unchanged)",
   "C4": "lake-balanced mean depth error below two guesses that need no skill: the nearest calibrated step, and the middle between the two steps around the true level (new, stricter)",
   "verdicts": "PASS needs C1, C1b, C2, C3 and C4, and every check. FAIL if any mark misses, and FAIL is final. INCONCLUSIVE if too few pairs or lakes (decided from image counts before any level is used), or if a would-be PASS loses a check: wideRamp, pad1500m or without flagged lakes does not meet C1-C3; greenSwir or producerMap does not meet C1, C1b and C2; under 5 pairs from 4 lakes could miss; over 20% of lakes are flagged; or under 95% of lake resamples beat the share guesses or the depth guesses.",
-  "flagged": "a lake whose satellite pool area is more than 25% off its mapped outline's area (the last test used the operator's table; most of these lakes have none)",
-  "producerMapNote": "greenSwir and producerMap are judged on shares, as every check was in DEPTH-DATED-IMAGE-2. They call each pixel wholly wet or dry, which is too coarse for feet at steep shores: on used lakes they read 0.6 and 0.8 ft off. Their depth errors are reported beside the verdict."
+  "flagged": "flagAreaDiff: the satellite pool area is more than 25% off its reference (lakes.poolArea: the operator's table where there is a sound one, as in DEPTH-DATED-IMAGE-2, else the outline). With a table the lake is flagged: it counts, the test is repeated without it, and over maxFlaggedLakeShare flagged lakes make a would-be PASS INCONCLUSIVE. With only an outline the lake gets no claim, decided before any counted level is used. Chosen from pool areas of used lakes: 2 of 21 with a sound table are over 25%, 4 of 9 with only an outline. Flagged used lakes did not read worse than others.",
+  "producerMapNote": "greenSwir and producerMap are judged on shares, as every check was in DEPTH-DATED-IMAGE-2. They call each pixel wholly wet or dry, which is too coarse for feet: on used lakes they read 0.53 and 1.17 ft off. Their depth errors are reported beside the verdict."
  },
  "source": {
   "hosts": [
@@ -183,17 +200,23 @@
     "image": 0.006,
     "levelFt": 0.1,
     "year": 0.05,
-    "lost": 0.3,
+    "lost": 0.25,
     "strip": 0.004,
-    "lostStep": 0.15
+    "lostStep": 0.15,
+    "flagTable": 0.12,
+    "flagOutline": 0.45,
+    "wideOdd": 0.05
    },
    "large": {
     "image": 0.012,
     "levelFt": 0.2,
     "year": 0.1,
-    "lost": 0.45,
+    "lost": 0.4,
     "strip": 0.008,
-    "lostStep": 0.3
+    "lostStep": 0.3,
+    "flagTable": 0.2,
+    "flagOutline": 0.6,
+    "wideOdd": 0.1
    }
   },
   "methods": {
@@ -215,34 +238,41 @@
    0.0011,
    0.0026,
    0.0025,
+   0.0065,
    0.0069,
-   0.0071,
+   0.0074,
    0.0075,
+   0.0087,
    0.0088,
-   0.009,
+   0.0103,
    0.0113,
    0.0117,
    0.0126,
+   0.0154,
+   0.0161,
    0.0165,
-   0.017,
-   0.02,
+   0.0169,
+   0.0201,
    0.0205,
-   0.0209,
-   0.022,
+   0.0206,
+   0.0216,
+   0.0218,
    0.0225,
-   0.0227,
    0.0228,
-   0.0243,
-   0.0254,
-   0.0263,
+   0.0229,
+   0.024,
+   0.0248,
+   0.0252,
+   0.0258,
    0.0267,
    0.0338,
    0.0359,
+   0.0377,
    0.0391
   ]
  },
  "development": {
-  "note": "All on already-used or never-countable lakes, before this lock. Checks on lakes that had no part in shaping the version checked: (1) straight lines, whole pixels: 0.82 ft, 7 lakes, miss. (2) strip and bend, chosen among 24 signal and read-out pairs: 0.53 ft, 5 lakes, miss. (3) with three known levels required: 1.08 ft, 4 lakes, miss; two lakes were too steep. (4) with the steepness rule: undecided, only Spruce Run readable of 4 lakes (0.23 ft, 3 pairs; 3 lakes and 5 pairs needed). (4b) with more images per level: undecided, no further lake readable. (5) with one image enough at a level below pool, this plan: 0.23 ft, 3 lakes, 8 pairs, bar met (at most 0.40 ft). Spruce Run was in checks 4, 4b and 5; Milton was among the lakes of check 1. Bars for checks 4, 4b and 5 were written down before their scores. Over all 24 used lakes this plan can read, 51 pairs: 0.35 ft (95% range 0.28 to 0.43), middle guess 0.75 ft. That includes the lakes it was shaped on. Lakes and pairs read for the first time by change 5: 0.46 ft, 5 lakes, 8 pairs."
+  "note": "All on already-used or never-countable lakes, before this lock. Checks: (1) straight lines, whole pixels: 0.82 ft, 7 lakes, miss. (2) strip and bend, chosen among 24 signal and read-out pairs: 0.53 ft, 5 lakes, miss. (3) three known levels required: 1.08 ft, 4 lakes, miss (two too steep). (4) steepness rule: undecided, 1 lake readable. (4b) more images: undecided, 1 lake. (5) one image enough at a level below pool: 0.23 ft, 3 lakes, 8 pairs, UNDECIDED: Milton, one of the three, had shaped the method (check 2) and its reading under this setting was already known; found by an independent review. (6) the same method and settings on 8 lakes never read before, bar and lakes written down first: 0.27 ft (95% range 0.17 to 0.40), 7 lakes, 18 pairs, bar met (at most 0.40 ft, 3 lakes, 5 pairs); wideRamp 0.47 ft (limit 0.5). After check 6 one no-claim rule was added, maxRampGapFt, and with it the same 8 lakes read 0.31 ft (0.17 to 0.46), wideRamp 0.28 ft: the rule was not checked on new lakes. It makes the wideRamp check easier to meet and does not improve the main error. Over all 31 used lakes this plan can read, 69 pairs, those it was shaped on included: 0.34 ft (0.28 to 0.41), middle guess 0.76 ft."
  },
  "shared": {
   "polygons": {
@@ -255,10 +285,49 @@
   "sha256": "ce0b7c9875570fbd0a1a9629a616b38f04f83445ef52bf947849619a1fc279cd"
  },
  "lakes": {
+  "Allegheny Reservoir|PA": {
+   "path": "datasets/binding/history/cwms_LRP_Kinzua-Lake.Elev.Inst.1Hour.0.OBS.csv.gz",
+   "poolFt": 1327.53,
+   "poolArea": {
+    "km2": 48.9,
+    "from": "table"
+   },
+   "calibrateFt": [
+    1.5,
+    6.0,
+    12.0
+   ],
+   "testFt": [
+    3.0,
+    4.5,
+    10.0
+   ],
+   "steadyDays": {
+    "0": 95,
+    "1.5": 84,
+    "6": 11,
+    "12": 26,
+    "3": 31,
+    "4.5": 55,
+    "8": 6,
+    "10": 11
+   },
+   "zone": 17,
+   "tiles": [
+    [
+     "17TPG"
+    ]
+   ],
+   "marginM": 3000,
+   "sha256": "0aff8b56e753f84ef48704f06212a8a13ec3198e2e43c8d960d98e117961195a"
+  },
   "Arkabutla Lake|MS": {
    "path": "datasets/binding/history/cwms_MVK_Arkabutla_Lake.Elev.Inst.1Day.0.Manual.csv.gz",
    "poolFt": 220,
-   "outlineKm2": 46.1,
+   "poolArea": {
+    "km2": 50.6,
+    "from": "table"
+   },
    "calibrateFt": [
     1.5,
     6.0,
@@ -289,10 +358,47 @@
    "marginM": 3000,
    "sha256": "5cd7effe0c26e04bbebb3f3f153e3adde857585292b9c5729f9dfcd2a3837402"
   },
+  "Bay Springs Lake|MS": {
+   "path": "datasets/binding2/history/cwms-sam_SAM_Whitten_Whitten.Elev.Inst.15Minutes.0.Raw-USGS.csv.gz",
+   "poolFt": 414,
+   "poolArea": {
+    "km2": 27.1,
+    "from": "table"
+   },
+   "calibrateFt": [
+    1.5,
+    6.0
+   ],
+   "testFt": [
+    3.0,
+    4.5
+   ],
+   "steadyDays": {
+    "0": 678,
+    "1.5": 150,
+    "6": 21,
+    "12": 0,
+    "3": 136,
+    "4.5": 274,
+    "8": 0,
+    "10": 0
+   },
+   "zone": 16,
+   "tiles": [
+    [
+     "16SCD"
+    ]
+   ],
+   "marginM": 3000,
+   "sha256": "09036f786961a542c5d94cf8e0d25e48b8d4ce58ff2046f5bc9996c282f5a805"
+  },
   "Berlin Lake|OH": {
    "path": "datasets/binding/history/usgs_03090000_62615.csv.gz",
    "poolFt": 1024.01,
-   "outlineKm2": 14.6,
+   "poolArea": {
+    "km2": 14.2,
+    "from": "table"
+   },
    "calibrateFt": [
     1.5,
     6.0
@@ -320,10 +426,47 @@
    "marginM": 3000,
    "sha256": "4ab8747500571fd5676d84de0dad68b96db317133efd6cf16d7b891d2afe3822"
   },
+  "Bowman-Haley Reservoir|ND": {
+   "path": "datasets/binding/history/cwms_NWDM_BOHA.Elev.Inst.1Hour.0.Best-NWO.csv.gz",
+   "poolFt": 2754.8,
+   "poolArea": {
+    "km2": 8.1,
+    "from": "table"
+   },
+   "calibrateFt": [
+    1.5,
+    6.0
+   ],
+   "testFt": [
+    3.0,
+    4.5
+   ],
+   "steadyDays": {
+    "0": 42,
+    "1.5": 128,
+    "6": 321,
+    "12": 0,
+    "3": 689,
+    "4.5": 972,
+    "8": 0,
+    "10": 0
+   },
+   "zone": 13,
+   "tiles": [
+    [
+     "13TFL"
+    ]
+   ],
+   "marginM": 3000,
+   "sha256": "48f6e252b4c5814be336c1c3df2b26b20995f49be880ce89a2f077cdcd59dab5"
+  },
   "Broken Bow Lake|OK": {
    "path": "datasets/binding/history/cwms_SWL_Broken_Bow_Dam-Headwater.Elev.Inst.1Hour.0.Decodes-rev.csv.gz",
    "poolFt": 602.5,
-   "outlineKm2": 57.8,
+   "poolArea": {
+    "km2": 59.2,
+    "from": "table"
+   },
    "calibrateFt": [
     1.5,
     6.0,
@@ -360,7 +503,10 @@
   "Canyon Ferry Lake|MT": {
    "path": "datasets/binding/history/cwms_NWDM_CAFE.Elev.Inst.1Day.0.Raw-USBR.csv.gz",
    "poolFt": 3797,
-   "outlineKm2": 132.5,
+   "poolArea": {
+    "km2": 141.8,
+    "from": "table"
+   },
    "calibrateFt": [
     1.5,
     6.0,
@@ -391,10 +537,47 @@
    "marginM": 3000,
    "sha256": "acfd51f4c6d32aacce83379a07e608dfba4dc4089416d546b8907077d699a2c6"
   },
+  "Canyon Lake|TX": {
+   "path": "datasets/binding/history/cwms_SWF_SMCT2.Elev.Inst._1Day.0.Decodes-Rev.csv.gz",
+   "poolFt": 909,
+   "poolArea": {
+    "km2": 33.6,
+    "from": "table"
+   },
+   "calibrateFt": [
+    1.5,
+    6.0
+   ],
+   "testFt": [
+    3.0,
+    4.5
+   ],
+   "steadyDays": {
+    "0": 328,
+    "1.5": 187,
+    "6": 140,
+    "12": 97,
+    "3": 479,
+    "4.5": 116,
+    "8": 23,
+    "10": 44
+   },
+   "zone": 14,
+   "tiles": [
+    [
+     "14RNU"
+    ]
+   ],
+   "marginM": 3000,
+   "sha256": "6b42ebfaba704660d804d63795dc4c92475f386bc5a33b75e3dcb0c89b2d29fe"
+  },
   "Center Hill Lake|TN": {
    "path": "datasets/binding/history/cwms_LRN_CEHT1-CENTER_HILL.Elev-Pool.Inst.1Hour.0.man-rev.csv.gz",
    "poolFt": 648,
-   "outlineKm2": 70.7,
+   "poolArea": {
+    "km2": 70.7,
+    "from": "outline"
+   },
    "calibrateFt": [
     1.5,
     6.0,
@@ -428,7 +611,10 @@
   "Chatfield Reservoir|CO": {
    "path": "datasets/plan/history/cwms/NWDM_CHFI.Elev.Inst.1Hour.0.Best-NWO.csv.gz",
    "poolFt": 5444,
-   "outlineKm2": 5.6,
+   "poolArea": {
+    "km2": 8.4,
+    "from": "table"
+   },
    "calibrateFt": [
     1.5,
     6.0,
@@ -462,7 +648,10 @@
   "Dale Hollow Lake|TN": {
    "path": "datasets/binding/history/cwms_LRN_DLHT1-DALE_HOLLOW.Elev-Pool.Inst.1Hour.0.man-rev.csv.gz",
    "poolFt": 651,
-   "outlineKm2": 104.4,
+   "poolArea": {
+    "km2": 104.4,
+    "from": "outline"
+   },
    "calibrateFt": [
     1.5,
     6.0,
@@ -496,7 +685,10 @@
   "DeGray|AR": {
    "path": "datasets/binding/history/cwms_MVK_Degray_Lake.Elev.Inst.1Day.0.Manual.csv.gz",
    "poolFt": 408,
-   "outlineKm2": 47.0,
+   "poolArea": {
+    "km2": 47.0,
+    "from": "outline"
+   },
    "calibrateFt": [
     1.5,
     6.0,
@@ -530,7 +722,10 @@
   "Fern Ridge Reservoir|OR": {
    "path": "datasets/binding/history/usgs_14168000_62614.csv.gz",
    "poolFt": 373.5,
-   "outlineKm2": 26.6,
+   "poolArea": {
+    "km2": 26.6,
+    "from": "outline"
+   },
    "calibrateFt": [
     1.5,
     6.0
@@ -561,7 +756,10 @@
   "Great Sacandaga Lake|NY": {
    "path": "datasets/binding/history/usgs_01323500_62614.csv.gz",
    "poolFt": 768,
-   "outlineKm2": 100.6,
+   "poolArea": {
+    "km2": 100.6,
+    "from": "outline"
+   },
    "calibrateFt": [
     1.5,
     6.0,
@@ -592,10 +790,87 @@
    "marginM": 3000,
    "sha256": "5e5bef666ee1476c2066cd7d57fc3af09df8c51dee802f9807c1113514f2a17b"
   },
+  "Harlan County Lake|NE": {
+   "path": "datasets/binding/history/cwms_NWDM_HACO.Elev.Inst.1Day.0.Raw-USBR.csv.gz",
+   "poolFt": 1946,
+   "poolArea": {
+    "km2": 53.6,
+    "from": "table"
+   },
+   "calibrateFt": [
+    1.5,
+    6.0,
+    12.0
+   ],
+   "testFt": [
+    3.0,
+    4.5,
+    8.0,
+    10.0
+   ],
+   "steadyDays": {
+    "0": 297,
+    "1.5": 126,
+    "6": 200,
+    "12": 44,
+    "3": 391,
+    "4.5": 92,
+    "8": 303,
+    "10": 55
+   },
+   "zone": 14,
+   "tiles": [
+    [
+     "14SMK",
+     "14TMK"
+    ]
+   ],
+   "marginM": 3000,
+   "sha256": "a7df6ec2ad5c1a0f3e51a613a8f3f8f244cf20a55db4eabaa277beface03a1a9"
+  },
+  "Isabella|CA": {
+   "path": "datasets/binding/history/cwms_SPK_Lake_Isabella-Pool.Elev.Inst._1Day.0.Calc-val.csv.gz",
+   "poolFt": 2585.5,
+   "poolArea": {
+    "km2": 37.2,
+    "from": "table"
+   },
+   "calibrateFt": [
+    1.5,
+    6.0,
+    12.0
+   ],
+   "testFt": [
+    3.0,
+    8.0,
+    10.0
+   ],
+   "steadyDays": {
+    "0": 50,
+    "1.5": 49,
+    "6": 22,
+    "12": 44,
+    "3": 26,
+    "4.5": 6,
+    "8": 10,
+    "10": 13
+   },
+   "zone": 11,
+   "tiles": [
+    [
+     "11SLV"
+    ]
+   ],
+   "marginM": 3000,
+   "sha256": "19ac355f60bbc02cfef723a20856e15bb230565b1f431e201419edc9987d711d"
+  },
   "Jennings Randolph Lake|MD": {
    "path": "datasets/binding/history/cwms_NAB_Randolph.Elev.Inst.15Minutes.0.Best-NAB.csv.gz",
    "poolFt": 1466,
-   "outlineKm2": 3.3,
+   "poolArea": {
+    "km2": 3.7,
+    "from": "table"
+   },
    "calibrateFt": [
     1.5,
     6.0,
@@ -629,7 +904,10 @@
   "Kerr Lake (John H. Kerr)|NC": {
    "path": "datasets/binding2/history/cwms-saw_SAW_ROA_JHK_ROA_JHK.Elev.Inst.5Minutes.0.USGS-raw.csv.gz",
    "poolFt": 300,
-   "outlineKm2": 182.6,
+   "poolArea": {
+    "km2": 182.6,
+    "from": "outline"
+   },
    "calibrateFt": [
     1.5,
     6.0
@@ -660,7 +938,10 @@
   "Lake Ashtabula|ND": {
    "path": "datasets/binding/history/usgs_05057500_62614.csv.gz",
    "poolFt": 1266,
-   "outlineKm2": 22.1,
+   "poolArea": {
+    "km2": 22.1,
+    "from": "outline"
+   },
    "calibrateFt": [
     1.5,
     6.0
@@ -691,7 +972,10 @@
   "Lake Buchanan|TX": {
    "path": "datasets/binding/history/cwms_SWF_BUDT2.Elev.Inst.1Hour.0.LCRA-Web-Rev.csv.gz",
    "poolFt": 1020,
-   "outlineKm2": 89.1,
+   "poolArea": {
+    "km2": 89.9,
+    "from": "table"
+   },
    "calibrateFt": [
     1.5,
     6.0,
@@ -725,7 +1009,10 @@
   "Lake Cumberland|KY": {
    "path": "datasets/binding/history/cwms_LRN_WLCK2-WOLF_CREEK.Elev-Pool.Inst.1Hour.0.man-rev.csv.gz",
    "poolFt": 723,
-   "outlineKm2": 207.2,
+   "poolArea": {
+    "km2": 207.2,
+    "from": "outline"
+   },
    "calibrateFt": [
     1.5,
     6.0,
@@ -768,7 +1055,10 @@
   "Lake Fork Reservoir|TX": {
    "path": "datasets/binding/history/usgs_08018800_62614.csv.gz",
    "poolFt": 403,
-   "outlineKm2": 108.6,
+   "poolArea": {
+    "km2": 108.6,
+    "from": "outline"
+   },
    "calibrateFt": [
     1.5,
     6.0
@@ -796,10 +1086,50 @@
    "marginM": 3000,
    "sha256": "82ab02cc94d77c2e896d7e1cf5fda6ca19b54d2a7105219fc36c5bddb32f1752"
   },
+  "Lake Martin|AL": {
+   "path": "datasets/binding/history/cwms_SAM_Martin.Elev.Inst.1Hour.0.Raw-APCO.csv.gz",
+   "poolFt": 490,
+   "poolArea": {
+    "km2": 158.7,
+    "from": "table"
+   },
+   "calibrateFt": [
+    1.5,
+    6.0
+   ],
+   "testFt": [
+    3.0,
+    4.5
+   ],
+   "steadyDays": {
+    "0": 122,
+    "1.5": 376,
+    "6": 89,
+    "12": 0,
+    "3": 153,
+    "4.5": 107,
+    "8": 14,
+    "10": 30
+   },
+   "zone": 16,
+   "tiles": [
+    [
+     "16SEB"
+    ],
+    [
+     "16SFB"
+    ]
+   ],
+   "marginM": 3000,
+   "sha256": "b74c0867e3054acdbe9d3331e2d6c2c360c3da65a3a6ea8606426ae56c56b90f"
+  },
   "Lake Pend Oreille|ID": {
    "path": "datasets/plan/history/cwms/NWDP_HOPI.Elev-Lake.Inst.1Hour.0.GOES-REV.csv.gz",
    "poolFt": 2062.5,
-   "outlineKm2": 374.0,
+   "poolArea": {
+    "km2": 374.0,
+    "from": "outline"
+   },
    "calibrateFt": [
     1.5,
     6.0
@@ -831,7 +1161,10 @@
   "Lake Travis|TX": {
    "path": "datasets/binding/history/cwms_SWF_MSDT2.Elev.Inst.1Hour.0.LCRA-Web-Rev.csv.gz",
    "poolFt": 681,
-   "outlineKm2": 73.2,
+   "poolArea": {
+    "km2": 73.2,
+    "from": "outline"
+   },
    "calibrateFt": [
     1.5,
     6.0,
@@ -865,7 +1198,10 @@
   "Ouachita (L. Ouachita)|AR": {
    "path": "datasets/binding/history/cwms_MVK_Blakely.Elev.Inst.1Day.0.Manual.csv.gz",
    "poolFt": 578,
-   "outlineKm2": 156.0,
+   "poolArea": {
+    "km2": 156.0,
+    "from": "outline"
+   },
    "calibrateFt": [
     1.5,
     6.0
@@ -896,7 +1232,10 @@
   "Raystown Lake|PA": {
    "path": "datasets/binding/history/cwms_NAB_Raystown.Elev.Inst.15Minutes.0.Best-NAB.csv.gz",
    "poolFt": 786,
-   "outlineKm2": 33.1,
+   "poolArea": {
+    "km2": 32.9,
+    "from": "table"
+   },
    "calibrateFt": [
     1.5,
     6.0
@@ -925,10 +1264,47 @@
    "marginM": 3000,
    "sha256": "ac76da0700eba1dce4f6ae9fe2848f90828845d9778b11e0cd757397d1bbf24a"
   },
+  "Salamonie Lake|IN": {
+   "path": "datasets/binding/history/cwms_LRL_Salamonie-Lake.Elev.Inst.15Minutes.0.USGS-raw.csv.gz",
+   "poolFt": 755,
+   "poolArea": {
+    "km2": 10.8,
+    "from": "table"
+   },
+   "calibrateFt": [
+    1.5,
+    6.0
+   ],
+   "testFt": [
+    3.0,
+    4.5
+   ],
+   "steadyDays": {
+    "0": 766,
+    "1.5": 74,
+    "6": 21,
+    "12": 9,
+    "3": 26,
+    "4.5": 32,
+    "8": 8,
+    "10": 1
+   },
+   "zone": 16,
+   "tiles": [
+    [
+     "16TFL"
+    ]
+   ],
+   "marginM": 3000,
+   "sha256": "2579659e93317cdcce5049317ceead9dc80acb5e4da0450d239fd3f5096f0b04"
+  },
   "Stockton Lake|MO": {
    "path": "datasets/binding/history/cwms_NWDM_STON.Elev.Inst.1Hour.0.Best-NWK.csv.gz",
    "poolFt": 867,
-   "outlineKm2": 101.6,
+   "poolArea": {
+    "km2": 102.5,
+    "from": "table"
+   },
    "calibrateFt": [
     1.5,
     6.0
@@ -959,7 +1335,10 @@
   "Tiber Reservoir (Lake Elwell)|MT": {
    "path": "datasets/binding/history/cwms_NWDM_TIBR.Elev.Inst.1Day.0.Raw-USBR.csv.gz",
    "poolFt": 2993,
-   "outlineKm2": 52.9,
+   "poolArea": {
+    "km2": 72.7,
+    "from": "table"
+   },
    "calibrateFt": [
     1.5,
     6.0,
@@ -994,7 +1373,10 @@
   "Wanaque Reservoir|NJ": {
    "path": "datasets/binding/history/usgs_01386990_62614.csv.gz",
    "poolFt": 302.4,
-   "outlineKm2": 8.0,
+   "poolArea": {
+    "km2": 8.0,
+    "from": "outline"
+   },
    "calibrateFt": [
     1.5,
     6.0,
@@ -1027,8 +1409,10 @@
   }
  },
  "code": {
-  "own_curve.py": "83a08c1e4e92896bb7785af3b5b5a782830d7fe6e7d32efdb35789b448031eb5",
+  "own_curve.py": "7498ab69bd8d73518aa15a760756d72a56ddf3f52424fe696ca4b25018a9f718",
   "dated_image.py": "e697b6f0a89acfe021e215778b0d9032e0c5697a79f2eafee2153e1a29f42dec",
-  "satellite_share.py": "0395ecb0e2e3981c888fd52d2c482397b3796d3caaa4cc411175da95792f3301"
+  "satellite_share.py": "0395ecb0e2e3981c888fd52d2c482397b3796d3caaa4cc411175da95792f3301",
+  "rating.py": "ced1e3be1c6f821a1129cd4526206bb10fbb414cc57ca4924cba20bb6cd6b83d",
+  "protocol_run_ledger.py": "e39720870f35f4aa51e6c17e42b172d9c55868a8f40d85f2d99357c9afe04179"
  }
 }

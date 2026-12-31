@@ -19,18 +19,22 @@ from depth_research.satellite_share import load_curves, median, share_bounds
 def one_run(p: dict, kind: dict, err: dict, rng, curves: dict) -> dict:
     deep = max(p["calibrateFt"]) + 0.5
     names = [k for k in curves if len(set(share_bounds(curves[k], curves[k]["poolFt"], deep))) == 1]
-    measures, levels, pools = {w: {} for w in (*O.WAYS, "pad")}, {}, {}
+    measures, levels, pools, flagged = {w: {} for w in (*O.WAYS, "pad")}, {}, {}, set()
     for lake, v in p["lakes"].items():
         pools[lake], levels[lake] = 100.0, {}
-        if rng.random() < err["lost"]:                                          # ice, cloud or a poor pool surface: the whole lake drops out
+        table = v["poolArea"]["from"] == "table"
+        doubtful = rng.random() < err["flagTable" if table else "flagOutline"]  # satellite pool area too far from its reference
+        flagged |= {lake} if doubtful and table else set()
+        if rng.random() < err["lost"] or (doubtful and not table):              # ice, cloud, a poor or doubtful pool surface: the whole lake drops out
             for w in measures:
                 measures[w][lake] = {"measured": False}
             continue
+        odd = {t: rng.choice((-1, 1)) * rng.uniform(0.5, p["measure"]["maxRampGapFt"]) for t in v["testFt"] if rng.random() < err["wideOdd"]}  # haze moves the wide ramp, up to the limit where no claim is made
         gone = {t for t in v["testFt"] if rng.random() < err["lostStep"]}
-        table = lambda k, x: share_bounds(curves[k], curves[k]["poolFt"], x)[0]  # noqa: E731
-        mine, other = ((k, rng.choice(p["simulation"]["risePerFt"]) * 12 / table(k, 12.0)) for k in (rng.choice(names), rng.choice(names)))
-        share = lambda x, k=mine: k[1] * (table(k[0], x) if x >= 0 else -table(k[0], -x))  # noqa: E731
-        wrong = lambda x, k=other: k[1] * table(k[0], max(0.0, x))  # noqa: E731
+        area = lambda k, x: share_bounds(curves[k], curves[k]["poolFt"], x)[0]  # noqa: E731
+        mine, other = ((k, rng.choice(p["simulation"]["risePerFt"]) * 12 / area(k, 12.0)) for k in (rng.choice(names), rng.choice(names)))
+        share = lambda x, k=mine: k[1] * (area(k[0], x) if x >= 0 else -area(k[0], -x))  # noqa: E731
+        wrong = lambda x, k=other: k[1] * area(k[0], max(0.0, x))  # noqa: E731
         year = {y: rng.gauss(0, err["year"]) for y in range(6)}                 # the shore itself changes from year to year
         off = lambda x, y, e: share(x) * (1 + year[y]) + e  # noqa: E731
         shots = {}
@@ -63,12 +67,14 @@ def one_run(p: dict, kind: dict, err: dict, rng, curves: dict) -> dict:
                     j = O.bracket(near)
                     up, low = max(near[j], 0.0), max(-near[j + 1], 0.0)
                     read = O.along(fine[j][0], fine[j + 1][0], up / (up + low) if up + low else 0.5, *O.bend([q[0] for q in fine], [q[1] for q in fine]))
+                    if w == "wideRamp":
+                        read = min(steps[-1], max(0.0, read + odd.get(t, 0.0)))
                     got.append({"date": date, "step": t, "steps": steps, "curve": curve, "rel": rel, "dry": rel[0], "readFt": read})
             measures[w][lake] = {"measured": bool(got), "images": {k: got for k in O.WAYS}}
     if O.enough(measures["primary"], p["marks"]):
         return {"verdict": "INCONCLUSIVE"}
     rows = {w: O.join(m, levels, pools, "primary") for w, m in measures.items()}
-    return O.decide(rows.pop("primary"), rows, set(), p["marks"])
+    return O.decide(rows.pop("primary"), rows, flagged, p["marks"])
 
 
 def table(p: dict, runs: int, seed: int = 20261231) -> dict:
