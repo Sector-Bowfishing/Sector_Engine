@@ -325,3 +325,54 @@ Ann, Chisago and Birch fail in most versions. On Birch the missed beds show no p
 With Q2 = yes ("water plants") no version is above 4 %. **So no protocol is anchored and the fresh lakes stay fresh.** The lake-relative detector is not put in the repository: it is not good enough to test.
 
 **What would make a real test possible.** The USGS/UMRS 2020 land-cover map (doi 10.5066/P9U46VQP; photographs of 11–26 August 2020) covers the whole Upper Mississippi system with trees, floating, standing and open-water classes mapped together, in a year with Sentinel-2 images. Several pools could be used for development and others kept unseen. Its host refuses automated reads, so a person would have to download it. **No figure from that map has been read; only its metadata.** Pool 5 is excluded from any test on it. A plan would be a new amendment, with the existing marks.
+
+## A13 — 2026-12-30 — why Ann, Chisago and Birch fail, and the river-pool split (DEVELOPMENT ONLY)
+
+**Status: DEVELOPMENT on the 68 already-used Minnesota lakes. No gate, threshold in §5–§7, validation state, score, runtime default or protocol changes. No fresh lake was opened. The 70 % found mark stays on each judged lake (Michael, 2026-12-30: no to pooling "for now: fix those lakes first").**
+
+Detector in this section: near-infrared above the lake's own open water ≥ 0.05, NDVI ≥ 0.35, with the water-first rule of A12.
+
+**Causes**
+
+| Lake | What fails | Cause | How sure |
+|---|---|---|---|
+| Birch (11041200) | All 43 misses (48 % found) | Every one lies in beds of one floating pondweed (code PN) that the survey labels "Sparse". The images show open water there | Clear |
+| Ann (33004000) | 20 of 45 false marks | In ponds joined to the lake only by a channel of at most 40 m. The USGS outline includes them; no surveyed stand lies there | Likely: without them the outline is closer to the state's lake area (653 acres) |
+| Chisago | 8 of 19 false marks | The same, in one side pond | Likely, same reason |
+| Ann, Chisago | The other false marks | Mostly beside mapped beds. The detector marks faint cells | Partly fixed by asking for a stronger signal (0.05 or 0.06 instead of 0.04) |
+
+The false-mark counts are for the 0.04 setting. The density label explains misses on every used lake that has it, not only Birch:
+
+| Survey label of the floating bed | Cells | Found |
+|---|---|---|
+| Dense | 123 | 98 % |
+| Moderate | 26 | 85 % |
+| Sparse | 89 (Birch 43, Middle Crooked 25, Green 21) | **11 %** |
+| No label | 1,369 | 89 % |
+
+**Two possible repairs, both to what is scored, not to the detector**
+
+1. *Side ponds.* Leave out water joined to the main lake only by a channel of at most 40 m, and only if that brings the outline closer to the state's recorded lake area. No plant data is used. It changes 3 of 68 lakes: Ann (21 cells), Chisago (8) and Long (8, all true plant cells).
+2. *Sparse beds.* Set aside cells at least half covered by floating beds that the survey labels "Sparse": neither right nor missed. The plan calls a cell a plant cell when a *mapped bed* covers half of it, which is not the same as plants covering half of it.
+
+| Existing marks, every judged lake, 0.05 setting | Judged lakes meeting both marks | Chance of passing on 35 + 4 lakes |
+|---|---|---|
+| Neither repair | 11 of 15 | 5 % |
+| Side ponds only | 13 of 15 | 17 % |
+| Sparse beds only | 13 of 15 | 19 % |
+| Both | **15 of 15** | 80 % (20 % inconclusive) |
+
+**The 80 % is too optimistic.** Both repairs and the setting were found by studying these same lakes, and a draw from 15 lakes that all pass cannot fail. If 15 passes in 15 is read as a per-lake chance with a flat prior, 9 judged lakes all pass about 64 % of the time, still before allowing for the choice made here. The thinnest lakes at 0.05 are Ann (precision 0.83), Spider (recall 0.77), Pickerel (0.77) and Hinds (0.78). Side ponds joined by up to 100 m instead of 40 m would not repair Ann. Only 677 of 3,952 stands on the used lakes carry a density label, so unlabelled sparse beds can still fail a lake.
+
+**Repair 2 narrows the claim** to floating plants other than beds surveyed as sparse, and it was proposed after seeing the failures. **It is therefore Michael's decision, and no test is anchored on it.** What the state means by "Sparse" could not be read: its metadata page needs a browser, and its download host bars automated reads. If he agrees, the plan would show the result with sparse beds counted as well.
+
+**River pools: split fixed before any contents exist here.** Order within each group by SHA-256 of `umrs-2020 pool <name>`; Pool 5 is already used.
+
+| | Development | Unseen until a locked test |
+|---|---|---|
+| Upper pools | 11, 12 | 13, 7, 5A, 6, 4, 10, 8, 9 |
+| Lower pools | 22, 18, 16, 21, 20 | 1, 19, 17, 3, 26, 15, 14, 24, 2, 25 |
+
+The Illinois River and the open river below Pool 26 are unseen reserves. A script must cut out the development pools without reading, printing or summarising the others. If the file cannot be split by pool that way, stop and record it.
+
+**Correction to A12:** the 2020 map's own key says `Sv` is "Submersed aquatic vegetation", which confirms the reading used there. The 2015 and 2020 maps share one classification.
