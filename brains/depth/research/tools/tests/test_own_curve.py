@@ -112,9 +112,40 @@ def test_shrink_takes_one_pixel_off_every_side():
     assert O.shrink(a).sum() == 9 and O.shrink(np.ones((4, 4), bool)).sum() == 4
 
 
-@pytest.mark.parametrize("rel,want", [([0.05, 0.03, -0.03], 3.75), ([-0.01, -0.03, -0.1], 0.0), ([0.2, 0.15, 0.02], 6.0), ([0.02, 0.0, -0.08], 1.5)])
-def test_reading_between_steps(rel, want):
-    assert O.read_ft([[0, 0], [1.5, 0.02], [6, 0.1]], rel) == pytest.approx(want)
+def test_the_bracket_starts_at_the_last_step_the_image_is_drier_than():
+    assert [O.bracket(r) for r in ([0.05, 0.03, -0.03], [-0.01, -0.03, -0.1], [0.2, 0.15, 0.02], [0.02, 0.0, -0.08])] == [1, 0, 1, 0]
+
+
+def test_the_bend_never_turns_down_and_depth_follows_it():
+    pytest.importorskip("numpy")
+    xs = [0, 1.5, 6, 12]
+    assert O.bend(xs, [0.1 + 0.01 * x + 0.002 * x * x for x in xs]) == pytest.approx((0.01, 0.002))
+    assert O.bend(xs, [0, 0.05, 0.1, 0.12])[1] == 0 and O.bend(xs, [0, 0.0, 0.1, 0.5])[0] == 0
+    f = lambda x: 0.01 * x + 0.002 * x * x  # noqa: E731
+    assert O.along(1.5, 6, (f(3) - f(1.5)) / (f(6) - f(1.5)), 0.01, 0.002) == pytest.approx(3)
+    assert O.along(1.5, 6, 0.5, 0.01, 0) == 3.75 and O.along(1.5, 6, 0, 0.0, 0.0) == 1.5 and O.along(1.5, 6, 1, 0.01, 0.002) == pytest.approx(6)
+
+
+def test_noise_outside_the_strip_does_not_move_the_depth():
+    """Dry-looking specks on open water that no calibrated step ever dried (weed, boats) change the share but not the depth."""
+    np = pytest.importorskip("numpy")
+    s = shots(np)
+    clean = O.measure_lake(disc(np), s, M, 20)["images"]["primary"][0]
+    s[-1]["swir"][74:86, 74:86] = 2500
+    dirty = O.measure_lake(disc(np), s, M, 20)["images"]["primary"][0]
+    assert dirty["dry"] > clean["dry"] + 0.01 and dirty["readFt"] == pytest.approx(clean["readFt"], abs=0.05)
+
+
+def test_partly_dry_shore_pixels_count_in_part():
+    """A steep lake: a foot moves the shore by about a third of a pixel. Whole pixels can't follow that, part-dry pixels can."""
+    np = pytest.importorskip("numpy")
+
+    def steep(img, down):
+        yy, xx = np.mgrid[:161, :161] - 80
+        dry = np.clip(np.sqrt(yy ** 2 + xx ** 2) - (60.37 - 0.3 * down) + 0.5, 0, 1)
+        return dict(img, swir=(60 + 1000 * dry).astype("uint16"), green=np.where(dry < 0.5, 1200, 500).astype("uint16"), scl=np.where(dry < 0.5, 6, 5).astype("uint16"))
+    s = [steep(i, i.get("down", 3.2)) for i in shots(np)]
+    assert O.measure_lake(disc(np), s, M, 20)["images"]["primary"][0]["readFt"] == pytest.approx(3.2, abs=0.3)
 
 
 # ---- scoring
@@ -141,7 +172,7 @@ def judge(monkeypatch):
     def go(checks=None, flagged=(), **k):
         m, lv, pools = world(**k)
         rows = O.join(m, lv, pools, "primary")
-        return O.decide(rows, {"greenSwir": rows, "producerMap": rows, "pad1500m": rows, **(checks(rows) if checks else {})}, set(flagged), P["marks"])
+        return O.decide(rows, {"wideRamp": rows, "greenSwir": rows, "producerMap": rows, "pad1500m": rows, **(checks(rows) if checks else {})}, set(flagged), P["marks"])
     return go
 
 
@@ -166,9 +197,10 @@ def test_the_share_marks_still_count(judge):
 
 def test_check_runs_can_only_take_a_pass_away(judge):
     off = lambda rows, by: [dict(r, equivalentFt=r["x"] + by) for r in rows]  # noqa: E731
-    assert judge(checks=lambda r: {"producerMap": off(r, 2)})["verdict"] == "PASS"              # judged on shares only, as registered
-    assert judge(checks=lambda r: {"producerMap": [dict(q, observed=q["observed"] + 0.2) for q in r]})["verdict"] == "INCONCLUSIVE"
-    for k in ("greenSwir", "pad1500m"):
+    for k in O.SHARES_ONLY:                                                                     # judged on shares only, as registered
+        assert judge(checks=lambda r: {k: off(r, 2)})["verdict"] == "PASS"
+        assert judge(checks=lambda r: {k: [dict(q, observed=q["observed"] + 0.2) for q in r]})["verdict"] == "INCONCLUSIVE"
+    for k in ("wideRamp", "pad1500m"):
         assert judge(checks=lambda r: {k: off(r, 2)})["verdict"] == "INCONCLUSIVE"
     assert judge(checks=lambda r: {"greenSwir": off(r, 0)}, read=lambda x, i: x + 2)["verdict"] == "FAIL"
     assert judge(flagged=[f"L{i}" for i in range(3)])["verdict"] == "INCONCLUSIVE"

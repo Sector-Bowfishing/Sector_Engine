@@ -24,7 +24,8 @@ from depth_research import satellite_share as SS
 from depth_research.satellite_share import lake_mean, load_curves, median, polygons, read_levels
 
 PROTOCOL_PATH = os.path.join(D.HERE, "records", "DEPTH-OWN-CURVE-1.protocol.json")
-WAYS = ("primary", "greenSwir", "producerMap")
+WAYS = ("primary", "wideRamp", "greenSwir", "producerMap")
+SHARES_ONLY = ("greenSwir", "producerMap")                                     # checks judged on the share marks, as every check was in DEPTH-DATED-IMAGE-2
 KEY = "primary"
 
 
@@ -111,8 +112,8 @@ def shrink(a):
 
 
 def measure_lake(outline, images: list, m: dict, pad: int) -> dict:
-    """images: [{id, date, step, green, swir, scl, level only if it calibrates}]. For every counted image and water rule: its dry share, the depth read on
-    the lake's own curve, and that curve. The curve uses only images of other calendar years."""
+    """images: [{id, date, step, green, swir, scl, level only if it calibrates}]. For every counted image and water rule: its dry share, the depth read from
+    the lake's own images, and its curve. The curve uses only images of other calendar years."""
     import numpy as np
     cal, test = [i for i in images if "level" in i], [i for i in images if "level" not in i]
     refs, drop = [i for i in cal if i["step"] == 0], []
@@ -143,8 +144,10 @@ def measure_lake(outline, images: list, m: dict, pad: int) -> dict:
         elif hi - lo > m["maxWaterSpread"]:
             drop.append([i["id"], "open water uneven (haze, glint or thin cloud)"])
         else:
-            good[i["id"]] = {"i": i, "ok": v[pool], "primary": (i["swir"][pool] > mid + m["dryAbove"]), "greenSwir": ~wet[i["id"]][pool],
-                             "producerMap": (i["scl"][pool] != D.WATER_CLASS)}
+            over = i["swir"][pool].astype("float32") - mid
+            ramp = lambda lo, hi: np.clip((over - lo) / (hi - lo), 0, 1)        # noqa: E731, B023  how dry a pixel is, 0 to 1
+            good[i["id"]] = {"i": i, "ok": v[pool], "primary": over > m["dryAbove"], "wideRamp": over > sum(m["wideRamp"]) / 2, "greenSwir": ~wet[i["id"]][pool],
+                             "producerMap": (i["scl"][pool] != D.WATER_CLASS), "part": {"primary": ramp(*m["partDry"]), "wideRamp": ramp(*m["wideRamp"])}}
 
     def gap(way, a, b):
         both = a["ok"] & b["ok"]
@@ -164,18 +167,58 @@ def measure_lake(outline, images: list, m: dict, pad: int) -> dict:
             steps = sorted(by)
             curve = [[median([g["i"]["down"] for g in by[s]]), median([between[g["i"]["id"], r["i"]["id"]] for g in by[s] for r in by[0]])] for s in steps]
             rel = [median([gap(way, t, g) for g in by[s]]) for s in steps]
-            out["images"][way].append({"id": t["i"]["id"], "date": t["i"]["date"], "step": t["i"]["step"], "steps": steps, "curve": curve, "rel": rel, "dry": rel[0], "readFt": read_ft(curve, rel)})
+            depth = strip_ft(t, [by[s] for s in steps], [c[0] for c in curve], way, m["minStripPixels"])
+            out["images"][way].append({"id": t["i"]["id"], "date": t["i"]["date"], "step": t["i"]["step"], "steps": steps, "curve": curve, "rel": rel, "dry": rel[0], "readFt": depth})
     out["measured"] = bool(out["images"]["primary"])
     return out if out["measured"] else dict(out, why="no counted image with a curve from other years")
 
 
+def bend(xs: list, ys: list) -> tuple[float, float]:
+    """(a, b), neither below 0, of the least-squares curve share = c + a*x + b*x*x: how much faster the lake dries as it falls."""
+    import numpy as np
+    x, y = np.asarray(xs, float), np.asarray(ys, float)
+    fit = lambda *cols: np.linalg.lstsq(np.column_stack([np.ones_like(x), *cols]), y, rcond=None)[0][1:]
+    a, b = map(float, fit(x, x * x))
+    if b < 0:
+        a, b = float(fit(x)[0]), 0.0
+    elif a < 0:
+        a, b = 0.0, float(fit(x * x)[0])
+    return max(a, 0.0), max(b, 0.0)
 
 
-def read_ft(curve: list, rel: list) -> float:
-    """Depth below pool from `rel`, the image's dry share minus each calibrated step's: between the last step it is drier than and the next one, in proportion."""
-    j = max(0, min(sum(r > 0 for r in rel) - 1, len(rel) - 2))
-    a, b = max(rel[j], 0.0), max(-rel[j + 1], 0.0)
-    return curve[j][0] + (curve[j + 1][0] - curve[j][0]) * (a / (a + b) if a + b else 0.5)
+def along(x0: float, x1: float, gone: float, a: float, b: float) -> float:
+    """The depth between x0 and x1 at which the share `gone` of what dries between them has dried, on the curve a*x + b*x*x."""
+    f = lambda x: a * x + b * x * x  # noqa: E731
+    if b <= 1e-9:                                                               # a straight curve
+        return x0 + gone * (x1 - x0)
+    want = f(x0) + gone * (f(x1) - f(x0))
+    return min(x1, max(x0, (-a + max(a * a + 4 * b * want, 0.0) ** 0.5) / (2 * b)))
+
+
+def bracket(rel: list) -> int:
+    """The last calibrated step the image is drier than; the next one closes the bracket."""
+    return max(0, min(sum(r > 0 for r in rel) - 1, len(rel) - 2))
+
+
+def strip_ft(t: dict, groups: list, xs: list, way: str, few: int) -> float:
+    """Depth below pool of image `t`. Inside its bracket only the strip that dries between those two steps is read: how far that strip has gone from its
+    look at the upper step to its look at the lower one, turned into feet along the lake's bend."""
+    import warnings
+
+    import numpy as np
+    val = lambda g: np.where(g["ok"], g["part"].get(way, g[way]).astype("float32"), np.nan)  # noqa: E731
+    now, seen = val(t), [[val(g) for g in v] for v in groups]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")                                         # pixels that no image of a step saw
+        look = [np.nanmedian(np.stack(v), axis=0) for v in seen]
+    drier = [[float(np.nanmean(now - g)) for g in v] for v in seen]
+    j = bracket([median(v) for v in drier])
+    lo, hi = look[j], look[j + 1]
+    strip = (hi - lo > 0.5) & ~np.isnan(now)
+    if strip.sum() < few:
+        return (xs[j] + xs[j + 1]) / 2                                          # nothing to read: no better than the middle guess
+    gone = min(1.0, max(0.0, float((now - lo)[strip].sum() / (hi - lo)[strip].sum())))
+    return along(xs[j], xs[j + 1], gone, *bend([g["i"]["down"] for v in groups for g in v], [-d for v in drier for d in v]))
 
 
 # ---- scoring --------------------------------------------------------------------------------------------------------------------
@@ -224,8 +267,8 @@ def feet(rows: list, n: int, seed: int = 1) -> dict:
 
 
 def decide(rows: list, checks: dict, flagged, crit: dict) -> dict:
-    """D.decide with its marks unchanged, plus C4 (beats the nearest-step and middle guesses). `producerMap` is judged on the share marks only; every other
-    check run must reach the same verdict in full. FAIL is final; checks can only take a PASS away."""
+    """D.decide with its marks unchanged, plus C4 (beats the nearest-step and middle guesses). The SHARES_ONLY checks are judged on the share marks;
+    every other check run must reach the same verdict in full. FAIL is final; checks can only take a PASS away."""
     out = D.assess(rows, crit)
     if out["verdict"] == "INCONCLUSIVE":
         return out
@@ -235,7 +278,7 @@ def decide(rows: list, checks: dict, flagged, crit: dict) -> dict:
     if out["verdict"] == "FAIL" or not (out["criteria"]["C3"] and out["criteria"]["C4"]):
         return dict(out, verdict="FAIL")                                        # this attempt is about feet: right shares alone are not a pass
     got = {k: D.assess(v, crit) for k, v in {**checks, "withoutFlaggedLakes": [r for r in rows if r["lake"] not in flagged]}.items()}
-    why = [f"{k}: {v['verdict']}" for k, v in got.items() if v["verdict"] not in (D.PASSES if k == "producerMap" else ("PASS_ALL",))]
+    why = [f"{k}: {v['verdict']}" for k, v in got.items() if v["verdict"] not in (D.PASSES if k in SHARES_ONLY else ("PASS_ALL",))]
     if out["criteria"]["C1b"] is None:
         why.append("too few pairs where a miss is possible")
     lakes = {r["lake"] for r in rows}

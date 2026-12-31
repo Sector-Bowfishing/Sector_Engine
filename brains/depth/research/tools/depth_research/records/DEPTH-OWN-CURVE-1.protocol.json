@@ -139,8 +139,17 @@
   "minCoreWet": 0.95,
   "maxWaterSpread": 300,
   "dryAbove": 500,
-  "rule": "Pool surface: water in more than half of the clear at-pool images, grown from the outline, as before. Open water: surface that is wet in every clear calibration image, less one pixel at its edge. A pixel is dry if its short-wave infrared is more than dryAbove above the image's own open-water median. An image is dropped if under 90% of the surface is clear, under 95% of open water looks like water, or open water's 10th to 90th percentile spread is above maxWaterSpread (haze, glint). Two images are compared only on pixels clear in both. The curve is straight lines between the pool, 1.5, 6 and 12 ft step medians. For each counted image the curve uses only images of other calendar years, at least 3 at pool and 2 at a step. The depth is read between the last step the image is drier than and the next one, in proportion. Counted images reach the measurement without their level.",
-  "checks": "greenSwir: dry means green is not brighter than short-wave infrared (the last test's main rule). producerMap: dry means not the producer's scene class 6. pad1500m: 1,500 m growth."
+  "rule": "Pool surface: water in more than half of the clear at-pool images, grown from the outline, as before. Open water: surface that is wet in every clear calibration image, less one pixel at its edge. A pixel is dry if its short-wave infrared is more than dryAbove above the image's own open-water median. An image is dropped if under 90% of the surface is clear, under 95% of open water looks like water, or open water's 10th to 90th percentile spread is above maxWaterSpread (haze, glint). Two images are compared only on pixels clear in both. The curve is straight lines between the pool, 1.5, 6 and 12 ft step medians. For each counted image the curve uses only images of other calendar years, at least 3 at pool and 2 at a step. The depth is read between the last step the image is drier than and the next one, from the strip only: pixels whose dryness rises by more than half between those two steps (step medians, pixel by pixel). For this each pixel has a dryness from 0 (partDry[0] above open water) to 1 (partDry[1] above it), so shore pixels that are partly dry count in part. How far the strip has gone from its look at the upper step to its look at the lower one is turned into feet along the lake's bend, a least-squares curve share = c + a*x + b*x*x with a and b not below 0, fitted to that image's calibration images. With under minStripPixels pixels in the strip the middle of the bracket is taken. Counted images reach the measurement without their level.",
+  "checks": "wideRamp: the same reading with the dryness ramp wideRamp and a pixel dry above its middle. greenSwir: dry means green is not brighter than short-wave infrared (the last test's main rule). producerMap: dry means not the producer's scene class 6. pad1500m: 1,500 m growth.",
+  "partDry": [
+   150,
+   1000
+  ],
+  "wideRamp": [
+   0,
+   1300
+  ],
+  "minStripPixels": 20
  },
  "marks": {
   "toleranceAbs": 0.13,
@@ -159,9 +168,9 @@
   "C2": "lake-balanced mean share error below 'nothing dry' and 'the typical other rated lake' (unchanged)",
   "C3": "lake-balanced mean depth error at most 0.5 ft (unchanged)",
   "C4": "lake-balanced mean depth error below two guesses that need no skill: the nearest calibrated step, and the middle between the two steps around the true level (new, stricter)",
-  "verdicts": "PASS needs C1, C1b, C2, C3 and C4, and every check. FAIL if any mark misses, and FAIL is final. INCONCLUSIVE if too few pairs or lakes (decided from image counts before any level is used), or if a would-be PASS loses a check: greenSwir, pad1500m or without flagged lakes does not meet C1-C3; producerMap does not meet C1, C1b and C2; under 5 pairs from 4 lakes could miss; over 20% of lakes are flagged; or under 95% of lake resamples beat the share guesses or the depth guesses.",
+  "verdicts": "PASS needs C1, C1b, C2, C3 and C4, and every check. FAIL if any mark misses, and FAIL is final. INCONCLUSIVE if too few pairs or lakes (decided from image counts before any level is used), or if a would-be PASS loses a check: wideRamp, pad1500m or without flagged lakes does not meet C1-C3; greenSwir or producerMap does not meet C1, C1b and C2; under 5 pairs from 4 lakes could miss; over 20% of lakes are flagged; or under 95% of lake resamples beat the share guesses or the depth guesses.",
   "flagged": "a lake whose satellite pool area is more than 25% off its mapped outline's area (the last test used the operator's table; most of these lakes have none)",
-  "producerMapNote": "The producer's own map is judged on shares, the mark it failed last time. It is not expected to reach 0.5 ft: on used lakes it reads about 1 ft off, because it often calls muddy or dark water something else. Its depth error is reported beside the verdict."
+  "producerMapNote": "greenSwir and producerMap are judged on shares, as every check was in DEPTH-DATED-IMAGE-2. They call each pixel wholly wet or dry, which is too coarse for feet at steep shores: on used lakes they read 0.6 and 0.8 ft off. Their depth errors are reported beside the verdict."
  },
  "source": {
   "hosts": [
@@ -210,6 +219,9 @@
     "by": 1.4
    }
   }
+ },
+ "development": {
+  "note": "All on already-used lakes, before this lock. A first version (straight lines between steps, whole pixels) scored 0.33 ft on the lakes it was tuned on and 0.82 ft on lakes held out from tuning, no better than the middle guess, and was dropped. Causes: dry area grows faster the lower a lake falls, and at steep shores a foot moves the shoreline by less than a pixel. The present reading was then chosen among 24 signal and read-out pairs on those same 20 lakes, frozen, and checked on 7 further used lakes."
  },
  "shared": {
   "polygons": {
@@ -695,7 +707,7 @@
   }
  },
  "code": {
-  "own_curve.py": "d3600d0e01d3a0f258b52fb524a8e8fae481b3038dabd7a5dd53926a597960ed",
+  "own_curve.py": "f3eb94ee9bf1cc4ddc9eae4715a0eb58bc4ada8fc409fb58ee71680cacf73f51",
   "dated_image.py": "e697b6f0a89acfe021e215778b0d9032e0c5697a79f2eafee2153e1a29f42dec",
   "satellite_share.py": "0395ecb0e2e3981c888fd52d2c482397b3796d3caaa4cc411175da95792f3301"
  }

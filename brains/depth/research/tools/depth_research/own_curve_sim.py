@@ -35,7 +35,7 @@ def one_run(p: dict, kind: dict, err: dict, rng, curves: dict) -> dict:
             n = min(p["images"]["quota"]["pool" if x == 0 else "step"], max(2, round(rng.gauss(3.2, 1))))
             shots[x] = [(x + rng.uniform(-0.5, 0.5), rng.randrange(6)) for _ in range(n)]
         for w in measures:
-            e = err["image"] * (1 if w == "primary" else 2 if w == "producerMap" else 1.25)
+            e = err["image"] * (1 if w in ("primary", "wideRamp") else 2 if w == "producerMap" else 1.25)
             seen = {x: [off(d + rng.gauss(0, err["levelFt"]), y, rng.gauss(0, e)) for d, y in s] for x, s in shots.items()}
             steps, got = [0.0, *v["calibrateFt"]], []
             zero = median(seen[0.0])
@@ -51,7 +51,10 @@ def one_run(p: dict, kind: dict, err: dict, rng, curves: dict) -> dict:
                     date = f"{t}-{n}"
                     levels[lake][date] = 100.0 - d
                     rel = [a - zero - q[1] for q in curve]
-                    got.append({"date": date, "step": t, "steps": steps, "curve": curve, "rel": rel, "dry": rel[0], "readFt": O.read_ft(curve, rel)})
+                    j = O.bracket(rel)
+                    up, low = max(rel[j], 0.0), max(-rel[j + 1], 0.0)
+                    read = O.along(curve[j][0], curve[j + 1][0], up / (up + low) if up + low else 0.5, *O.bend([q[0] for q in curve], [q[1] for q in curve]))
+                    got.append({"date": date, "step": t, "steps": steps, "curve": curve, "rel": rel, "dry": rel[0], "readFt": read})
             measures[w][lake] = {"measured": True, "images": {k: got for k in O.WAYS}}
     if O.enough(measures["primary"], p["marks"]):
         return {"verdict": "INCONCLUSIVE"}
