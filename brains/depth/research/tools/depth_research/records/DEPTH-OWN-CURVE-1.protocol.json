@@ -107,24 +107,24 @@
   "minClearOutline": 0.95,
   "maxLandSwirZero": 0.01,
   "quota": {
-   "pool": 6,
-   "step": 5
+   "pool": 10,
+   "step": 8
   },
-  "triesPerImage": 3,
+  "triesPerImage": 10,
   "readFailuresBeforeSkip": 3,
   "monthsPerYear": 3,
   "yearsPerStep": 6,
-  "rule": "As in DEPTH-DATED-IMAGE-2, with two changes. Only the 3 months with the most steady days in each of up to 6 calendar years are listed per step. Within a step the least cloudy image of each year comes first, then each year's second, and so on."
+  "rule": "As in DEPTH-DATED-IMAGE-2, with three changes. More images are kept and more tries made per step, because hazy, icy or cloudy images emptied steps at practice lakes. Only the 3 months with the most steady days in each of up to 6 calendar years are listed per step. Within a step the least cloudy image of each year comes first, then each year's second, and so on."
  },
  "measure": {
   "minPoolImages": 3,
-  "minStepImages": 2,
+  "minStepImages": 1,
   "minClearShare": 0.9,
   "minCoreShare": 0.05,
   "minCoreWet": 0.95,
   "maxWaterSpread": 300,
   "dryAbove": 500,
-  "rule": "Pool surface: water in more than half of the clear at-pool images, grown from the outline, as before. An image in which under minWetSeen of the clear pool surface looks like water is dropped first (cloud or smoke marked clear). Open water: surface that is wet in every clear calibration image, less one pixel at its edge. A pixel is dry if its short-wave infrared is more than dryAbove above the image's own open-water median. An image is dropped if under 90% of the surface is clear, under 95% of open water looks like water, or open water's 10th to 90th percentile spread is above maxWaterSpread (haze, glint). Two images are compared only on pixels clear in both. The curve is straight lines between the pool, 1.5, 6 and 12 ft step medians. For each counted image the curve uses only images of other calendar years, at least 3 at pool and 2 at a step, and at least minSteps steps with the pool counted: a bend cannot be found from two. If that image's main-rule curve rises by less than minRisePerFt (share of the pool surface per foot, from the pool to its lowest step) the shore is too steep: no claim is made for the image under any water rule. This uses calibration images only. The depth is read between the last step the image is drier than and the next one, from the strip only: pixels whose dryness rises by more than half between those two steps (step medians, pixel by pixel). For this each pixel has a dryness from 0 (partDry[0] above open water) to 1 (partDry[1] above it), so shore pixels that are partly dry count in part. How far the strip has gone from its look at the upper step to its look at the lower one is turned into feet along the lake's bend, a least-squares curve share = c + a*x + b*x*x with a and b not below 0, fitted to that image's calibration images. With under minStripPixels pixels in the strip the middle of the bracket is taken. Counted images reach the measurement without their level.",
+  "rule": "Pool surface: water in more than half of the clear at-pool images, grown from the outline, as before. An image in which under minWetSeen of the clear pool surface looks like water is dropped first (cloud or smoke marked clear). Open water: surface that is wet in every clear calibration image, less one pixel at its edge. A pixel is dry if its short-wave infrared is more than dryAbove above the image's own open-water median. An image is dropped if under 90% of the surface is clear, under 95% of open water looks like water, or open water's 10th to 90th percentile spread is above maxWaterSpread (haze, glint). Two images are compared only on pixels clear in both. The curve is straight lines between the pool, 1.5, 6 and 12 ft step medians. For each counted image the curve uses only images of other calendar years, at least minPoolImages at pool and minStepImages at a step, and at least minSteps steps with the pool counted: a bend cannot be found from two. If that image's main-rule curve rises by less than minRisePerFt (share of the pool surface per foot, from the pool to its lowest step) the shore is too steep: no claim is made for the image under any water rule. This uses calibration images only. The depth is read between the last step the image is drier than and the next one, from the strip only: pixels whose dryness rises by more than half between those two steps (step medians, pixel by pixel). For this each pixel has a dryness from 0 (partDry[0] above open water) to 1 (partDry[1] above it), so shore pixels that are partly dry count in part. How far the strip has gone from its look at the upper step to its look at the lower one is turned into feet along the lake's bend, a least-squares curve share = c + a*x + b*x*x with a and b not below 0, fitted to that image's calibration images. With under minStripPixels pixels in the strip the middle of the bracket is taken. Counted images reach the measurement without their level.",
   "checks": "wideRamp: the same reading with the dryness ramp wideRamp and a pixel dry above its middle. greenSwir: dry means green is not brighter than short-wave infrared (the last test's main rule). producerMap: dry means not the producer's scene class 6. pad1500m: 1,500 m growth.",
   "partDry": [
    150,
@@ -183,15 +183,17 @@
     "image": 0.006,
     "levelFt": 0.1,
     "year": 0.05,
-    "lost": 0.25,
-    "strip": 0.003
+    "lost": 0.3,
+    "strip": 0.004,
+    "lostStep": 0.15
    },
    "large": {
     "image": 0.012,
     "levelFt": 0.2,
     "year": 0.1,
-    "lost": 0.4,
-    "strip": 0.006
+    "lost": 0.45,
+    "strip": 0.008,
+    "lostStep": 0.3
    }
   },
   "methods": {
@@ -212,29 +214,35 @@
   "risePerFt": [
    0.0011,
    0.0026,
-   0.0063,
+   0.0025,
+   0.0069,
    0.0071,
-   0.0076,
-   0.0089,
+   0.0075,
+   0.0088,
    0.009,
-   0.012,
+   0.0113,
+   0.0117,
    0.0126,
-   0.0159,
-   0.0175,
-   0.019,
-   0.0199,
-   0.0204,
-   0.0221,
-   0.0226,
+   0.0165,
+   0.017,
+   0.02,
+   0.0205,
+   0.0209,
+   0.022,
+   0.0225,
    0.0227,
-   0.0249,
-   0.0253,
-   0.0334,
-   0.0385
+   0.0228,
+   0.0243,
+   0.0254,
+   0.0263,
+   0.0267,
+   0.0338,
+   0.0359,
+   0.0391
   ]
  },
  "development": {
-  "note": "All on already-used lakes, before this lock. A first version (straight lines between steps, whole pixels) scored 0.33 ft on the lakes it was tuned on and 0.82 ft on lakes held out from tuning, no better than the middle guess, and was dropped. Causes: dry area grows faster the lower a lake falls, and at steep shores a foot moves the shoreline by less than a pixel. The present reading was then chosen among 24 signal and read-out pairs on those same 20 lakes, frozen, and checked on 7 further used lakes."
+  "note": "All on already-used or never-countable lakes, before this lock. Checks on lakes that had no part in shaping the version checked: (1) straight lines, whole pixels: 0.82 ft, 7 lakes, miss. (2) strip and bend, chosen among 24 signal and read-out pairs: 0.53 ft, 5 lakes, miss. (3) with three known levels required: 1.08 ft, 4 lakes, miss; two lakes were too steep. (4) with the steepness rule: undecided, only Spruce Run readable of 4 lakes (0.23 ft, 3 pairs; 3 lakes and 5 pairs needed). (4b) with more images per level: undecided, no further lake readable. (5) with one image enough at a level below pool, this plan: 0.23 ft, 3 lakes, 8 pairs, bar met (at most 0.40 ft). Spruce Run was in checks 4, 4b and 5; Milton was among the lakes of check 1. Bars for checks 4, 4b and 5 were written down before their scores. Over all 24 used lakes this plan can read, 51 pairs: 0.35 ft (95% range 0.28 to 0.43), middle guess 0.75 ft. That includes the lakes it was shaped on. Lakes and pairs read for the first time by change 5: 0.46 ft, 5 lakes, 8 pairs."
  },
  "shared": {
   "polygons": {

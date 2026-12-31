@@ -26,6 +26,7 @@ def one_run(p: dict, kind: dict, err: dict, rng, curves: dict) -> dict:
             for w in measures:
                 measures[w][lake] = {"measured": False}
             continue
+        gone = {t for t in v["testFt"] if rng.random() < err["lostStep"]}
         table = lambda k, x: share_bounds(curves[k], curves[k]["poolFt"], x)[0]  # noqa: E731
         mine, other = ((k, rng.choice(p["simulation"]["risePerFt"]) * 12 / table(k, 12.0)) for k in (rng.choice(names), rng.choice(names)))
         share = lambda x, k=mine: k[1] * (table(k[0], x) if x >= 0 else -table(k[0], -x))  # noqa: E731
@@ -34,7 +35,7 @@ def one_run(p: dict, kind: dict, err: dict, rng, curves: dict) -> dict:
         off = lambda x, y, e: share(x) * (1 + year[y]) + e  # noqa: E731
         shots = {}
         for x in [0.0, *v["calibrateFt"], *v["testFt"]]:
-            n = min(p["images"]["quota"]["pool" if x == 0 else "step"], max(2, round(rng.gauss(3.2, 1))))
+            n = min(p["images"]["quota"]["pool" if x == 0 else "step"], max(1, round(rng.gauss(3.2, 1.3))))
             shots[x] = [(x + rng.uniform(-0.5, 0.5), rng.randrange(6)) for _ in range(n)]
         base = {x: [(rng.gauss(0, err["levelFt"]), rng.gauss(0, err["image"]), rng.gauss(0, err["strip"])) for _ in s] for x, s in shots.items()}
         for w in measures:
@@ -47,6 +48,8 @@ def one_run(p: dict, kind: dict, err: dict, rng, curves: dict) -> dict:
             fine = [[c[0], median(strip[x]) - floor] for c, x in zip(curve, steps)]  # what the depth is read from: only the strip that dries, so less noise
             readable = curve[-1][1] - curve[0][1] >= p["measure"]["minRisePerFt"] * (curve[-1][0] - curve[0][0])
             for t in v["testFt"] if readable else []:
+                if t in gone:                                                   # no good image at this one level
+                    continue
                 for n, ((d, _), a, z) in enumerate(zip(shots[t], seen[t], strip[t])):
                     if kind["how"] == "blind":                                  # the image says nothing about its own level
                         a = z = share(rng.uniform(0.5, steps[-1] - 0.5))

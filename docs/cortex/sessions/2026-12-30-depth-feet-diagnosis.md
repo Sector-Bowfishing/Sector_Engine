@@ -29,10 +29,10 @@ DEPTH-DATED-IMAGE-2 took the dry share seen in the image, looked it up in the op
 
 Holding out images but keeping others at the same level gives 0.26 ft. That is not evidence: guessing the nearest calibrated level gives 0.23 ft, because the saved images sit within 0.5 ft of 0, 3, 6 and 10 ft. The next plan must score levels that were not used for calibration, and must beat that guess.
 
-## Next
+## Next (written 2026-12-30; what followed is in the [attempt 3 plan](../../brains/depth/DEPTH_OWN_CURVE_1_PLAN.md))
 
-1. Images of already-used lakes at about 1.5, 4.5 and 8 ft below pool, to develop on levels in between. **This download waits for Michael's yes.** The source registry requires one per download, and none on #51 covers it. Asked through the Sector Intelligence session.
-2. If the held-out error is then clearly under 0.5 ft: a power check, a locked plan on unseen lakes, one counted run. From stored levels, 13 unseen rated lakes (23 pairs) have enough dates when calibrating on 2017-2021 and scoring 2022-2026, before any cloud losses. That is thin against the minimum of 10 lakes and 20 pairs, so unrated gauged lakes may be needed.
+1. Images of already-used lakes at about 1.5, 4.5 and 8 ft below pool, to develop on levels in between. **Michael approved this download** (up to 45 GB, #51 comment 8244113862).
+2. If the held-out error is then clearly under 0.5 ft: a power check, a locked plan on unseen lakes, one counted run. From stored levels, 13 unseen rated lakes (23 pairs) have enough dates when calibrating on 2017-2021 and scoring 2022-2026, before any cloud losses. (Later: 23 lakes and 74 pairs once unrated lakes with a settled datum are counted.) That is thin against the minimum of 10 lakes and 20 pairs, so unrated gauged lakes may be needed.
 
 A curve built this way would be a new Depth knowledge release, which needs Michael's approval. A pass would not cover the current release.
 

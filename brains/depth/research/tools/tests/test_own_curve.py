@@ -70,12 +70,15 @@ def test_the_level_of_an_image_is_read_on_the_lakes_own_curve():
 def test_images_of_the_same_year_never_calibrate():
     np = pytest.importorskip("numpy")
     s = shots(np, ((3.2, "2018"),))
-    assert not O.measure_lake(disc(np), s, M, 20)["measured"]                                   # one image per step is left: too few
+    read = lambda s: [i["readFt"] for i in O.measure_lake(disc(np), s, M, 20)["images"]["primary"]]  # noqa: E731
+    before = read(s)
+    assert before == pytest.approx([3.2], abs=0.3)                                              # one image per step is left, from 2019
     for i in s:
         if i["date"].startswith("2018") and i["step"] == 1.5:
-            i.update(bowl(9.0, np))                                                             # a wrong same-year image changes nothing for 2023
-    a = O.measure_lake(disc(np), [dict(i, date="2023-07-01") if i["id"] == "t0" else i for i in s], M, 20)
-    assert a["images"]["primary"][0]["readFt"] < 3                                              # it does count when it is from another year
+            i.update(bowl(3.0, np))                                                             # a wrong image of the counted image's own year
+    assert read(s) == before                                                                    # changes nothing for 2018
+    assert read([dict(i, date="2023-07-01") if i["id"] == "t0" else i for i in s])[0] < 2.9     # it does count for an image of another year
+    assert not O.measure_lake(disc(np), s, dict(M, minStepImages=2), 20)["measured"]            # and the number needed per step is obeyed
 
 
 def test_counted_levels_never_reach_the_measurement():

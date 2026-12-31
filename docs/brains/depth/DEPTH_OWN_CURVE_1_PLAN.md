@@ -27,6 +27,8 @@ The new method does not use that table. It builds each lake's curve from the lak
 - under 0.5% of the lake's surface drying per foot (too steep: normal image noise is then worth a foot or more)
 - an image with almost no visible water, haze, or too much cloud
 
+One clear image is enough for a level below pool, because many levels only ever have one. The pool itself needs three.
+
 So the claim is limited to lakes that show at least 0.5% of their surface drying per foot.
 
 ## What is tested
@@ -59,34 +61,44 @@ It is a **PASS** only if all five hold and every check does too. **Missing any m
 | The producer's own water map | the share marks |
 | 2,000 resamples of the lakes | beats every guess in at least 95% |
 
-**The last two water rules are judged on shares only,** as every check was in attempt 2. They mark a pixel only wet or dry, so they read depth less well (0.43 and 0.73 ft on used lakes). The producer's map failed the share mark last time. Their depth errors will be reported beside the verdict.
+**The last two water rules are judged on shares only,** as every check was in attempt 2. They mark a pixel only wet or dry, so they read depth less well (0.48 and 0.94 ft on used lakes). The producer's map failed the share mark last time. Their depth errors will be reported beside the verdict.
 
 ## Can the test decide?
 
-Simulation with the real scoring code, 400 runs each. Error sizes come from the used lakes and are set so that the simulated depth error (0.34 ft) is worse than the measured one (0.27 ft).
+Simulation with the real scoring code, 400 runs each. Every assumption is set a little worse than what was measured on used lakes.
+
+| Assumption | Measured on used lakes | Simulated |
+|---|---|---|
+| Depth error | 0.35 ft | 0.37 ft |
+| Lakes lost to ice, cloud or poor water (steep ones come on top) | 3 of 13 (23%) | 30% |
+| Single levels lost at a readable lake | 3 of 24 (13%) | 15% |
 
 | Simulated case | PASS | FAIL | INCONCLUSIVE |
 |---|---|---|---|
-| Works, errors as measured on used lakes | 95.5% | 1.3% | 3.3% |
-| Works, errors twice as large | 20.7% | 63.5% | 15.8% |
-| Image says nothing about its level | 0% | 99.8% | 0.3% |
-| Curve belongs to another lake | 0% | 100% | 0% |
-| Images show 1.4 times the dry share | 0% | 99.8% | 0.3% |
+| Works, errors as above | 91.0% | 2.0% | 7.0% |
+| Works, errors twice as large, more lakes lost | 8.3% | 55.7% | 36.0% |
+| Image says nothing about its level | 0% | 97.3% | 2.8% |
+| Curve belongs to another lake | 0% | 98.8% | 1.3% |
+| Images show 1.4 times the dry share | 0% | 96.8% | 3.3% |
 
-An earlier version of this check gave 83% for 14 lakes. That was too hopeful, because it gave every lake a gentle shore. Steepness is now drawn from the 21 used lakes that were measured, and a quarter of the lakes are assumed lost.
+Two earlier versions of this check (83%, then 95.5%) were too hopeful: the first gave every lake a gentle shore, the second lost too few lakes. **Losing lakes is the main risk:** if 35% are lost instead of 30%, the chance of a pass falls to about 83%.
 
 ## Practice on used lakes
 
-Four versions were checked on used or never-countable lakes that had no part in shaping that version. **The first three missed, and each miss changed the method.**
+Each version was checked on used or never-countable lakes that had no part in shaping it. **Three checks missed and two were undecided before one met its bar**, and most of them changed the method.
 
-| Version | Lakes it was checked on | Depth error | What the miss showed |
+| Version | Lakes read | Depth error | What it showed |
 |---|---|---|---|
-| 1. Straight lines, whole pixels | 7 | 0.82 ft | Dry area grows faster the lower a lake falls |
-| 2. Strip and bend (chosen among 24 combinations) | 5 | 0.53 ft | A curve from two known levels has no bend |
-| 3. With the three-level rule | 4 | 1.08 ft | Two lakes were too steep to read (0.1% and 0.3% per foot) |
-| 4. With the steepness rule (this plan) | CLEANROW | | |
+| 1. Straight lines, whole pixels | 7 | 0.82 ft | Miss. Dry area grows faster the lower a lake falls |
+| 2. Strip and bend (chosen among 24 combinations) | 5 | 0.53 ft | Miss. A curve from two known levels has no bend |
+| 3. With the three-level rule | 4 | 1.08 ft | Miss. Two lakes were too steep to read (0.1% and 0.3% per foot) |
+| 4. With the steepness rule | 1 of 4 | 0.23 ft | Undecided. Too few good images at three lakes |
+| 4b. More images per level | 1 of 6 | 0.55 ft | Undecided. Two lakes only ever have one image at 1.5 ft |
+| 5. One image is enough at a level below pool (this plan) | 3 of 6 | **0.23 ft** (8 pairs) | Bar met: at least 3 lakes and 5 pairs, at most 0.40 ft |
 
-Over all 19 used lakes that version 4 can read, the error is 0.27 ft (95% range 0.21 to 0.34), against 0.76 ft for the middle of the gap. That figure flatters the method, because the rules were found on those lakes. The steepness limit gives the same result anywhere from 0.3% to 0.6%.
+The bars were written down before the scores. Two cautions about version 5: Spruce Run was also in checks 4 and 4b, and Milton was in the check of version 1.
+
+**The fairer figure is 0.35 ft** (95% range 0.28 to 0.43), over all 24 used lakes (51 pairs) this plan can read, against 0.75 ft for the middle of the gap. The pairs first read because of the one-image rule average 0.46 ft (5 lakes, 8 pairs).
 
 ## Limits
 
@@ -96,4 +108,4 @@ Over all 19 used lakes that version 4 can read, the error is 0.27 ft (95% range 
 
 ## Download
 
-About 7 to 12 GB from `sentinel-cogs.s3.us-west-2.amazonaws.com`, under Michael's approval of 45 GB for development and three attempts together ([comment](https://github.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-8244113862)). One byte count covers all of them.
+About 8 to 16 GB from `sentinel-cogs.s3.us-west-2.amazonaws.com`, under Michael's approval of 45 GB for development and three attempts together ([comment](https://github.com/Sector-Bowfishing/Sector_Ops/issues/51#issuecomment-8244113862)). One byte count covers all of them.
