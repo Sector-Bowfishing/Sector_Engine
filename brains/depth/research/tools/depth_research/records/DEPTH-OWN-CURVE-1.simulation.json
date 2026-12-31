@@ -5,58 +5,58 @@
  "table": {
   "works": {
    "expected": {
-    "PASS": 0.8,
-    "FAIL": 0.072,
+    "PASS": 0.833,
+    "FAIL": 0.04,
     "INCONCLUSIVE": 0.128,
-    "medianFt": 0.37
+    "medianFt": 0.36
    },
    "large": {
-    "PASS": 0.003,
-    "FAIL": 0.78,
-    "INCONCLUSIVE": 0.217,
-    "medianFt": 0.62
+    "PASS": 0.022,
+    "FAIL": 0.367,
+    "INCONCLUSIVE": 0.61,
+    "medianFt": 0.58
    }
   },
   "wrong: the image says nothing about its level": {
    "expected": {
     "PASS": 0.0,
-    "FAIL": 0.988,
-    "INCONCLUSIVE": 0.013,
-    "medianFt": 2.54
+    "FAIL": 0.917,
+    "INCONCLUSIVE": 0.083,
+    "medianFt": 2.48
    },
    "large": {
     "PASS": 0.0,
-    "FAIL": 0.897,
-    "INCONCLUSIVE": 0.102,
-    "medianFt": 2.57
+    "FAIL": 0.495,
+    "INCONCLUSIVE": 0.505,
+    "medianFt": 2.53
    }
   },
   "wrong: the curve belongs to another lake": {
    "expected": {
     "PASS": 0.0,
-    "FAIL": 0.983,
-    "INCONCLUSIVE": 0.018,
-    "medianFt": 2.49
+    "FAIL": 0.927,
+    "INCONCLUSIVE": 0.072,
+    "medianFt": 2.46
    },
    "large": {
     "PASS": 0.0,
-    "FAIL": 0.855,
-    "INCONCLUSIVE": 0.145,
-    "medianFt": 2.49
+    "FAIL": 0.383,
+    "INCONCLUSIVE": 0.618,
+    "medianFt": 2.5
    }
   },
   "wrong: images show 1.4 times the dry share the curve was built from": {
    "expected": {
     "PASS": 0.0,
-    "FAIL": 0.988,
-    "INCONCLUSIVE": 0.013,
+    "FAIL": 0.935,
+    "INCONCLUSIVE": 0.065,
     "medianFt": 1.93
    },
    "large": {
     "PASS": 0.0,
-    "FAIL": 0.86,
-    "INCONCLUSIVE": 0.14,
-    "medianFt": 1.86
+    "FAIL": 0.398,
+    "INCONCLUSIVE": 0.603,
+    "medianFt": 1.88
    }
   }
  }

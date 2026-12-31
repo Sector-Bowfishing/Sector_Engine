@@ -124,6 +124,9 @@ def measure_lake(outline, images: list, m: dict, pad: int) -> dict:
     seen, hits = (sum(a.astype("int32") for a in g) for g in ([ok[i["id"]] for i in refs], [ok[i["id"]] & wet[i["id"]] for i in refs]))
     pool = D.grow((seen >= 2) & (hits * 2 > seen) & D.within_pad(outline, pad), outline)
     n = int(pool.sum())
+    seen_wet = {i["id"]: (wet[i["id"]] & ok[i["id"]] & pool).sum() / max(1, (ok[i["id"]] & pool).sum()) for i in images}
+    drop += [[i["id"], "almost no water seen (cloud or smoke marked clear)"] for i in images if seen_wet[i["id"]] < m["minWetSeen"]]
+    cal, test = ([i for i in v if seen_wet[i["id"]] >= m["minWetSeen"]] for v in (cal, test))
     core = pool.copy()                                                          # open water: wet in every clear calibration image, the lowest included, and off the shore
     for i in cal:
         core &= wet[i["id"]] | ~ok[i["id"]]
@@ -131,7 +134,7 @@ def measure_lake(outline, images: list, m: dict, pad: int) -> dict:
     if core.sum() < m["minCoreShare"] * max(1, n):
         return dict(out, why="too little always-wet water")
     good = {}
-    for i in images:
+    for i in cal + test:
         v = ok[i["id"]] & pool
         k = v & core
         if v.sum() < m["minClearShare"] * n:
@@ -162,7 +165,7 @@ def measure_lake(outline, images: list, m: dict, pad: int) -> dict:
                 if g["i"]["date"][:4] != t["i"]["date"][:4]:
                     by[g["i"]["step"]].append(g)
             by = {s: v for s, v in by.items() if len(v) >= (m["minPoolImages"] if s == 0 else m["minStepImages"])}
-            if 0 not in by or not any(s > 0 for s in by):
+            if 0 not in by or len(by) < m["minSteps"]:                          # the bend of a curve cannot be found from two steps
                 continue
             steps = sorted(by)
             curve = [[median([g["i"]["down"] for g in by[s]]), median([between[g["i"]["id"], r["i"]["id"]] for g in by[s] for r in by[0]])] for s in steps]

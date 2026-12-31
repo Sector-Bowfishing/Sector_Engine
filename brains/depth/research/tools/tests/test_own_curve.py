@@ -105,6 +105,20 @@ def test_cloud_and_missing_pool_images():
     assert O.measure_lake(disc(np), s[2:], M, 20)["why"] == "2 at-pool images"
 
 
+def test_a_curve_needs_three_steps():
+    np = pytest.importorskip("numpy")
+    s = [i for i in shots(np) if i["step"] in (0, 6, 3)]
+    assert not O.measure_lake(disc(np), s, M, 20)["measured"] and O.measure_lake(disc(np), s, dict(M, minSteps=2), 20)["measured"]
+
+
+def test_one_smoky_image_marked_clear_does_not_lose_the_lake():
+    np = pytest.importorskip("numpy")
+    s = shots(np)
+    s[0].update(swir=np.full((161, 161), 2200, "uint16"), green=np.full((161, 161), 1400, "uint16"), scl=np.full((161, 161), 5, "uint16"))
+    m = O.measure_lake(disc(np), s, M, 20)
+    assert m["measured"] and m["dropped"] == [["c0-0", "almost no water seen (cloud or smoke marked clear)"]]
+
+
 def test_shrink_takes_one_pixel_off_every_side():
     np = pytest.importorskip("numpy")
     a = np.zeros((7, 7), bool)
@@ -293,7 +307,7 @@ def test_the_marks_are_the_earlier_ones_or_stricter():
 def test_no_counted_lake_was_used_before():
     old = D.protocol()
     used = set(old["sets"]["counted"]["lakes"]) | set(old["sets"]["seen"]["lakes"]) | set(D.SS.protocol()["lakes"]) | set(old["selection"]["earlierSatelliteComparison"]["lakes"])
-    assert not used & set(P["lakes"]) and not used & set(P["selection"]["levelFiles"]) and not set(P["lakes"]) & set(P["selection"]["heldBack"])
+    assert not used & set(P["lakes"]) and not used & set(P["selection"]["levelFiles"]) and not set(P["lakes"]) & {*P["selection"]["heldBack"], *P["selection"]["movedToPractice"]}
     assert len(P["lakes"]) >= P["marks"]["minLakes"] and sum(len(v["testFt"]) for v in P["lakes"].values()) >= P["marks"]["minPairs"]
 
 
