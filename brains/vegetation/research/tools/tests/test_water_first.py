@@ -28,9 +28,19 @@ def test_missing_evidence_refuses():
     assert W.apply_water_first(state, [np.array([[np.nan, 0.02]])])[0].tolist() == [[U, P]]
 
 
-def test_median_ignores_unclear_looks_and_one_odd_look():
-    looks = [np.array([[0.02, 0.30]]), np.array([[0.50, 0.30]]), np.array([[0.03, np.nan]])]
-    assert W.apply_water_first(np.array([[P, P]]), looks)[0].tolist() == [[P, U]]
+def test_one_dark_look_does_not_let_a_tree_through():
+    looks = [np.array([[v]]) for v in (0.02, 0.30, 0.30)]
+    assert W.apply_water_first(np.array([[P]]), looks)[0].tolist() == [[U]]
+
+
+def test_one_bright_or_unclear_look_does_not_hide_a_plant():
+    for odd in (0.50, np.nan):
+        looks = [np.array([[v]]) for v in (0.02, odd, 0.03)]
+        assert W.apply_water_first(np.array([[P]]), looks)[0].tolist() == [[P]]
+
+
+def test_the_limit_is_the_one_measured():
+    assert W.apply_water_first(np.array([[P, P]]), [np.array([[0.08, 0.081]])])[0].tolist() == [[P, U]]
 
 
 def test_the_runtime_does_not_import_the_rule():

@@ -4,6 +4,7 @@ Floating plants die back, so before they grow the same spot looks like open wate
 A PLANT cell is kept only if its median B11 over the pre-season looks is dark. Otherwise it becomes UNKNOWN, never NO_PLANT, and a cell that was
 not PLANT is never changed. It only works where plants die back: in the mild-winter Sacramento Delta it hides most real plants as well.
 
+The caller picks the looks: the clearest ones between 20 October and 20 May before the survey summer. A12 lists what was used in each area.
 The limit was seen on every development area before it was written down. It is NOT validated."""
 from __future__ import annotations
 
@@ -13,7 +14,6 @@ import numpy as np
 from vegetation_brain import observer as O
 
 WATER_FIRST_MAX_SWIR = 0.08
-WINDOWS = {"autumn": ((10, 20), (11, 30)), "winter": ((12, 1), (3, 15)), "spring": ((3, 16), (5, 20))}   # before the survey summer
 
 
 def apply_water_first(state: np.ndarray, preseason_swir: list, limit: float = WATER_FIRST_MAX_SWIR) -> tuple[np.ndarray, np.ndarray]:
