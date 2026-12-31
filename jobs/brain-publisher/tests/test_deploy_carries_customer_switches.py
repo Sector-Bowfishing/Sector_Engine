@@ -154,3 +154,32 @@ def test_the_fish_switch_and_its_list_location_are_carried_and_checked(tmp_path)
     expr = line.split('" "', 1)[1].rsplit('")"', 1)[0].replace("$C", "C")
     shown = eval(expr, {"C": {"env": [{"name": k, "value": v} for k, v in live.items()]}})       # the owner script's own expression
     assert shown == "PUBLISHER_CUSTOMER_FISH=0,PUBLISHER_CUSTOMER_FISH_LIST=(set)"
+
+
+def _owner_publisher_check():
+    owner = open(os.path.join(HERE, "..", "..", "..", "tools", "ops", "owner-redeploy.sh"), encoding="utf-8").read()
+    start = owner.index('"$STATE/pub-before.json" "$STATE/pub-after.json"')
+    body = owner[owner.index("\n", owner.index("<<'EOF'", start)) + 1:]
+    return body[:body.index("\nEOF\n")]
+
+
+def test_owner_redeploy_accepts_an_empty_list_location_being_cleared(tmp_path):
+    """An empty location on the live job is cleared by deploy-job.sh (above); the owner script must not call that a change and roll back."""
+    code = tmp_path / "check.py"
+    code.write_text(_owner_publisher_check())
+
+    def check(before_env, after_env):
+        snap = {"commit": "a" * 12, "args": ["--live"], "memory": "1Gi", "serviceAccount": "sa"}
+        b, a = tmp_path / "b.json", tmp_path / "a.json"
+        b.write_text(json.dumps({**snap, "image": "old", "commit": "b" * 12, "env": before_env}))
+        a.write_text(json.dumps({**snap, "image": "new", "env": {**after_env, "DEPLOYMENT_VERSION": "brain-publisher@" + "a" * 12}}))
+        r = subprocess.run(["python3", str(code), str(b), str(a), "a" * 12, "--live"], capture_output=True, text=True)
+        assert "bkt" not in r.stdout + r.stderr
+        return r.returncode
+
+    sw = {"PUBLISHER_CUSTOMER_FISH": "0"}
+    assert check({**sw, "PUBLISHER_CUSTOMER_FISH_LIST": ""}, sw) == 0
+    assert check({**sw, "PUBLISHER_CUSTOMER_FISH_LIST": "gs://private-bkt/fish/list.json"}, sw) == 1
+    loc = {"PUBLISHER_CUSTOMER_FISH_LIST": "gs://private-bkt/fish/list.json"}
+    assert check({**sw, **loc}, {**sw, **loc}) == 0
+    assert check(sw, {**sw, "PUBLISHER_CUSTOMER_FISH_LIST": ""}) == 1
