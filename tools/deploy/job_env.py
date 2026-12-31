@@ -11,6 +11,8 @@
   python3 tools/deploy/job_env.py compare --snapshot after.json --env env.yaml [--image REF]
         exit 1 unless the job's env equals the file (and its image equals REF).
 
+Values of PRIVATE env vars (the private lake-fish list location) are never printed: a diff shows only (set), '' or <unset>.
+
 Refuses (exit 1) a job whose env holds a secret reference (`valueFrom`): an env-vars file cannot carry it, and dropping it silently is
 exactly the kind of reset CARRY_ENV exists to prevent.
 """
@@ -22,6 +24,7 @@ import sys
 
 PROJECTION = "CONDITIONS_SOURCES_PROJECTION"
 DEPLOYMENT_VERSION = "DEPLOYMENT_VERSION"
+PRIVATE = frozenset({"PUBLISHER_CUSTOMER_FISH_LIST"})   # a private location (publisher_live/customer_fish.py); run logs are public
 
 
 class Refused(Exception):
@@ -101,9 +104,17 @@ def read_env_yaml(text: str) -> dict:
     return out
 
 
+def shown(k: str, env: dict) -> str:
+    if k not in env:
+        return "<unset>"
+    if k in PRIVATE:
+        return "(set)" if env[k] else "''"
+    return repr(env[k])
+
+
 def diff(a: dict, b: dict) -> list[str]:
     keys = sorted(set(a) | set(b))
-    return [f"{k}: {a.get(k, '<unset>')!r} -> {b.get(k, '<unset>')!r}" for k in keys if a.get(k) != b.get(k)]
+    return [f"{k}: {shown(k, a)} -> {shown(k, b)}" for k in keys if a.get(k) != b.get(k)]
 
 
 def main(argv=None) -> int:

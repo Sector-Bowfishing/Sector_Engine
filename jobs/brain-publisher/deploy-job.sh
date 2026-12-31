@@ -98,7 +98,7 @@ if LIVE_DESC="$(gcloud run jobs describe "$JOB" --project "$PROJECT_ID" --region
 import json, re, sys
 passed = set(sys.argv[1].split(",")) - {""}
 c = json.load(sys.stdin)["spec"]["template"]["spec"]["template"]["spec"]["containers"][0]
-env = {e["name"]: e.get("value") for e in c.get("env", [])}
+env = {e["name"]: e["value"] if "value" in e else (None if "valueFrom" in e else "") for e in c.get("env", [])}   # gcloud omits an empty value
 out = ""
 for k in ("PUBLISHER_CUSTOMER_LAKE_LEVEL", "PUBLISHER_CUSTOMER_CLARITY", "PUBLISHER_CUSTOMER_WATER_TEMP", "PUBLISHER_CUSTOMER_INTELLIGENCE", "PUBLISHER_CUSTOMER_FISH"):
     if k in env and k not in passed:

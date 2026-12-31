@@ -6,6 +6,7 @@ import os
 import re
 import stat
 import subprocess
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "deploy-job.sh")
@@ -154,3 +155,52 @@ def test_the_fish_switch_and_its_list_location_are_carried_and_checked(tmp_path)
     expr = line.split('" "', 1)[1].rsplit('")"', 1)[0].replace("$C", "C")
     shown = eval(expr, {"C": {"env": [{"name": k, "value": v} for k, v in live.items()]}})       # the owner script's own expression
     assert shown == "PUBLISHER_CUSTOMER_FISH=0,PUBLISHER_CUSTOMER_FISH_LIST=(set)"
+
+
+def _owner_publisher_check():
+    owner = open(os.path.join(HERE, "..", "..", "..", "tools", "ops", "owner-redeploy.sh"), encoding="utf-8").read()
+    start = owner.index('"$STATE/pub-before.json" "$STATE/pub-after.json"')
+    body = owner[owner.index("\n", owner.index("<<'EOF'", start)) + 1:]
+    return body[:body.index("\nEOF\n")]
+
+
+def test_owner_redeploy_accepts_an_empty_list_location_being_cleared(tmp_path):
+    """An empty location on the live job is cleared by deploy-job.sh (above); the owner script must not call that a change and roll back."""
+    code = tmp_path / "check.py"
+    code.write_text(_owner_publisher_check())
+
+    def check(before_env, after_env):
+        snap = {"commit": "a" * 12, "args": ["--live"], "memory": "1Gi", "serviceAccount": "sa"}
+        b, a = tmp_path / "b.json", tmp_path / "a.json"
+        b.write_text(json.dumps({**snap, "image": "old", "commit": "b" * 12, "env": before_env}))
+        a.write_text(json.dumps({**snap, "image": "new", "env": {**after_env, "DEPLOYMENT_VERSION": "brain-publisher@" + "a" * 12}}))
+        r = subprocess.run([sys.executable, str(code), str(b), str(a), "a" * 12, "--live"], capture_output=True, text=True)
+        assert "bkt" not in r.stdout + r.stderr
+        return r.returncode
+
+    sw = {"PUBLISHER_CUSTOMER_FISH": "0"}
+    assert check({**sw, "PUBLISHER_CUSTOMER_FISH_LIST": ""}, sw) == 0
+    assert check({**sw, "PUBLISHER_CUSTOMER_FISH_LIST": "gs://private-bkt/fish/list.json"}, sw) == 1
+    loc = {"PUBLISHER_CUSTOMER_FISH_LIST": "gs://private-bkt/fish/list.json"}
+    assert check({**sw, **loc}, {**sw, **loc}) == 0
+    assert check(sw, {**sw, "PUBLISHER_CUSTOMER_FISH_LIST": ""}) == 1
+
+
+def test_an_empty_list_location_that_gcloud_prints_without_a_value_is_cleared(tmp_path):
+    """Cloud Run's describe can leave out `value` for an empty string; that is an empty location, not a malformed one."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    g = bin_dir / "gcloud"
+    g.write_text(FAKE_GCLOUD)
+    g.chmod(g.stat().st_mode | stat.S_IEXEC)
+    desc = tmp_path / "describe.json"
+    desc.write_text(json.dumps({"metadata": {"labels": {"mode": "live"}}, "spec": {"template": {"spec": {"template": {"spec": {
+        "containers": [{"env": [{"name": "PUBLISHER_CUSTOMER_FISH", "value": "0"}, {"name": "PUBLISHER_CUSTOMER_FISH_LIST"}]}]}}}}}}))
+    log = tmp_path / "log"
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PUBLISHER_CUSTOMER")}
+    env.update(PATH=f"{bin_dir}:{env['PATH']}", FAKE_LOG=str(log), FAKE_DESCRIBE=str(desc), FAKE_DESCRIBE_MODE="ok",
+               MICHAEL_APPROVED_BRAIN_PUBLISHER_DEPLOY="yes", PUBLISHER_MODE="live", PUBLICATION_ARTIFACT_BUCKET="b")   # fake gcloud, as in run()
+    r = subprocess.run(["bash", SCRIPT], env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    deploy = [x for x in log.read_text().splitlines() if x.startswith("gcloud run jobs deploy")]
+    assert len(deploy) == 1 and "PUBLISHER_CUSTOMER_FISH=0" in deploy[0] and "PUBLISHER_CUSTOMER_FISH_LIST" not in deploy[0]

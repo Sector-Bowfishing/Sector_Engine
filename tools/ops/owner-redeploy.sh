@@ -399,7 +399,8 @@ if a["args"] != want_args: bad.append(f"args {a['args']}, want {want_args}")
 if a.get("memory") != b.get("memory"): bad.append(f"memory changed: {b.get('memory')!r} -> {a.get('memory')!r}")
 if a["serviceAccount"] != b["serviceAccount"]: bad.append("the service account changed")
 if a["image"] == b["image"]: bad.append("the image did not change")
-be = {k: v for k, v in b["env"].items() if k != "DEPLOYMENT_VERSION"}
+# deploy-job.sh clears an empty list location instead of carrying it, so an empty one before is the same as none after
+be = {k: v for k, v in b["env"].items() if k != "DEPLOYMENT_VERSION" and not (k == "PUBLISHER_CUSTOMER_FISH_LIST" and v == "")}
 ae = {k: v for k, v in a["env"].items() if k != "DEPLOYMENT_VERSION"}
 for k in sorted(set(be) | set(ae)):
     if be.get(k) != ae.get(k):
