@@ -66,3 +66,18 @@ def test_cli_carry_restore_compare(tmp_path):
     assert J.main(["compare", "--snapshot", str(snap), "--env", str(back)]) == 0
     assert J.main(["compare", "--snapshot", str(snap), "--env", str(env)]) == 1           # the job still has projection 0
     assert J.main(["compare", "--snapshot", str(snap), "--env", str(back), "--image", "other"]) == 1
+
+
+def test_the_private_fish_list_location_is_never_printed(tmp_path, capsys):
+    loc = "gs://private-bkt/fish/list.json"
+    assert J.diff({"PUBLISHER_CUSTOMER_FISH_LIST": loc}, {}) == ["PUBLISHER_CUSTOMER_FISH_LIST: (set) -> <unset>"]
+    assert J.diff({"PUBLISHER_CUSTOMER_FISH_LIST": ""}, {"PUBLISHER_CUSTOMER_FISH_LIST": loc}) == ["PUBLISHER_CUSTOMER_FISH_LIST: '' -> (set)"]
+    d = tmp_path / "d.json"
+    d.write_text(json.dumps(describe({**LIVE_ENV, "PUBLISHER_CUSTOMER_FISH_LIST": "gs://other-bkt/x.json"})))
+    snap, want = tmp_path / "s.json", tmp_path / "w.yaml"
+    assert J.main(["snapshot", "--describe", str(d), "--out", str(snap)]) == 0
+    want.write_text(J.env_yaml({**LIVE_ENV, "PUBLISHER_CUSTOMER_FISH_LIST": loc}))     # a rollback that did not put the location back
+    assert J.main(["compare", "--snapshot", str(snap), "--env", str(want)]) == 1
+    out = capsys.readouterr()
+    assert "MISMATCH PUBLISHER_CUSTOMER_FISH_LIST: (set) -> (set)" in out.out
+    assert "bkt" not in out.out + out.err
