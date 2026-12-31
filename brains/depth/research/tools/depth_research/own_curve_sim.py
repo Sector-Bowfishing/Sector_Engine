@@ -1,7 +1,7 @@
 """Would DEPTH-OWN-CURVE-1 pass a method that works and stop one that does not? Synthetic only: no image is read.
 
-Each run gives every registered lake the shape of a randomly drawn rated lake, draws images at the counted days' steps, adds reading errors, and scores
-them with the real `join` and `decide`. Error sizes: protocol `simulation`, taken from the used lakes and then doubled for `large`.
+Each run gives every registered lake the shape of a randomly drawn rated lake at a steepness drawn from those measured on used lakes, draws images at the
+counted days' steps, adds reading errors, and scores them with the real `join` and `decide`. Lakes too steep to read get no claim, as in the tool. Error sizes: protocol `simulation`, taken from the used lakes and then doubled for `large`.
 
   python own_curve_sim.py [--runs 400]      prints the table stored in records/DEPTH-OWN-CURVE-1.simulation.json
 """
@@ -17,7 +17,8 @@ from depth_research.satellite_share import load_curves, median, share_bounds
 
 
 def one_run(p: dict, kind: dict, err: dict, rng, curves: dict) -> dict:
-    names = [k for k in curves if len(set(share_bounds(curves[k], curves[k]["poolFt"], 12.5))) == 1]
+    deep = max(p["calibrateFt"]) + 0.5
+    names = [k for k in curves if len(set(share_bounds(curves[k], curves[k]["poolFt"], deep))) == 1]
     measures, levels, pools = {w: {} for w in (*O.WAYS, "pad")}, {}, {}
     for lake, v in p["lakes"].items():
         pools[lake], levels[lake] = 100.0, {}
@@ -25,37 +26,42 @@ def one_run(p: dict, kind: dict, err: dict, rng, curves: dict) -> dict:
             for w in measures:
                 measures[w][lake] = {"measured": False}
             continue
-        mine, other = rng.choice(names), rng.choice(names)
-        share = lambda x, k=mine: share_bounds(curves[k], curves[k]["poolFt"], x)[0] if x >= 0 else -share_bounds(curves[k], curves[k]["poolFt"], -x)[0]  # noqa: E731
-        wrong = lambda x, k=other: share_bounds(curves[k], curves[k]["poolFt"], max(0.0, x))[0]  # noqa: E731
+        table = lambda k, x: share_bounds(curves[k], curves[k]["poolFt"], x)[0]  # noqa: E731
+        mine, other = ((k, rng.choice(p["simulation"]["risePerFt"]) * 12 / table(k, 12.0)) for k in (rng.choice(names), rng.choice(names)))
+        share = lambda x, k=mine: k[1] * (table(k[0], x) if x >= 0 else -table(k[0], -x))  # noqa: E731
+        wrong = lambda x, k=other: k[1] * table(k[0], max(0.0, x))  # noqa: E731
         year = {y: rng.gauss(0, err["year"]) for y in range(6)}                 # the shore itself changes from year to year
         off = lambda x, y, e: share(x) * (1 + year[y]) + e  # noqa: E731
         shots = {}
         for x in [0.0, *v["calibrateFt"], *v["testFt"]]:
             n = min(p["images"]["quota"]["pool" if x == 0 else "step"], max(2, round(rng.gauss(3.2, 1))))
             shots[x] = [(x + rng.uniform(-0.5, 0.5), rng.randrange(6)) for _ in range(n)]
+        base = {x: [(rng.gauss(0, err["levelFt"]), rng.gauss(0, err["image"]), rng.gauss(0, err["strip"])) for _ in s] for x, s in shots.items()}
         for w in measures:
-            e = err["image"] * (1 if w in ("primary", "wideRamp") else 2 if w == "producerMap" else 1.25)
-            seen = {x: [off(d + rng.gauss(0, err["levelFt"]), y, rng.gauss(0, e)) for d, y in s] for x, s in shots.items()}
+            own = err["image"] * {"primary": 0.0, "wideRamp": 0.15, "pad": 0.15}.get(w, 1.0)  # what a check adds to the errors it shares: it reads the same images
+            seen = {x: [off(d + a[0], y, a[1] + rng.gauss(0, own)) for (d, y), a in zip(s, base[x])] for x, s in shots.items()}
+            strip = {x: [off(d + a[0], y, a[2] + rng.gauss(0, own * err["strip"] / err["image"])) for (d, y), a in zip(s, base[x])] for x, s in shots.items()}
             steps, got = [0.0, *v["calibrateFt"]], []
-            zero = median(seen[0.0])
+            zero, floor = median(seen[0.0]), median(strip[0.0])
             curve = [[median([d for d, _ in shots[x]]), median(seen[x]) - zero] for x in steps]
-            for t in v["testFt"]:
-                for n, ((d, _), a) in enumerate(zip(shots[t], seen[t])):
+            fine = [[c[0], median(strip[x]) - floor] for c, x in zip(curve, steps)]  # what the depth is read from: only the strip that dries, so less noise
+            readable = curve[-1][1] - curve[0][1] >= p["measure"]["minRisePerFt"] * (curve[-1][0] - curve[0][0])
+            for t in v["testFt"] if readable else []:
+                for n, ((d, _), a, z) in enumerate(zip(shots[t], seen[t], strip[t])):
                     if kind["how"] == "blind":                                  # the image says nothing about its own level
-                        a = share(rng.uniform(0.5, 11.5))
+                        a = z = share(rng.uniform(0.5, steps[-1] - 0.5))
                     if kind["how"] == "swap":                                   # the curve belongs to another lake
-                        curve = [[q[0], wrong(q[0])] for q in curve]
+                        curve = fine = [[q[0], wrong(q[0])] for q in curve]
                     if kind["how"] == "scale":
-                        a = a * kind["by"]
+                        a, z = a * kind["by"], z * kind["by"]
                     date = f"{t}-{n}"
                     levels[lake][date] = 100.0 - d
-                    rel = [a - zero - q[1] for q in curve]
-                    j = O.bracket(rel)
-                    up, low = max(rel[j], 0.0), max(-rel[j + 1], 0.0)
-                    read = O.along(curve[j][0], curve[j + 1][0], up / (up + low) if up + low else 0.5, *O.bend([q[0] for q in curve], [q[1] for q in curve]))
+                    rel, near = [a - zero - q[1] for q in curve], [z - floor - q[1] for q in fine]
+                    j = O.bracket(near)
+                    up, low = max(near[j], 0.0), max(-near[j + 1], 0.0)
+                    read = O.along(fine[j][0], fine[j + 1][0], up / (up + low) if up + low else 0.5, *O.bend([q[0] for q in fine], [q[1] for q in fine]))
                     got.append({"date": date, "step": t, "steps": steps, "curve": curve, "rel": rel, "dry": rel[0], "readFt": read})
-            measures[w][lake] = {"measured": True, "images": {k: got for k in O.WAYS}}
+            measures[w][lake] = {"measured": bool(got), "images": {k: got for k in O.WAYS}}
     if O.enough(measures["primary"], p["marks"]):
         return {"verdict": "INCONCLUSIVE"}
     rows = {w: O.join(m, levels, pools, "primary") for w, m in measures.items()}

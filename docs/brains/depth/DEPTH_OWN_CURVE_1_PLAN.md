@@ -19,13 +19,24 @@ The 1.13 ft came from the operator's area table, which turns dry area into feet.
 
 The new method does not use that table. It builds each lake's curve from the lake's own Sentinel-2 images on days with a known level: at pool and about 1.5, 6 and 12 ft down.
 
+**How a depth is read.** The image is placed between two known levels. Only the strip of shore that dries between those two levels is used, and each pixel counts by how dry it looks (0 to 1). How far the strip has dried is turned into feet along the bend of the lake's own curve.
+
+**When no depth is given.** These rules use only the images with known levels, never the answer:
+
+- under three known levels (a bend cannot be found from two)
+- under 0.5% of the lake's surface drying per foot (too steep: normal image noise is then worth a foot or more)
+- an image with almost no visible water, haze, or too much cloud
+
+So the claim is limited to lakes that show at least 0.5% of their surface drying per foot.
+
 ## What is tested
 
-At 14 lakes never used before, the method reads the depth from images taken about 3, 4.5, 8 and 10 ft down (44 lake-and-depth pairs at most).
+At 23 lakes never used before, the method reads the depth from images taken about 3, 4.5, 8 and 10 ft down (74 lake-and-depth pairs at most).
 
 - The curve never uses an image from the same calendar year as the image being read.
 - The measuring step never receives the level of an image being read. Its output is hashed before the levels are joined.
-- Lakes were picked by rule from outlines and stored levels. No image was looked at. 20 lakes are held back for later attempts.
+- Lakes were picked by rule from outlines and stored levels. No image of a counted lake was looked at.
+- **Every lake that meets the rule is counted, so none is held back.** With 14 lakes, too few would often be left to decide. If this attempt fails, the next one needs lakes with newly gathered levels.
 
 ## Pass marks
 
@@ -37,19 +48,45 @@ At 14 lakes never used before, the method reads the depth from images taken abou
 | C3 | Mean depth error at most 0.5 ft | same |
 | C4 | Depth error below two no-skill guesses: the nearest calibrated level, and the middle of the gap | new, stricter |
 
-It is a **PASS** only if all five hold and every check does too. The checks are the last test's water rule, a tighter growth limit, no flagged lakes, and beating all guesses in at least 95% of 2,000 lake resamples. **Missing any mark is a FAIL**, also when only the feet miss. Under 20 pairs or 10 lakes is INCONCLUSIVE.
+It is a **PASS** only if all five hold and every check does too. **Missing any mark is a FAIL**, also when only the feet miss. Under 20 pairs or 10 lakes is INCONCLUSIVE.
 
-**The producer's own water map is a check on shares only,** the mark it failed last time. On used lakes it reads depth about 1 ft off, so it is not expected to reach 0.5 ft. Its depth error will be reported beside the verdict.
+| Check | Must reach |
+|---|---|
+| A wider dryness scale | C1 to C3 |
+| A tighter growth limit for the pool surface (1,500 m) | C1 to C3 |
+| Without lakes whose pool surface looks doubtful | C1 to C3 |
+| The last test's main water rule (green against short-wave infrared) | the share marks |
+| The producer's own water map | the share marks |
+| 2,000 resamples of the lakes | beats every guess in at least 95% |
+
+**The last two water rules are judged on shares only,** as every check was in attempt 2. They mark a pixel only wet or dry, so they read depth less well (0.43 and 0.73 ft on used lakes). The producer's map failed the share mark last time. Their depth errors will be reported beside the verdict.
 
 ## Can the test decide?
 
-Simulation with the real scoring code, 400 runs each. Error sizes are assumptions based on the used lakes ("large" doubles them).
+Simulation with the real scoring code, 400 runs each. Error sizes come from the used lakes and are set so that the simulated depth error (0.34 ft) is worse than the measured one (0.27 ft).
 
-SIMTABLE
+| Simulated case | PASS | FAIL | INCONCLUSIVE |
+|---|---|---|---|
+| Works, errors as measured on used lakes | 95.5% | 1.3% | 3.3% |
+| Works, errors twice as large | 20.7% | 63.5% | 15.8% |
+| Image says nothing about its level | 0% | 99.8% | 0.3% |
+| Curve belongs to another lake | 0% | 100% | 0% |
+| Images show 1.4 times the dry share | 0% | 99.8% | 0.3% |
+
+An earlier version of this check gave 83% for 14 lakes. That was too hopeful, because it gave every lake a gentle shore. Steepness is now drawn from the 21 used lakes that were measured, and a quarter of the lakes are assumed lost.
 
 ## Practice on used lakes
 
-DEVTABLE
+Four versions were checked on used or never-countable lakes that had no part in shaping that version. **The first three missed, and each miss changed the method.**
+
+| Version | Lakes it was checked on | Depth error | What the miss showed |
+|---|---|---|---|
+| 1. Straight lines, whole pixels | 7 | 0.82 ft | Dry area grows faster the lower a lake falls |
+| 2. Strip and bend (chosen among 24 combinations) | 5 | 0.53 ft | A curve from two known levels has no bend |
+| 3. With the three-level rule | 4 | 1.08 ft | Two lakes were too steep to read (0.1% and 0.3% per foot) |
+| 4. With the steepness rule (this plan) | CLEANROW | | |
+
+Over all 19 used lakes that version 4 can read, the error is 0.27 ft (95% range 0.21 to 0.34), against 0.76 ft for the middle of the gap. That figure flatters the method, because the rules were found on those lakes. The steepness limit gives the same result anywhere from 0.3% to 0.6%.
 
 ## Limits
 
