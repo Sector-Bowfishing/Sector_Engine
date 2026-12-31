@@ -157,7 +157,8 @@ def measure_lake(outline, images: list, m: dict, pad: int) -> dict:
         return float((a[way] & both).sum() - (b[way] & both).sum()) / max(1, int(both.sum()))
     gcal = [good[i["id"]] for i in cal if i["id"] in good]
     out.update(poolKm2=n * D.PX ** 2 / 1e6, goodImages={f"{s:g}": sum(g["i"]["step"] == s for g in good.values()) for s in sorted({i["step"] for i in images})})
-    for way in WAYS:
+    steep = set()
+    for way in WAYS:                                                            # KEY comes first: its curve decides which images get no claim
         between = {(a["i"]["id"], b["i"]["id"]): gap(way, a, b) for a in gcal for b in gcal if b["i"]["step"] == 0}
         for t in (good[i["id"]] for i in test if i["id"] in good):
             by = collections.defaultdict(list)
@@ -169,6 +170,11 @@ def measure_lake(outline, images: list, m: dict, pad: int) -> dict:
                 continue
             steps = sorted(by)
             curve = [[median([g["i"]["down"] for g in by[s]]), median([between[g["i"]["id"], r["i"]["id"]] for g in by[s] for r in by[0]])] for s in steps]
+            if way == KEY and curve[-1][1] - curve[0][1] < m["minRisePerFt"] * (curve[-1][0] - curve[0][0]):
+                steep.add(t["i"]["id"])
+                drop.append([t["i"]["id"], "shore too steep: too little dries per foot to read a depth"])
+            if t["i"]["id"] in steep:                                           # no claim, for any water rule; decided from calibration images alone
+                continue
             rel = [median([gap(way, t, g) for g in by[s]]) for s in steps]
             depth = strip_ft(t, [by[s] for s in steps], [c[0] for c in curve], way, m["minStripPixels"])
             out["images"][way].append({"id": t["i"]["id"], "date": t["i"]["date"], "step": t["i"]["step"], "steps": steps, "curve": curve, "rel": rel, "dry": rel[0], "readFt": depth})

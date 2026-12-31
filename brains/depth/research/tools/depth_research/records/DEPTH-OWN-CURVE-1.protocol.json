@@ -22,7 +22,7 @@
   ],
   "note": "Every attempt raises the chance of a lucky pass. Each uses lakes no earlier attempt used, and no mark is loosened."
  },
- "claim": "A lake's own dated images, taken on days with a known level, give a dry-area-to-depth curve that is right to 0.5 ft on average at levels and in years the curve never saw, at lakes never used before. It is a candidate for Depth's knowledge, not the release that is live today: that release uses operator area tables.",
+ "claim": "A lake's own dated images, taken on days with a known level, give a dry-area-to-depth curve that is right to 0.5 ft on average at levels and in years the curve never saw, at lakes never used before whose own images show at least 0.5% of the surface drying per foot. Steeper lakes get no depth. It is a candidate for Depth's knowledge, not the release that is live today: that release uses operator area tables.",
  "window": [
   "2017-04-01",
   "2026-09-30"
@@ -57,10 +57,9 @@
    "SAME_SOURCE",
    "SAME_DATUM"
   ],
-  "note": "levelFiles: every lake with an outline, a stored level series and a pool level in the repo whose levels reach both sides of a counted step, minus every lake used in DEPTH-SAT-SHARE-1, DEPTH-DATED-IMAGE-2 or the October 2026 comparison, and minus Clarks Hill / Thurmond GA (the same water as a used lake) and Kerr Reservoir VA (the same water as Kerr Lake NC). Lakes that can be read at all four counted steps come first, then the others, each in the order of the sha256 of the lake's name. movedToPractice lakes were unread but do not meet this rule (datum not settled, or too much shore for their size); they were read for a last practice check and are never counted. heldBack lakes are kept unread for later attempts. No image was looked at.",
+  "note": "levelFiles: every lake with an outline, a stored level series and a pool level in the repo whose levels reach both sides of a counted step, minus every lake used in DEPTH-SAT-SHARE-1, DEPTH-DATED-IMAGE-2 or the October 2026 comparison, and minus Clarks Hill / Thurmond GA (the same water as a used lake) and Kerr Reservoir VA (the same water as Kerr Lake NC). Lakes that can be read at all four counted steps come first, then the others, each in the order of the sha256 of the lake's name. movedToPractice lakes were unread until they were read for two practice checks; they are never counted. Seven of them do not meet this rule (datum not settled, too much shore for their size, or over 400 km2). Berlin, Ashtabula, Pend Oreille and Stockton do, but four lakes are too few for a test of their own. heldBack lakes are kept unread for later attempts. No image was looked at.",
   "levelFiles": {
    "Arkabutla Lake|MS": "datasets/binding/history/cwms_MVK_Arkabutla_Lake.Elev.Inst.1Day.0.Manual.csv.gz",
-   "Berlin Lake|OH": "datasets/binding/history/usgs_03090000_62615.csv.gz",
    "Broken Bow Lake|OK": "datasets/binding/history/cwms_SWL_Broken_Bow_Dam-Headwater.Elev.Inst.1Hour.0.Decodes-rev.csv.gz",
    "Canyon Ferry Lake|MT": "datasets/binding/history/cwms_NWDM_CAFE.Elev.Inst.1Day.0.Raw-USBR.csv.gz",
    "Cedar Creek Reservoir|TX": "datasets/binding/history/usgs_08063010_62614.csv.gz",
@@ -70,47 +69,43 @@
    "DeGray|AR": "datasets/binding/history/cwms_MVK_Degray_Lake.Elev.Inst.1Day.0.Manual.csv.gz",
    "Falls Lake|NC": "datasets/binding/history/usgs_02087182_00062.csv.gz",
    "Fern Ridge Reservoir|OR": "datasets/binding/history/usgs_14168000_62614.csv.gz",
-   "Flathead Lake|MT": "datasets/binding/history/usgs_12371550_00062.csv.gz",
    "Great Sacandaga Lake|NY": "datasets/binding/history/usgs_01323500_62614.csv.gz",
    "Kerr Lake (John H. Kerr)|NC": "datasets/binding2/history/cwms-saw_SAW_ROA_JHK_ROA_JHK.Elev.Inst.5Minutes.0.USGS-raw.csv.gz",
-   "Lake Ashtabula|ND": "datasets/binding/history/usgs_05057500_62614.csv.gz",
    "Lake Buchanan|TX": "datasets/binding/history/cwms_SWF_BUDT2.Elev.Inst.1Hour.0.LCRA-Web-Rev.csv.gz",
    "Lake Cumberland|KY": "datasets/binding/history/cwms_LRN_WLCK2-WOLF_CREEK.Elev-Pool.Inst.1Hour.0.man-rev.csv.gz",
    "Lake Fork Reservoir|TX": "datasets/binding/history/usgs_08018800_62614.csv.gz",
    "Lake Oahe|SD": "datasets/binding2/history/cwms-nwdm_NWDM_OAHE_OAHE.Elev.Inst.1Hour.0.Best-MRBWM.csv.gz",
-   "Lake Pend Oreille|ID": "datasets/plan/history/cwms/NWDP_HOPI.Elev-Lake.Inst.1Hour.0.GOES-REV.csv.gz",
    "Lake Tahoe|NV": "datasets/binding/history/cwms_SPK_Lake_Tahoe.Elev.Inst._1Day.0.MANUAL.csv.gz",
    "Lake Travis|TX": "datasets/binding/history/cwms_SWF_MSDT2.Elev.Inst.1Hour.0.LCRA-Web-Rev.csv.gz",
    "Ouachita (L. Ouachita)|AR": "datasets/binding/history/cwms_MVK_Blakely.Elev.Inst.1Day.0.Manual.csv.gz",
    "Raystown Lake|PA": "datasets/binding/history/cwms_NAB_Raystown.Elev.Inst.15Minutes.0.Best-NAB.csv.gz",
    "Spruce Run Reservoir|NJ": "datasets/binding/history/usgs_01396790_62614.csv.gz",
-   "Stockton Lake|MO": "datasets/binding/history/cwms_NWDM_STON.Elev.Inst.1Hour.0.Best-NWK.csv.gz",
    "Tiber Reservoir (Lake Elwell)|MT": "datasets/binding/history/cwms_NWDM_TIBR.Elev.Inst.1Day.0.Raw-USBR.csv.gz",
    "Wanaque Reservoir|NJ": "datasets/binding/history/usgs_01386990_62614.csv.gz"
   },
   "heldBack": [
-   "Berlin Lake|OH",
    "Cedar Creek Reservoir|TX",
    "Chatfield Reservoir|CO",
    "Falls Lake|NC",
-   "Flathead Lake|MT",
-   "Lake Ashtabula|ND",
    "Lake Buchanan|TX",
    "Lake Fork Reservoir|TX",
    "Lake Oahe|SD",
-   "Lake Pend Oreille|ID",
    "Lake Tahoe|NV",
    "Raystown Lake|PA",
-   "Spruce Run Reservoir|NJ",
-   "Stockton Lake|MO"
+   "Spruce Run Reservoir|NJ"
   ],
   "movedToPractice": [
+   "Berlin Lake|OH",
    "Coeur d'Alene|ID",
+   "Flathead Lake|MT",
    "Herrington Lake|KY",
    "Indian Lake|NY",
+   "Lake Ashtabula|ND",
    "Lake Chelan|WA",
+   "Lake Pend Oreille|ID",
    "Percy Priest Lake|TN",
-   "Smith (Lewis Smith)|AL"
+   "Smith (Lewis Smith)|AL",
+   "Stockton Lake|MO"
   ]
  },
  "images": {
@@ -135,7 +130,7 @@
   "minCoreWet": 0.95,
   "maxWaterSpread": 300,
   "dryAbove": 500,
-  "rule": "Pool surface: water in more than half of the clear at-pool images, grown from the outline, as before. An image in which under minWetSeen of the clear pool surface looks like water is dropped first (cloud or smoke marked clear). Open water: surface that is wet in every clear calibration image, less one pixel at its edge. A pixel is dry if its short-wave infrared is more than dryAbove above the image's own open-water median. An image is dropped if under 90% of the surface is clear, under 95% of open water looks like water, or open water's 10th to 90th percentile spread is above maxWaterSpread (haze, glint). Two images are compared only on pixels clear in both. The curve is straight lines between the pool, 1.5, 6 and 12 ft step medians. For each counted image the curve uses only images of other calendar years, at least 3 at pool and 2 at a step, and at least minSteps steps with the pool counted: a bend cannot be found from two. The depth is read between the last step the image is drier than and the next one, from the strip only: pixels whose dryness rises by more than half between those two steps (step medians, pixel by pixel). For this each pixel has a dryness from 0 (partDry[0] above open water) to 1 (partDry[1] above it), so shore pixels that are partly dry count in part. How far the strip has gone from its look at the upper step to its look at the lower one is turned into feet along the lake's bend, a least-squares curve share = c + a*x + b*x*x with a and b not below 0, fitted to that image's calibration images. With under minStripPixels pixels in the strip the middle of the bracket is taken. Counted images reach the measurement without their level.",
+  "rule": "Pool surface: water in more than half of the clear at-pool images, grown from the outline, as before. An image in which under minWetSeen of the clear pool surface looks like water is dropped first (cloud or smoke marked clear). Open water: surface that is wet in every clear calibration image, less one pixel at its edge. A pixel is dry if its short-wave infrared is more than dryAbove above the image's own open-water median. An image is dropped if under 90% of the surface is clear, under 95% of open water looks like water, or open water's 10th to 90th percentile spread is above maxWaterSpread (haze, glint). Two images are compared only on pixels clear in both. The curve is straight lines between the pool, 1.5, 6 and 12 ft step medians. For each counted image the curve uses only images of other calendar years, at least 3 at pool and 2 at a step, and at least minSteps steps with the pool counted: a bend cannot be found from two. If that image's main-rule curve rises by less than minRisePerFt (share of the pool surface per foot, from the pool to its lowest step) the shore is too steep: no claim is made for the image under any water rule. This uses calibration images only. The depth is read between the last step the image is drier than and the next one, from the strip only: pixels whose dryness rises by more than half between those two steps (step medians, pixel by pixel). For this each pixel has a dryness from 0 (partDry[0] above open water) to 1 (partDry[1] above it), so shore pixels that are partly dry count in part. How far the strip has gone from its look at the upper step to its look at the lower one is turned into feet along the lake's bend, a least-squares curve share = c + a*x + b*x*x with a and b not below 0, fitted to that image's calibration images. With under minStripPixels pixels in the strip the middle of the bracket is taken. Counted images reach the measurement without their level.",
   "checks": "wideRamp: the same reading with the dryness ramp wideRamp and a pixel dry above its middle. greenSwir: dry means green is not brighter than short-wave infrared (the last test's main rule). producerMap: dry means not the producer's scene class 6. pad1500m: 1,500 m growth.",
   "partDry": [
    150,
@@ -147,7 +142,8 @@
   ],
   "minStripPixels": 20,
   "minWetSeen": 0.2,
-  "minSteps": 3
+  "minSteps": 3,
+  "minRisePerFt": 0.005
  },
  "marks": {
   "toleranceAbs": 0.13,
@@ -705,7 +701,7 @@
   }
  },
  "code": {
-  "own_curve.py": "1656d3c317bbb45bd39dc095ab406f4d7eb22755f76977928436b4e0f6de39e0",
+  "own_curve.py": "83a08c1e4e92896bb7785af3b5b5a782830d7fe6e7d32efdb35789b448031eb5",
   "dated_image.py": "e697b6f0a89acfe021e215778b0d9032e0c5697a79f2eafee2153e1a29f42dec",
   "satellite_share.py": "0395ecb0e2e3981c888fd52d2c482397b3796d3caaa4cc411175da95792f3301"
  }

@@ -111,6 +111,13 @@ def test_a_curve_needs_three_steps():
     assert not O.measure_lake(disc(np), s, M, 20)["measured"] and O.measure_lake(disc(np), s, dict(M, minSteps=2), 20)["measured"]
 
 
+def test_a_shore_too_steep_to_read_gets_no_claim_under_any_rule():
+    np = pytest.importorskip("numpy")
+    m = O.measure_lake(disc(np), shots(np), dict(M, minRisePerFt=0.03), 20)                     # this bowl dries about 2% of its surface per foot
+    assert not m["measured"] and not any(m["images"].values()) and "too steep" in m["dropped"][0][1]
+    assert O.measure_lake(disc(np), shots(np), dict(M, minRisePerFt=0.01), 20)["measured"]
+
+
 def test_one_smoky_image_marked_clear_does_not_lose_the_lake():
     np = pytest.importorskip("numpy")
     s = shots(np)
