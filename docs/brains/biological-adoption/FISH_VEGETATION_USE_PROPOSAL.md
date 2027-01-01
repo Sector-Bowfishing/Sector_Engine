@@ -46,7 +46,7 @@ For one lake, one bed, one fish and one night, Fish answers "do fish of this kin
 - `brains/fish/runtime/contracts_in.py` reads a plant class, density, source tier and date, and treats a sighting older than 45 days as not current.
 - `brains/fish/runtime/vegetation_adapter.py` translates Vegetation's published state into that shape.
 - `biological_rule.schema.json` has habitat rules with two plant classes: shallow plants and flooded plants.
-- Today, "no plants seen" is read as "no flooded plants", which this proposal would change to UNKNOWN.
+- Today, "no plants seen" is read as "no flooded plants". This proposal would change that to UNKNOWN, which also needs Michael's yes.
 
 ## Gaps to close, in order
 | Gap | Smallest change | Needs Michael's yes? |

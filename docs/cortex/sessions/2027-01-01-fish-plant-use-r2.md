@@ -4,7 +4,7 @@ Standards: Rehtac Cortex 3.2.1 @ 74c334e (clean), pack sector/engine. Mac mini h
 
 - **Direction:** owner request (Sector_Ops #51, comment 8285530039), with its fuller wording quoted in comment 8287516403. It reached this session through another Claude session.
 - **Scope:** check each plant-use claim at its source for 16 fish, grade it, list legal status, and propose how Fish will combine this with Vegetation's output. Vegetation's code and data were not opened.
-- **Result:** 131 claims recorded with a source: 93 verified, 18 couldn't be opened, 17 not supported, 3 partly read. None is rated strong. Several round 1 statements were corrected.
+- **Result:** 131 claims recorded with a source: 93 verified, 18 couldn't be verified, 17 not supported, 3 partly read. None is rated strong. Several round 1 statements were corrected.
 - **Biggest gap:** almost no source separates day from night.
 - **Proposal:** `docs/brains/biological-adoption/FISH_VEGETATION_USE_PROPOSAL.md`. Nothing in it is built. The rule-format and Brain-to-Brain contract changes it lists wait for Michael's yes.
 - **Test:** none locked. The Upper Mississippi electrofishing and fyke-net catches are used up, and no fresh records with plant type were found in what is held.
