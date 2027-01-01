@@ -21,9 +21,9 @@ Step 1 of the owner request of 2026-12-29 on Sector_Ops #53 (comment 8196290103)
 | `clarityRain` | 0 | **17** |
 
 1. **`clarityRain` is missing at every point.** It is optional in the contract, so the capture still passes.
-   - In the code, the Engine leaves it out when its 14-day rain request fails or returns no usable days (`Sources/SectorEngine/Fetchers/MrmsPrecipService.swift`). By design the clarity estimate then falls back to an Open-Meteo 48-hour point total.
+   - In the code, the Engine leaves it out when its 14-day rain request fails or returns no usable days (`Sources/SectorEngine/Fetchers/MrmsPrecipService.swift`), or when the whole rain fetch passes its 8-second deadline (`ConditionsSnapshot.swift`). By design, clarity estimates that come from rain then use an Open-Meteo 48-hour point total. That was 15 of the 17 points; Lanier and Memphis used a gauge.
    - **Likely cause, not confirmed:** on 2027-01-01 that request spans two calendar years. `docs/cortex/sessions/2026-12-22-conditions-longer-history.md` lists "whether IEMRE multiday accepts ranges across Jan 1" as unchecked. This session did not query the rain source or read the production logs, so an outage or a timeout is not ruled out.
-   - If that is the cause, the 14-day request stops crossing the year on 2027-01-14 (Central time).
+   - If that is the cause, the 14-day request stops crossing the year on 2027-01-14 (Central time), and the field would return. The separate request for the chart's older days would then cross it from 2027-01-15 through 2027-02-24, leaving `clarityRain.daily` at about 14 days instead of 56.
 2. **Alerts are thinly covered.** Only Havasu had any (2), so this baseline says little about alert ids.
 3. **Generation windows:** seven points returned at least one (Chickamauga, Guntersville, Lake Martin, Norfork, Pickwick, Table Rock, Wheeler). Hartwell, Lanier and Memphis returned a `generation` object with no windows.
 
@@ -35,4 +35,4 @@ Step 1 of the owner request of 2026-12-29 on Sector_Ops #53 (comment 8196290103)
 
 ## Decisions for the owner
 - Whether to fix the rain request (a code change, then an Engine deploy).
-- Whether to capture again once `clarityRain` is back. Until then, step 2 has no baseline for that field.
+- Whether to capture again once `clarityRain` is back. Without a fix, a capture before 2027-02-25 may have a short `clarityRain.daily`. Until then, step 2 has no baseline for that field.
