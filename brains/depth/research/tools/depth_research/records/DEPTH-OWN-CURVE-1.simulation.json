@@ -1,0 +1,63 @@
+{
+ "protocol": "DEPTH-OWN-CURVE-1",
+ "runs": 400,
+ "seed": 20261231,
+ "table": {
+  "works": {
+   "expected": {
+    "PASS": 0.873,
+    "FAIL": 0.02,
+    "INCONCLUSIVE": 0.107,
+    "medianFt": 0.36
+   },
+   "large": {
+    "PASS": 0.033,
+    "FAIL": 0.645,
+    "INCONCLUSIVE": 0.323,
+    "medianFt": 0.61
+   }
+  },
+  "wrong: the image says nothing about its level": {
+   "expected": {
+    "PASS": 0.0,
+    "FAIL": 1.0,
+    "INCONCLUSIVE": 0.0,
+    "medianFt": 2.23
+   },
+   "large": {
+    "PASS": 0.0,
+    "FAIL": 0.797,
+    "INCONCLUSIVE": 0.203,
+    "medianFt": 2.33
+   }
+  },
+  "wrong: the curve belongs to another lake": {
+   "expected": {
+    "PASS": 0.0,
+    "FAIL": 1.0,
+    "INCONCLUSIVE": 0.0,
+    "medianFt": 2.39
+   },
+   "large": {
+    "PASS": 0.0,
+    "FAIL": 0.825,
+    "INCONCLUSIVE": 0.175,
+    "medianFt": 2.4
+   }
+  },
+  "wrong: images show 1.4 times the dry share the curve was built from": {
+   "expected": {
+    "PASS": 0.0,
+    "FAIL": 1.0,
+    "INCONCLUSIVE": 0.0,
+    "medianFt": 1.82
+   },
+   "large": {
+    "PASS": 0.0,
+    "FAIL": 0.825,
+    "INCONCLUSIVE": 0.175,
+    "medianFt": 1.84
+   }
+  }
+ }
+}

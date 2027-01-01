@@ -730,8 +730,9 @@ def now() -> str:
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def fetch_lake(name: str, geometry: dict, levels: dict, pool: float, lake: dict, pad_m: int, p: dict, web, folder: str) -> dict:
+def fetch_lake(name: str, geometry: dict, levels: dict, pool: float, lake: dict, pad_m: int, p: dict, web, folder: str, months=None, arrange=None) -> dict:
     """Download the registered number of clear images per depth step. The scene classes are read first; the two water bands only for images that pass.
+    A later protocol may narrow the days (`months`) or re-order the images (`arrange`); without them nothing changes.
     progress.json keeps the scene lists, every decision and every fault, so a restart goes on where it stopped and reads no image twice."""
     from protocol_run_ledger import sha256_file
     rule = p["images"]
@@ -742,9 +743,10 @@ def fetch_lake(name: str, geometry: dict, levels: dict, pool: float, lake: dict,
             g = json.load(fh)
     if g["order"] is None:
         want = wanted(levels, pool, lake["edgesFt"], p)
+        want = months(want, rule) if months else want
         for tile in (t for names in lake["tiles"] for t in names):
-            months = g["listed"].setdefault(tile, {})
-            for month in sorted({d[:7] for d in want} - set(months)):
+            lists = g["listed"].setdefault(tile, {})
+            for month in sorted({d[:7] for d in want} - set(lists)):
                 found, odd = {}, []
                 for sid in web.scenes(tile, month):
                     m = SCENE.fullmatch(sid)
@@ -755,10 +757,11 @@ def fetch_lake(name: str, geometry: dict, levels: dict, pool: float, lake: dict,
                         note = web.info(tile, date, sid)
                         found.update({sid: note} if note else {})
                         odd += [] if note else [sid]
-                months[month] = found
+                lists[month] = found
                 g["unusable"] += odd
                 save_json(state, g)
-        g["order"], g["dropped"] = ranked({t: {s: v for m in months.values() for s, v in m.items()} for t, months in g["listed"].items()}, want, lake["tiles"], rule)
+        g["order"], g["dropped"] = ranked({t: {s: v for m in lists.values() for s, v in m.items()} for t, lists in g["listed"].items()}, want, lake["tiles"], rule)
+        g["order"] = arrange(g["order"]) if arrange else g["order"]
         save_json(state, g)
     frame = frame_of(geometry, lake["zone"], pad_m)[0]
     out = {"lake": name, "images": [], "refused": [], "candidates": len(g["order"]), "unusable": g["unusable"], "droppedDates": g["dropped"], "listedAt": g["listedAt"], "frame": frame, "sha256": {}}
