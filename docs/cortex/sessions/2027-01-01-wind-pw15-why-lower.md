@@ -6,7 +6,7 @@ Standards: Rehtac Cortex 3.2.1 @ 74c334e (clean), pack sector/engine. Mac mini h
 - **Scope:** exploratory, on forecasts and wind reports already scored. Nothing downloaded; home-lake H2 data not opened. It validates nothing.
 - **Result:** not settled. Counting and method do not explain the drop from 46.3% to 35.6% caught. Time of year alone does not either: over the same five weeks, the older forecast version (NBM v4.x) caught 66% in 2024 and 55% in 2025.
 - **Chance:** the pre-set test was met as written (7.7% of 35-night windows on v4.x were as low), by summer windows only. A later, unplanned check of cool-season windows found none as low. The interval for the drop only narrowly excludes zero (1 to 20 points).
-- **Suspect, not proven:** at the same forecast speed NBM v5.0 flags fewer cases (12 to 13.5 mph: 47% against 62% in the same months). That did not lower the share caught in May to October, so it cannot be the whole story.
+- **Suspect, not proven:** at the same forecast speed NBM v5.0 flags fewer cases (12 to 13.5 mph: 47% against 62% in the same months). That did not lower the share caught in May to October, so it does not by itself explain the live drop.
 - **Plan:** sha256 `024e64c2e8bce1a42dfb4b8a206a5f44e7039e816d9586aecfc4f25c8b64a1a9`, posted in #51 comment 8278646010 before any number. Follow-up checks were added after the first results and are labelled so.
 - **Review:** a separate agent recomputed the main figures with its own code and got the same results.
 - **Checks:** closeout check 0 findings. The research home check still reports older findings, none on this study.
