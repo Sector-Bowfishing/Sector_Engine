@@ -867,7 +867,8 @@ def test_pw_fetch_uses_the_selected_stations_not_lakes_json(home, monkeypatch):
     assert W.main(["fetch", "--window", "pw", "--month", "smoke", "--out", str(home), "--fit-sha", fsha, "--min-free-gb", "0"]) == 0
     doc = json.loads((home / "pw" / W.STATIONS_FILE).read_text())
     assert set(seen["cfg"]["stations"]) == {s["id"] for s in doc["stations"]} and set(seen["cfg"]["lakes"]) == {f"pw-{s['id']}" for s in doc["stations"]}
-    _clock(monkeypatch, "2027-01-02T00:00:00")
+    after = max(W.H2_OPEN, W.PRL.dt.datetime.now(dt.timezone.utc)) + dt.timedelta(days=1)          # after the unseal and the ledger's real clock
+    _clock(monkeypatch, after.strftime("%Y-%m-%dT%H:%M:%S"))
     assert W.main(["fetch", "--window", "h2", "--month", "2026-10", "--out", str(home), "--fit-sha", fsha, "--min-free-gb", "0"]) == 0
     assert seen["cfg"] is None                                                                      # H2: lakes.json, the frozen 8
 
