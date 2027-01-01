@@ -7,7 +7,7 @@ Standards: Rehtac Cortex 3.2.1 @ 74c334e (clean), pack sector/engine. Mac mini h
 - **Result:** a possible lead, not a usable one yet. Mapped plants lie beside the fish-positioning receivers in the lower Sandusky River, Ohio, mostly emergent. The newest map is August 2018 and the fish data are 2022-2023. The release's file description names grass carp only, so it is not confirmed that buffalo positions are in it.
 - **Searches:** the ScienceBase searches that timed out earlier now worked and gave no gar, bowfin, drum or bighead carp tracking with plant data. Zenodo timed out again.
 - **Checks:** closeout check 0 findings. `data-check` and the research home check list existing findings only; this change touches no code or data path.
-- **Review:** a separate agent recomputed the numbers. Its four must-fix items are fixed; it did not re-read the corrected report.
+- **Review:** a separate agent recomputed the numbers. Its four must-fix items are fixed; it re-read the corrected report and found it clean.
 - **Unchanged:** code, settings, rules, approved Fish knowledge, scores, rubrics, validation status, readiness boxes, contracts, Firebase and everything users see.
 - **Data kept (private):** research home `fish-brain/research/erie-plant-map-overlap-2027-01-01/`; closeout `fish-brain/closeouts/2027-01-01-erie-plant-map-overlap.md`.
 - **Waiting on Michael:** whether `sciencebase.usgs.gov`, which serves the positions file, may be added to the registered download sources. Only `www.sciencebase.gov` is registered.
