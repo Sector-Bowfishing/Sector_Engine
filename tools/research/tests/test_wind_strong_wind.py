@@ -9,6 +9,7 @@ import random
 import shutil
 import subprocess
 import sys
+import types
 import urllib.error
 from pathlib import Path
 
@@ -577,13 +578,19 @@ def test_score_refuses_when_inputs_changed_after_rows(home, monkeypatch):
 
 
 def test_clock_guards(home, monkeypatch):
+    class BeforeUnseal(dt.datetime):                                                    # the ledger stamps entries with the real clock
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 15, tzinfo=tz)
     _put_fit(home)
     _clock(monkeypatch, "2026-11-01T00:00:00")                                          # earlier than the ledger's entries
     with pytest.raises(W.Refused):
         W.guard_clock(W._open_ledger(), "pw")
     led = W._open_ledger()
-    led.begin("fetch", "fetch:h2:2026-10", {"synthetic": "an H2 entry before unseal"})
-    led.abort_before_result("fetch", "fetch:h2:2026-10", "synthetic")
+    with monkeypatch.context() as m:
+        m.setattr(W.PRL, "dt", types.SimpleNamespace(datetime=BeforeUnseal, timezone=dt.timezone, timedelta=dt.timedelta))
+        led.begin("fetch", "fetch:h2:2026-10", {"synthetic": "an H2 entry before unseal"})
+        led.abort_before_result("fetch", "fetch:h2:2026-10", "synthetic")
     _clock(monkeypatch, "2027-01-02T00:00:00")
     with pytest.raises(W.Refused):
         W.guard_clock(W._open_ledger(), "h2")
