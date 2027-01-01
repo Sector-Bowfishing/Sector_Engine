@@ -56,7 +56,7 @@ fishing quality; lakes beyond the 5 pilots (widening coverage is a later, separa
 ## 4. The counted test this bar implies (SI-LIVE-1, not locked)
 
 Outline only; a Mac mini session locks it, with its hash, on #51 before reading any result.
-1. **Start:** the first stored Sector Intelligence run after the Orchestrator redeploy at `eabf4918` puts PR 424 live (PR 396 is already live). Runs before that are excluded.
+1. **Start:** the first stored Sector Intelligence run after the Orchestrator redeploy at `eabf4918` puts PR 424 live (PR 396 is already live), and step 4 is met. Runs before that are excluded.
 2. **Length:** 14 days, all 5 pilot lakes, every stored run.
 3. **Scoring:** the SI-NOW-3b checker for S1–S4, with the unverifiable-label rule in §2 (tolerances fixed in 3b, no change), the evaluation schema for S6, Pulse run records for S7, a count for S5.
 4. **Prerequisite:** Pulse stores the specialist source state behind every label, so the 1% unverifiable limit in §2 can be met.
