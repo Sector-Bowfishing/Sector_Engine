@@ -8,7 +8,7 @@ Step 1 of the owner request of 2026-12-29 on Sector_Ops #53 (comment 8196290103)
 ## Done
 - Captured all 17 points from 2027-01-01T08:10:16Z to 08:11:12Z. Every response met the phone contract. Serving revision in the responses: `sector-engine-00112-qir`, score version `conditions-score-v1`.
 - Redacted copies: `verification/fixtures/phone-contract/2027-01-01/`.
-- Unredacted bodies: private research home, `shared/conditions-golden/2027-01-01/` (17 files, 779,467 bytes, `sha256-tree-v1` 61eee14e93d63d057fa02841e83981c8057c2482df6f46d4d1fa5f24df5f921c).
+- Unredacted bodies: private research home, `shared/conditions-golden/2027-01-01/` (17 files, 779,467 bytes, `sha256-tree-v1` 7e14588b906d7a45be875e01c57b31752c7342e0c7c22c1f9fbcab495b111d94).
 
 ## Findings (2026-11-06 capture against this one)
 | Field | Blank 2026-11-06 | Blank 2027-01-01 |
