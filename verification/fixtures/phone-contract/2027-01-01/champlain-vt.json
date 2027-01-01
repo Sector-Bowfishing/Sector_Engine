@@ -1,0 +1,3287 @@
+{
+ "alerts": [],
+ "band": "Poor",
+ "baseline": 50,
+ "clarityGauges": [
+  {
+   "change": -20,
+   "distanceMiles": 7.974571152889883,
+   "driving": false,
+   "latitude": 44.4789386704014,
+   "longitude": -73.138738113964,
+   "parameterCode": "00060",
+   "parameterName": "<redacted>",
+   "role": "discharge",
+   "siteCode": "04290500",
+   "siteName": "<redacted>",
+   "trend": "steady",
+   "unit": "ft3/s",
+   "value": 2710
+  }
+ ],
+ "clarityVisibility": {
+  "centralFt": 4,
+  "confidence": "low",
+  "limitations": [
+   "<redacted>",
+   "<redacted>"
+  ],
+  "model": "rain-decay-v0",
+  "provenance": "<redacted>",
+  "source": "rainDecayModel"
+ },
+ "closingLine": "<redacted>",
+ "confidence": 80,
+ "confidenceBand": "High",
+ "discharge": {
+  "change": -20,
+  "distanceMiles": 7.974571152889883,
+  "history": [
+   2730,
+   2730,
+   2710,
+   2730,
+   2730,
+   2730,
+   2770,
+   2750,
+   2770,
+   2770,
+   2770,
+   2780,
+   2770,
+   2780,
+   2780,
+   2780,
+   2800,
+   2800,
+   2800,
+   2780,
+   2780,
+   2770,
+   2780,
+   2770,
+   2770,
+   2750,
+   2770,
+   2750,
+   2770,
+   2750,
+   2750,
+   2750,
+   2750,
+   2750,
+   2750,
+   2750,
+   2750,
+   2730,
+   2730,
+   2730,
+   2730,
+   2730,
+   2730,
+   2730,
+   2730,
+   2710
+  ],
+  "observedAt": "2027-01-01T07:30:00Z",
+  "siteCode": "<redacted>",
+  "siteName": "<redacted>",
+  "trend": "steady",
+  "unit": "ft3/s",
+  "value": 2710
+ },
+ "dormantFactors": [
+  {
+   "key": "spawn",
+   "label": "<redacted>",
+   "reason": "<redacted>"
+  }
+ ],
+ "engineRevision": "<redacted>",
+ "factors": [
+  {
+   "contribution": 5.252525252525253,
+   "key": "clarity",
+   "label": "<redacted>",
+   "score": 70,
+   "weightPct": 27,
+   "why": "<redacted>"
+  },
+  {
+   "contribution": 9.090909090909092,
+   "key": "darkness",
+   "label": "<redacted>",
+   "score": 100,
+   "weightPct": 18,
+   "why": "<redacted>"
+  },
+  {
+   "contribution": 1.0909090909090908,
+   "key": "wind",
+   "label": "<redacted>",
+   "score": 56,
+   "weightPct": 18,
+   "why": "<redacted>"
+  },
+  {
+   "contribution": -4.848484848484849,
+   "key": "waterTemp",
+   "label": "<redacted>",
+   "score": 10,
+   "weightPct": 12,
+   "why": "<redacted>"
+  },
+  {
+   "contribution": 2.8282828282828287,
+   "key": "level",
+   "label": "<redacted>",
+   "score": 85,
+   "weightPct": 8,
+   "why": "<redacted>"
+  },
+  {
+   "contribution": 1.6161616161616164,
+   "key": "current",
+   "label": "<redacted>",
+   "score": 90,
+   "weightPct": 4,
+   "why": "<redacted>"
+  },
+  {
+   "contribution": 0.30303030303030304,
+   "key": "pressure",
+   "label": "<redacted>",
+   "score": 55,
+   "weightPct": 6,
+   "why": "<redacted>"
+  },
+  {
+   "contribution": -0.6060606060606061,
+   "key": "sky",
+   "label": "<redacted>",
+   "score": 35,
+   "weightPct": 4,
+   "why": "<redacted>"
+  },
+  {
+   "contribution": -0.15151515151515152,
+   "key": "humidity",
+   "label": "<redacted>",
+   "score": 45,
+   "weightPct": 3,
+   "why": "<redacted>"
+  }
+ ],
+ "gates": [
+  {
+   "cap": 35,
+   "reason": "<redacted>"
+  },
+  {
+   "cap": 35,
+   "reason": "<redacted>"
+  }
+ ],
+ "generatedAt": "2027-01-01T08:11:05Z",
+ "moonIllumination": 0.34387935466019326,
+ "nights": [
+  {
+   "confidence": 80,
+   "date": "2027-01-01T21:00:00Z",
+   "factors": [
+    {
+     "detail": "<redacted>",
+     "key": "clarity",
+     "sub": 70,
+     "weight": 27
+    },
+    {
+     "detail": "<redacted>",
+     "key": "darkness",
+     "sub": 100,
+     "weight": 18
+    },
+    {
+     "detail": "<redacted>",
+     "key": "wind",
+     "sub": 56,
+     "weight": 18
+    },
+    {
+     "detail": "<redacted>",
+     "key": "waterTemp",
+     "sub": 10,
+     "weight": 12
+    },
+    {
+     "detail": "<redacted>",
+     "key": "level",
+     "sub": 85,
+     "weight": 8
+    },
+    {
+     "detail": "<redacted>",
+     "key": "current",
+     "sub": 90,
+     "weight": 4
+    },
+    {
+     "detail": "<redacted>",
+     "key": "pressure",
+     "sub": 55,
+     "weight": 6
+    },
+    {
+     "detail": "<redacted>",
+     "key": "sky",
+     "sub": 35,
+     "weight": 4
+    },
+    {
+     "detail": "<redacted>",
+     "key": "humidity",
+     "sub": 45,
+     "weight": 3
+    }
+   ],
+   "hourly": [
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-02T01:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 5
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-02T02:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 4.2
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-02T03:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 4.5
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-02T04:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 5.2
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-02T05:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 6.8
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-02T06:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 7.2
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-02T07:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 8
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-02T08:00:00Z",
+     "moonUp": true,
+     "score": 35,
+     "windMph": 9
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-02T09:00:00Z",
+     "moonUp": true,
+     "score": 35,
+     "windMph": 8.8
+    },
+    {
+     "fogRisk": 2,
+     "hour": "2027-01-02T10:00:00Z",
+     "moonUp": true,
+     "score": 35,
+     "windMph": 9.4
+    }
+   ],
+   "moonIllumination": 0.34387935466019326,
+   "precip": 0,
+   "precipProbability": 7,
+   "rating": "Poor",
+   "regime": "normal",
+   "score": 35,
+   "topReasons": [
+    "<redacted>",
+    "<redacted>",
+    "<redacted>",
+    "<redacted>"
+   ],
+   "weatherCode": 3,
+   "windMax": 6.3
+  },
+  {
+   "confidence": 55,
+   "date": "2027-01-02T21:00:00Z",
+   "factors": [
+    {
+     "detail": "<redacted>",
+     "key": "clarity",
+     "sub": 70,
+     "weight": 27
+    },
+    {
+     "detail": "<redacted>",
+     "key": "darkness",
+     "sub": 100,
+     "weight": 18
+    },
+    {
+     "detail": "<redacted>",
+     "key": "wind",
+     "sub": 32,
+     "weight": 18
+    },
+    {
+     "detail": "<redacted>",
+     "key": "waterTemp",
+     "sub": 10,
+     "weight": 12
+    },
+    {
+     "detail": "<redacted>",
+     "key": "level",
+     "sub": 85,
+     "weight": 8
+    },
+    {
+     "detail": "<redacted>",
+     "key": "current",
+     "sub": 90,
+     "weight": 4
+    },
+    {
+     "detail": "<redacted>",
+     "key": "pressure",
+     "sub": 55,
+     "weight": 6
+    },
+    {
+     "detail": "<redacted>",
+     "key": "sky",
+     "sub": 35,
+     "weight": 4
+    },
+    {
+     "detail": "<redacted>",
+     "key": "humidity",
+     "sub": 45,
+     "weight": 3
+    }
+   ],
+   "hourly": [
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-03T01:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 8.7
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-03T02:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 7.8
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-03T03:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 7.8
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-03T04:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 8.3
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-03T05:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 9.2
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-03T06:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 10.1
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-03T07:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 10.3
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-03T08:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 10.5
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-03T09:00:00Z",
+     "moonUp": true,
+     "score": 35,
+     "windMph": 10.5
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-03T10:00:00Z",
+     "moonUp": true,
+     "score": 35,
+     "windMph": 10.5
+    }
+   ],
+   "moonIllumination": 0.20964492633498277,
+   "precip": 0,
+   "precipProbability": 7,
+   "rating": "Poor",
+   "regime": "normal",
+   "score": 35,
+   "topReasons": [
+    "<redacted>",
+    "<redacted>",
+    "<redacted>",
+    "<redacted>"
+   ],
+   "weatherCode": 3,
+   "windMax": 9.599999999999998
+  },
+  {
+   "confidence": 45,
+   "date": "2027-01-03T21:00:00Z",
+   "factors": [
+    {
+     "detail": "<redacted>",
+     "key": "clarity",
+     "sub": 70,
+     "weight": 27
+    },
+    {
+     "detail": "<redacted>",
+     "key": "darkness",
+     "sub": 100,
+     "weight": 18
+    },
+    {
+     "detail": "<redacted>",
+     "key": "wind",
+     "sub": 54,
+     "weight": 18
+    },
+    {
+     "detail": "<redacted>",
+     "key": "waterTemp",
+     "sub": 10,
+     "weight": 12
+    },
+    {
+     "detail": "<redacted>",
+     "key": "level",
+     "sub": 85,
+     "weight": 8
+    },
+    {
+     "detail": "<redacted>",
+     "key": "current",
+     "sub": 90,
+     "weight": 4
+    },
+    {
+     "detail": "<redacted>",
+     "key": "pressure",
+     "sub": 55,
+     "weight": 6
+    },
+    {
+     "detail": "<redacted>",
+     "key": "sky",
+     "sub": 58,
+     "weight": 4
+    },
+    {
+     "detail": "<redacted>",
+     "key": "humidity",
+     "sub": 45,
+     "weight": 3
+    }
+   ],
+   "hourly": [
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-04T01:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 6
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-04T02:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 5.4
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-04T03:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 4.9
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-04T04:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 4.7
+    },
+    {
+     "fogRisk": 1,
+     "hour": "2027-01-04T05:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 4.5
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-04T06:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 4.5
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-04T07:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 4.5
+    },
+    {
+     "fogRisk": 1,
+     "hour": "2027-01-04T08:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 4.5
+    },
+    {
+     "fogRisk": 1,
+     "hour": "2027-01-04T09:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 4.7
+    },
+    {
+     "fogRisk": 1,
+     "hour": "2027-01-04T10:00:00Z",
+     "moonUp": true,
+     "score": 35,
+     "windMph": 4.9
+    }
+   ],
+   "moonIllumination": 0.13712395547863498,
+   "precip": 0,
+   "precipProbability": 0,
+   "rating": "Poor",
+   "regime": "normal",
+   "score": 35,
+   "topReasons": [
+    "<redacted>",
+    "<redacted>",
+    "<redacted>",
+    "<redacted>"
+   ],
+   "weatherCode": 0,
+   "windMax": 5.176923076923076
+  },
+  {
+   "confidence": 35,
+   "date": "2027-01-04T21:00:00Z",
+   "factors": [
+    {
+     "detail": "<redacted>",
+     "key": "clarity",
+     "sub": 70,
+     "weight": 27
+    },
+    {
+     "detail": "<redacted>",
+     "key": "darkness",
+     "sub": 100,
+     "weight": 18
+    },
+    {
+     "detail": "<redacted>",
+     "key": "wind",
+     "sub": 55,
+     "weight": 18
+    },
+    {
+     "detail": "<redacted>",
+     "key": "waterTemp",
+     "sub": 10,
+     "weight": 12
+    },
+    {
+     "detail": "<redacted>",
+     "key": "level",
+     "sub": 85,
+     "weight": 8
+    },
+    {
+     "detail": "<redacted>",
+     "key": "current",
+     "sub": 90,
+     "weight": 4
+    },
+    {
+     "detail": "<redacted>",
+     "key": "pressure",
+     "sub": 55,
+     "weight": 6
+    },
+    {
+     "detail": "<redacted>",
+     "key": "sky",
+     "sub": 43,
+     "weight": 4
+    },
+    {
+     "detail": "<redacted>",
+     "key": "humidity",
+     "sub": 45,
+     "weight": 3
+    }
+   ],
+   "hourly": [
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-05T01:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 5.6
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-05T02:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 4.9
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-05T03:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 4.5
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-05T04:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 4.5
+    },
+    {
+     "fogRisk": 1,
+     "hour": "2027-01-05T05:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 4.7
+    },
+    {
+     "fogRisk": 1,
+     "hour": "2027-01-05T06:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 4.9
+    },
+    {
+     "fogRisk": 1,
+     "hour": "2027-01-05T07:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 5.4
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-05T08:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 6
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-05T09:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 6.7
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-05T10:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 7.4
+    }
+   ],
+   "moonIllumination": 0.07864668797626806,
+   "precip": 0,
+   "precipProbability": 1,
+   "rating": "Poor",
+   "regime": "normal",
+   "score": 35,
+   "topReasons": [
+    "<redacted>",
+    "<redacted>",
+    "<redacted>",
+    "<redacted>"
+   ],
+   "weatherCode": 2,
+   "windMax": 5.723076923076923
+  },
+  {
+   "confidence": 40,
+   "date": "2027-01-05T21:00:00Z",
+   "factors": [
+    {
+     "detail": "<redacted>",
+     "key": "clarity",
+     "sub": 70,
+     "weight": 27
+    },
+    {
+     "detail": "<redacted>",
+     "key": "darkness",
+     "sub": 100,
+     "weight": 18
+    },
+    {
+     "detail": "<redacted>",
+     "key": "wind",
+     "sub": 13,
+     "weight": 18
+    },
+    {
+     "detail": "<redacted>",
+     "key": "waterTemp",
+     "sub": 10,
+     "weight": 12
+    },
+    {
+     "detail": "<redacted>",
+     "key": "level",
+     "sub": 85,
+     "weight": 8
+    },
+    {
+     "detail": "<redacted>",
+     "key": "current",
+     "sub": 90,
+     "weight": 4
+    },
+    {
+     "detail": "<redacted>",
+     "key": "pressure",
+     "sub": 55,
+     "weight": 6
+    },
+    {
+     "detail": "<redacted>",
+     "key": "sky",
+     "sub": 58,
+     "weight": 4
+    },
+    {
+     "detail": "<redacted>",
+     "key": "humidity",
+     "sub": 45,
+     "weight": 3
+    }
+   ],
+   "hourly": [
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-06T01:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 11.9
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-06T02:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 12.3
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-06T03:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 12.8
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-06T04:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 12.8
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-06T05:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 12.8
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-06T06:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 12.8
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-06T07:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 12.8
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-06T08:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 12.8
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-06T09:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 12.8
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-06T10:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 12.8
+    }
+   ],
+   "moonIllumination": 0.03570548486842501,
+   "precip": 0,
+   "precipProbability": 0,
+   "rating": "Poor",
+   "regime": "normal",
+   "score": 35,
+   "topReasons": [
+    "<redacted>",
+    "<redacted>",
+    "<redacted>",
+    "<redacted>"
+   ],
+   "weatherCode": 1,
+   "windMax": 12.423076923076923
+  },
+  {
+   "confidence": 30,
+   "date": "2027-01-06T21:00:00Z",
+   "factors": [
+    {
+     "detail": "<redacted>",
+     "key": "clarity",
+     "sub": 70,
+     "weight": 27
+    },
+    {
+     "detail": "<redacted>",
+     "key": "darkness",
+     "sub": 100,
+     "weight": 18
+    },
+    {
+     "detail": "<redacted>",
+     "key": "wind",
+     "sub": 31,
+     "weight": 18
+    },
+    {
+     "detail": "<redacted>",
+     "key": "waterTemp",
+     "sub": 10,
+     "weight": 12
+    },
+    {
+     "detail": "<redacted>",
+     "key": "level",
+     "sub": 85,
+     "weight": 8
+    },
+    {
+     "detail": "<redacted>",
+     "key": "current",
+     "sub": 90,
+     "weight": 4
+    },
+    {
+     "detail": "<redacted>",
+     "key": "pressure",
+     "sub": 55,
+     "weight": 6
+    },
+    {
+     "detail": "<redacted>",
+     "key": "sky",
+     "sub": 20,
+     "weight": 4
+    },
+    {
+     "detail": "<redacted>",
+     "key": "humidity",
+     "sub": 45,
+     "weight": 3
+    }
+   ],
+   "hourly": [
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-07T01:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 9.4
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-07T02:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 8.9
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-07T03:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 8.7
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-07T04:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 8.9
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-07T05:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 9.2
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-07T06:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 9.4
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-07T07:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 9.4
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-07T08:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 9.2
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-07T09:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 8.9
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-07T10:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 9.2
+    }
+   ],
+   "moonIllumination": 0.00944654060503436,
+   "precip": 0.004,
+   "precipProbability": 8,
+   "rating": "Poor",
+   "regime": "normal",
+   "score": 35,
+   "topReasons": [
+    "<redacted>",
+    "<redacted>",
+    "<redacted>",
+    "<redacted>"
+   ],
+   "weatherCode": 51,
+   "windMax": 9.230769230769232
+  },
+  {
+   "confidence": 30,
+   "date": "2027-01-07T21:00:00Z",
+   "factors": [
+    {
+     "detail": "<redacted>",
+     "key": "clarity",
+     "sub": 70,
+     "weight": 27
+    },
+    {
+     "detail": "<redacted>",
+     "key": "darkness",
+     "sub": 100,
+     "weight": 18
+    },
+    {
+     "detail": "<redacted>",
+     "key": "wind",
+     "sub": 29,
+     "weight": 18
+    },
+    {
+     "detail": "<redacted>",
+     "key": "waterTemp",
+     "sub": 10,
+     "weight": 12
+    },
+    {
+     "detail": "<redacted>",
+     "key": "level",
+     "sub": 85,
+     "weight": 8
+    },
+    {
+     "detail": "<redacted>",
+     "key": "current",
+     "sub": 90,
+     "weight": 4
+    },
+    {
+     "detail": "<redacted>",
+     "key": "pressure",
+     "sub": 55,
+     "weight": 6
+    },
+    {
+     "detail": "<redacted>",
+     "key": "sky",
+     "sub": 35,
+     "weight": 4
+    },
+    {
+     "detail": "<redacted>",
+     "key": "humidity",
+     "sub": 45,
+     "weight": 3
+    }
+   ],
+   "hourly": [
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-08T01:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 6.5
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-08T02:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 6.5
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-08T03:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 6.5
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-08T04:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 6.5
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-08T05:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 6.7
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-08T06:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 6.9
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-08T07:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 7.2
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-08T08:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 7.4
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-08T09:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 7.6
+    },
+    {
+     "fogRisk": 0,
+     "hour": "2027-01-08T10:00:00Z",
+     "moonUp": false,
+     "score": 35,
+     "windMph": 8.1
+    }
+   ],
+   "moonIllumination": 0.0006316699987802266,
+   "precip": 0.008,
+   "precipProbability": 20,
+   "rating": "Poor",
+   "regime": "normal",
+   "score": 35,
+   "topReasons": [
+    "<redacted>",
+    "<redacted>",
+    "<redacted>",
+    "<redacted>"
+   ],
+   "weatherCode": 3,
+   "windMax": 7.061538461538461
+  }
+ ],
+ "regime": "normal",
+ "resolvedLake": {
+  "id": "Lake Champlain|VT",
+  "name": "<redacted>",
+  "state": "VT"
+ },
+ "score": 35,
+ "scoreVersion": "<redacted>",
+ "spawnNeedsDisclaimer": false,
+ "tileSources": {
+  "clarity": {
+   "flag": "<redacted>",
+   "path": "<redacted>",
+   "source": "<redacted>",
+   "status": "<redacted>"
+  },
+  "generation": {
+   "flag": "<redacted>",
+   "path": "<redacted>",
+   "source": "<redacted>",
+   "status": "<redacted>"
+  },
+  "humidity": {
+   "flag": "<redacted>",
+   "path": "<redacted>",
+   "source": "<redacted>",
+   "status": "<redacted>"
+  },
+  "moon": {
+   "flag": "<redacted>",
+   "path": "<redacted>",
+   "source": "<redacted>",
+   "status": "<redacted>"
+  },
+  "pressure": {
+   "flag": "<redacted>",
+   "path": "<redacted>",
+   "source": "<redacted>",
+   "status": "<redacted>"
+  },
+  "sky": {
+   "flag": "<redacted>",
+   "path": "<redacted>",
+   "source": "<redacted>",
+   "status": "<redacted>"
+  },
+  "temperature": {
+   "flag": "<redacted>",
+   "path": "<redacted>",
+   "source": "<redacted>",
+   "status": "<redacted>"
+  },
+  "waterLevel": {
+   "flag": "<redacted>",
+   "observedAt": "2027-01-01T08:00:00Z",
+   "path": "<redacted>",
+   "source": "<redacted>",
+   "status": "<redacted>"
+  },
+  "waterTemp": {
+   "flag": "<redacted>",
+   "observedAt": "2027-01-01T06:45:00Z",
+   "path": "<redacted>",
+   "source": "<redacted>",
+   "status": "<redacted>"
+  },
+  "wind": {
+   "flag": "<redacted>",
+   "path": "<redacted>",
+   "source": "<redacted>",
+   "status": "<redacted>"
+  },
+  "windOutlookModel": {
+   "flag": "<redacted>",
+   "path": "<redacted>",
+   "source": "<redacted>",
+   "status": "<redacted>"
+  }
+ },
+ "tonight": {
+  "displayEnd": "2027-01-02T06:00:00Z",
+  "displayStart": "2027-01-01T08:00:00Z",
+  "headline": "<redacted>",
+  "hours": [
+   {
+    "date": "2027-01-01T08:00:00Z",
+    "score": 0
+   },
+   {
+    "date": "2027-01-01T09:00:00Z",
+    "score": 0
+   },
+   {
+    "date": "2027-01-01T10:00:00Z",
+    "score": 0
+   },
+   {
+    "date": "2027-01-01T11:00:00Z",
+    "score": 0
+   },
+   {
+    "date": "2027-01-01T12:00:00Z",
+    "score": 0
+   },
+   {
+    "date": "2027-01-01T13:00:00Z",
+    "score": 0
+   },
+   {
+    "date": "2027-01-01T14:00:00Z",
+    "score": 0
+   },
+   {
+    "date": "2027-01-01T15:00:00Z",
+    "score": 0
+   },
+   {
+    "date": "2027-01-01T16:00:00Z",
+    "score": 0
+   },
+   {
+    "date": "2027-01-01T17:00:00Z",
+    "score": 0
+   },
+   {
+    "date": "2027-01-01T18:00:00Z",
+    "score": 0
+   },
+   {
+    "date": "2027-01-01T19:00:00Z",
+    "score": 0
+   },
+   {
+    "date": "2027-01-01T20:00:00Z",
+    "score": 0
+   },
+   {
+    "date": "2027-01-01T21:00:00Z",
+    "score": 0
+   },
+   {
+    "date": "2027-01-01T22:00:00Z",
+    "score": 12
+   },
+   {
+    "date": "2027-01-01T23:00:00Z",
+    "score": 32
+   },
+   {
+    "date": "2027-01-02T00:00:00Z",
+    "score": 35
+   },
+   {
+    "date": "2027-01-02T01:00:00Z",
+    "score": 35
+   },
+   {
+    "date": "2027-01-02T02:00:00Z",
+    "score": 34
+   },
+   {
+    "date": "2027-01-02T03:00:00Z",
+    "score": 33
+   },
+   {
+    "date": "2027-01-02T04:00:00Z",
+    "score": 33
+   },
+   {
+    "date": "2027-01-02T05:00:00Z",
+    "score": 28
+   },
+   {
+    "date": "2027-01-02T06:00:00Z",
+    "score": 29
+   }
+  ],
+  "peak": "2027-01-02T00:00:00Z",
+  "sunrise": "2027-01-02T12:29:36Z",
+  "sunset": "2027-01-01T21:23:43Z"
+ },
+ "topReasons": [
+  "<redacted>",
+  "<redacted>",
+  "<redacted>",
+  "<redacted>"
+ ],
+ "water": {
+  "change": 0,
+  "distanceMiles": 3.892863394188626,
+  "history": [
+   96.28,
+   96.28,
+   96.28,
+   96.28,
+   96.27,
+   96.29,
+   96.27,
+   96.29,
+   96.28,
+   96.28,
+   96.28,
+   96.29,
+   96.29,
+   96.29,
+   96.29,
+   96.29,
+   96.29,
+   96.3,
+   96.28,
+   96.29,
+   96.29,
+   96.29,
+   96.3,
+   96.3,
+   96.29,
+   96.3,
+   96.3,
+   96.3,
+   96.31,
+   96.3,
+   96.29,
+   96.32,
+   96.31,
+   96.27,
+   96.29,
+   96.31,
+   96.31,
+   96.29,
+   96.27,
+   96.29,
+   96.32,
+   96.3,
+   96.3,
+   96.3,
+   96.31,
+   96.32,
+   96.29,
+   96.28
+  ],
+  "observedAt": "2027-01-01T08:00:00Z",
+  "siteCode": "<redacted>",
+  "siteName": "<redacted>",
+  "trend": "steady",
+  "unit": "ft",
+  "value": 96.28
+ },
+ "waterTemp": {
+  "observedAt": "2027-01-01T06:45:00Z",
+  "siteName": "<redacted>",
+  "source": "gauge",
+  "valueF": 39.02
+ },
+ "waterTempModel": {
+  "currentF": 35.53441160789705,
+  "currentLocalDate": "<redacted>",
+  "series": [
+   {
+    "airF": 65.2,
+    "date": "2026-10-01T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 56.91797100000001
+   },
+   {
+    "airF": 63.3,
+    "date": "2026-10-02T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 57.86590761000001
+   },
+   {
+    "airF": 52.3,
+    "date": "2026-10-03T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 57.70708392510001
+   },
+   {
+    "airF": 53.3,
+    "date": "2026-10-04T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 57.36929737184101
+   },
+   {
+    "airF": 55.1,
+    "date": "2026-10-05T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 56.850105608375316
+   },
+   {
+    "airF": 49.3,
+    "date": "2026-10-06T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 55.92013510362154
+   },
+   {
+    "airF": 52.1,
+    "date": "2026-10-07T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 55.221056944295604
+   },
+   {
+    "airF": 59.1,
+    "date": "2026-10-08T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 55.517610819309
+   },
+   {
+    "airF": 55,
+    "date": "2026-10-09T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 55.47520184557119
+   },
+   {
+    "airF": 48.6,
+    "date": "2026-10-10T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 55.197218679469785
+   },
+   {
+    "airF": 52.3,
+    "date": "2026-10-11T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 54.9086319983175
+   },
+   {
+    "airF": 55.5,
+    "date": "2026-10-12T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 55.371499118468925
+   },
+   {
+    "airF": 52.8,
+    "date": "2026-10-13T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 55.50116219780672
+   },
+   {
+    "airF": 53.9,
+    "date": "2026-10-14T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 55.66567660000412
+   },
+   {
+    "airF": 48.7,
+    "date": "2026-10-15T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 55.266987706003746
+   },
+   {
+    "airF": 51.9,
+    "date": "2026-10-16T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 54.96925081246341
+   },
+   {
+    "airF": 41.5,
+    "date": "2026-10-17T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 53.5114442393417
+   },
+   {
+    "airF": 43.9,
+    "date": "2026-10-18T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 52.556684257800946
+   },
+   {
+    "airF": 50.4,
+    "date": "2026-10-19T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 52.37416567459886
+   },
+   {
+    "airF": 46.8,
+    "date": "2026-10-20T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 52.112394763884964
+   },
+   {
+    "airF": 42.5,
+    "date": "2026-10-21T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 51.651208235135314
+   },
+   {
+    "airF": 43.7,
+    "date": "2026-10-22T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 51.231942493973136
+   },
+   {
+    "airF": 41.3,
+    "date": "2026-10-23T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 50.63582366951555
+   },
+   {
+    "airF": 40.6,
+    "date": "2026-10-24T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 50.10784553925915
+   },
+   {
+    "airF": 45.5,
+    "date": "2026-10-25T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 49.842566440725825
+   },
+   {
+    "airF": 49.1,
+    "date": "2026-10-26T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 49.7370804610605
+   },
+   {
+    "airF": 38.8,
+    "date": "2026-10-27T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 48.96371221956505
+   },
+   {
+    "airF": 41.1,
+    "date": "2026-10-28T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 48.4204891198042
+   },
+   {
+    "airF": 56.6,
+    "date": "2026-10-29T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 48.88855309902183
+   },
+   {
+    "airF": 53,
+    "date": "2026-10-30T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 49.198832320109865
+   },
+   {
+    "airF": 42.7,
+    "date": "2026-10-31T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 48.68096941129998
+   },
+   {
+    "airF": 43.2,
+    "date": "2026-11-01T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 48.25628016428298
+   },
+   {
+    "airF": 55.3,
+    "date": "2026-11-02T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 48.82519894949751
+   },
+   {
+    "airF": 55.6,
+    "date": "2026-11-03T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 49.65396404404274
+   },
+   {
+    "airF": 61.4,
+    "date": "2026-11-04T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 50.81300528007889
+   },
+   {
+    "airF": 61.9,
+    "date": "2026-11-05T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 52.02826580487179
+   },
+   {
+    "airF": 56.4,
+    "date": "2026-11-06T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 52.79963188243333
+   },
+   {
+    "airF": 46.2,
+    "date": "2026-11-07T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 52.46819501301433
+   },
+   {
+    "airF": 44,
+    "date": "2026-11-08T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 52.03766246184304
+   },
+   {
+    "airF": 47.6,
+    "date": "2026-11-09T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 51.831016840277165
+   },
+   {
+    "airF": 46.2,
+    "date": "2026-11-10T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 51.40968932465222
+   },
+   {
+    "airF": 43.3,
+    "date": "2026-11-11T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 50.87638628543352
+   },
+   {
+    "airF": 39,
+    "date": "2026-11-12T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 50.0037565197445
+   },
+   {
+    "airF": 35.9,
+    "date": "2026-11-13T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 48.86055343296749
+   },
+   {
+    "airF": 39,
+    "date": "2026-11-14T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 48.21346662400042
+   },
+   {
+    "airF": 41.1,
+    "date": "2026-11-15T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 47.67517962784038
+   },
+   {
+    "airF": 38.6,
+    "date": "2026-11-16T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 47.144055461334744
+   },
+   {
+    "airF": 40.2,
+    "date": "2026-11-17T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 46.741003469814615
+   },
+   {
+    "airF": 44.7,
+    "date": "2026-11-18T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 46.7572571575313
+   },
+   {
+    "airF": 44,
+    "date": "2026-11-19T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 46.67198601335348
+   },
+   {
+    "airF": 48.2,
+    "date": "2026-11-20T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 46.91037027215167
+   },
+   {
+    "airF": 46,
+    "date": "2026-11-21T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 47.00129094765801
+   },
+   {
+    "airF": 50.3,
+    "date": "2026-11-22T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 47.37380176236879
+   },
+   {
+    "airF": 48.2,
+    "date": "2026-11-23T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 47.5413906037556
+   },
+   {
+    "airF": 34.6,
+    "date": "2026-11-24T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 46.1988704494176
+   },
+   {
+    "airF": 30.4,
+    "date": "2026-11-25T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 45.164062108970015
+   },
+   {
+    "airF": 30.4,
+    "date": "2026-11-26T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 44.17552351916272
+   },
+   {
+    "airF": 39.5,
+    "date": "2026-11-27T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 44.18471040243807
+   },
+   {
+    "airF": 42.5,
+    "date": "2026-11-28T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 44.39671346621864
+   },
+   {
+    "airF": 43,
+    "date": "2026-11-29T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 44.604081254258965
+   },
+   {
+    "airF": 43.2,
+    "date": "2026-11-30T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 44.46603194137566
+   },
+   {
+    "airF": 32.3,
+    "date": "2026-12-01T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 43.294985066651854
+   },
+   {
+    "airF": 32.8,
+    "date": "2026-12-02T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 42.584418410653186
+   },
+   {
+    "airF": 42.2,
+    "date": "2026-12-03T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 42.4153067536944
+   },
+   {
+    "airF": 41.3,
+    "date": "2026-12-04T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 42.404938145861905
+   },
+   {
+    "airF": 43.9,
+    "date": "2026-12-05T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 42.67094771273433
+   },
+   {
+    "airF": 35.4,
+    "date": "2026-12-06T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 42.15082441858824
+   },
+   {
+    "airF": 42.8,
+    "date": "2026-12-07T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 42.0312482209153
+   },
+   {
+    "airF": 37.4,
+    "date": "2026-12-08T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 41.370202881032924
+   },
+   {
+    "airF": 35.8,
+    "date": "2026-12-09T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 41.13607662173996
+   },
+   {
+    "airF": 33.1,
+    "date": "2026-12-10T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 40.72643472578336
+   },
+   {
+    "airF": 33.6,
+    "date": "2026-12-11T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 40.45882560046286
+   },
+   {
+    "airF": 35.4,
+    "date": "2026-12-12T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 40.3058952964212
+   },
+   {
+    "airF": 39.1,
+    "date": "2026-12-13T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 39.98880771974329
+   },
+   {
+    "airF": 49,
+    "date": "2026-12-14T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 40.818490024966394
+   },
+   {
+    "airF": 54.1,
+    "date": "2026-12-15T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 42.29944092271942
+   },
+   {
+    "airF": 36,
+    "date": "2026-12-16T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 41.874871239674675
+   },
+   {
+    "airF": 29.2,
+    "date": "2026-12-17T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 40.92386182810395
+   },
+   {
+    "airF": 29.4,
+    "date": "2026-12-18T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 40.1221272635746
+   },
+   {
+    "airF": 30.7,
+    "date": "2026-12-19T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 39.47852580985288
+   },
+   {
+    "airF": 29.1,
+    "date": "2026-12-20T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 38.75868548696612
+   },
+   {
+    "airF": 34.6,
+    "date": "2026-12-21T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 38.462451793139174
+   },
+   {
+    "airF": 33.1,
+    "date": "2026-12-22T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 38.22120470552036
+   },
+   {
+    "airF": 39.6,
+    "date": "2026-12-23T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 38.35254128202352
+   },
+   {
+    "airF": 54.3,
+    "date": "2026-12-24T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 39.990825566641405
+   },
+   {
+    "airF": 34.6,
+    "date": "2026-12-25T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 39.51522726564368
+   },
+   {
+    "airF": 35.7,
+    "date": "2026-12-26T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 38.83143181173575
+   },
+   {
+    "airF": 34.9,
+    "date": "2026-12-27T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 38.73449894867953
+   },
+   {
+    "airF": 34.5,
+    "date": "2026-12-28T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 38.62756104329837
+   },
+   {
+    "airF": 32.6,
+    "date": "2026-12-29T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 38.35090454940152
+   },
+   {
+    "airF": 28.8,
+    "date": "2026-12-30T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 37.65002013995538
+   },
+   {
+    "airF": 21.8,
+    "date": "2026-12-31T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 36.547041327359395
+   },
+   {
+    "airF": 20.6,
+    "date": "2027-01-01T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 35.53441160789705
+   },
+   {
+    "airF": 20,
+    "date": "2027-01-02T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 34.518472563186315
+   },
+   {
+    "airF": 18.5,
+    "date": "2027-01-03T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 33.540598032499545
+   },
+   {
+    "airF": 16.7,
+    "date": "2027-01-04T00:00:00Z",
+    "localDate": "<redacted>",
+    "waterF": 32.51629920957458
+   }
+  ],
+  "timeZone": "<redacted>"
+ },
+ "waterTempState": {
+  "ageHours": 1.4344086665577358,
+  "kind": "measured",
+  "lakeLocalDate": "<redacted>",
+  "lakeTimeZone": "America/New_York",
+  "measurementMaxAgeHours": 6,
+  "observedAt": "2027-01-01T06:45:00Z",
+  "qualityFlags": [],
+  "scoredFrom": "resolvedState",
+  "scoredValueF": 39.02,
+  "sourceId": "<redacted>",
+  "sourceKind": "usgsLakeSensor",
+  "sourceName": "<redacted>",
+  "spatialSupport": "point",
+  "unit": "degF",
+  "valueF": 39.02
+ },
+ "weather": {
+  "cloudCover": 100,
+  "conditionDescription": "<redacted>",
+  "conditionSymbol": "cloud.fill",
+  "hourlyConditions": [
+   {
+    "cloudPct": 100,
+    "dewPointF": 28.8,
+    "gustMph": 19.2,
+    "humidity": 93,
+    "precipIn": 0.024,
+    "tempF": 30.6,
+    "time": "2026-12-30T03:00:00Z",
+    "windDir": 358,
+    "windMph": 7
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 28.4,
+    "gustMph": 21.3,
+    "humidity": 93,
+    "precipIn": 0.059,
+    "tempF": 30.2,
+    "time": "2026-12-30T04:00:00Z",
+    "windDir": 333,
+    "windMph": 8.7
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 28.1,
+    "gustMph": 22.1,
+    "humidity": 89,
+    "precipIn": 0.024,
+    "tempF": 30.9,
+    "time": "2026-12-30T05:00:00Z",
+    "windDir": 345,
+    "windMph": 8.8
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 27.6,
+    "gustMph": 22.6,
+    "humidity": 90,
+    "precipIn": 0.016,
+    "tempF": 30.2,
+    "time": "2026-12-30T06:00:00Z",
+    "windDir": 340,
+    "windMph": 9
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 24.8,
+    "gustMph": 21.3,
+    "humidity": 85,
+    "precipIn": 0.024,
+    "tempF": 28.7,
+    "time": "2026-12-30T07:00:00Z",
+    "windDir": 335,
+    "windMph": 9.4
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 23.8,
+    "gustMph": 23.5,
+    "humidity": 82,
+    "precipIn": 0.012,
+    "tempF": 28.6,
+    "time": "2026-12-30T08:00:00Z",
+    "windDir": 334,
+    "windMph": 10.6
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 21,
+    "gustMph": 21.5,
+    "humidity": 74,
+    "precipIn": 0.008,
+    "tempF": 28.2,
+    "time": "2026-12-30T09:00:00Z",
+    "windDir": 322,
+    "windMph": 10.7
+   },
+   {
+    "cloudPct": 99,
+    "dewPointF": 20.6,
+    "gustMph": 20.4,
+    "humidity": 73,
+    "precipIn": 0,
+    "tempF": 28.1,
+    "time": "2026-12-30T10:00:00Z",
+    "windDir": 328,
+    "windMph": 11.2
+   },
+   {
+    "cloudPct": 99,
+    "dewPointF": 21.2,
+    "gustMph": 22.1,
+    "humidity": 72,
+    "precipIn": 0,
+    "tempF": 29,
+    "time": "2026-12-30T11:00:00Z",
+    "windDir": 339,
+    "windMph": 12.2
+   },
+   {
+    "cloudPct": 99,
+    "dewPointF": 20.6,
+    "gustMph": 22.4,
+    "humidity": 71,
+    "precipIn": 0,
+    "tempF": 28.9,
+    "time": "2026-12-30T12:00:00Z",
+    "windDir": 338,
+    "windMph": 12.9
+   },
+   {
+    "cloudPct": 84,
+    "dewPointF": 20.8,
+    "gustMph": 21.3,
+    "humidity": 70,
+    "precipIn": 0,
+    "tempF": 29.4,
+    "time": "2026-12-30T13:00:00Z",
+    "windDir": 340,
+    "windMph": 11.7
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 19.9,
+    "gustMph": 18.6,
+    "humidity": 68,
+    "precipIn": 0,
+    "tempF": 29.1,
+    "time": "2026-12-30T14:00:00Z",
+    "windDir": 334,
+    "windMph": 12.2
+   },
+   {
+    "cloudPct": 81,
+    "dewPointF": 19.2,
+    "gustMph": 19,
+    "humidity": 67,
+    "precipIn": 0,
+    "tempF": 28.8,
+    "time": "2026-12-30T15:00:00Z",
+    "windDir": 330,
+    "windMph": 11.1
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 18.1,
+    "gustMph": 21.7,
+    "humidity": 65,
+    "precipIn": 0,
+    "tempF": 28.4,
+    "time": "2026-12-30T16:00:00Z",
+    "windDir": 324,
+    "windMph": 11.1
+   },
+   {
+    "cloudPct": 13,
+    "dewPointF": 17.7,
+    "gustMph": 21.9,
+    "humidity": 64,
+    "precipIn": 0,
+    "tempF": 28.3,
+    "time": "2026-12-30T17:00:00Z",
+    "windDir": 323,
+    "windMph": 10.8
+   },
+   {
+    "cloudPct": 1,
+    "dewPointF": 15.1,
+    "gustMph": 24.6,
+    "humidity": 59,
+    "precipIn": 0,
+    "tempF": 27.5,
+    "time": "2026-12-30T18:00:00Z",
+    "windDir": 304,
+    "windMph": 11.8
+   },
+   {
+    "cloudPct": 0,
+    "dewPointF": 15.2,
+    "gustMph": 23.5,
+    "humidity": 56,
+    "precipIn": 0,
+    "tempF": 29,
+    "time": "2026-12-30T19:00:00Z",
+    "windDir": 321,
+    "windMph": 10.7
+   },
+   {
+    "cloudPct": 0,
+    "dewPointF": 16,
+    "gustMph": 27.5,
+    "humidity": 61,
+    "precipIn": 0,
+    "tempF": 27.7,
+    "time": "2026-12-30T20:00:00Z",
+    "windDir": 333,
+    "windMph": 11.7
+   },
+   {
+    "cloudPct": 5,
+    "dewPointF": 17.8,
+    "gustMph": 21.5,
+    "humidity": 70,
+    "precipIn": 0,
+    "tempF": 26.3,
+    "time": "2026-12-30T21:00:00Z",
+    "windDir": 340,
+    "windMph": 7.4
+   },
+   {
+    "cloudPct": 4,
+    "dewPointF": 17.8,
+    "gustMph": 20.8,
+    "humidity": 72,
+    "precipIn": 0,
+    "tempF": 25.5,
+    "time": "2026-12-30T22:00:00Z",
+    "windDir": 333,
+    "windMph": 6.3
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 18.2,
+    "gustMph": 16.1,
+    "humidity": 73,
+    "precipIn": 0,
+    "tempF": 25.6,
+    "time": "2026-12-30T23:00:00Z",
+    "windDir": 335,
+    "windMph": 7
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 18.8,
+    "gustMph": 14.1,
+    "humidity": 75,
+    "precipIn": 0,
+    "tempF": 25.6,
+    "time": "2026-12-31T00:00:00Z",
+    "windDir": 354,
+    "windMph": 5
+   },
+   {
+    "cloudPct": 0,
+    "dewPointF": 18.5,
+    "gustMph": 10.7,
+    "humidity": 76,
+    "precipIn": 0,
+    "tempF": 25,
+    "time": "2026-12-31T01:00:00Z",
+    "windDir": 17,
+    "windMph": 5.6
+   },
+   {
+    "cloudPct": 4,
+    "dewPointF": 17.5,
+    "gustMph": 8.7,
+    "humidity": 79,
+    "precipIn": 0,
+    "tempF": 23,
+    "time": "2026-12-31T02:00:00Z",
+    "windDir": 77,
+    "windMph": 5.3
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 14,
+    "gustMph": 12.1,
+    "humidity": 72,
+    "precipIn": 0,
+    "tempF": 21.7,
+    "time": "2026-12-31T03:00:00Z",
+    "windDir": 62,
+    "windMph": 4.3
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 16.7,
+    "gustMph": 10.5,
+    "humidity": 80,
+    "precipIn": 0,
+    "tempF": 21.9,
+    "time": "2026-12-31T04:00:00Z",
+    "windDir": 77,
+    "windMph": 4.3
+   },
+   {
+    "cloudPct": 1,
+    "dewPointF": 15.8,
+    "gustMph": 11.4,
+    "humidity": 76,
+    "precipIn": 0,
+    "tempF": 22.2,
+    "time": "2026-12-31T05:00:00Z",
+    "windDir": 48,
+    "windMph": 2.9
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 15.5,
+    "gustMph": 17,
+    "humidity": 77,
+    "precipIn": 0,
+    "tempF": 21.6,
+    "time": "2026-12-31T06:00:00Z",
+    "windDir": 63,
+    "windMph": 5.4
+   },
+   {
+    "cloudPct": 86,
+    "dewPointF": 15.9,
+    "gustMph": 18.1,
+    "humidity": 81,
+    "precipIn": 0,
+    "tempF": 20.8,
+    "time": "2026-12-31T07:00:00Z",
+    "windDir": 83,
+    "windMph": 5.3
+   },
+   {
+    "cloudPct": 5,
+    "dewPointF": 15.1,
+    "gustMph": 19,
+    "humidity": 75,
+    "precipIn": 0,
+    "tempF": 21.8,
+    "time": "2026-12-31T08:00:00Z",
+    "windDir": 60,
+    "windMph": 3.8
+   },
+   {
+    "cloudPct": 24,
+    "dewPointF": 17.9,
+    "gustMph": 18.1,
+    "humidity": 81,
+    "precipIn": 0,
+    "tempF": 22.8,
+    "time": "2026-12-31T09:00:00Z",
+    "windDir": 31,
+    "windMph": 9.1
+   },
+   {
+    "cloudPct": 46,
+    "dewPointF": 15.9,
+    "gustMph": 19.7,
+    "humidity": 72,
+    "precipIn": 0,
+    "tempF": 23.6,
+    "time": "2026-12-31T10:00:00Z",
+    "windDir": 354,
+    "windMph": 10.8
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 16,
+    "gustMph": 14.8,
+    "humidity": 72,
+    "precipIn": 0,
+    "tempF": 23.7,
+    "time": "2026-12-31T11:00:00Z",
+    "windDir": 5,
+    "windMph": 9.8
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 16.6,
+    "gustMph": 13.4,
+    "humidity": 72,
+    "precipIn": 0,
+    "tempF": 24.3,
+    "time": "2026-12-31T12:00:00Z",
+    "windDir": 15,
+    "windMph": 7.6
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 16.3,
+    "gustMph": 11.2,
+    "humidity": 71,
+    "precipIn": 0,
+    "tempF": 24.4,
+    "time": "2026-12-31T13:00:00Z",
+    "windDir": 39,
+    "windMph": 7.3
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 16.6,
+    "gustMph": 10.5,
+    "humidity": 71,
+    "precipIn": 0,
+    "tempF": 24.6,
+    "time": "2026-12-31T14:00:00Z",
+    "windDir": 42,
+    "windMph": 7.3
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 16.1,
+    "gustMph": 8.5,
+    "humidity": 69,
+    "precipIn": 0,
+    "tempF": 24.8,
+    "time": "2026-12-31T15:00:00Z",
+    "windDir": 33,
+    "windMph": 5.9
+   },
+   {
+    "cloudPct": 19,
+    "dewPointF": 15.2,
+    "gustMph": 9.8,
+    "humidity": 70,
+    "precipIn": 0,
+    "tempF": 23.6,
+    "time": "2026-12-31T16:00:00Z",
+    "windDir": 38,
+    "windMph": 4.6
+   },
+   {
+    "cloudPct": 0,
+    "dewPointF": 14.5,
+    "gustMph": 9.4,
+    "humidity": 73,
+    "precipIn": 0,
+    "tempF": 21.8,
+    "time": "2026-12-31T17:00:00Z",
+    "windDir": 51,
+    "windMph": 5
+   },
+   {
+    "cloudPct": 2,
+    "dewPointF": 14.4,
+    "gustMph": 8.9,
+    "humidity": 78,
+    "precipIn": 0,
+    "tempF": 20.1,
+    "time": "2026-12-31T18:00:00Z",
+    "windDir": 76,
+    "windMph": 4.1
+   },
+   {
+    "cloudPct": 6,
+    "dewPointF": 13.4,
+    "gustMph": 7.8,
+    "humidity": 79,
+    "precipIn": 0,
+    "tempF": 18.8,
+    "time": "2026-12-31T19:00:00Z",
+    "windDir": 101,
+    "windMph": 5.6
+   },
+   {
+    "cloudPct": 20,
+    "dewPointF": 12.9,
+    "gustMph": 8.9,
+    "humidity": 82,
+    "precipIn": 0,
+    "tempF": 17.4,
+    "time": "2026-12-31T20:00:00Z",
+    "windDir": 96,
+    "windMph": 5.7
+   },
+   {
+    "cloudPct": 22,
+    "dewPointF": 12.8,
+    "gustMph": 6.5,
+    "humidity": 86,
+    "precipIn": 0,
+    "tempF": 16.3,
+    "time": "2026-12-31T21:00:00Z",
+    "windDir": 108,
+    "windMph": 4.5
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 11.6,
+    "gustMph": 6,
+    "humidity": 84,
+    "precipIn": 0,
+    "tempF": 15.5,
+    "time": "2026-12-31T22:00:00Z",
+    "windDir": 111,
+    "windMph": 4.7
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 14,
+    "gustMph": 6.3,
+    "humidity": 89,
+    "precipIn": 0,
+    "tempF": 16.6,
+    "time": "2026-12-31T23:00:00Z",
+    "windDir": 123,
+    "windMph": 4.5
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 14.2,
+    "gustMph": 5.6,
+    "humidity": 89,
+    "precipIn": 0,
+    "tempF": 16.9,
+    "time": "2027-01-01T00:00:00Z",
+    "windDir": 140,
+    "windMph": 4.7
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 14.5,
+    "gustMph": 5.8,
+    "humidity": 89,
+    "precipIn": 0,
+    "tempF": 17.2,
+    "time": "2027-01-01T01:00:00Z",
+    "windDir": 127,
+    "windMph": 5.3
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 15.8,
+    "gustMph": 5.6,
+    "humidity": 90,
+    "precipIn": 0,
+    "tempF": 18.2,
+    "time": "2027-01-01T02:00:00Z",
+    "windDir": 124,
+    "windMph": 5
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 16.3,
+    "gustMph": 8.7,
+    "humidity": 91,
+    "precipIn": 0,
+    "tempF": 18.5,
+    "time": "2027-01-01T03:00:00Z",
+    "windDir": 137,
+    "windMph": 6.3
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 17.2,
+    "gustMph": 7.6,
+    "humidity": 92,
+    "precipIn": 0,
+    "tempF": 19.1,
+    "time": "2027-01-01T04:00:00Z",
+    "windDir": 147,
+    "windMph": 5.7
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 16.9,
+    "gustMph": 5.6,
+    "humidity": 91,
+    "precipIn": 0,
+    "tempF": 19.1,
+    "time": "2027-01-01T05:00:00Z",
+    "windDir": 148,
+    "windMph": 4.6
+   },
+   {
+    "cloudPct": 84,
+    "dewPointF": 15.3,
+    "gustMph": 7.2,
+    "humidity": 90,
+    "precipIn": 0,
+    "tempF": 17.7,
+    "time": "2027-01-01T06:00:00Z",
+    "windDir": 138,
+    "windMph": 5.8
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 13.4,
+    "gustMph": 7.8,
+    "humidity": 89,
+    "precipIn": 0,
+    "tempF": 16.1,
+    "time": "2027-01-01T07:00:00Z",
+    "windDir": 137,
+    "windMph": 5.5
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 11.7,
+    "gustMph": 6.5,
+    "humidity": 88,
+    "precipIn": 0,
+    "tempF": 14.6,
+    "time": "2027-01-01T08:00:00Z",
+    "windDir": 143,
+    "windMph": 5.1
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 13.3,
+    "gustMph": 6.9,
+    "humidity": 91,
+    "precipIn": 0,
+    "tempF": 15.5,
+    "time": "2027-01-01T09:00:00Z",
+    "windDir": 139,
+    "windMph": 5.6
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 16.8,
+    "gustMph": 7.2,
+    "humidity": 93,
+    "precipIn": 0,
+    "tempF": 18.5,
+    "time": "2027-01-01T10:00:00Z",
+    "windDir": 169,
+    "windMph": 5
+   },
+   {
+    "cloudPct": 64,
+    "dewPointF": 19.2,
+    "gustMph": 7.4,
+    "humidity": 91,
+    "precipIn": 0,
+    "tempF": 21.4,
+    "time": "2027-01-01T11:00:00Z",
+    "windDir": 177,
+    "windMph": 5.2
+   },
+   {
+    "cloudPct": 95,
+    "dewPointF": 19.8,
+    "gustMph": 6.7,
+    "humidity": 86,
+    "precipIn": 0,
+    "tempF": 23.4,
+    "time": "2027-01-01T12:00:00Z",
+    "windDir": 172,
+    "windMph": 5.1
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 20.1,
+    "gustMph": 4.9,
+    "humidity": 82,
+    "precipIn": 0,
+    "tempF": 24.8,
+    "time": "2027-01-01T13:00:00Z",
+    "windDir": 169,
+    "windMph": 3.5
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 21,
+    "gustMph": 2.9,
+    "humidity": 82,
+    "precipIn": 0,
+    "tempF": 25.7,
+    "time": "2027-01-01T14:00:00Z",
+    "windDir": 142,
+    "windMph": 2.2
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 21.5,
+    "gustMph": 2.2,
+    "humidity": 81,
+    "precipIn": 0,
+    "tempF": 26.5,
+    "time": "2027-01-01T15:00:00Z",
+    "windDir": 186,
+    "windMph": 1.4
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 20.4,
+    "gustMph": 0.9,
+    "humidity": 81,
+    "precipIn": 0,
+    "tempF": 25.4,
+    "time": "2027-01-01T16:00:00Z",
+    "windDir": 49,
+    "windMph": 0.8
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 16.1,
+    "gustMph": 3.8,
+    "humidity": 76,
+    "precipIn": 0,
+    "tempF": 22.6,
+    "time": "2027-01-01T17:00:00Z",
+    "windDir": 51,
+    "windMph": 3.8
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 16,
+    "gustMph": 6.5,
+    "humidity": 78,
+    "precipIn": 0,
+    "tempF": 21.8,
+    "time": "2027-01-01T18:00:00Z",
+    "windDir": 46,
+    "windMph": 4.4
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 17.8,
+    "gustMph": 7.4,
+    "humidity": 84,
+    "precipIn": 0,
+    "tempF": 21.9,
+    "time": "2027-01-01T19:00:00Z",
+    "windDir": 58,
+    "windMph": 4.3
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 16.6,
+    "gustMph": 9.4,
+    "humidity": 83,
+    "precipIn": 0,
+    "tempF": 20.9,
+    "time": "2027-01-01T20:00:00Z",
+    "windDir": 42,
+    "windMph": 5
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 19.1,
+    "gustMph": 9.2,
+    "humidity": 88,
+    "precipIn": 0,
+    "tempF": 22.1,
+    "time": "2027-01-01T21:00:00Z",
+    "windDir": 31,
+    "windMph": 4.2
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 20.3,
+    "gustMph": 9.6,
+    "humidity": 89,
+    "precipIn": 0,
+    "tempF": 23,
+    "time": "2027-01-01T22:00:00Z",
+    "windDir": 9,
+    "windMph": 4.5
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 21,
+    "gustMph": 12.3,
+    "humidity": 90,
+    "precipIn": 0,
+    "tempF": 23.5,
+    "time": "2027-01-01T23:00:00Z",
+    "windDir": 8,
+    "windMph": 5.2
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 22.6,
+    "gustMph": 14.5,
+    "humidity": 93,
+    "precipIn": 0,
+    "tempF": 24.4,
+    "time": "2027-01-02T00:00:00Z",
+    "windDir": 358,
+    "windMph": 6.8
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 22.7,
+    "gustMph": 14.1,
+    "humidity": 94,
+    "precipIn": 0,
+    "tempF": 24.2,
+    "time": "2027-01-02T01:00:00Z",
+    "windDir": 353,
+    "windMph": 7.2
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 22.1,
+    "gustMph": 14.8,
+    "humidity": 94,
+    "precipIn": 0,
+    "tempF": 23.6,
+    "time": "2027-01-02T02:00:00Z",
+    "windDir": 349,
+    "windMph": 8
+   },
+   {
+    "cloudPct": 100,
+    "dewPointF": 20.9,
+    "gustMph": 16.1,
+    "humidity": 94,
+    "precipIn": 0,
+    "tempF": 22.4,
+    "time": "2027-01-02T03:00:00Z",
+    "windDir": 352,
+    "windMph": 9
+   }
+  ],
+  "humidity": 91,
+  "precipitation": 0,
+  "pressure": 1024.7,
+  "pressureChange": 0.7000000000000455,
+  "pressureHourly": [
+   {
+    "hPa": 1009.2,
+    "time": "2026-12-30T03:00:00Z"
+   },
+   {
+    "hPa": 1008.8,
+    "time": "2026-12-30T04:00:00Z"
+   },
+   {
+    "hPa": 1008.7,
+    "time": "2026-12-30T05:00:00Z"
+   },
+   {
+    "hPa": 1009.4,
+    "time": "2026-12-30T06:00:00Z"
+   },
+   {
+    "hPa": 1010.3,
+    "time": "2026-12-30T07:00:00Z"
+   },
+   {
+    "hPa": 1010.6,
+    "time": "2026-12-30T08:00:00Z"
+   },
+   {
+    "hPa": 1011.1,
+    "time": "2026-12-30T09:00:00Z"
+   },
+   {
+    "hPa": 1011.6,
+    "time": "2026-12-30T10:00:00Z"
+   },
+   {
+    "hPa": 1012.1,
+    "time": "2026-12-30T11:00:00Z"
+   },
+   {
+    "hPa": 1011.7,
+    "time": "2026-12-30T12:00:00Z"
+   },
+   {
+    "hPa": 1011.8,
+    "time": "2026-12-30T13:00:00Z"
+   },
+   {
+    "hPa": 1012.4,
+    "time": "2026-12-30T14:00:00Z"
+   },
+   {
+    "hPa": 1012.9,
+    "time": "2026-12-30T15:00:00Z"
+   },
+   {
+    "hPa": 1014.1,
+    "time": "2026-12-30T16:00:00Z"
+   },
+   {
+    "hPa": 1015.3,
+    "time": "2026-12-30T17:00:00Z"
+   },
+   {
+    "hPa": 1016.4,
+    "time": "2026-12-30T18:00:00Z"
+   },
+   {
+    "hPa": 1017.1,
+    "time": "2026-12-30T19:00:00Z"
+   },
+   {
+    "hPa": 1017.7,
+    "time": "2026-12-30T20:00:00Z"
+   },
+   {
+    "hPa": 1018.2,
+    "time": "2026-12-30T21:00:00Z"
+   },
+   {
+    "hPa": 1018.2,
+    "time": "2026-12-30T22:00:00Z"
+   },
+   {
+    "hPa": 1018.6,
+    "time": "2026-12-30T23:00:00Z"
+   },
+   {
+    "hPa": 1018.6,
+    "time": "2026-12-31T00:00:00Z"
+   },
+   {
+    "hPa": 1018.9,
+    "time": "2026-12-31T01:00:00Z"
+   },
+   {
+    "hPa": 1019.2,
+    "time": "2026-12-31T02:00:00Z"
+   },
+   {
+    "hPa": 1019.9,
+    "time": "2026-12-31T03:00:00Z"
+   },
+   {
+    "hPa": 1020.3,
+    "time": "2026-12-31T04:00:00Z"
+   },
+   {
+    "hPa": 1021.2,
+    "time": "2026-12-31T05:00:00Z"
+   },
+   {
+    "hPa": 1022,
+    "time": "2026-12-31T06:00:00Z"
+   },
+   {
+    "hPa": 1022.6,
+    "time": "2026-12-31T07:00:00Z"
+   },
+   {
+    "hPa": 1023.1,
+    "time": "2026-12-31T08:00:00Z"
+   },
+   {
+    "hPa": 1023.9,
+    "time": "2026-12-31T09:00:00Z"
+   },
+   {
+    "hPa": 1024.7,
+    "time": "2026-12-31T10:00:00Z"
+   },
+   {
+    "hPa": 1024,
+    "time": "2026-12-31T11:00:00Z"
+   },
+   {
+    "hPa": 1023.9,
+    "time": "2026-12-31T12:00:00Z"
+   },
+   {
+    "hPa": 1023.8,
+    "time": "2026-12-31T13:00:00Z"
+   },
+   {
+    "hPa": 1023.7,
+    "time": "2026-12-31T14:00:00Z"
+   },
+   {
+    "hPa": 1024,
+    "time": "2026-12-31T15:00:00Z"
+   },
+   {
+    "hPa": 1024.5,
+    "time": "2026-12-31T16:00:00Z"
+   },
+   {
+    "hPa": 1024.9,
+    "time": "2026-12-31T17:00:00Z"
+   },
+   {
+    "hPa": 1025.2,
+    "time": "2026-12-31T18:00:00Z"
+   },
+   {
+    "hPa": 1025.6,
+    "time": "2026-12-31T19:00:00Z"
+   },
+   {
+    "hPa": 1025.9,
+    "time": "2026-12-31T20:00:00Z"
+   },
+   {
+    "hPa": 1025.9,
+    "time": "2026-12-31T21:00:00Z"
+   },
+   {
+    "hPa": 1025.5,
+    "time": "2026-12-31T22:00:00Z"
+   },
+   {
+    "hPa": 1026,
+    "time": "2026-12-31T23:00:00Z"
+   },
+   {
+    "hPa": 1025.9,
+    "time": "2027-01-01T00:00:00Z"
+   },
+   {
+    "hPa": 1025.6,
+    "time": "2027-01-01T01:00:00Z"
+   },
+   {
+    "hPa": 1025.6,
+    "time": "2027-01-01T02:00:00Z"
+   },
+   {
+    "hPa": 1024.7,
+    "time": "2027-01-01T03:00:00Z"
+   },
+   {
+    "hPa": 1025.3,
+    "time": "2027-01-01T04:00:00Z"
+   },
+   {
+    "hPa": 1025.3,
+    "time": "2027-01-01T05:00:00Z"
+   },
+   {
+    "hPa": 1025.4,
+    "time": "2027-01-01T06:00:00Z"
+   },
+   {
+    "hPa": 1025.4,
+    "time": "2027-01-01T07:00:00Z"
+   },
+   {
+    "hPa": 1025.8,
+    "time": "2027-01-01T08:00:00Z"
+   },
+   {
+    "hPa": 1025.5,
+    "time": "2027-01-01T09:00:00Z"
+   },
+   {
+    "hPa": 1026.1,
+    "time": "2027-01-01T10:00:00Z"
+   },
+   {
+    "hPa": 1025.7,
+    "time": "2027-01-01T11:00:00Z"
+   },
+   {
+    "hPa": 1024.9,
+    "time": "2027-01-01T12:00:00Z"
+   },
+   {
+    "hPa": 1024,
+    "time": "2027-01-01T13:00:00Z"
+   },
+   {
+    "hPa": 1023.7,
+    "time": "2027-01-01T14:00:00Z"
+   },
+   {
+    "hPa": 1024,
+    "time": "2027-01-01T15:00:00Z"
+   },
+   {
+    "hPa": 1023.8,
+    "time": "2027-01-01T16:00:00Z"
+   },
+   {
+    "hPa": 1023.8,
+    "time": "2027-01-01T17:00:00Z"
+   },
+   {
+    "hPa": 1024,
+    "time": "2027-01-01T18:00:00Z"
+   },
+   {
+    "hPa": 1024.3,
+    "time": "2027-01-01T19:00:00Z"
+   },
+   {
+    "hPa": 1024.4,
+    "time": "2027-01-01T20:00:00Z"
+   },
+   {
+    "hPa": 1024.2,
+    "time": "2027-01-01T21:00:00Z"
+   },
+   {
+    "hPa": 1024,
+    "time": "2027-01-01T22:00:00Z"
+   },
+   {
+    "hPa": 1023.9,
+    "time": "2027-01-01T23:00:00Z"
+   },
+   {
+    "hPa": 1023.7,
+    "time": "2027-01-02T00:00:00Z"
+   },
+   {
+    "hPa": 1023.5,
+    "time": "2027-01-02T01:00:00Z"
+   },
+   {
+    "hPa": 1023.5,
+    "time": "2027-01-02T02:00:00Z"
+   },
+   {
+    "hPa": 1023.6,
+    "time": "2027-01-02T03:00:00Z"
+   },
+   {
+    "hPa": 1023.7,
+    "time": "2027-01-02T04:00:00Z"
+   },
+   {
+    "hPa": 1024,
+    "time": "2027-01-02T05:00:00Z"
+   },
+   {
+    "hPa": 1024.3,
+    "time": "2027-01-02T06:00:00Z"
+   },
+   {
+    "hPa": 1025,
+    "time": "2027-01-02T07:00:00Z"
+   },
+   {
+    "hPa": 1025.4,
+    "time": "2027-01-02T08:00:00Z"
+   },
+   {
+    "hPa": 1025.6,
+    "time": "2027-01-02T09:00:00Z"
+   },
+   {
+    "hPa": 1026.1,
+    "time": "2027-01-02T10:00:00Z"
+   },
+   {
+    "hPa": 1026.2,
+    "time": "2027-01-02T11:00:00Z"
+   },
+   {
+    "hPa": 1025.7,
+    "time": "2027-01-02T12:00:00Z"
+   },
+   {
+    "hPa": 1025.4,
+    "time": "2027-01-02T13:00:00Z"
+   },
+   {
+    "hPa": 1025.7,
+    "time": "2027-01-02T14:00:00Z"
+   },
+   {
+    "hPa": 1026.1,
+    "time": "2027-01-02T15:00:00Z"
+   },
+   {
+    "hPa": 1026.3,
+    "time": "2027-01-02T16:00:00Z"
+   },
+   {
+    "hPa": 1026.8,
+    "time": "2027-01-02T17:00:00Z"
+   },
+   {
+    "hPa": 1027.2,
+    "time": "2027-01-02T18:00:00Z"
+   },
+   {
+    "hPa": 1027.8,
+    "time": "2027-01-02T19:00:00Z"
+   },
+   {
+    "hPa": 1028.2,
+    "time": "2027-01-02T20:00:00Z"
+   },
+   {
+    "hPa": 1028.2,
+    "time": "2027-01-02T21:00:00Z"
+   },
+   {
+    "hPa": 1028.7,
+    "time": "2027-01-02T22:00:00Z"
+   },
+   {
+    "hPa": 1028.5,
+    "time": "2027-01-02T23:00:00Z"
+   },
+   {
+    "hPa": 1028.3,
+    "time": "2027-01-03T00:00:00Z"
+   },
+   {
+    "hPa": 1028.3,
+    "time": "2027-01-03T01:00:00Z"
+   },
+   {
+    "hPa": 1028.7,
+    "time": "2027-01-03T02:00:00Z"
+   },
+   {
+    "hPa": 1029.2,
+    "time": "2027-01-03T03:00:00Z"
+   }
+  ],
+  "pressureTrend": "steady",
+  "recentRainfall": 0,
+  "temperature": 18.5,
+  "weatherCode": 3,
+  "windDirection": 137,
+  "windSpeed": 6.3
+ },
+ "whereToLook": [
+  {
+   "body": "<redacted>",
+   "kind": "temp",
+   "title": "<redacted>"
+  },
+  {
+   "body": "<redacted>",
+   "kind": "wind",
+   "title": "<redacted>"
+  }
+ ]
+}
