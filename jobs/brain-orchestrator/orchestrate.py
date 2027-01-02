@@ -136,7 +136,39 @@ def planned_executors(manifest: dict) -> dict:
     return out
 
 
+def _depth_runtime_dir() -> str:
+    """Depth runtime: brains/depth/runtime in the repository AND in the staged orchestrator image (deploy-job.sh already stages it there for the
+    SHADOW lane), so the in-process executor and the shadow lane run the same code and the same packaged knowledge release."""
+    return os.path.normpath(os.path.join(HERE, "..", "..", "brains", "depth", "runtime"))
+
+
+# In-process executors PREPARED but INERT (Depth, Sector_Ops #51 2027-01-02, step 3 of Depth's path). An entry joins EXECUTORS only when the
+# control manifest gives that Brain exactly this target (kind in-process, the same repository dir) with startedByOrchestrator true and no
+# retirement, which is a reviewed manifest change. Today Depth is executionTarget kind none and PARKED, so none is added: it is never planned,
+# started or leased, and every cycle's output is unchanged. Even once named, it still needs activityState ACTIVE (else no plan is asked), the
+# execution control to enable it (absent = disabled) and the watchdog policy to name it (else CONTROL_OUTSIDE_POLICY halts the cycle).
+# It runs the Brain's own `run.py` with no release argument, so it uses Depth's CURRENT packaged release (runtime/knowledge/); with that release
+# unapproved, `--plan` says SKIP (BLOCKED_AWAITING_APPROVED_RELEASE) and `--write` refuses (exit 2). No Publisher lane, no Engine feed here.
+PLANNED_IN_PROCESS_EXECUTORS = {
+    "depth": {"manifestDir": "brains/depth/runtime", "executor": {"kind": "in-process", "dir": _depth_runtime_dir(), "jobId": "depth-brain"}},
+}
+
+
+def planned_in_process_executors(manifest: dict) -> dict:
+    """The PLANNED_IN_PROCESS_EXECUTORS whose Brain the manifest names with exactly that in-process target; {} otherwise (fail closed)."""
+    out = {}
+    for b, spec in PLANNED_IN_PROCESS_EXECUTORS.items():
+        entry = (manifest.get("brains") or {}).get(b) or {}
+        if entry.get("retirement"):
+            continue
+        t = entry.get("executionTarget") or {}
+        if t.get("kind") == "in-process" and t.get("dir") == spec["manifestDir"] and t.get("startedByOrchestrator") is True:
+            out[b] = dict(spec["executor"])
+    return out
+
+
 EXECUTORS.update(planned_executors(O.load_manifest()))
+EXECUTORS.update(planned_in_process_executors(O.load_manifest()))
 NOT_STARTED_HERE: dict = {}                     # every Brain with an executor is started only by the orchestrator (PL-15)
 
 
@@ -232,7 +264,9 @@ def run_in_process(brain_id: str, timeout: int = 1800) -> dict:
 
 def shadow_runtime_dir(brain_id: str) -> str:
     """Staged Brain runtime for the SHADOW lane: <image or repo>/brains/<dir>/runtime (deploy-job.sh stages Depth and Vegetation there)."""
-    d = {"depth": "depth", "vegetation": "vegetation"}[brain_id]
+    if brain_id == "depth":
+        return _depth_runtime_dir()                              # one resolution for the shadow lane and the prepared in-process executor
+    d = {"vegetation": "vegetation"}[brain_id]
     return os.path.normpath(os.path.join(HERE, "..", "..", "brains", d, "runtime"))
 
 
