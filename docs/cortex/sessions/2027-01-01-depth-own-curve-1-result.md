@@ -29,12 +29,12 @@ Earlier attempts: 1 was a FAIL (24 of 29 points, 83%; 90% needed). 2 was INCONCL
 These figures were worked out after the run and are not registered marks.
 
 - **The 0.5 ft mark is met, but not with certainty for other lakes.** The 95% range is about 0.25 to 0.60 ft. The average is 0.5 ft or less in about 87% of lake resamples. The registered mark is on the average, not on the range.
-- **Two lakes carry most of the error.** Lake Martin AL is off by 1.5 ft and Allegheny PA by 1.2 ft, **and the method gave no warning at either.** The other 15 are each under 0.5 ft on average, and the middle lake is at 0.27 ft.
+- **Two lakes carry most of the error.** Lake Martin AL is off by 1.5 ft and Allegheny PA by 1.2 ft, **and nothing flagged either lake's final reading as doubtful.** The other 15 are each under 0.5 ft on average, and the middle lake is at 0.27 ft.
 - **38 of 45 pairs are within 0.5 ft** and 42 are within 1 ft.
 - **The 1 ft haze limit did not help the pass.** It was added after the last practice check. Without it the error is 0.35 ft over 46 pairs, and the wider scale is at 0.49 ft, still within 0.5 ft. At Lake Martin it removed five images at 4.5 ft that read close to the truth.
 - **The doubtful-pool rule removed nothing.** It was the other late rule.
 - **The share marks (C1, C1b) prove little here.** Guessing "nothing dry" would already put 39 of 45 pairs (87%) within 0.13, and C1b rests on 7 pairs. The real evidence is C3 and C4.
-- **The pass depends on the steepness rule.** That rule gives no depth where less than 0.5% of the surface dries per foot. It was registered before the run, and it uses no level from the image being read. With it switched off, four more lakes can be read and **the error is 0.59 ft over 21 lakes, which would fail**: Isabella is off by 2.2 ft and Wanaque by 3.1 ft, while Canyon Ferry and Pend Oreille are within 0.2 ft. This was tried after the verdict and is not a verdict itself.
+- **The pass depends on the steepness rule.** That rule gives no depth where less than 0.5% of the surface dries per foot. It was registered before the run, and it uses no level from the image being read. With it switched off, four more lakes can be read and **the error is 0.59 ft over 21 lakes, which would fail**: Isabella is off by 2.2 ft and Wanaque by 3.1 ft, while Canyon Ferry and Pend Oreille are within 0.2 ft on average. Isabella's satellite pool area is 35% off the operator's table, so it would also have been a flagged lake; without it the error is still about 0.51 ft over 20 lakes. This was tried after the verdict and is not a verdict itself.
 - **The one rule that uses the true level removed nothing** at the lakes that were scored.
 
 ## The lakes that gave no depth
@@ -77,7 +77,7 @@ Likely, not proven:
 - Most of the evidence is shallow. 10 of the 17 lakes were scored only at 3 and 4.5 ft; the 8 and 10 ft levels have 13 pairs at 7 lakes, of 33 registered.
 - A curve needs images at known levels from other years, so the method can't start at a lake without a gauge record.
 
-**Review of the result:** independent, 2027-01-01: the pass stands, with the corrections now made above. Its scripts are kept in the research home under `own-curve-1/result-review/`.
+**Review of the result:** independent, 2027-01-01: the pass stands, with the corrections now made above. Its scripts are kept in the research home under `own-curve-1/result-review/`; their output was not saved. A second independent review on 2027-01-02, of this final version, recomputed the marks from the result file and agreed. It did not re-measure images.
 
 **Changed here:** one result record, the `DEPTH-VAL-001` evidence list, the plan's status line and this record. No runtime code, knowledge release, tolerance, score, rubric, validation status or live setting.
 
