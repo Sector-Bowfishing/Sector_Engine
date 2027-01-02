@@ -10,7 +10,7 @@ Standards: Rehtac Cortex 3.2.1 @ 74c334e (clean), pack sector/engine. The pin in
 
 A lake gets no curve if any known level reads a smaller dry share than the known level above it. The code is `OWN_CURVE_DIPS`. It is one check in `own_curve.check_curve`, which both the offline builder and the runtime reader use, so a release that still holds such a curve is refused when it is read too.
 
-- **Why refuse the lake:** a falling lake can't get wetter, so at least one of its levels is wrong, and the images don't say which. Michael's request says a lake Depth can't read gets no answer.
+- **Why refuse the lake:** a falling lake can't get wetter, so at least one of its levels is wrong, and the curve doesn't say which. A likely cause is in the [attempt-3 record](2027-01-01-depth-own-curve-1-result.md): the pool images are from May to August and the 1.5 ft ones from April, September and October. Michael's request says a lake Depth can't read gets no answer.
 - **Why not clip to zero, as before:** that hides the contradiction and still answers from the same curve.
 - **Why no margin for small dips:** any margin would be a number picked after seeing the results. Two levels that read the same are still accepted.
 
@@ -19,6 +19,7 @@ A lake gets no curve if any known level reads a smaller dry share than the known
 - The measured result stays 0.40 ft over 17 lakes and 45 pairs, with Lake Martin in it. No figure without it is claimed here.
 - The protocol, the result record and the pinned measuring code are unchanged.
 - It can only take answers away.
+- The release file lists it under `rulesAddedAfterTheTest`, apart from the test's own rules.
 
 ## Checks
 

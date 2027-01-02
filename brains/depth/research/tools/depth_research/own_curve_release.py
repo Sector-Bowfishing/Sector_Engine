@@ -127,6 +127,7 @@ def release_docs(entries: dict, base_candidates: dict, p: dict, manifest_version
     curves = {"schema": OC.SCHEMA, "protocol": OC.PROTOCOL, "status": f"BUILT {manifest_version}",
               "rules": {"minSteps": p["measure"]["minSteps"], "minPoolImages": p["measure"]["minPoolImages"], "minStepImages": p["measure"]["minStepImages"],
                         "minRisePerFt": p["measure"]["minRisePerFt"], "flagAreaDiff": p["marks"]["flagAreaDiff"], "calibrateFt": p["calibrateFt"]},
+              "rulesAddedAfterTheTest": {OC.DIPS: "2027-01-02, untested: a known level that reads less dry than the one above it refuses the lake"},
               "credit": p["source"]["credit"], "lakes": lakes, "noAnswer": no}
     return candidates, curves
 

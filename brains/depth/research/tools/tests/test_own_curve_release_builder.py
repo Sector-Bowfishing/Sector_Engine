@@ -100,6 +100,7 @@ def test_a_curve_that_dips_is_listed_without_an_answer():
     rec = {"lakeId": "A|XX", "shiftPossible": True, "reference": {"poolFt": 100.0, "basis": "fullPool"}, "datum": {"status": "SAME_SOURCE"}}
     cands, curves = B.release_docs({"A|XX": dip}, {"candidates": [rec]}, P, "t.1")
     assert curves["noAnswer"] == {"A|XX": "OWN_CURVE_DIPS"} and not curves["lakes"] and not cands["candidates"]
+    assert list(curves["rulesAddedAfterTheTest"]) == ["OWN_CURVE_DIPS"] and "OWN_CURVE_DIPS" not in curves["rules"]      # the file itself says so
 
 
 def test_the_builder_never_writes_into_the_repository(tmp_path):
