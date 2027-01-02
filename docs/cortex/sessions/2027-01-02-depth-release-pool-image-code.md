@@ -12,6 +12,6 @@ Standards: Cortex briefing tooling not available in this cloud session; followed
 - The pinned measuring code, the protocol and the result are untouched; `check_code` still passes.
 - The candidate release built on the Mac mini (`sha256:bf711858…`) lists the old code for these two lakes. A rebuild would list the new one and get a new digest. Nothing is packaged.
 
-**Checks:** a new test (fails on main, passes here); builder tests 12 passed; `brains/depth/research/tools/tests` 295 passed, 12 skipped; `brains/depth` 530 passed, 14 skipped. Engineering-status digests refreshed (source digest only; the local Wind kit couldn't run here without `eccodes`, so its recorded outcomes were left as committed).
+**Checks:** a new test (fails on main, passes here); builder tests 12 passed; `brains/depth/research/tools/tests` 295 passed, 12 skipped; `brains/depth` 530 passed, 14 skipped. Engineering-status digests refreshed (the source and certification digests only; the local Wind kit couldn't run here without `eccodes`, so its recorded outcomes were left as committed).
 
 **Not changed:** switches, lanes, manifests, execution control, deploys, scores, rubrics, validation status, rules, IAM.
