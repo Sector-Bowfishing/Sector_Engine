@@ -130,13 +130,15 @@ def test_todays_engine_derives_classes_and_marks_flags_unknown():
     doc = w[CSP.NODE]
     rtdb_safe(doc)
     assert doc["schema"] == "sector-conditions-sources-v1" and doc["generatedAt"] == "2026-11-06T20:10:00Z" and doc["engineRevision"] == "unknown"
-    assert set(doc["tiles"]) == set(CSP.TILES) | set(CSP.FEEDS) and len(CSP.TILES) == 11 and set(CSP.FEEDS) == {"sectorIntelligence"}
+    assert set(doc["tiles"]) == set(CSP.TILES) | set(CSP.FEEDS) and len(CSP.TILES) == 11 and set(CSP.FEEDS) == {"sectorIntelligence", "fish"}
     assert "errors" not in doc and doc["probe"]["withTileSources"] == 0 and doc["probe"]["points"] == 17
     # the 2026-11-06 goldens carry no sectorIntelligence object (switch off): a fact, UNKNOWN at every point, nothing covered
     si = doc["tiles"]["sectorIntelligence"]
     assert si["brainId"] == "sector-intelligence" and si["sourcePath"] == "brain:sector-intelligence-brain" and si["class"] == 1
     assert si["coverage"] == {"ok": 0, "fallback": 0, "unknown": 17, "total": 17} and si["fresh"] == "red" and si["contractOk"] is True
     assert si["runner"] == "unknown" and si["freshBasis"] == "none covered"
+    fish = doc["tiles"]["fish"]
+    assert fish["brainId"] == "biological-state" and fish["sourcePath"] == "brain:fish-brain" and fish["coverage"]["ok"] == 0 and fish["contractOk"] is True
     for name, t in ((k, v) for k, v in doc["tiles"].items() if k in CSP.TILES):
         assert t["flag"] == "unknown" and t["breaker"] == "unknown" and t["contractOk"] is True
         assert t["class"] == (3 if name == "moon" else 2)
@@ -170,7 +172,7 @@ def test_todays_engine_derives_classes_and_marks_flags_unknown():
     assert "mississippi-memphis" in T["wind"]["lakes"] and "mobile-bay-al" in T["wind"]["lakes"]      # off-directory points keyed by slug
     assert T["waterLevel"]["brainId"] == "lake-brain" and "brainId" not in T["humidity"]
     assert doc["brains"]["lake-brain"] == {"lastSuccessfulRun": "2026-11-06T19:40:00Z", "runner": "cloud", "runnerBasis": "policy"}
-    assert doc["brains"]["water-clarity"]["runner"] == "pulse" and set(doc["brains"]) == {"lake-brain", "sector-intelligence", "water-clarity", "water-temp", "wind"}
+    assert doc["brains"]["water-clarity"]["runner"] == "pulse" and set(doc["brains"]) == {"biological-state", "lake-brain", "sector-intelligence", "water-clarity", "water-temp", "wind"}
 
 
 def test_requests_carry_the_orchestrator_user_agent_and_engine_url():
@@ -507,3 +509,50 @@ def test_the_probe_document_moves_readiness_boxes_3_and_5_only_when_a_value_is_s
         assert not g["realValuesOnly"]["unverified"]
     assert "no AVAILABLE/ESTIMATE value served" in BR.gate_real_values(
         "sector-intelligence", {}, BR.read_evidence({"control": {"conditionsSourcesV1": run(Fetch())[1].writes[0][CSP.NODE]}}))["value"]
+
+
+FISH_OBJ = json.load(open(os.path.join(ROOT, "verification", "fixtures", "phone-contract", "synthetic", "all-optionals.json"),
+                          encoding="utf-8"))["fish"]
+
+
+def _serve_fish(obj=None, at=SERVED):
+    def m(slug, body):
+        if slug in at:
+            body["fish"] = copy.deepcopy(obj or FISH_OBJ) | {"lakeId": slug}
+    return m
+
+
+def test_a_served_fish_object_is_a_brain_copy_value_timed_by_its_review():
+    _, db = run(Fetch(mutate=_serve_fish()))
+    doc = db.writes[0][CSP.NODE]
+    rtdb_safe(doc)
+    f = doc["tiles"]["fish"]
+    assert f["coverage"] == {"ok": 3, "fallback": 0, "unknown": 14, "total": 17} and f["contractOk"] is True and doc["contractOk"] is True
+    assert (f["class"], f["sourcePath"], f["brainId"]) == (1, "brain:fish-brain", "biological-state")
+    assert f["lastUpdate"] == FISH_OBJ["reviewedAt"] and "fetchedAt" not in f and f["freshBasis"] == "observedAt"
+    assert doc["tiles"]["sectorIntelligence"]["coverage"]["ok"] == 0                # one object never marks the other
+
+
+@pytest.mark.parametrize("change", [{"status": "UNKNOWN"}, {"brainId": "sector-intelligence"}, {"validationStatus": "VALIDATED"}, {"species": []}])
+def test_a_fish_object_that_is_not_an_available_list_is_unknown(change):
+    _, db = run(Fetch(mutate=_serve_fish(FISH_OBJ | change)))
+    assert db.writes[0][CSP.NODE]["tiles"]["fish"]["coverage"]["ok"] == 0
+
+
+def test_a_fish_contract_violation_fails_only_its_entry():
+    bad = {k: v for k, v in FISH_OBJ.items() if k != "reviewedAt"}
+    _, db = run(Fetch(mutate=_serve_fish(bad, at=("wheeler-al",))))
+    doc = db.writes[0][CSP.NODE]
+    assert {t for t, v in doc["tiles"].items() if v["contractOk"] is False} == {"fish"}
+
+
+def test_fish_readiness_boxes_3_and_5_move_only_when_a_list_is_served():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("brain_readiness", os.path.join(ROOT, "tools", "ops", "brain_readiness.py"))
+    BR = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(BR)
+    manifest = {"brains": {"biological-state": {"executionTarget": {"kind": "in-process"}}}}
+    for mutate, want in ((None, ("✗", "✗")), (_serve_fish(), ("✓", "✓"))):
+        doc = run(Fetch(mutate=mutate))[1].writes[0][CSP.NODE]
+        g = BR.assess(BR.read_evidence({"control": {"conditionsSourcesV1": doc}}), NOW, manifest, frozen={})[0]["gateDetail"]
+        assert (g["realValuesOnly"]["mark"], g["reachesApp"]["mark"]) == want

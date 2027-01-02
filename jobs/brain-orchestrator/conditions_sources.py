@@ -8,7 +8,7 @@ every 15 minutes, the Orchestrator:
      `User-Agent: Sector-Orchestrator/<version>`;
   2. reads `tileSources` (spec §4) from each response. Today's Engine sends none: then class and source are derived from today's known paths
      (every tile class 2 `engine`, moon class 3 `app`) and the flag is "unknown";
-     it also reads the Brain objects in FEEDS (today `sectorIntelligence`) from each response body, as entries beside the tiles;
+     it also reads the Brain objects in FEEDS (`sectorIntelligence`, `fish`) from each response body, as entries beside the tiles;
   3. merges each Brain's brains/{id}/lastSuccessfulRun and its runner (the fresh runner lease holder, else the reviewed runner-policy primary);
   4. computes per-tile freshness (green/amber/red, §7), coverage over ELIGIBLE points {ok, fallback, unknown, total}, per tile and per point
      `lastUpdate` (the source's observation time, never a run time) and `fetchedAt` (Engine fetch or Brain copy publish time), the breaker state ("unknown" unless tileSources carries one) and `contractOk`
@@ -69,9 +69,14 @@ TILES = {
 # customer copy, so a served object is a Brain-copy value (path "brain"). The probe records them beside the tiles so the readiness check can see
 # whether the Engine serves the Brain's value (boxes 3 and 5, tools/ops/brain_readiness.py). An absent object (switch off, no copy) is UNKNOWN.
 FEEDS = {
-    "sectorIntelligence": {"brainId": "sector-intelligence", "source": "sector-intelligence-brain",
+    "sectorIntelligence": {"brainId": "sector-intelligence", "source": "sector-intelligence-brain", "observed": "oldestInputAt",
+                           "fetched": "evaluatedAt",
                            "available": lambda o: o.get("brainId") == "sector-intelligence" and o.get("status") == "AVAILABLE"
                                                   and o.get("validationStatus") == "NOT_VALIDATED"},
+    # Fish: the confirmed-species list of the lake. Its only time is when the list was reviewed (the source's own time); there is no run time.
+    "fish": {"brainId": "biological-state", "source": "fish-brain", "observed": "reviewedAt", "fetched": None,
+             "available": lambda o: o.get("brainId") == "biological-state" and o.get("status") == "AVAILABLE"
+                                    and o.get("validationStatus") == "NOT_VALIDATED" and isinstance(o.get("species"), list) and bool(o["species"])},
 }
 ENTRIES = {**TILES, **{k: {"brainId": v["brainId"]} for k, v in FEEDS.items()}}
 
@@ -81,6 +86,7 @@ CADENCE_HOURS = {
     "visibility-model": 24, "water-temp-model": 24, "water-temp-measured": 6,
     "lake-brain": 1.5, "lake-brain-bindings": 24, "water-clarity-brain": 26, "water-temp-brain": 26, "wind-brain": 6,
     "sector-intelligence-brain": 12,          # the Engine serves a copy at most 24 h old (SectorIntelligenceOutputAPI.maxAgeHours): green within it
+    "fish-brain": 365 * 24,                   # the Engine serves a list reviewed at most 730 days ago (LakeFishOutputAPI): green within it
 }
 DEFAULT_CADENCE_HOURS = 1
 
@@ -242,18 +248,18 @@ def _today(resp: dict) -> dict:
 
 
 def feeds_of(resp: dict) -> dict:
-    """{feed: entry} for the Brain objects in FEEDS. Present and well-formed: AVAILABLE on path brain, with `fetchedAt` the Brain's evaluation time
-    and `observedAt` its oldest input's time (never the evaluation time: that is a run time). Anything else: UNKNOWN."""
+    """{feed: entry} for the Brain objects in FEEDS. Present and well-formed: AVAILABLE on path brain, with `observedAt` from the feed's `observed`
+    field (the source's own time, never a run time) and `fetchedAt` from its `fetched` field (the Brain's evaluation time, when it has one).
+    Anything else: UNKNOWN."""
     out = {}
     for key, meta in FEEDS.items():
         o = resp.get(key)
         e = {"flag": "unknown", "path": "brain", "source": meta["source"], "status": "UNKNOWN"}
         if isinstance(o, dict) and meta["available"](o):
             e["status"] = "AVAILABLE"
-            if isinstance(o.get("oldestInputAt"), str) and o["oldestInputAt"]:
-                e["observedAt"] = o["oldestInputAt"]
-            if isinstance(o.get("evaluatedAt"), str) and o["evaluatedAt"]:
-                e["fetchedAt"] = o["evaluatedAt"]
+            for field, name in ((meta["observed"], "observedAt"), (meta["fetched"], "fetchedAt")):
+                if field and isinstance(o.get(field), str) and o[field]:
+                    e[name] = o[field]
         out[key] = e
     return out
 
@@ -330,6 +336,7 @@ CONTRACT_PATHS = {
     "generation": ("generation", "discharge"),
     "moon": ("moonIllumination",),
     "sectorIntelligence": ("sectorIntelligence",),
+    "fish": ("fish",),
 }
 _INDEX = re.compile(r"\[\d+\]")
 
