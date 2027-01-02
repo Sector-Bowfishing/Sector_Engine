@@ -4,6 +4,8 @@
   python run.py --plan                         # is a publish warranted? GET-only; one JSON verdict. BLOCKED while the release is not approved
   python run.py --dry-run [--allow-unapproved-release] [--lake-states file:PATH]
                                                # build every write in memory and print the report; writes nothing
+  python run.py --dry-run --own-curve-release DIR --allow-unapproved-release
+                                               # the same, from the NEW candidate release built into DIR (DEPTH-OWN-CURVE-1); dry run only
   python run.py --write                        # publish pilot-scope shadow state: needs an APPROVED knowledge release
                                                # AND DEPTH_SHADOW_WRITE_APPROVED=1 (operator intent)
 
@@ -54,9 +56,12 @@ def main(argv=None) -> int:
     g.add_argument("--dry-run", action="store_true")
     g.add_argument("--write", action="store_true")
     ap.add_argument("--allow-unapproved-release", action="store_true", help="--dry-run only: exercise an unapproved release locally (never publishes)")
+    ap.add_argument("--own-curve-release", metavar="DIR", default=None, help="--dry-run only: the new own-image-curve candidate release (never publishes)")
     ap.add_argument("--lake-states", default=None, help="file:PATH for an offline dry run (default: rtdb:$BRAIN_RTDB_URL)")
     a = ap.parse_args(argv)
-    k = K.load()                                                                  # verify first: missing/tampered -> KnowledgeReleaseError
+    if a.own_curve_release and not a.dry_run:
+        ap.error("--own-curve-release is for --dry-run only: nothing is ever published from the new release here")
+    k = K.load_own_curve(a.own_curve_release) if a.own_curve_release else K.load()                   # verify first: missing/tampered -> KnowledgeReleaseError
     if a.plan:
         print(json.dumps(plan_verdict(k)))
         return 0
@@ -68,9 +73,10 @@ def main(argv=None) -> int:
     elif not (k.approved or a.allow_unapproved_release):
         K.require_approved(k)
     manifest = k.json("candidates.json")
+    curves = K.own_curves(k) if a.own_curve_release else None
     states = load_lake_states(a.lake_states or f"rtdb:{RTDB_URL}", manifest)
     writer = RtdbWriter(RTDB_URL) if a.write else DryRunWriter()
-    rep = publish(manifest, states, writer, mode="shadow", scope="pilots", release=k.summary())
+    rep = publish(manifest, states, writer, mode="shadow", scope="pilots", release=k.summary(), own_curves=curves)
     print(json.dumps({**{k_: rep.get(k_) for k_ in ("ok", "scope", "evaluated", "skippedUnchanged", "unavailable", "readinessCounts", "errors", "writes")},
                       "knowledgeRelease": k.summary(), "published": bool(a.write)}, default=str))
     return 0 if rep.get("ok") else 1

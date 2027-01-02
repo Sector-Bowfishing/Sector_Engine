@@ -36,9 +36,10 @@ def _health(errors: list, evaluated: int, unavailable: int) -> str:
 
 
 def publish(manifest: dict, lake_states: dict, writer, now: datetime | None = None, mode: str = "shadow", scope: str = "pilots",
-            release: dict | None = None) -> dict:
+            release: dict | None = None, own_curves: dict | None = None) -> dict:
     """scope="pilots" (default, the only scope a live write is approved for): per-lake nodes and fleet rows ONLY for lakes with a Lake Brain state
-    (or a reviewed pilot). scope="fleet" additionally writes PROFILED/BLOCKED readiness for every candidate - analysis/dry-run only."""
+    (or a reviewed pilot). scope="fleet" additionally writes PROFILED/BLOCKED readiness for every candidate - analysis/dry-run only.
+    own_curves: the new own-image-curve release's curves (knowledge.load_own_curve); None (today's release) changes nothing."""
     now = (now or datetime.now(timezone.utc)).replace(microsecond=0)
     now_iso = C.iso(now)
     if scope not in ("pilots", "fleet"):
@@ -67,7 +68,7 @@ def publish(manifest: dict, lake_states: dict, writer, now: datetime | None = No
             try:
                 pub = writer.get(f"lakes/{k}/states/{C.SLOT}")
                 pl = plan(pub, rec, ls, mv)
-                state, meta = build_state(rec, ls, now, manifest_version=mv)
+                state, meta = build_state(rec, ls, now, manifest_version=mv, own_curves=own_curves)
                 evaluated += 1
                 readiness[lid] = meta["readiness"]
                 kinds[meta["kind"]] += 1
