@@ -2,7 +2,7 @@
 
 Standards: Rehtac Cortex 3.2.1 @ 74c334e (clean), pack sector/engine
 
-**Status: draft. Not locked, no counted image read.** The exact rules are in [the protocol file](../../../brains/depth/research/tools/depth_research/records/DEPTH-OWN-CURVE-1.protocol.json). If this page and that file differ, the file wins.
+**Status: locked on 2026-12-31 and run once on 2027-01-01. The verdict is PASS** ([result](../../cortex/sessions/2027-01-01-depth-own-curve-1-result.md)). The rest of this page is the plan as it stood before the run. The exact rules are in [the protocol file](../../../brains/depth/research/tools/depth_research/records/DEPTH-OWN-CURVE-1.protocol.json). If this page and that file differ, the file wins.
 
 ## Earlier attempts
 
