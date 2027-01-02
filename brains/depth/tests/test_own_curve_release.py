@@ -60,6 +60,18 @@ def test_a_curve_the_test_would_not_read_gives_no_answer(entry, why):
     assert OC.check_curve(entry, 595.0) == (None, why)
 
 
+@pytest.mark.parametrize("shares", [(0.0, -0.0049, 0.044), (0.0, 0.05, 0.0499)])          # the first is Lake Martin AL's shape in the 2027-01-02.1 build
+def test_a_curve_that_gets_wetter_as_the_lake_falls_gives_no_answer(shares):
+    entry = {**CURVE, "curve": [[x, y] for x, y in zip((0.0, 1.5, 6.0), shares)]}
+    assert OC.check_curve(entry, 595.0) == (None, OC.DIPS) and OC.reference_zones(entry, 595.0) == (None, OC.DIPS)
+    st, _ = build_state(own_rec(), lake_state(elev=591.2), NOW, own_curves={"Guntersville|AL": entry})
+    assert "effectiveZones" not in st and st["effectiveDepth"]["mode"] == "shiftOnly"
+
+
+def test_a_flat_stretch_is_not_a_dip():
+    assert OC.check_curve({**CURVE, "curve": [[0.0, 0.0], [1.5, 0.0], [6.0, 0.1]]}, 595.0)[1] == "ok"
+
+
 def test_a_steepness_of_exactly_half_a_percent_per_foot_is_read():
     assert OC.check_curve({**CURVE, "curve": [[0.0, 0.0], [5.0, 0.01], [10.0, 0.05]]}, 595.0)[1] == "ok"
 

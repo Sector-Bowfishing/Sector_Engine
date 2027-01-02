@@ -9,6 +9,8 @@ calibration image are found from the calibration images alone. Its own reading i
 Every refusal rule of the passed test applies unchanged, and a refused lake is listed with its reason and gets no answer from the release:
   fewer than 3 at-pool images, too little always-wet water, fewer than 3 known levels with the pool, a shore too steep (under 0.5% of the pool
   surface drying per foot), and, at a lake with only an outline, a satellite pool area over 25% off it. Counted (test) steps never calibrate.
+One refusal was added after the test (2027-01-02) and only takes answers away: a curve that dips, i.e. a lower level reads less dry than a higher one
+(the reader's check_curve, OWN_CURVE_DIPS).
 
 Reads only local files (the images already kept in the research home, the protocol and the current candidate manifest). No download, no cost.
 

@@ -95,6 +95,13 @@ def test_the_release_holds_only_lakes_with_a_curve_and_verifies(tmp_path):
     assert not k.approved and list(K.own_curves(k)) == ["A|XX"]
 
 
+def test_a_curve_that_dips_is_listed_without_an_answer():
+    dip = {"curve": [[0.0, 0.0], [1.5, -0.005], [6.0, 0.05]], "poolKm2": 1.0}
+    rec = {"lakeId": "A|XX", "shiftPossible": True, "reference": {"poolFt": 100.0, "basis": "fullPool"}, "datum": {"status": "SAME_SOURCE"}}
+    cands, curves = B.release_docs({"A|XX": dip}, {"candidates": [rec]}, P, "t.1")
+    assert curves["noAnswer"] == {"A|XX": "OWN_CURVE_DIPS"} and not curves["lakes"] and not cands["candidates"]
+
+
 def test_the_builder_never_writes_into_the_repository(tmp_path):
     with pytest.raises(SystemExit, match="outside the repository"):
         B.build(str(tmp_path), "depth-knowledge-own-curve-candidate-test.1", os.path.join(B.RUNTIME, "knowledge"))

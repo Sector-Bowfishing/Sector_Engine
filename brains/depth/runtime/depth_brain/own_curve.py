@@ -10,6 +10,9 @@ The test's refusal rules, unchanged (the builder applies them; `check_curve` re-
   - under MIN_RISE_PER_FT of the pool surface drying per foot, pool to lowest step ("too steep")   -> no curve
   - a lake with only an outline whose satellite pool area is over FLAG_AREA_DIFF off it             -> no curve (builder)
   - a level outside the curve's own known levels (x not strictly between its first and last point) -> no answer for that level
+One refusal is NOT the test's. It was added on 2027-01-02, after the result was known, and was not tested:
+  - a known level that reads less dry than the one above it (a falling lake cannot get wetter)     -> no curve
+It can only take answers away. The test read one such lake (Lake Martin AL), so MEASURED still counts it and is never recomputed without it.
 Nothing is extrapolated, smoothed or retuned. Pure: no I/O, no clock."""
 from __future__ import annotations
 
@@ -32,6 +35,7 @@ MEASURED = {"maeFt": 0.40, "range95Ft": [0.25, 0.60], "lakesRead": 17, "lakesTri
 NO_CURVE = "NO_OWN_CURVE"
 TOO_FEW_KNOWN_LEVELS = "OWN_CURVE_TOO_FEW_KNOWN_LEVELS"
 TOO_STEEP = "OWN_CURVE_SHORE_TOO_STEEP"
+DIPS = "OWN_CURVE_DIPS"
 MALFORMED = "OWN_CURVE_MALFORMED"
 POOL_MISMATCH = "OWN_CURVE_POOL_IS_NOT_THE_REFERENCE_POOL"
 OUTSIDE = "LEVEL_OUTSIDE_OWN_CURVE"
@@ -55,6 +59,11 @@ def too_steep(points: list) -> bool:
     return y1 - y0 < MIN_RISE_PER_FT * (x1 - x0)
 
 
+def dips(points: list) -> bool:
+    """Some known level reads a smaller dry share than the level above it. No margin: a margin would be a number chosen after seeing the result."""
+    return any(b[1] < a[1] for a, b in zip(points, points[1:]))
+
+
 def check_curve(entry: dict | None, pool_ft: float | None) -> tuple[list | None, str]:
     """(points, "ok") or (None, reason). Fails closed on anything the builder should never have written."""
     if not entry:
@@ -66,6 +75,8 @@ def check_curve(entry: dict | None, pool_ft: float | None) -> tuple[list | None,
         return None, TOO_FEW_KNOWN_LEVELS
     if too_steep(pts):
         return None, TOO_STEEP
+    if dips(pts):
+        return None, DIPS
     if pool_ft is None or not isinstance(entry.get("poolFt"), (int, float)) or abs(float(entry["poolFt"]) - float(pool_ft)) > 1e-6:
         return None, POOL_MISMATCH
     return pts, "ok"
