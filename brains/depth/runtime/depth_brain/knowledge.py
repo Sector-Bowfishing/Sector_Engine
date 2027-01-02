@@ -61,6 +61,29 @@ def load(release_dir: str = RELEASE_DIR) -> Knowledge:
     return Knowledge(rel, release_dir)
 
 
+# The NEW candidate release (DEPTH-OWN-CURVE-1, attempt 3): each lake's dry-shoreline-to-depth curve from its own satellite images. It holds only
+# lakes that have such a curve, so a lake without one (too few clear images, too steep a shore) gets no answer from it. It is built offline
+# (research/tools/depth_research/own_curve_release.py) into a directory the caller names and is NOT packaged in the image: Depth keeps ONE
+# packaged release (BR-11) until a reviewed change adopts this one. Here it is loaded only for a local `run.py --dry-run`, and never approved.
+OWN_CURVE_FILES = ("candidates.json", "own_image_curves.json")
+
+
+def load_own_curve(release_dir: str) -> Knowledge:
+    rel = load_release(release_dir, C.BRAIN_ID)
+    if sorted(rel["files"]) != sorted(OWN_CURVE_FILES):
+        raise KnowledgeReleaseError(f"Depth own-curve release must hold exactly {list(OWN_CURVE_FILES)}")
+    return Knowledge(rel, release_dir)
+
+
+def own_curves(k: Knowledge) -> dict:
+    """{lakeId: curve entry} of an own-curve release; raises on the wrong schema (fail closed)."""
+    from . import own_curve as OC
+    doc = k.json("own_image_curves.json")
+    if doc.get("schema") != OC.SCHEMA or doc.get("protocol") != OC.PROTOCOL or not isinstance(doc.get("lakes"), dict):
+        raise KnowledgeReleaseError("own_image_curves.json is not a depth-own-image-curves-v1 file of DEPTH-OWN-CURVE-1")
+    return doc["lakes"]
+
+
 def require_approved(k: Knowledge) -> Knowledge:
     if not k.approved:
         raise KnowledgeNotApproved(f"{BLOCKED}: release {k.release['releaseId']} approval is {k.release['approvalStatus']}")

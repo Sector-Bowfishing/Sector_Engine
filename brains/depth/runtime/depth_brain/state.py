@@ -12,6 +12,7 @@ from datetime import datetime
 from . import contract as C
 from . import zones as Z
 from . import rating as R
+from . import own_curve as OC
 from .datum import DatumAssessment, assess, normalize_datum
 from .shift import LevelObservation, ReferencePool, ShiftResult, compute_shift
 
@@ -89,7 +90,7 @@ def _effective_zones(z, res, ref) -> dict:
     re-based (`shift_survey = shift + refPool - surveyPool`) - valid only if the survey pool is in the same datum as the Depth reference."""
     if z.reference_status != "VERIFIED" or z.reference_pool_ft is None:
         return Z.effective_zones(z, res.shift_ft, res.sigma_ft)            # withheld by zones.py (SURVEY_REFERENCE_POOL_UNVERIFIED)
-    if z.kind == "stage-area-rating":                                      # built at the Depth reference pool itself: no re-basing, the datum relationship was settled when the manifest was built
+    if z.kind in ("stage-area-rating", "own-image-curve"):                 # built at the Depth reference pool itself: no re-basing, the datum relationship was settled when the manifest was built
         if abs(z.reference_pool_ft - ref.pool_ft) > 1e-6:
             return {"available": False, "reason": "RATING_POOL_IS_NOT_THE_REFERENCE_POOL"}
         return Z.effective_zones(z, res.shift_ft, res.sigma_ft)
@@ -109,8 +110,10 @@ def _series_reference(lvl: LevelObservation | None, rec: dict) -> dict:
     return out
 
 
-def build_state(rec: dict, lake_state: dict | None, now: datetime, *, manifest_version: str = "unversioned", brain_version: str = C.BRAIN_VERSION) -> tuple[dict, dict]:
-    """-> (state payload, meta). meta carries readiness / kind / stale for the publisher's fleet rows."""
+def build_state(rec: dict, lake_state: dict | None, now: datetime, *, manifest_version: str = "unversioned", brain_version: str = C.BRAIN_VERSION,
+                own_curves: dict | None = None) -> tuple[dict, dict]:
+    """-> (state payload, meta). meta carries readiness / kind / stale for the publisher's fleet rows.
+    own_curves: {lakeId: entry} of the NEW candidate release (own_image_curves.json); None for today's release, whose output it leaves unchanged."""
     lid = rec["lakeId"]
     ref = reference_from_candidate(rec)
     lvl = level_from_lake_state(lake_state)
@@ -154,20 +157,26 @@ def build_state(rec: dict, lake_state: dict | None, now: datetime, *, manifest_v
     zones_withheld = ref.basis != "fullPool"                                  # zones are defined at full pool: never shifted from a median or the LWD
     if zones_withheld:
         zr = None
-    if zr and ok and tier in ("A", "B", "C"):
+    own = bool(zr) and zr.get("kind") == OC.KIND
+    if own and (own_curves is None or OC.check_curve(own_curves.get(lid), zr.get("referencePoolFt"))[0] is None):
+        zr = None                                                           # an own-curve record needs its own, valid curve from the same release: else no answer
+    if zr and ok and (tier in ("A", "B", "C") or own):
         kind_z = zr.get("kind", "contour")
-        curve = R.load_curves().get(lid) if kind_z == "stage-area-rating" else None
+        curve = R.load_curves().get(lid) if kind_z == "stage-area-rating" else (own_curves.get(lid) if own else None)
         if kind_z == "stage-area-rating" and (curve is None or curve.get("poolFt") != zr.get("referencePoolFt")):
             zr = None                                                       # the manifest names a rating this build does not carry: no zones, never a guess
-    if zr and ok and tier in ("A", "B", "C"):
+    if zr and ok and (tier in ("A", "B", "C") or own):
         z = Z.ReferenceZones({float(k): v for k, v in zr["cumulative"].items()}, zr.get("intervalFt"), zr.get("coverage"), tier, zr.get("source", "?"),
                              zr.get("surveyYear"), zr.get("referencePoolFt"), zr.get("referencePoolDatum"), zr.get("referenceStatus", "UNVERIFIED"), zr.get("flags") or [],
                              curve=curve, kind=kind_z)
         state["referenceZones"] = {"evidenceKind": kind_z, "tier": tier, "source": z.source, **Z.reference_state(z),
                                    "support": ({"contourIntervalFt": z.interval_ft, "coverage": z.coverage, "surveyYear": z.survey_year} if kind_z == "contour" else
+                                               {"protocol": OC.PROTOCOL, "knownLevelsFt": (zr.get("ownCurve") or {}).get("knownLevelsFt"),
+                                                "imagesPerLevel": sorted([float(x), n] for x, n in ((curve or {}).get("imagesPerLevel") or {}).items()), "imageYears": (curve or {}).get("imageYears")} if own else
                                                {"ratingEffectiveDate": (zr.get("rating") or {}).get("effectiveDate"), "ratingVintageKnown": (zr.get("rating") or {}).get("vintageKnown"),
                                                 "ratingId": (zr.get("rating") or {}).get("id")}),
                                    "basis": ("share of the surveyed surface at the survey reference pool" if kind_z == "contour" else
+                                             "share of the pool surface dry at a level, from the lake's own dated satellite images (how much, never where)" if own else
                                              "share of the reference-pool surface from the operator's elevation-area rating (how much, never where)")}
         eff_z = _effective_zones(z, res, ref)
         state["effectiveZones"] = eff_z
@@ -184,7 +193,11 @@ def build_state(rec: dict, lake_state: dict | None, now: datetime, *, manifest_v
     licence_blocked = tier in ("A", "B", "C") and lic.get("customerDerivedMetricsAllowed") == "false"
     if licence_blocked:
         limitations.append("Contour source terms do not (yet) permit customer-facing derived numbers: internal / shadow use only.")
-    if tier in ("D", "UNKNOWN"):
+    own_zoned = own and "referenceZones" in state
+    if own_zoned:
+        limitations.append(f"Dry shares come from this lake's own satellite images at known levels ({OC.PROTOCOL}): they say how much of the pool surface is dry, "
+                           "never where or how deep a spot is, and only between the levels those images covered.")
+    if tier in ("D", "UNKNOWN") and not own_zoned:
         limitations.append("No measured or contour depth evidence for this lake: depth zones, flats and drop-offs are unknown, and modeled bathymetry is not used.")
     if ref.basis == "seriesMedian":
         limitations.append("The reference is this gauge's own seasonal median, not full pool: the shift says how far the lake is from its usual level for this time of year.")

@@ -33,7 +33,7 @@ class ReferenceZones:
     reference_status: str = "UNVERIFIED"            # VERIFIED | UNVERIFIED (is the survey reference pool known and datum-compatible?)
     flags: list = field(default_factory=list)
     curve: dict | None = None                       # operator elevation-area rating (rating.py): exact S(x) instead of bounds between contour edges
-    kind: str = "contour"                           # contour | stage-area-rating
+    kind: str = "contour"                           # contour | stage-area-rating | own-image-curve (curve: the own-curve entry)
 
 
 def supported_edges(interval_ft: float | None, edges=C.EDGES_FT) -> list[float]:
@@ -109,7 +109,14 @@ def effective_zones(z: ReferenceZones, shift_ft: float, sigma_ft: float) -> dict
     if z.reference_status != "VERIFIED":
         return {"available": False, "reason": "SURVEY_REFERENCE_POOL_UNVERIFIED"}
     c = z.cumulative
-    if z.curve is not None:
+    own = z.kind == "own-image-curve"
+    if own:
+        from . import own_curve as OC
+        pts, why = OC.check_curve(z.curve, z.reference_pool_ft)
+        if pts is None:
+            return {"available": False, "reason": why}
+        bounds = lambda x: OC.share_bounds(pts, x)                                # noqa: E731 - exact inside the lake's own known levels, unknown outside
+    elif z.curve is not None:
         from . import rating as R
         bounds = lambda x: R.share_bounds(z.curve, z.reference_pool_ft, x)        # noqa: E731 - exact inside the rating, never extrapolated below it
     else:
@@ -136,6 +143,8 @@ def effective_zones(z: ReferenceZones, shift_ft: float, sigma_ft: float) -> dict
         upd("deeper", d_lo, d_hi)
     keep = {k: v for k, v in agg.items() if round(v[1] - v[0], 6) <= C.MAX_PUBLISHED_BOUND_WIDTH}
     withheld = sorted(k for k in agg if k not in keep)
+    if own:
+        return _own_curve_zones(z, shift_ft, keep, withheld)
     out = {"available": True, "basis": ("share of the reference-pool surveyed surface" if z.curve is None else "share of the reference-pool surface (operator elevation-area rating)"), "shiftFt": round(shift_ft, 1),
            "shares": {k: {"lo": round(v[0], 3), "hi": round(v[1], 3)} for k, v in keep.items()},
            **({"withheldBands": withheld, "withheldWhy": f"bound wider than {C.MAX_PUBLISHED_BOUND_WIDTH} of the surface: the {'contours' if z.curve is None else 'rating'} cannot resolve it"} if withheld else {}),
@@ -157,6 +166,20 @@ def effective_zones(z: ReferenceZones, shift_ft: float, sigma_ft: float) -> dict
             out["floodedMarginBasis"] = "extra surface flooded above the reference pool as a share of the reference-pool surface (operator elevation-area rating)"
         else:
             out["floodedMarginUnquantified"] = True
+    return out
+
+
+def _own_curve_zones(z: ReferenceZones, shift_ft: float, keep: dict, withheld: list) -> dict:
+    """The new release's answer: shares from the lake's own-image curve. Above pool no flooded margin is claimed (the curve says nothing there)."""
+    from . import own_curve as OC
+    out = {"available": True, "basis": "share of the pool surface (the lake's own dated satellite images at known levels)", "shiftFt": round(shift_ft, 1),
+           "shares": {k: {"lo": round(v[0], 3), "hi": round(v[1], 3)} for k, v in keep.items()},
+           **({"withheldBands": withheld, "withheldWhy": "a level this band needs lies outside the lake's own known levels: no answer there"} if withheld else {}),
+           "resolution": "bounds: the level uncertainty moves the shares" if any(round(v[1] - v[0], 3) > 0.02 for v in keep.values()) else "point-like",
+           "shareToleranceAbs": OC.SHARE_TOLERANCE_ABS, "measuredAccuracy": dict(OC.MEASURED),
+           "toleranceBasis": f"{OC.PROTOCOL}: dry share within {OC.SHARE_TOLERANCE_ABS} of the image in 45 of 45 pairs at 17 unseen lakes; the bounds above reflect only the level shift uncertainty"}
+    if shift_ft > 0:
+        out["floodedMarginUnquantified"] = True
     return out
 
 
