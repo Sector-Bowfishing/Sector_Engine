@@ -43,6 +43,17 @@ def test_the_first_pool_image_dropped_by_the_image_rules_does_not_lose_the_lake(
     assert "curve" in got and got["imagesPerLevel"]["0"] == 3
 
 
+def test_too_few_good_pool_images_is_named_as_such_not_as_too_few_levels():
+    np = pytest.importorskip("numpy")
+    s = cal(np)
+    pools = [i for i in s if i["step"] == 0]
+    for i in pools[:2]:                                                                          # 4 at pool, 2 of them cloud: only 2 good, 3 needed
+        i.update(scl=np.full((161, 161), 9, "uint16"))
+    got = B.lake_curve(disc(np), s, 100.0, P, 20)
+    assert got["noAnswer"] == "OWN_CURVE_TOO_FEW_POOL_IMAGES"
+    assert B.lake_curve(disc(np), [i for i in cal(np) if i["step"] in (0, 6)], 100.0, P, 20)["noAnswer"] == "OWN_CURVE_TOO_FEW_KNOWN_LEVELS"
+
+
 @pytest.mark.parametrize("make,why", [
     (lambda np: cal(np), "OWN_CURVE_SHORE_TOO_STEEP"),                                           # with the rule at 3% per foot (this bowl dries 2%)
     (lambda np: [i for i in cal(np) if i["step"] in (0, 6)], "OWN_CURVE_TOO_FEW_KNOWN_LEVELS"),
