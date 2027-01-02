@@ -20,7 +20,7 @@ Step 3 of Depth's path (Sector_Ops #51, comment 8301914920, and the coordinator 
 
 - `jobs/brain-orchestrator/orchestrate.py`: `_depth_runtime_dir()`, `PLANNED_IN_PROCESS_EXECUTORS`, `planned_in_process_executors(manifest)`, joined to `EXECUTORS` at import. `shadow_runtime_dir("depth")` now uses the same resolver, and the path is unchanged.
 - `jobs/brain-orchestrator/tests/test_depth_in_process_executor.py`: 15 tests. They cover inertness on the live manifest, a full cycle with a control that enables Depth, partial targets, retirement, the target named, disabled in the control, still parked, the real runtime abstaining, the watchdog, and readiness today and once named.
-- `docs/cortex/engineering-status/`: `sourceDigest` re-collected and the report rebuilt (`--check` OK). The Wind certification record is the committed one: Wind's suite needs `eccodes`, which is not installed here, and nothing was downloaded. CI re-collects it byte for byte.
+- `docs/cortex/engineering-status/`: `sourceDigest` recomputed over the tracked files (with the new test) and the report rebuilt (`--check` OK). The Wind certification record is the committed one: Wind's suite needs `eccodes`, which is not installed here, and nothing was downloaded. CI re-collects it byte for byte.
 
 ## Verification
 
