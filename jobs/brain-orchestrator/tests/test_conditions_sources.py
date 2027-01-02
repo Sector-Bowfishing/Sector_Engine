@@ -130,9 +130,14 @@ def test_todays_engine_derives_classes_and_marks_flags_unknown():
     doc = w[CSP.NODE]
     rtdb_safe(doc)
     assert doc["schema"] == "sector-conditions-sources-v1" and doc["generatedAt"] == "2026-11-06T20:10:00Z" and doc["engineRevision"] == "unknown"
-    assert set(doc["tiles"]) == set(CSP.TILES) and len(doc["tiles"]) == 11
+    assert set(doc["tiles"]) == set(CSP.TILES) | set(CSP.FEEDS) and len(CSP.TILES) == 11 and set(CSP.FEEDS) == {"sectorIntelligence"}
     assert "errors" not in doc and doc["probe"]["withTileSources"] == 0 and doc["probe"]["points"] == 17
-    for name, t in doc["tiles"].items():
+    # the 2026-11-06 goldens carry no sectorIntelligence object (switch off): a fact, UNKNOWN at every point, nothing covered
+    si = doc["tiles"]["sectorIntelligence"]
+    assert si["brainId"] == "sector-intelligence" and si["sourcePath"] == "brain:sector-intelligence-brain" and si["class"] == 1
+    assert si["coverage"] == {"ok": 0, "fallback": 0, "unknown": 17, "total": 17} and si["fresh"] == "red" and si["contractOk"] is True
+    assert si["runner"] == "unknown" and si["freshBasis"] == "none covered"
+    for name, t in ((k, v) for k, v in doc["tiles"].items() if k in CSP.TILES):
         assert t["flag"] == "unknown" and t["breaker"] == "unknown" and t["contractOk"] is True
         assert t["class"] == (3 if name == "moon" else 2)
         assert t["runner"] == ("app" if name == "moon" else "engine")
@@ -165,7 +170,7 @@ def test_todays_engine_derives_classes_and_marks_flags_unknown():
     assert "mississippi-memphis" in T["wind"]["lakes"] and "mobile-bay-al" in T["wind"]["lakes"]      # off-directory points keyed by slug
     assert T["waterLevel"]["brainId"] == "lake-brain" and "brainId" not in T["humidity"]
     assert doc["brains"]["lake-brain"] == {"lastSuccessfulRun": "2026-11-06T19:40:00Z", "runner": "cloud", "runnerBasis": "policy"}
-    assert doc["brains"]["water-clarity"]["runner"] == "pulse" and set(doc["brains"]) == {"lake-brain", "water-clarity", "water-temp", "wind"}
+    assert doc["brains"]["water-clarity"]["runner"] == "pulse" and set(doc["brains"]) == {"lake-brain", "sector-intelligence", "water-clarity", "water-temp", "wind"}
 
 
 def test_requests_carry_the_orchestrator_user_agent_and_engine_url():
@@ -419,3 +424,86 @@ def test_dry_run_reports_dry_run_and_compute_only_writes_nothing():
     db2 = Db()
     res2 = CSP.stage(Live(), db2, NOW, write=False, env=ON, fetch=Fetch())
     assert res2["state"] == "COMPUTED" and db2.writes == []
+
+
+# ----------------------------------------------------------------------------------------------------------------- Brain objects (FEEDS)
+SI_OBJ = json.load(open(os.path.join(ROOT, "verification", "fixtures", "phone-contract", "synthetic", "all-optionals.json"),
+                        encoding="utf-8"))["sectorIntelligence"]
+SERVED = ("guntersville-al", "wheeler-al", "pickwick-tn")
+
+
+def _serve_si(obj=None, at=SERVED):
+    def m(slug, body):
+        if slug in at:
+            body["sectorIntelligence"] = copy.deepcopy(obj or SI_OBJ) | {"lakeId": slug}
+    return m
+
+
+def test_a_served_sector_intelligence_object_is_a_brain_copy_value():
+    _, db = run(Fetch(mutate=_serve_si()), lease_holder=lambda b: "pulse" if b == "sector-intelligence" else None,
+                brains={"sector-intelligence": {"lastSuccessfulRun": "2026-11-06T11:05:00Z"}})
+    doc = db.writes[0][CSP.NODE]
+    rtdb_safe(doc)
+    si = doc["tiles"]["sectorIntelligence"]
+    assert si["coverage"] == {"ok": 3, "fallback": 0, "unknown": 14, "total": 17} and si["contractOk"] is True and doc["contractOk"] is True
+    assert (si["class"], si["sourcePath"], si["brainId"], si["runner"]) == (1, "brain:sector-intelligence-brain", "sector-intelligence", "pulse")
+    # observedAt is the oldest input's time, fetchedAt the evaluation time (a run time is never a lastUpdate)
+    assert si["lastUpdate"] == SI_OBJ["oldestInputAt"] and si["fetchedAt"] == SI_OBJ["evaluatedAt"] and si["freshBasis"] == "observedAt"
+    assert si["fresh"] == "green"                                  # 10 h old, within 2 x 12 h
+    assert si["lakes"]["Guntersville|AL"] == {"status": "AVAILABLE", "observedAt": SI_OBJ["oldestInputAt"], "path": "brain",
+                                              "source": "sector-intelligence-brain", "eligible": True, "lastUpdate": SI_OBJ["oldestInputAt"],
+                                              "fetchedAt": SI_OBJ["evaluatedAt"]}
+    assert si["lakes"]["Lake Hartwell|SC"]["status"] == "UNKNOWN"
+    assert doc["brains"]["sector-intelligence"] == {"lastSuccessfulRun": "2026-11-06T11:05:00Z", "runner": "pulse", "runnerBasis": "lease"}
+    # the tiles are unchanged by the object
+    base = run(Fetch())[1].writes[0][CSP.NODE]
+    assert {k: v for k, v in doc["tiles"].items() if k in CSP.TILES} == {k: v for k, v in base["tiles"].items() if k in CSP.TILES}
+
+
+@pytest.mark.parametrize("change", [{"status": "UNKNOWN"}, {"brainId": "wind"}, {"validationStatus": "VALIDATED"}])
+def test_an_object_that_is_not_an_available_sector_intelligence_value_is_unknown(change):
+    _, db = run(Fetch(mutate=_serve_si(SI_OBJ | change)))
+    si = db.writes[0][CSP.NODE]["tiles"]["sectorIntelligence"]
+    assert si["coverage"]["ok"] == 0 and si["lakes"]["Guntersville|AL"]["status"] == "UNKNOWN"
+
+
+def test_a_non_object_sector_intelligence_is_unknown_and_fails_its_contract():
+    def m(slug, body):
+        if slug == "wheeler-al":
+            body["sectorIntelligence"] = "AVAILABLE"
+    _, db = run(Fetch(mutate=m))
+    doc = db.writes[0][CSP.NODE]
+    assert doc["tiles"]["sectorIntelligence"]["coverage"]["ok"] == 0
+    assert doc["tiles"]["sectorIntelligence"]["contractOk"] is False and doc["contractOk"] is False
+
+
+def test_a_sector_intelligence_contract_violation_fails_only_its_entry():
+    bad = {k: v for k, v in SI_OBJ.items() if k != "readiness"}          # a required field missing
+    _, db = run(Fetch(mutate=_serve_si(bad, at=("wheeler-al",))))
+    doc = db.writes[0][CSP.NODE]
+    assert doc["contractOk"] is False
+    assert {t for t, v in doc["tiles"].items() if v["contractOk"] is False} == {"sectorIntelligence"}
+
+
+def test_the_object_is_read_from_the_body_when_tile_sources_are_sent():
+    f = Fetch(overlay={k: v for k, v in SYNTHETIC.items() if k != "purpose"}, mutate=_serve_si())
+    _, db = run(f)
+    doc = db.writes[0][CSP.NODE]
+    assert doc["probe"]["withTileSources"] == 17 and doc["tiles"]["sectorIntelligence"]["coverage"]["ok"] == 3
+    assert "sectorIntelligence" not in SYNTHETIC["tileSources"]
+
+
+def test_the_probe_document_moves_readiness_boxes_3_and_5_only_when_a_value_is_served():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("brain_readiness", os.path.join(ROOT, "tools", "ops", "brain_readiness.py"))
+    BR = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(BR)
+    manifest = {"brains": {"sector-intelligence": {"executionTarget": {"kind": "in-process"}}}}
+    for mutate, want in ((None, ("✗", "✗")), (_serve_si(), ("✓", "✓"))):
+        doc = run(Fetch(mutate=mutate))[1].writes[0][CSP.NODE]
+        ev = BR.read_evidence({"control": {"conditionsSourcesV1": doc}})
+        g = BR.assess(ev, NOW, manifest, frozen={})[0]["gateDetail"]
+        assert (g["realValuesOnly"]["mark"], g["reachesApp"]["mark"]) == want
+        assert not g["realValuesOnly"]["unverified"]
+    assert "no AVAILABLE/ESTIMATE value served" in BR.gate_real_values(
+        "sector-intelligence", {}, BR.read_evidence({"control": {"conditionsSourcesV1": run(Fetch())[1].writes[0][CSP.NODE]}}))["value"]

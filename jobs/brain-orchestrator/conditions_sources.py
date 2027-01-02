@@ -8,6 +8,7 @@ every 15 minutes, the Orchestrator:
      `User-Agent: Sector-Orchestrator/<version>`;
   2. reads `tileSources` (spec §4) from each response. Today's Engine sends none: then class and source are derived from today's known paths
      (every tile class 2 `engine`, moon class 3 `app`) and the flag is "unknown";
+     it also reads the Brain objects in FEEDS (today `sectorIntelligence`) from each response body, as entries beside the tiles;
   3. merges each Brain's brains/{id}/lastSuccessfulRun and its runner (the fresh runner lease holder, else the reviewed runner-policy primary);
   4. computes per-tile freshness (green/amber/red, §7), coverage over ELIGIBLE points {ok, fallback, unknown, total}, per tile and per point
      `lastUpdate` (the source's observation time, never a run time) and `fetchedAt` (Engine fetch or Brain copy publish time), the breaker state ("unknown" unless tileSources carries one) and `contractOk`
@@ -64,11 +65,22 @@ TILES = {
     "moon":             {"brainId": None},
 }
 
+# Brain objects on /conditions that are not tiles (no tileSources entry, no flag): each switch-gated on the Engine and read from the Publisher's
+# customer copy, so a served object is a Brain-copy value (path "brain"). The probe records them beside the tiles so the readiness check can see
+# whether the Engine serves the Brain's value (boxes 3 and 5, tools/ops/brain_readiness.py). An absent object (switch off, no copy) is UNKNOWN.
+FEEDS = {
+    "sectorIntelligence": {"brainId": "sector-intelligence", "source": "sector-intelligence-brain",
+                           "available": lambda o: o.get("brainId") == "sector-intelligence" and o.get("status") == "AVAILABLE"
+                                                  and o.get("validationStatus") == "NOT_VALIDATED"},
+}
+ENTRIES = {**TILES, **{k: {"brainId": v["brainId"]} for k, v in FEEDS.items()}}
+
 # Source cadence in hours. Class 2 is green within 2x the cadence (§7); a source with no entry uses DEFAULT_CADENCE_HOURS.
 CADENCE_HOURS = {
     "open-meteo": 1, "nws-nbm": 1, "nearest-gauge": 1, "generation-service": 1, "tva-restapi": 1,
     "visibility-model": 24, "water-temp-model": 24, "water-temp-measured": 6,
     "lake-brain": 1.5, "lake-brain-bindings": 24, "water-clarity-brain": 26, "water-temp-brain": 26, "wind-brain": 6,
+    "sector-intelligence-brain": 12,          # the Engine serves a copy at most 24 h old (SectorIntelligenceOutputAPI.maxAgeHours): green within it
 }
 DEFAULT_CADENCE_HOURS = 1
 
@@ -229,6 +241,23 @@ def _today(resp: dict) -> dict:
     }
 
 
+def feeds_of(resp: dict) -> dict:
+    """{feed: entry} for the Brain objects in FEEDS. Present and well-formed: AVAILABLE on path brain, with `fetchedAt` the Brain's evaluation time
+    and `observedAt` its oldest input's time (never the evaluation time: that is a run time). Anything else: UNKNOWN."""
+    out = {}
+    for key, meta in FEEDS.items():
+        o = resp.get(key)
+        e = {"flag": "unknown", "path": "brain", "source": meta["source"], "status": "UNKNOWN"}
+        if isinstance(o, dict) and meta["available"](o):
+            e["status"] = "AVAILABLE"
+            if isinstance(o.get("oldestInputAt"), str) and o["oldestInputAt"]:
+                e["observedAt"] = o["oldestInputAt"]
+            if isinstance(o.get("evaluatedAt"), str) and o["evaluatedAt"]:
+                e["fetchedAt"] = o["evaluatedAt"]
+        out[key] = e
+    return out
+
+
 def tiles_of(resp: dict) -> tuple[dict, bool]:
     """-> ({tile: entry}, fromTileSources). An entry missing from a tileSources response is UNKNOWN (the spec promises all keys once shipped).
     `fetchedAt` comes from the entry (`fetchedAt`, else a Brain copy's `publishedAt`); eligibility from the entry's `eligible`, else its flag's `lakes`."""
@@ -300,6 +329,7 @@ CONTRACT_PATHS = {
     "waterTemp": ("waterTemp", "waterTempModel", "waterTempState"),
     "generation": ("generation", "discharge"),
     "moon": ("moonIllumination",),
+    "sectorIntelligence": ("sectorIntelligence",),
 }
 _INDEX = re.compile(r"\[\d+\]")
 
@@ -368,6 +398,7 @@ def build(results: list[dict], *, now: dt.datetime, brains: dict | None = None, 
             continue
         body = r["body"]
         tiles, has_ts = tiles_of(body)
+        tiles.update(feeds_of(body))                         # the Brain objects are read from the body whether or not tileSources is sent
         from_ts += int(has_ts)
         if validator is not None:
             checked += 1
@@ -383,7 +414,7 @@ def build(results: list[dict], *, now: dt.datetime, brains: dict | None = None, 
     contract_ok = None if validator is None or checked == 0 else violations == 0
     total = len(results)
     doc_tiles = {}
-    for tile, meta in TILES.items():
+    for tile, meta in ENTRIES.items():
         lakes, entries = {}, []
         for key, tiles in per_point:
             if tiles is None:
@@ -453,7 +484,7 @@ def build(results: list[dict], *, now: dt.datetime, brains: dict | None = None, 
            "brains": {bid: {k: v for k, v in {"lastSuccessfulRun": (brains.get(bid) or {}).get("lastSuccessfulRun") if isinstance(brains.get(bid), dict) else None,
                                                "runner": (runners.get(bid) or {}).get("runner", "unknown"),
                                                "runnerBasis": (runners.get(bid) or {}).get("basis", "unknown")}.items() if v is not None}
-                      for bid in sorted({m["brainId"] for m in TILES.values() if m["brainId"]})},
+                      for bid in sorted({m["brainId"] for m in ENTRIES.values() if m["brainId"]})},
            "probe": {k: v for k, v in {"points": total, "answered": answered, "failed": total - answered, "withTileSources": from_ts,
                                         "contractChecked": checked, "contractViolations": violations, "seconds": seconds,
                                         "budgetSeconds": budget_seconds}.items() if v is not None}}
@@ -490,7 +521,7 @@ def stage(live, db, now: dt.datetime, *, write: bool, dry_run: bool = False, env
         extra.append({"lake": "*", "error": "phone-contract validator unavailable: contractOk unknown"})
     results, secs = probe(points, engine_url(env), ua=user_agent(env.get("DEPLOYMENT_VERSION")), fetch=fetch, clock=clock,
                           offset=rotation(now, len(points)), budget_seconds=budget_seconds, timeout_seconds=timeout_seconds)
-    runners = brain_runners([m["brainId"] for m in TILES.values() if m["brainId"]], policy, lease_holder)
+    runners = brain_runners([m["brainId"] for m in ENTRIES.values() if m["brainId"]], policy, lease_holder)
     doc = build(results, now=now, brains=brains, runners=runners, validator=validator, seconds=secs, budget_seconds=budget_seconds, extra_errors=extra)
     summary = {"answered": doc["probe"]["answered"], "points": doc["probe"]["points"], "seconds": secs,
                "errors": len(doc.get("errors") or []), "contractViolations": doc["probe"]["contractViolations"]}
