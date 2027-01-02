@@ -73,7 +73,9 @@ def lake_curve(outline, images: list, pool_ft: float, p: dict, pad: int) -> dict
                     "imagesPerLevel": per, "imageYears": sorted({i["date"][:4] for i in used})}
         if any("too steep" in w for w in mine):
             return {"noAnswer": "OWN_CURVE_SHORE_TOO_STEEP"}
-        if not mine:                                                            # kept, yet no curve: fewer than 3 known levels with the pool
+        if not mine:                                                            # kept, yet no curve: too few good images at pool, or fewer than 3 known levels with it
+            if int(out.get("goodImages", {}).get("0", 1)) - 1 < m["minPoolImages"]:    # the probe is not an image of the lake
+                return {"noAnswer": "OWN_CURVE_TOO_FEW_POOL_IMAGES", "why": "too few at-pool images pass the image rules"}
             return {"noAnswer": "OWN_CURVE_TOO_FEW_KNOWN_LEVELS"}
     return {"noAnswer": "OWN_CURVE_TOO_FEW_POOL_IMAGES", "why": "no at-pool image passes the image rules"}
 
